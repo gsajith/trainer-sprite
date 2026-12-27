@@ -222,8 +222,8 @@ def grids(kind, models, runs):
     measured = {d: read_run(d, cleaned) for d, cleaned in runs.items() if (d / "results.csv").exists()}
     if not all(d in measured and drawn(kind, [m], measured[d][0]) for m, d in source.items()):
         measured = None
-    # A picture drawn after the measuring has no numbers yet.
-    elif any((p, m, kind, n) not in measured[d][0] or f"{p}_{m}_{kind}_{n}" not in measured[d][1]
+    # A picture drawn after the measuring has no numbers yet, nor has a failed call that was tried again.
+    elif any(measured[d][0].get((p, m, kind, n), {}).get("status") != "200" or f"{p}_{m}_{kind}_{n}" not in measured[d][1]
              for m, d in source.items() for p in photos for n in "12" if (d / "raw" / f"{p}_{m}_{kind}_{n}.png").exists()):
         measured = None
     for zoom in range(EXAMPLES[kind][2] if measured else 8, 0, -1):
@@ -288,7 +288,7 @@ def self_test():
                 raw.save(run / "raw" / f"{stem}.png")
                 sprite.save(run / cleaned / f"{stem}.png")
                 checks[stem] = {"raw_box": [400, 200, 600, 800]}
-            lines.append({"photo": "01", "model": f"x/{model}", "type": kind, "try": n, "drawn_rows": 20,
+            lines.append({"photo": "01", "model": f"x/{model}", "type": kind, "try": n, "drawn_rows": "" if n in failed else 20,
                           "status": "no-image" if n in failed else 200, "raw_heads": 2, "heads": 2})
         if measured:
             (run / cleaned / "checks.json").write_text(json.dumps(checks))
@@ -325,9 +325,10 @@ def self_test():
         late = new / "raw/01_a_trainer_2.png"
         late.write_bytes((new / "raw/01_a_trainer_1.png").read_bytes())
         assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"]
-        late.rename(new / "raw/02_a_trainer_1.png")
         checks = json.loads((new / "second/checks.json").read_text())  # cleaned, but not measured
-        (new / "second/checks.json").write_text(json.dumps(checks | {"02_a_trainer_1": checks["01_a_trainer_1"]}))
+        (new / "second/checks.json").write_text(json.dumps(checks | dict.fromkeys(("01_a_trainer_2", "02_a_trainer_1"), checks["01_a_trainer_1"])))
+        assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"], "the failed try was drawn again"
+        late.rename(new / "raw/02_a_trainer_1.png")
         assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"]
         # A type that isn't measured yet, beside one that is.
         make(new, "a", "overworld", red, "second", measured=False)
