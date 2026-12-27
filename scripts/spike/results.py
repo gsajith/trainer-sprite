@@ -270,6 +270,7 @@ def self_test():
     assert not result(raw_chin="40")["right_raw_heads"]
     assert result(kind="trainer", chin_row="9", block="11")["passes"], "a trainer needs no symmetry or pupils"
     assert not result(kind="trainer", chin_row="9", block="9")["passes"], "93 rows is too fine"
+    assert not result(kind="trainer", chin_row="9", block="11", no_symbol="no")["passes"]
 
     # Drawn grid: 840 pixels tall is 28 rows of 30, 42 of 20 and 21 of 40.
     assert result()["drawn_rows"] == 28 and not result(block="20")["passes"] and not result(block="40")["passes"]
