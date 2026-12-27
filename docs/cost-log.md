@@ -31,3 +31,16 @@ The same four photos, two sprite types and two tries, prompts `v2`, 1024x1024. E
 Muse charges a flat price per image. GPT Image bills input pictures as tokens, so the sheet explains most of its rise. Seedream's listed price also went up between the two runs, so we can't say the sheet caused its rise.
 
 "Passed" is the rule in issue #32: background removed, height within limits, at most 15 colors, and one whole person facing the viewer with both eyes or lenses showing. Three of the six failures are eyes that the cleanup erased. It is not the "usable" rule above, so the two counts don't compare.
+
+## 2026-12-27: prompts with head size, block size, symmetry and pupils
+
+The same four photos and two tries, prompts `v3`, 1024x1024, four models on both sprite types: 64 images. Total spend: $4.22, including $0.17 on six calls that tested example sheet sizes.
+
+| Model | Cost per trainer image | Cost per overworld image | Median seconds, trainer and overworld |
+| --- | --- | --- | --- |
+| `meta/muse-image-2.0` | $0.0100 | $0.0100 | 7.3, 6.1 |
+| `bytedance/seedream-5.5` | $0.0360 | $0.0360 | 24.0, 27.8 |
+| `openai/gpt-image-2.6-flare`, medium quality | $0.0638 | $0.0661 | 6.9, 6.7 |
+| `google/gemini-3-pro-image`, 1K | $0.1421 | $0.1423 | 17.1, 17.4 |
+
+There is no cost per passing sprite, because no sprite passed every rule of issue #34. The rules are stricter than before: heads-high, drawn block size, and for overworld body symmetry and pupils.

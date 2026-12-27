@@ -8,3 +8,6 @@ next-env.d.ts
 *.tsbuildinfo
 .dev-url
 .dev-server.log
+
+# python
+__pycache__/
