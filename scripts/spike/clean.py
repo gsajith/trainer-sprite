@@ -182,8 +182,15 @@ def overworld(rgb, mask, settings=None):
     while settings["resize"] and 2 * round(wide / 2) > canvas.width and rows > 2:
         rows -= 1
         head, right, wide = sized(rows)
-    small = resize(drawn, eyes, chin, head, rows - head, wide) if chin else (reduce(drawn, rows, wide),)
-    error = crop(small[0].cells).shape[1] / right - 1
+
+    def made(wide):
+        small = resize(drawn, eyes, chin, head, rows - head, wide) if chin else (reduce(drawn, rows, wide),)
+        return crop(small[0].cells).shape[1] / right - 1, small
+
+    error, small = made(wide)
+    if settings["ratio"] and abs(error) > MAX_RATIO_ERROR:  # a pair of columns less or more can come closer
+        error, small = min([(error, small), *(made(other) for other in (wide - 2, wide + 2) if 2 <= 2 * round(other / 2) <= canvas.width)],
+                           key=lambda one: abs(one[0]))
     return repair(*small, face) if chin and settings["face"] else small[0], face and face.skin.astype(float), {
         "drawn": [drawn.cells.shape[1], tall], "chin": chin and round(chin / tall, 4), "head": head,
         "resized": bool(chin) and not keeps_head, "eyes": small[1]._asdict() if chin else None,
@@ -732,6 +739,13 @@ def overworld_test():
     assert found["chin"], "no face found beside a bag"
     assert near(right, WHITE).sum() >= CARRIED and not near(left, WHITE).any(), "bag lost or mirrored"
     assert right.shape[1] > left.shape[1] or not cells[:, 0, 3].any()
+
+    # With a bag the columns can miss the proportions by a pair, and then the next pair is tried.
+    own = np.random.default_rng(2)
+    figure, solid = (drifting(part, 16, own) for part in overworld_figure(36, 19, bag=True))
+    wider = (np.arange(int(figure.shape[1] * 1.06)) / 1.06).astype(int)
+    _, _skin, found = overworld(figure[:, wider], solid[:, wider])
+    assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR, found
 
     # A small head on a small figure grows. Its pupils still get no more rows than were drawn.
     for eye_rows in (1, 2):
