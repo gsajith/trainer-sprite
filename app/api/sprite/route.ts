@@ -4,9 +4,8 @@ import { after } from "next/server";
 import { ACCESS_COOKIE, browserKey, hasAccess, VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { fingerprint } from "@/lib/fingerprint";
 import { fromElsewhere } from "@/lib/generator";
-import { take } from "@/lib/match-store";
 import { checkedPhoto } from "@/lib/photo";
-import { dropRun, endRun, findRun, isRunId, startRun } from "@/lib/runs";
+import { endRun, findRun, isRunId, startRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
 import { type Made, siteGenerator } from "@/lib/sprite-generator";
 import { readUpTo } from "@/lib/upload";
@@ -15,21 +14,8 @@ import { readUpTo } from "@/lib/upload";
 // drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
 export const maxDuration = 300;
 
-// The access code is easy to share. 25 sprites cost about $2. Issue #11 replaces these with the free sprite.
-const PER_VISITOR = { name: "sprite", most: 10, hours: 24 };
-const IN_TOTAL = { name: "sprite", most: 25, hours: 24 };
-
 const reply = (status: number, body: SpriteReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status: number, error: SpriteError) => reply(status, { error });
-
-/** Counts every new drawing, "draw again" included. How that meets the free sprite is for issue #11. Null when the database doesn't answer. */
-const allowed = async (headers: Headers) => {
-  try {
-    return (await take(PER_VISITOR, visitorKey(headers))) && (await take(IN_TOTAL));
-  } catch {
-    return null;
-  }
-};
 
 /**
  * Starts a drawing and replies at once. The page asks GET how it goes, so leaving the page loses nothing.
@@ -52,18 +38,17 @@ export async function POST(request: Request) {
   if (!photo) return fail(415, "not-a-photo");
 
   const visitor = browserKey(browser);
+  // On a dev server everyone has the same address, so there a private window has a free sprite of its own.
+  const freeFor = process.env.NODE_ENV === "development" ? visitor : visitorKey(request.headers);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
 
   try {
-    const instead = await startRun(run, visitor, again ? undefined : print);
+    // Takes the free sprite and its share of the daily cap before the paid calls, never after (ADR 0003).
+    const instead = await startRun(run, visitor, freeFor, again ? undefined : print);
+    if (instead === "free-used") return fail(403, instead);
+    if (instead === "too-many") return fail(429, instead);
     if (instead) return reply(200, instead);
-    // Counted before the paid calls, never after (ADR 0003).
-    const counted = await allowed(request.headers);
-    if (!counted) {
-      await dropRun(run);
-      return counted === null ? fail(502, "failed") : fail(429, "too-many");
-    }
   } catch {
     console.error("sprite failed: no answer from the database");
     return fail(502, "failed");

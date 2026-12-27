@@ -8,7 +8,8 @@ import { POST as makeSprite } from "@/app/api/sprite/route";
 import { openLink } from "@/app/sign-in/link/actions";
 import LinkPage from "@/app/sign-in/link/page";
 import { ACCESS_COOKIE, accessToken, visitorKey } from "@/lib/access";
-import { setQuery, take } from "@/lib/match-store";
+import { setQuery } from "@/lib/match-store";
+import { startRun } from "@/lib/runs";
 import { auth, memberEmail } from "./auth";
 
 // The real config over an in-process Postgres. Only Resend and Google's token address are faked.
@@ -85,7 +86,7 @@ async function withGoogle(claims: object = {}): Promise<Response> {
 }
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists match_limits, sprite_runs, sessions, accounts, verifications, members; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
+  await db.exec(`drop table if exists match_limits, sprite_runs, free_spend, sessions, accounts, verifications, members; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const [name, value] of Object.entries({
     BETTER_AUTH_SECRET: "a-test-secret-that-is-32-characters-long",
@@ -273,11 +274,11 @@ test("Google makes no account from an address it hasn't checked", async () => {
 
 test("signing in gives no second allowance of sprites", async () => {
   const from = { "x-forwarded-for": "203.0.113.1" };
-  for (let i = 0; i < 10; i++) await take({ name: "sprite", most: 10, hours: 24 }, visitorKey(new Headers(from)));
+  await startRun("00000000-0000-4000-8000-000000000001", "a browser", visitorKey(new Headers(from)));
   const cookie = cookiesOf(await signIn(await emailedLink()));
   const body = new Uint8Array(await (await import("sharp")).default({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer());
   const response = await makeSprite(new Request(`${SITE}/api/sprite`, { method: "POST", body, headers: { ...from, cookie, host: "localhost:3000", origin: SITE, "x-run": "00000000-0000-4000-8000-000000000000" } }));
-  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ error: "free-used" });
 });
 
 test("without an email key the link goes to the log, outside production only", async () => {

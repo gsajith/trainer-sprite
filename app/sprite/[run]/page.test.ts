@@ -18,18 +18,20 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const db = new PGlite();
 const page = async (run: string) => renderToStaticMarkup(await SpritePage({ params: Promise.resolve({ run }) }));
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
-const rows = async () => (await db.query("select id from sprite_runs")).rows;
+/** What the table keeps of every run, without the columns that are empty. */
+const rows = async () => (await db.query<Record<string, unknown>>("select * from sprite_runs")).rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)));
+const EMPTIED = { id: expect.any(String), kind: "front", started: expect.any(Date), cost: "0", problem: "gone", free_for: expect.any(String), free_slot: 1 };
 
 /** A finished sprite of this browser. */
 async function drawn() {
   const run = randomUUID();
-  await startRun(run, browserKey("this browser"));
+  await startRun(run, browserKey("this browser"), randomUUID());
   await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
   return run;
 }
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs; ${readFileSync("db/match.sql", "utf8")}`);
+  await db.exec(`drop table if exists sprite_runs, free_spend; ${readFileSync("db/match.sql", "utf8")}`);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.set(ACCESS_COOKIE, accessToken());
@@ -61,7 +63,7 @@ test("the access code still applies", async () => {
 test("without a finished sprite there is no page", async () => {
   for (const run of [randomUUID(), "1", "1' or true --"]) await expect(page(run)).rejects.toThrow(NOT_FOUND);
   const running = randomUUID();
-  await startRun(running, browserKey("this browser"));
+  await startRun(running, browserKey("this browser"), randomUUID());
   await expect(page(running)).rejects.toThrow(NOT_FOUND);
   await endRun(running, { problem: "refused", cost: 0 }, "unused");
   await expect(page(running)).rejects.toThrow(NOT_FOUND);
@@ -70,11 +72,11 @@ test("without a finished sprite there is no page", async () => {
   await expect(page(old)).rejects.toThrow(NOT_FOUND);
 });
 
-test("the browser that made it can delete it, and the fingerprint goes too", async () => {
+test("the browser that made it can delete it, and only the id and what counts stay", async () => {
   const run = await drawn();
   expect(await page(run)).toContain("Delete this sprite");
   await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT");
-  expect(await rows()).toEqual([]);
+  expect(await rows()).toEqual([{ ...EMPTIED, id: run }]);
   await expect(page(run)).rejects.toThrow(NOT_FOUND);
 });
 
@@ -88,14 +90,14 @@ test("another browser sees the sprite but can't delete it", async () => {
     expect(html).not.toContain("Delete this sprite");
     await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT"); // back to the page, which still shows it
   }
-  expect(await rows()).toEqual([{ id: run }]);
+  expect(await rows()).toMatchObject([{ id: run, sprite: expect.any(Uint8Array) }]);
 });
 
 test("a running drawing can't be deleted, so there is never room for a second one", async () => {
   const run = randomUUID();
-  await startRun(run, browserKey("this browser"));
+  await startRun(run, browserKey("this browser"), randomUUID());
   await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT");
-  expect(await startRun(randomUUID(), browserKey("this browser"))).toEqual({ run, state: "running" });
+  expect(await startRun(randomUUID(), browserKey("this browser"), randomUUID())).toEqual({ run, state: "running" });
 });
 
 test("a delete that the database doesn't answer says so, and the page fails without quoting the error", async () => {
