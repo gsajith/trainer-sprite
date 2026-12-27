@@ -220,7 +220,11 @@ def grids(kind, models, runs):
     # A model comes from one run only, so a failed call never shows an older picture.
     source = {m: next((d for d in runs if any(d.glob(f"raw/*_{m}_{kind}_*.png"))), new) for m in models}
     measured = {d: read_run(d, cleaned) for d, cleaned in runs.items() if (d / "results.csv").exists()}
-    if any(d not in measured or not drawn(kind, [m], measured[d][0]) for m, d in source.items()):
+    if not all(d in measured and drawn(kind, [m], measured[d][0]) for m, d in source.items()):
+        measured = None
+    # A picture drawn after the measuring has no numbers yet.
+    elif any((p, m, kind, n) not in measured[d][0] or f"{p}_{m}_{kind}_{n}" not in measured[d][1]
+             for m, d in source.items() for p in photos for n in "12" if (d / "raw" / f"{p}_{m}_{kind}_{n}.png").exists()):
         measured = None
     for zoom in range(EXAMPLES[kind][2] if measured else 8, 0, -1):
         pages = {f"{step}-grid-{kind}": grid(kind, step, source, photos, runs, zoom, measured) for step in (("raw", "cleaned") if measured else ("raw",))}
@@ -317,6 +321,14 @@ def self_test():
         for page in pages.values():
             assert has(page, red) and has(page, green) and not has(page, blue) and page.height < 200, page.size
         assert has(pages["raw-grid-trainer"], magenta) is False and all(size(page) < MOST_BYTES for page in pages.values())
+        # A picture drawn after the measuring brings the full pictures back.
+        late = new / "raw/01_a_trainer_2.png"
+        late.write_bytes((new / "raw/01_a_trainer_1.png").read_bytes())
+        assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"]
+        late.rename(new / "raw/02_a_trainer_1.png")
+        checks = json.loads((new / "second/checks.json").read_text())  # cleaned, but not measured
+        (new / "second/checks.json").write_text(json.dumps(checks | {"02_a_trainer_1": checks["01_a_trainer_1"]}))
+        assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"]
         # A type that isn't measured yet, beside one that is.
         make(new, "a", "overworld", red, "second", measured=False)
         assert list(grids("overworld", ["a"], runs)) == ["raw-grid-overworld"]
