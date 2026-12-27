@@ -122,7 +122,15 @@ test("heads high isn't measured from a head too small or a body no person has", 
 
 test("the figure gets the size of the matched mannequin, so a child is drawn shorter", async () => {
   expect((await readTraits(PHOTO, { mannequin: "6.7" })).target).toEqual({ rows: 78, headsHigh: 4.33 });
-  expect((await readTraits(PHOTO, { mannequin: "1.7" })).target).toEqual({ rows: 42, headsHigh: 2.33 });
+  expect(figureSize("child", "1.7")).toEqual({ rows: 42, headsHigh: 2.33 });
+  // A mannequin of another adult build is still an adult's size.
+  expect(figureSize("broad", "6.7")).toEqual({ rows: 78, headsHigh: 4.33 });
+});
+
+test("a child never gets an adult's size from a match that looked at someone else, nor an adult a child's", async () => {
+  expect(figureSize("child", "6.7")).toEqual(figureSize("child"));
+  const { target } = await readTraits(PHOTO, { answers: match("2"), mannequin: "1.7" });
+  expect(target).toEqual(plain.target);
 });
 
 test("with no mannequin the build decides the size", () => {
