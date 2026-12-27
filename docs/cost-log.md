@@ -128,3 +128,5 @@ One call to TypeSafe's Jev (`jev-1.16.0`) per photo, with six questions about th
 | $0.042 per million, from 2027-01-01 | $0.00021 | 5,031 | 0.5 |
 
 The source sprite was in the top 3 for 5 of 6 photos: places 3, 1, 1, 2, 1 and 10. The rule, set before the run, was 4 of 6. The first and fourth photos each tied with one other sprite. If both ties had gone the other way, 4 would still pass.
+
+A second run the same day, with two more questions (how many people, and any large object) and a higher weight for pose, used 5,212 input tokens per photo: $0.00011 now, $0.00022 from January 1. Places 3, 5, 1, 1, 1 and 3, so 5 of 6 again. The first and fourth photos each tied with one other sprite, and 4 would still pass if both ties had gone the other way. None of ten photos of one person got a sprite of two people.
