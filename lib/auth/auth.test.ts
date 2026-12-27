@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect to ${to}`);
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers(browser), cookies: async () => ({ get: (name: string) => ({ value: name === ACCESS_COOKIE ? accessToken() : undefined }) }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(browser), cookies: async () => ({ get: (name: string) => ({ value: name === ACCESS_COOKIE ? accessToken() : name }) }) }));
 
 const SITE = "http://localhost:3000";
 const ADA = "ada@example.com";
@@ -85,7 +85,7 @@ async function withGoogle(claims: object = {}): Promise<Response> {
 }
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists match_limits, sessions, accounts, verifications, members; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
+  await db.exec(`drop table if exists match_limits, sprite_runs, sessions, accounts, verifications, members; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const [name, value] of Object.entries({
     BETTER_AUTH_SECRET: "a-test-secret-that-is-32-characters-long",
@@ -98,6 +98,7 @@ beforeEach(async () => {
     TYPESAFE_API_KEY: "the-secret-key",
     MATCH_ACCESS_CODE: "open-sesame",
     SPRITE_FAKE: "1",
+    PHOTO_FINGERPRINT_SECRET: "a value for tests, longer than 32 characters",
   }))
     vi.stubEnv(name, value);
   sent = [];
@@ -265,7 +266,7 @@ test("signing in gives no second allowance of sprites", async () => {
   for (let i = 0; i < 10; i++) await take({ name: "sprite", most: 10, hours: 24 }, visitorKey(new Headers(from)));
   const cookie = cookiesOf(await signIn(await emailedLink()));
   const body = new Uint8Array(await (await import("sharp")).default({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer());
-  const response = await makeSprite(new Request(`${SITE}/api/sprite`, { method: "POST", body, headers: { ...from, cookie, host: "localhost:3000", origin: SITE } }));
+  const response = await makeSprite(new Request(`${SITE}/api/sprite`, { method: "POST", body, headers: { ...from, cookie, host: "localhost:3000", origin: SITE, "x-run": "00000000-0000-4000-8000-000000000000" } }));
   expect(response.status).toBe(429);
 });
 
