@@ -94,15 +94,25 @@ test("payments and paid starts wait for an account that is being deleted, and no
   const pay = (id: string) => addPack({ id, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } } as unknown as Parameters<typeof addPack>[0]);
   await pay("cs_test_before");
   await startRun(randomUUID(), "first", "address", undefined, "ada"); // the free sprite
+  const held = Promise.withResolvers<void>();
+  const halfway = Promise.withResolvers<void>();
+  /** Waits until so many connections wait for another one's lock. */
+  const waiting = async (count: number) => {
+    const blocked = "select count(*)::int as n from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0";
+    for (let looks = 0; looks < 200 && Number((await run(blocked, []))[0].n) < count; looks++) await sleep(50);
+  };
   const ended = await db.atOnce(async (n) => {
     if (n === 0) {
       // Holds a run of theirs, so that the deletion stops halfway until the others have come.
       await run("begin", []);
       await run("select from sprite_runs where made_by = 'ada' for update", []);
-      await sleep(1000);
+      held.resolve();
+      await waiting(1);
+      halfway.resolve();
+      await waiting(CONNECTIONS - 1);
       return run("commit", []).then(() => "let go");
     }
-    await sleep(n === 1 ? 200 : 500);
+    await (n === 1 ? held : halfway).promise;
     if (n === 1) return eraseMember({ id: "ada", email: "ada@example.com" }).then(() => "deleted");
     return n % 2 ? pay(`cs_test_${n}`).then(() => "paid") : startRun(randomUUID(), `browser ${n}`, "address", undefined, "ada", true);
   });
