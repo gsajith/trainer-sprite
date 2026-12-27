@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess, visitorKey } from "@/lib/access";
+import { fromElsewhere } from "@/lib/generator";
 import { take } from "@/lib/match-store";
 import { checkedPhoto } from "@/lib/photo";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
@@ -22,6 +23,8 @@ export async function POST(request: Request) {
   const generate = siteGenerator();
   if (!generate) return fail(503, "unavailable");
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
+  // Every sprite spends money, so only our own page may ask for one. Our page never sees this refusal.
+  if (fromElsewhere(request.headers)) return fail(403, "unavailable");
 
   const file = await readUpTo(request, MAX_PHOTO_BYTES);
   if (!file) return fail(413, "too-large");

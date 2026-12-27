@@ -18,8 +18,8 @@ const log = vi.spyOn(console, "log").mockImplementation(() => {});
 const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 const photo = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer();
 
-const post = (body: BodyInit = new Uint8Array(photo), from = "203.0.113.1") =>
-  POST(new Request("http://site/api/sprite", { method: "POST", body, headers: { "x-forwarded-for": from } }));
+const post = (body: BodyInit = new Uint8Array(photo), from = "203.0.113.1", origin = "http://site") =>
+  POST(new Request("http://site/api/sprite", { method: "POST", body, headers: { "x-forwarded-for": from, host: "site", origin } }));
 const used = async () => (await db.query<{ used: number }>("select used from match_limits where key = 'sprite:everyone'")).rows[0]?.used ?? 0;
 
 beforeEach(async () => {
@@ -74,6 +74,11 @@ test("without a provider key it says so, and nothing is called or counted", asyn
 test("without the access code nothing is counted", async () => {
   jar.set(ACCESS_COOKIE, "open-sesame");
   expect((await post()).status).toBe(401);
+  expect(await used()).toBe(0);
+});
+
+test("another page is refused before anything is counted", async () => {
+  for (const origin of ["http://evil.example", "http://site:8080", "null", ""]) expect((await post(undefined, undefined, origin)).status).toBe(403);
   expect(await used()).toBe(0);
 });
 
