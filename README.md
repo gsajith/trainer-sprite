@@ -122,6 +122,7 @@ The site needs the first three for the Match tab and all of the first four for t
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
+| `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
 
 Local values go in `.env.local`, which git ignores.

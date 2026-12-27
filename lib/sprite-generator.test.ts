@@ -94,6 +94,8 @@ test("a mannequin that isn't loaded stops it before the paid picture, and the lo
 
 test("the site has a generator only with its own provider key, and never a fake one in production", () => {
   expect(siteGenerator()).toBe(hostedGenerator);
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", ""); // where the Python functions are
+  expect(siteGenerator()).toBeUndefined();
   vi.stubEnv("SPRITE_FAKE", "1");
   expect(siteGenerator()).toBe(fakeGenerator);
   vi.stubEnv("AI_GATEWAY_TOKEN", "");
