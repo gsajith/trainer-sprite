@@ -388,6 +388,41 @@ def trainer_test():
     assert len(small) == canvas.limits[0] and set(kept) == set(range(30)), kept
 
 
+def light_test():
+    """A light sprite is the drawn cells, in their own colors and at their own size."""
+    rng = np.random.default_rng(6)
+    colors = np.array([(20, 20, 30), (220, 60, 50), (70, 110, 200), (240, 190, 140)])
+    with TemporaryDirectory() as folder:
+        for tall, saved, feet in ((70, (80, 80), 77), (80, (80, 80), 79), (90, (90, 24), 89)):
+            cells = colors[rng.integers(0, 4, (tall, 24))].astype(np.uint8)
+            raw = np.full((tall * 11 + 90, 24 * 11 + 90, 3), (255, 0, 255), np.uint8)
+            figure = drifting(cells, 11, rng, False)
+            raw[40:40 + figure.shape[0], 50:50 + figure.shape[1]] = figure
+            path = Path(folder, f"01_model_trainer_{tall}.png")
+            Image.fromarray(raw).save(path)
+            out = Path(folder, "out")
+            out.mkdir(exist_ok=True)
+            _, found = light(path, out)
+            assert json.loads(json.dumps(found)) == found, found
+            sprite = np.asarray(Image.open(out / path.name))
+            assert found["figure"] == [24, tall] and found["fits"] == (tall <= 80) and found["colors"] == 4, found
+            assert sprite.shape[:2] == saved and np.flatnonzero(sprite[..., 3].any(axis=1))[-1] == feet, (tall, sprite.shape)
+            assert set(np.unique(sprite[..., 3])) <= {0, 255}
+            assert near(crop(sprite), cells.astype(int), 6).all(), (tall, "a cell changed its color")
+            assert len(found["rows"]) == tall + 1 and len(found["columns"]) == 25, found
+
+    # A thin mark or a blended rim doesn't tint its block.
+    block = np.full((10, 10, 3), SKIN, np.uint8)
+    block[4:6] = BLACK
+    assert (own_colors(block, np.ones((10, 10), bool), [0, 10], [0, 10])[0, 0, :3] == SKIN).all()
+
+    # Noise around one color becomes that color. Two shades the model drew apart stay apart.
+    row = np.full((1, 6, 4), 255, np.uint8)
+    row[0, :, :3] = SKIN, SKIN, (230, 184, 138), (214, 160, 120), (214, 160, 120), BLACK
+    merged = merge_near(row)[0, :, :3]
+    assert (merged[:3] == SKIN).all() and (merged[3:] == row[0, 3:, :3]).all(), merged
+
+
 def style_test():
     """Shades on the ladder with their hue, the dark neck kept, an outline per type, and 15 colors."""
     def figure(kind):
@@ -594,6 +629,7 @@ def self_test():
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
     trainer_test()
+    light_test()
     style_test()
     face_test()
     overworld_test()

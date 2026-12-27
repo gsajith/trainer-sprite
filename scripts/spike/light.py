@@ -140,6 +140,9 @@ def self_test():
     assert fine["redrawn"] == 1 and not fine["grid"], fine
     coarse = counted(raw, cells[::2, ::2], rows[::2], columns[::2])
     assert coarse["redrawn"] < REDRAWN and not coarse["grid"], coarse
+    # Lines half a block off have the right size, so the redraw has to catch them.
+    off = counted(raw, cells[:-1, :-1], [y + 6 for y in rows[:-1]], [x + 6 for x in columns[:-1]])
+    assert abs(off["change_distance"] / off["block"] - 1) <= SIZE_OFF and not off["grid"], off
     # Half the figure drawn in blocks a third as large.
     mixed = raw.copy()
     mixed[:240] = rng.choice([(20, 20, 30), (240, 190, 140)], (60, 72)).repeat(4, 0).repeat(4, 1)
