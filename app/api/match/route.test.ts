@@ -161,6 +161,17 @@ test("a key pasted in with a line break isn't logged", async () => {
   expect(consoleError.mock.calls).toEqual([["match failed:", "TypeError"]]);
 });
 
+test("the log says when Jev refuses a photo and when a sprite isn't loaded", async () => {
+  jev.mockImplementationOnce(async () => new Response("", { status: 400 }));
+  expect((await send()).status).toBe(422);
+  await db.query("delete from reference_sprites where id = '9.3'");
+  expect((await send()).status).toBe(502);
+  expect(consoleError.mock.calls).toEqual([
+    ["match failed:", "Jev answered 400"],
+    ["match failed:", "sprite 9.3 is missing from the database"],
+  ]);
+});
+
 test("a visitor's hash goes once its day is over", async () => {
   await db.query("insert into match_limits values ('match:old-visitor', now() - interval '25 hours', 3)");
   await send();
@@ -179,6 +190,10 @@ test("the right code unlocks, and wrong guesses run out", async () => {
   for (let i = 0; i < 8; i++) await guess("wrong");
   expect(await guess("open-sesame")).toMatch(/Too many tries/);
   expect(jar.size).toBe(0);
+
+  // An hour later the same address is still out, so it can't use up everyone's daily tries.
+  await db.query("update match_limits set since = now() - interval '2 hours' where key like 'unlock:%'");
+  expect(await guess("open-sesame")).toMatch(/Too many tries/);
 });
 
 test("guesses from many addresses run out too", async () => {

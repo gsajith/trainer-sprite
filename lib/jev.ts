@@ -1,12 +1,13 @@
 // One call to TypeSafe's Jev classifier. Server only: it reads the key.
 import { type Answers, QUESTIONS, type Trait } from "./match";
+import { SafeError } from "./safe-error";
 
 type Answer = { type: "noul"; noul: number } | { type: "choice"; probabilities: Record<string, number> };
 
 export type Usage = { input_tokens: number; output_tokens: number };
 
-/** Carries the status only, never Jev's reply, so it is safe to log. */
-export class JevError extends Error {
+/** Carries the status only, never Jev's reply. */
+export class JevError extends SafeError {
   constructor(readonly status: number) {
     super(`Jev answered ${status}`);
   }

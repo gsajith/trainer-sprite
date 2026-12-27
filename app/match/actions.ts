@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import { ACCESS_COOKIE, accessToken, isAccessCode, isSetUp, visitorKey } from "@/lib/access";
 import { take } from "@/lib/match-store";
 
-// The code is a word somebody could guess. The second limit is for guesses from many addresses.
-const PER_VISITOR = { name: "unlock", most: 10, hours: 1 };
+// The code is a word somebody could guess. The second limit is for guesses from many addresses, so
+// one address must not be able to use it up: that would lock everyone else out.
+const PER_VISITOR = { name: "unlock", most: 10, hours: 24 };
 const IN_TOTAL = { name: "unlock", most: 100, hours: 24 };
 
 /** Returns what went wrong, or reloads the page unlocked. */
