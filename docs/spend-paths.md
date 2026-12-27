@@ -12,9 +12,9 @@ All keys are read on the server only.
 
 ## What bounds a free sprite
 
-- **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite doesn't give it back.
+- **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite or an account doesn't give it back.
 - **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites. Only the fake generator on a dev server reserves nothing, as it costs nothing.
-- **One running drawing per browser.** A second start gets the first one.
+- **One running drawing per browser.** A second start gets the first one. Deleting an account while its drawing runs makes room for another, which needs a free sprite or a credit of its own.
 - **The same photo is free.** The browser that sent it gets its saved sprite back.
 - **Five give-backs a day.** A failed drawing can still cost money, so an address gets its free sprite back five times in 24 hours. After that a failure uses it up.
 - **A drawing whose server died** gives the free sprite back after six minutes. Nobody knows what it cost, so its whole reservation stays counted for that day.
@@ -27,7 +27,7 @@ A member's drawing uses a credit when there is no free sprite for it: the addres
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
-- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, about 950 photos that the image model refuses, or 3,800 without a person.
+- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, about 950 photos that the image model refuses, or 3,800 without a person. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
 ### Set the live Stripe key before `AI_GATEWAY_TOKEN`
@@ -53,7 +53,7 @@ The other way round, somebody with many addresses gets a free sprite on each. An
 | `POST /api/auth/sign-in/magic-link` | One email | No access code. 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |
 | `POST /api/generate` | One gateway run | Only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
 
-Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
+Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
 
 Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale.
 

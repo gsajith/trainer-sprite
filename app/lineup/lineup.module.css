@@ -562,6 +562,9 @@
 
 .email {
   max-width: 100%;
+  line-height: 2.75rem;
+  color: inherit;
+  text-underline-offset: 0.25em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

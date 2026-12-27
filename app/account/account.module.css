@@ -1,0 +1,28 @@
+.heading {
+  margin: 0.5rem 0 0;
+  font: 600 1.4167rem/1.4 var(--pixel-font);
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+}
+
+.sprites {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprites a {
+  display: block;
+}
+
+/* Twice its own size, so that each pixel stays square. */
+.sprites img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  image-rendering: pixelated;
+}

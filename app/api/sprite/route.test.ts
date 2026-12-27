@@ -452,7 +452,7 @@ test("the photo is neither stored nor logged", async () => {
   expect(tables[0].rows).toEqual([{ day: expect.any(Date), usd: "0.0000" }]);
   expect(tables[4].rows).toEqual([]);
   // A run holds what is listed here, so a new column has to be looked at.
-  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, credit_from: null, credit_slot: null };
+  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
     { ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array), fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) },
     { ...row, problem: "failed", free_slot: null },
@@ -474,6 +474,19 @@ async function buyer(credits: number, id = "ada") {
 }
 const PAY = { ...AGAIN, "x-credit": "1" };
 const paidStart = (headers = {}) => post(undefined, { ...HOME, ...PAY, ...headers });
+
+test("a sprite belongs to whoever was signed in when it was started, free or paid, and a guest's to no member", async () => {
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
+  await draw(undefined, { ...HOME, ...AGAIN });
+  signedIn = "ada";
+  await draw(undefined, AGAIN); // free, at another address
+  await draw(undefined, { ...HOME, ...AGAIN, ...PAY });
+  expect((await db.query("select made_by, credit_from from sprite_runs order by started")).rows).toEqual([
+    { made_by: null, credit_from: null },
+    { made_by: "ada", credit_from: null },
+    { made_by: "ada", credit_from: "cs_live_1" },
+  ]);
+});
 
 test("a member's free sprite comes first, then each drawing uses a credit, and without one it stops", async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 2)`);

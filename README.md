@@ -126,6 +126,10 @@ The emailed link opens a page that names the account, and its button signs in. T
 RESEND_API_KEY= npm run dev
 ```
 
+The email address in the menu at the top leads to `/account`: the member's credits, their sprites of the last 30 days and a button that deletes the account. A member's sprites are those they started while signed in, free or paid, in any browser. What a browser made before signing in stays with that browser and isn't listed. The page needs no access code, so nobody is kept from deleting their account.
+
+Deleting (`lib/account.ts`) removes the member with their sessions, Google account, emailed links and packs, in one transaction, and empties their runs. It is refused when they have more credits than the confirmation named, or when another member has signed in since. A drawing that is still running keeps its cost and no picture. A payment that arrives later adds nothing, and nobody is refunded by it. Stripe and Resend keep their own records.
+
 Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
 
 ## Credits

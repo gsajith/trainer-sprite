@@ -16,7 +16,7 @@ export const BEFORE_BUYING = "credits-before";
 
 export const inCredits = (count: number) => (count === 1 ? "1 credit" : `${count} credits`);
 
-/** At the right of the header. A member's credits open a small menu with their address, a pack and the way out. */
+/** At the right of the header. A member's credits open a small menu with their address, which leads to their account, a pack and the way out. */
 export function AccountMenu({ account }: { account: Account }) {
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
@@ -26,9 +26,9 @@ export function AccountMenu({ account }: { account: Account }) {
         {credits === undefined ? "Account" : inCredits(credits)}
       </button>
       <div id="account" popover="auto" className={styles.menu}>
-        <span className={styles.email} title={email}>
+        <Link href="/account" className={styles.email} title={email}>
           {email}
-        </span>
+        </Link>
         {canBuy ? <BuyPack credits={credits} className={styles.second} /> : null}
         <SignOut />
       </div>

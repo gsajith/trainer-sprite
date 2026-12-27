@@ -1,8 +1,11 @@
 // What has to hold when 20 requests reach the database at the same moment (ADR 0003): `npm run at-once`.
 // It needs .env.local with the dev database's address, works in a schema of its own there and removes it again.
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { eraseMember } from "@/lib/account";
 import { addPack, creditBalance } from "@/lib/credits";
+import { run } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { MOST_SPRITE_COST } from "@/lib/sprite-generator";
 import { CONNECTIONS, scratch } from "./at-once";
@@ -26,7 +29,7 @@ beforeEach(async () => {
 
 /** Starts a run on every connection and counts those that may draw. */
 const started = async (visitor: (n: number) => string, address: (n: number) => string, member?: string) =>
-  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n), undefined, member))).filter((instead) => instead === null).length;
+  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n), undefined, member, !!member))).filter((instead) => instead === null).length;
 
 /** What each round gave. */
 async function rounds(play: (round: number) => Promise<number>) {
@@ -84,6 +87,39 @@ test("20 browsers of a member with ten credits get ten drawings", async () => {
   });
   expect(found).toEqual(all(10));
   expect(await creditBalance("ada")).toBe(0);
+});
+
+test("payments, paid starts and a drawing that ends wait for an account that is being deleted, and none is left over or fails on it", async () => {
+  await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
+  const pay = (id: string) => addPack({ id, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } } as unknown as Parameters<typeof addPack>[0]);
+  await pay("cs_test_before");
+  const drawing = randomUUID();
+  await startRun(drawing, "first", "address", undefined, "ada"); // the free sprite
+  const held = Promise.withResolvers<void>();
+  const halfway = Promise.withResolvers<void>();
+  /** Waits until so many connections wait for another one's lock. */
+  const waiting = async (count: number) => {
+    const blocked = "select count(*)::int as n from pg_stat_activity where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0";
+    for (let looks = 0; looks < 200 && Number((await run(blocked, []))[0].n) < count; looks++) await sleep(50);
+  };
+  const ended = await db.atOnce(async (n) => {
+    if (n === 0) {
+      // Holds a run of theirs, so that the deletion stops halfway until the others have come.
+      await run("begin", []);
+      await run("select from sprite_runs where made_by = 'ada' for update", []);
+      held.resolve();
+      await waiting(1);
+      halfway.resolve();
+      await waiting(CONNECTIONS - 1);
+      return run("commit", []).then(() => "let go");
+    }
+    await (n === 1 ? held : halfway).promise;
+    if (n === 1) return eraseMember({ id: "ada", email: "ada@example.com" }).then(() => "deleted");
+    if (n === 2) return endRun(drawing, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.07 }, "a fingerprint").then(() => "drawn");
+    return n % 2 ? pay(`cs_test_${n}`).then(() => "paid") : startRun(randomUUID(), `browser ${n}`, "address", undefined, "ada", true);
+  });
+  expect(ended).toEqual(Array.from({ length: CONNECTIONS }, (_, n) => ["let go", "deleted", "drawn"][n] ?? (n % 2 ? "paid" : "free-used")));
+  expect(await db.sql("select (select count(*)::int from members) as members, (select count(*)::int from credit_purchases) as packs, count(*)::int as runs, count(visitor)::int + count(sprite)::int + count(fingerprint)::int as kept, min(cost)::float as cost from sprite_runs")).toEqual([{ members: 0, packs: 0, runs: 1, kept: 0, cost: 0.07 }]);
 });
 
 // The proof that the checks above can fail: with one connection, or statements that wait for each other, this one would too.

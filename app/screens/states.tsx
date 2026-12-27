@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Account } from "../account";
+import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError } from "@/lib/sprite-api";
@@ -89,6 +90,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "sprite", name: "Sprite page, its maker", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine account={guest} /> },
       { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
       { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
+      { id: "account", name: "Account", page: ({ sprite }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made) => ({ run: made, sprite, made }))} /> },
+      { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },
+      { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
       { id: "code", name: "Access code", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="There's a spot for you"><Unlock /></Lineup> },
       { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" /> },
     ],
