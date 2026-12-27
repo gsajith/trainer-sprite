@@ -12,6 +12,14 @@ def outside_repo(text):
     return Path(text)
 
 
+def new_folder(path):
+    """Makes a folder for a run's output. One that holds anything is refused, so no run writes over its own input, a raw
+    picture that cost money, or an earlier run's sprites."""
+    path.mkdir(parents=True, exist_ok=True)
+    if any(path.iterdir()):
+        raise SystemExit(f"{path} isn't empty: give another --out")
+
+
 def with_hard(folders):
     """The folders of raw pictures, and the hard/ beside each: drawings that showed a fault the test trainers don't
     show. Every sheet and count goes through this, so a new hard picture is in all of them."""

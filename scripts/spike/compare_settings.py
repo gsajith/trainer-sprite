@@ -7,7 +7,7 @@ from A to B. No model calls.
 
   uv run compare_settings.py --raw DIR [--raw DIR] --a=SWITCHES --b=SWITCHES --out DIR [--marks FILE.csv]
       writes DIR/sheet-1.png and on, 8 pictures each, the most changed first and those identical in A and B last.
-      Prints the same lines. The sprites are in DIR/a and DIR/b
+      Prints the same lines. The sprites are in DIR/a and DIR/b. DIR has to be new or empty
   uv run compare_settings.py --self-test
 
 SWITCHES are those of clean.py, such as --b="--no-together --colors 15", and "" is the standard cleanup. Keep the
@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from clean import crop, drifting, key_background, opaque, trainer_figure
-from folders import outside_repo, refuses_repo
+from folders import new_folder, outside_repo, refuses_repo
 from lost_colors import changed, described
 from pictures import words
 from same_as_main import HERE, RUN_NAME, cleaned, found
@@ -40,7 +40,6 @@ FACE_ROWS, HALF_FACE = (0.09, 0.35), 0.17  # what the crop shows, of a figure's 
 def sprites(said, raw, names, into):
     """The figure of each picture, cleaned with these switches or read from this folder."""
     if not Path(said).is_dir() or not said:
-        shutil.rmtree(into, ignore_errors=True)  # or an earlier run's checks.json would pass for this one's
         cleaned(HERE, raw, into, shlex.split(said))
         said = into
     if missing := [name for name in names if not Path(said, f"{name}.png").exists()]:
@@ -100,8 +99,7 @@ def on_sheet(pictures):
 
 def compare(pictures, a, b, out, marks):
     """Writes the sheets and returns a (name on the sheet, identical, lines) per picture, in the order they are on them."""
-    if any(said and Path(said).resolve() in ((out / "a").resolve(), (out / "b").resolve()) for said in (a, b)):
-        raise SystemExit("--a or --b is a folder this run writes to: give another --out")
+    new_folder(out)
     names = list(pictures)
     with tempfile.TemporaryDirectory() as raw, ThreadPoolExecutor(2) as pool:
         for name, file in pictures.items():
@@ -123,9 +121,6 @@ def compare(pictures, a, b, out, marks):
         heading = " ".join(filter(None, [f"{called[name]}:", words(name)])).removesuffix(":")
         state = "identical" if same else f"{count} pixels in another color"
         blocks.append((f"{state}. {heading}", (figure, one, other), [marks.get((called[name], side), "") for side in "ab"], lines))
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob("sheet-*.png"):
-        old.unlink()  # an earlier run may have had more pictures
     titles = ["raw", *(f"{side.upper()}: {said or 'standard'}"[-36:] for side, said in (("a", a), ("b", b)))]
     for start in range(0, len(blocks), EACH):
         sheet(blocks[start:start + EACH], titles).save(out / f"sheet-{start // EACH + 1}.png")
@@ -145,14 +140,13 @@ def self_test():
             raw[40:-40, 40:-40][mask] = figure[mask]
             Image.fromarray(raw).save(file)
         pictures, _ = found([raws])
-        Path(out).mkdir()
-        Path(out, "sheet-9.png").touch()
-        for bad in (("", str(out / "a")), (str(out / "b"), "--no-whole")):
+        before = sorted(Path(tmp).rglob("*"))
+        for used in (raws, raws.parent):
             try:
-                compare(pictures, *bad, out, {})
-                raise AssertionError("would have written over the sprites it was given")
+                compare(pictures, "", "--no-whole", used, {})
+                raise AssertionError("wrote into the folder of its input")
             except SystemExit as stopped:
-                assert "another --out" in str(stopped), stopped
+                assert "another --out" in str(stopped) and sorted(Path(tmp).rglob("*")) == before, stopped
         rows = compare(pictures, "", "--no-whole", out, {})
         assert [(name, same) for name, same, _ in rows] == [("98_model_trainer_1", False), ("97_model_trainer_1", True)], rows
         assert not rows[1][2] and [file.name for file in out.glob("sheet-*.png")] == ["sheet-1.png"], rows
@@ -166,11 +160,11 @@ def self_test():
         bag = (sprite[..., 0] > 150) & (sprite[..., 1] < 90)
         sprite[bag, :3] = 110
         Image.fromarray(sprite).save(changed_one)
-        rows = compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "b")), out, {})
+        rows = compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "b")), Path(tmp, "bag"), {})
         assert rows[0][0] == "97_model_trainer_1" and "to #6E6E6E" in rows[0][2][0] and rows[1][1], rows
         changed_one.unlink()
         try:
-            compare(pictures, "", str(Path(tmp, "b")), out, {})
+            compare(pictures, "", str(Path(tmp, "b")), Path(tmp, "missing"), {})
             raise AssertionError("compared a sprite that isn't there")
         except SystemExit as stopped:
             assert "no sprite for 1 of 2" in str(stopped), stopped
@@ -178,11 +172,10 @@ def self_test():
         assert on_sheet(pictures) == {f"{stem}-run": stem for stem in ("97_model_trainer_1", "98_model_trainer_1")}
         assert on_sheet({"a-x": Path("x/1_m_trainer_1.png"), "a-y": Path("y/1_m_trainer_1.png")}) == {"a-x": "a-x", "a-y": "a-y"}
         for name, shows in (("98_model_trainer_1", True), ("96_model_trainer_1", False)):
-            shutil.copy(out / "a/97_model_trainer_1-run.png", changed_one)
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
-                compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "a")), out, {(name, "a"): "eyes ok"})
-            sheets = Image.open(out / "sheet-1.png")
+                compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "a")), Path(tmp, name), {(name, "a"): "eyes ok"})
+            sheets = Image.open(Path(tmp, name, "sheet-1.png"))
             assert (name in said.getvalue()) != shows, said.getvalue()
             shown = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, WIDE:2 * WIDE]
             other = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, 4 * WIDE:5 * WIDE]

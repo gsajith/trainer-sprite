@@ -8,7 +8,7 @@ Say "unchanged" only after this. No model calls.
   uv run same_as_main.py --raw DIR [--raw DIR] [--ref origin/main] [--out DIR] [--jobs 3]
       with the standard, light and full presets. Takes the pictures in DIR itself and in every raw/
       or hard/ folder under it, in the hard/ beside it, and the *-raw.png the dev server saved, each
-      content once. Fetch first: --ref is what git has here. --out keeps the sprites in DIR/main/<preset> and DIR/branch/<preset>
+      content once. Fetch first: --ref is what git has here. --out, a new or empty folder, keeps the sprites in DIR/main/<preset> and DIR/branch/<preset>
       (lost_tint.py and lost_colors.py read them). --jobs runs that many of the 6 cleanups at once,
       two for each preset. 441 pictures took 8.5 minutes with 3 on a busy Mac. One cleanup already
       uses every core, so 31 pictures took as long with 3 as with 1: about half a minute
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from folders import outside_repo, refuses_repo, with_hard
+from folders import new_folder, outside_repo, refuses_repo, with_hard
 
 HERE = Path(__file__).resolve().parent
 PRESETS = {"standard": [], "light": ["--light"], "full": ["--full"]}
@@ -90,13 +90,12 @@ def differing(one, other):
 
 def compare(old, new, pictures, out, jobs=1):
     """A line per picture and preset whose sprite differs between the two script folders. old and new hold clean.py."""
+    new_folder(out)
     lines = []
     with tempfile.TemporaryDirectory() as raw:
         for name, file in pictures.items():
             shutil.copy(file, Path(raw, f"{name}.png"))
         runs = [(scripts, Path(raw), out / side / preset, PRESETS[preset]) for preset in PRESETS for side, scripts in (("main", old), ("branch", new))]
-        for *_, into, _ in runs:
-            shutil.rmtree(into, ignore_errors=True)  # or an earlier run's checks.json would pass for this one's
         with ThreadPoolExecutor(jobs) as pool:
             list(pool.map(lambda run: cleaned(*run), runs))
         for preset in PRESETS:
@@ -143,7 +142,12 @@ def self_test():
         assert code.count(line) == 1, "the line this test changes has moved"
         (changed / "clean.py").write_text(code.replace(line, "    sprite[sprite.shape[0] // 2] = 0\n" + line))
         assert compare(HERE, HERE, pictures, tmp / "out") == []
-        lines = compare(HERE, changed, pictures, tmp / "out", jobs=3)  # over the first run's sprites
+        try:
+            compare(HERE, changed, pictures, own)
+            raise AssertionError("wrote into a folder of raw pictures")
+        except SystemExit as stopped:
+            assert "another --out" in str(stopped) and not (own / "main").exists(), stopped
+        lines = compare(HERE, changed, pictures, tmp / "again", jobs=3)
         assert len(lines) == len(pictures) * len(PRESETS) and all(line.endswith("pixels") for line in lines), lines
         assert (main_scripts("HEAD", tmp / "head") / "clean.py").is_file()
     print("ok")
