@@ -5,12 +5,12 @@
 """Turn raw model images into true low-resolution sprites.
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
-      writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height is outside its limits
+      writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
   uv run clean.py --self-test
-      checks the steps on synthetic sprites
+      checks the steps on synthetic figures
 
-Order matters: key, find the grid, rebuild cells, fit the height, then cut colors. Nothing
-interpolates, because every blended pixel would become a color of its own.
+Order matters: key, lay one uniform grid over the figure, pick a shade per cell, then cut colors.
+Nothing interpolates, because every blended pixel would become a color of its own.
 """
 import argparse, json
 from concurrent.futures import ProcessPoolExecutor
@@ -21,14 +21,20 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-MAX_STRETCH = 1.24
+MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
+SHADES = 64  # shades the raw figure is read in before cells vote
+ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
+RARITY = 0.5  # 0 is a plain majority vote; higher keeps more small marks, and more noise
+TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+STARTS = (0, 0.25, 0.5, 0.75)  # how far into its first cell the figure may start
+EDGE = 2  # pixels next to the background, blended with its color
 
 
 class Canvas(NamedTuple):
     width: int
     height: int
     feet: int  # lowest figure row
-    fit: tuple[int, int]  # most columns, and the rows every resized figure aims for
+    fit: tuple[int, int]  # most columns and rows a figure may fill
     limits: tuple[int, int]  # fewest and most rows that pass
 
 
@@ -50,6 +56,9 @@ def key_background(rgb):
     r, g, b = key
     asked_for = min(r, b) - g > 90 or g - max(r, b) > 90
     near = dist < (90 if asked_for else 28)
+    if asked_for:  # blends of the key and the outline are further off, but keep its tint
+        red, green, blue = np.moveaxis(rgb.astype(int), 2, 0)
+        near |= (np.minimum(red, blue) - green if g < r else green - np.maximum(red, blue)) > TINT
     if not asked_for:
         labels, _ = ndimage.label(near)
         edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
@@ -65,145 +74,58 @@ def key_background(rgb):
     return ~near & keep, key, flat, others
 
 
-def edge_strength(rgb, mask, axis):
-    a = np.where(mask[..., None], rgb, 0).astype(int)
-    d = np.abs(np.diff(a, axis=axis)).max(axis=2)
-    return d if axis == 0 else d.T
-
-
-def cell_size(rgb, mask):
-    """Cell size in image pixels, fractional, and how clear it is from 0 to 1.
-
-    Models let the grid drift across an image, so one global comb fails. Distances between
-    neighboring edges are local: they cluster near 1, 2, 3 cells whatever the drift.
-    """
-    gaps = []
-    for axis in (0, 1):
-        d = edge_strength(rgb, mask, axis)
-        pad = np.pad(d, ((1, 1), (0, 0)))
-        peak = (d > 40) & (d >= pad[:-2]) & (d > pad[2:])
-        for line in peak.T[::3]:
-            gaps.append(np.diff(np.where(line)[0]))
-    gaps = np.concatenate(gaps)
-    counts = np.bincount(gaps[(gaps >= 4) & (gaps <= 120)], minlength=121).astype(float)
-    dist = np.arange(121)
-    sizes = np.arange(5, 40, 0.02)
-    scores = []
-    for c in sizes:
-        w = counts * (dist > 0.6 * c) * (dist < 3.5 * c)  # shorter gaps count as misses below
-        scores.append((w * np.cos(2 * np.pi * dist / c)).sum() / counts.sum()
-                      - 0.5 * counts[dist <= 0.6 * c].sum() / counts.sum())
-    i = int(np.argmax(scores))
-    return float(sizes[i]), float(scores[i])
-
-
-def grid_lines(profile, lo, hi, cell):
-    """Cut positions from lo to hi that sit on edges and stay close to one cell apart."""
-    n = hi - lo + 1
-    strength = np.zeros(n)
-    inside = profile[max(lo - 1, 0):hi]
-    strength[-len(inside):] = inside
-    strength = ndimage.maximum_filter1d(strength, 3) * 0.5 + strength * 0.5
-    strength /= np.percentile(strength[strength > 0], 95)
-    steps = np.arange(max(2, round(cell * 0.7)), round(cell * 1.3) + 1)
-    penalty = 4 * ((steps - cell) / cell) ** 2
-    slack = int(cell * 0.4)  # the first and last cells may be cut short by the mask edge
-    best = np.full(n, -np.inf)
-    back = np.full(n, -1)
-    best[:slack + 1] = strength[:slack + 1]
-    for i in range(int(steps[0]), n):
-        ok = steps <= i
-        cand = best[i - steps[ok]] - penalty[ok] - 0.35
-        j = int(np.argmax(cand))
-        if cand[j] + min(strength[i], 1.0) > best[i]:
-            best[i] = cand[j] + min(strength[i], 1.0)
-            back[i] = i - steps[ok][j]
-    i = n - 1 - slack + int(np.argmax(best[n - 1 - slack:]))
-    lines = [i]
-    while back[i] >= 0:
-        i = int(back[i])
-        lines.append(i)
-    return lo + np.array(lines[::-1])
-
-
-def majority(colors, mask, row_edges, col_edges):
-    """One pixel per cell: its most common color, or transparent when mostly background."""
-    h, w = len(row_edges) - 1, len(col_edges) - 1
-    out = np.zeros((h, w, 4), np.uint8)
-    for r in range(h):
-        for c in range(w):
-            box = np.s_[row_edges[r]:row_edges[r + 1], col_edges[c]:col_edges[c + 1]]
-            m = mask[box]
-            if m.size == 0 or m.mean() <= 0.5:
-                continue
-            px = colors[box][m]
-            # Group near-equal shades, then take the median of the biggest group.
-            code = (px >> 4).astype(int) @ [256, 16, 1]
-            values, counts = np.unique(code, return_counts=True)
-            out[r, c, :3] = np.median(px[code == values[counts.argmax()]], axis=0)
-            out[r, c, 3] = 255
-    return out
-
-
-def rebuild(rgb, mask):
-    ys, xs = np.where(mask)
-    cell, score = cell_size(rgb, mask)
-    rows = grid_lines(edge_strength(rgb, mask, 0).clip(0, 80).sum(1), ys.min(), ys.max() + 1, cell)
-    cols = grid_lines(edge_strength(rgb, mask, 1).clip(0, 80).sum(1), xs.min(), xs.max() + 1, cell)
-    return crop(majority(rgb, mask, rows, cols)), cell, score
-
-
 def crop(rgba):
     ys, xs = np.where(rgba[..., 3] > 0)
     return rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
-def line_costs(px):
-    """How much each row but the first differs from the row above."""
-    return np.abs(px[1:] - px[:-1]).max(axis=2).sum(axis=1) + 60.0
+def shrink(rgb, mask, fit):
+    """The figure on square cells of one size, so it keeps its proportions. One shade per cell.
 
-
-def drop_lines(rgba, count):
-    """Drop the rows that differ least from the row above, spread out over the figure.
-
-    Unlike a majority pass, this keeps marks one cell wide, such as eyes and glasses.
+    The grid may start part of a cell off the figure's corner. Of the positions that keep the
+    proportions, the one that lines up best with the picture's small marks is used.
     """
-    rows = list(range(len(rgba)))
-    px = rgba.astype(int)
-    cut = np.zeros(len(rgba))  # how many cuts were made near each row
-    for _ in range(count):
-        i = 1 + int(np.argmin(line_costs(px[rows]) * (1 + cut[rows][1:])))
-        row = rows.pop(i)
-        cut[max(row - 3, 0):row + 4] += 1
-    return rgba[rows]
+    ys, xs = np.where(mask)
+    box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    rgb, mask = rgb[box], mask[box]
+    height, width = mask.shape
+    size = max(height / fit[1], width / fit[0])
+
+    read = Image.fromarray(rgb[mask][None]).quantize(SHADES, method=Image.Quantize.MEDIANCUT, kmeans=2,
+                                                     dither=Image.Dither.NONE)
+    palette = np.array(read.getpalette()).reshape(-1, 3)
+    shade = np.asarray(read)[0]
+    alike = np.exp(-((palette[:, None] - palette[None]) ** 2).sum(axis=2) / ALIKE ** 2)
+    inner = ndimage.binary_erosion(np.pad(mask, 1), iterations=EDGE)[1:-1, 1:-1][mask]
+    votes = np.where(inner, 1, 0.01)
+
+    grids = [lay_grid(mask, shade, votes, palette, alike, size, y, x) for y in STARTS for x in STARTS]
+    grids = [(fig, detail) for fig, detail in grids if fig.shape[0] <= fit[1] and fig.shape[1] <= fit[0]]
+    closest = min(abs(ratio_error(fig, mask)) for fig, _ in grids)
+    return max((g for g in grids if abs(ratio_error(g[0], mask)) <= max(closest, MAX_RATIO_ERROR / 2)),
+               key=lambda g: g[1])[0]
 
 
-def repeat_lines(rgba, count):
-    """The reverse of drop_lines: double the rows that differ least from the row above."""
-    cost = line_costs(rgba.astype(int))
-    near = np.zeros(len(rgba))  # how many repeats were made near each row
-    times = np.ones(len(rgba), int)
-    for _ in range(count):
-        row = 1 + int(np.argmin(np.where(times[1:] > 1, np.inf, cost * (1 + near[1:]))))
-        times[row] = 2
-        near[max(row - 3, 0):row + 4] += 1
-    return rgba.repeat(times, axis=0)
+def lay_grid(mask, shade, votes, palette, alike, size, start_y, start_x):
+    """One sprite from cells of the given size, and how well its cells line up with small marks."""
+    rows, cols = ((np.arange(n) / size + start).astype(int) for n, start in zip(mask.shape, (start_y, start_x)))
+    h, w, n = rows[-1] + 1, cols[-1] + 1, len(palette)
+    cell = (rows[:, None] * w + cols)[mask]
+    votes = np.bincount(cell * n + shade, votes, h * w * n).reshape(h, w, n)
 
+    # An eye covers less of its cell than the skin around it, so a plain majority loses it. Each
+    # shade's votes, shared with shades like it, are weighed against how common it is nearby.
+    nearby = ndimage.uniform_filter(votes, (5, 5, 1), mode="constant")
+    share = (nearby @ alike) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
+    share = np.maximum(share, 0.02)
+    votes = (votes @ alike) * (votes > 0)
+    best = (votes / share ** RARITY).argmax(axis=2)
 
-def both_ways(step, rgba, rows, cols):
-    return step(step(rgba, rows).swapaxes(0, 1), cols).swapaxes(0, 1)
-
-
-def fit(rgba, canvas):
-    """Resize a figure to its canvas. One too small to stretch keeps its drawn size."""
-    h, w = rgba.shape[:2]
-    max_width, height = canvas.fit
-    if h > height or w > max_width:
-        return reduce_to(rgba, height, max_width)
-    scale = min(height / h, max_width / w)
-    if height / h > MAX_STRETCH:
-        return rgba
-    return both_ways(repeat_lines, rgba, round(h * scale) - h, round(w * scale) - w)
+    solid = np.bincount(cell, minlength=h * w).reshape(h, w) > 0.5 * size * size
+    out = np.zeros((h, w, 4), np.uint8)
+    out[solid, :3] = palette[best[solid]]
+    out[solid, 3] = 255
+    return crop(out), np.take_along_axis(votes / share, best[..., None], 2)[solid].sum()
 
 
 def right_height(rgba, canvas):
@@ -211,31 +133,37 @@ def right_height(rgba, canvas):
     return fewest <= len(rgba) <= most
 
 
-def reduce_to(rgba, height, max_width):
-    """Shrink a figure that was drawn on a finer grid than the canvas allows."""
-    h, w = rgba.shape[:2]
-    scale = min(height / h, max_width / w)
-    nh, nw = max(1, round(h * scale)), max(1, round(w * scale))
-    if scale > 0.6:
-        return crop(both_ways(drop_lines, rgba, h - nh, w - nw))
-    # Work on an enlarged copy so that cells can cover fractions of a source pixel.
-    k = 12
-    big = rgba.repeat(k, 0).repeat(k, 1)
-    rows = np.round(np.linspace(0, h * k, nh + 1)).astype(int)
-    cols = np.round(np.linspace(0, w * k, nw + 1)).astype(int)
-    return crop(majority(big[..., :3], big[..., 3] > 0, rows, cols))
+def ratio_error(rgba, mask):
+    """How far the sprite's width / height is from the raw figure's, as a share of it."""
+    ys, xs = np.where(mask)
+    raw = (np.ptp(xs) + 1) / (np.ptp(ys) + 1)
+    return rgba.shape[1] / rgba.shape[0] / raw - 1
 
 
-def quantise(rgba, colors=15):
-    """At most 15 colors, each channel on the console's 5-bit steps, alpha on or off."""
+def reduce_colors(rgba, colors=15):
+    """At most 15 colors, each channel on the console's 5-bit steps, alpha on or off.
+
+    Merges the two closest colors until few enough are left. A color weighs the fourth root of its
+    pixel count, so a few eye whites outlast one of many near-equal shades of cloth.
+    """
     opaque = rgba[..., 3] > 0
-    px = rgba[opaque][:, :3]
-    q = Image.fromarray(px[None]).quantize(colors, method=Image.Quantize.MEDIANCUT, kmeans=3,
-                                           dither=Image.Dither.NONE).convert("RGB")
-    five = (np.asarray(q)[0].astype(int) * 31 + 127) // 255
-    out = rgba.copy()
-    out[opaque, :3] = five * 255 // 31
-    out[~opaque] = 0
+    palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
+    palette, weight, target = palette.astype(float), counts ** 0.25, np.arange(len(palette))
+    alive = list(range(len(palette)))
+    while len(alive) > colors:
+        p, w = palette[alive], weight[alive]
+        cost = ((p[:, None] - p[None]) ** 2).sum(axis=2) * (w[:, None] * w / (w[:, None] + w))
+        np.fill_diagonal(cost, np.inf)
+        keep, gone = (alive[i] for i in np.unravel_index(cost.argmin(), cost.shape))
+        total = weight[keep] + weight[gone]
+        palette[keep] = (palette[keep] * weight[keep] + palette[gone] * weight[gone]) / total
+        weight[keep] = total
+        target[target == gone] = keep
+        alive.remove(gone)
+    five = np.round(palette * 31 / 255).astype(int)
+    out = np.zeros_like(rgba)
+    out[opaque, :3] = (five * 255 // 31)[target[index.reshape(-1)]]
+    out[opaque, 3] = 255
     return out
 
 
@@ -263,78 +191,130 @@ def save_indexed(rgba, path):
 def clean(path, kind, out):
     rgb = np.asarray(Image.open(path).convert("RGB"))
     mask, key, flat, others = key_background(rgb)
-    small, cell, score = rebuild(rgb, mask)
     canvas = CANVASES[kind]
-    fig = fit(small, canvas)
-    sprite = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
-    rows = np.where(mask.any(axis=1))[0]
+    fig = shrink(rgb, mask, canvas.fit)
+    sprite = place(reduce_colors(fig), canvas.width, canvas.height, canvas.feet)
+    rows, cols = (np.where(mask.any(axis=axis))[0] for axis in (1, 0))
+    error = ratio_error(fig, mask)
     return path.stem, {
         "raw_colors": len(np.unique(rgb.reshape(-1, 3), axis=0)),
         "key": "#%02X%02X%02X" % tuple(int(v) for v in key),
         "flat_border": round(flat, 3), "extra_regions": others,
-        "cell": round(cell, 2), "grid_score": round(score, 2),
+        "raw_box": [int(v) for v in (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)],
         "raw_height": round(float(rows[-1] - rows[0] + 1) / len(rgb), 4),  # share of the picture
-        "native_cells": [small.shape[1], small.shape[0]],
         "touches_edge": bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()),
-        "figure": [fig.shape[1], fig.shape[0]], "scale": round(fig.shape[0] / small.shape[0], 2),
-        "right_height": right_height(fig, canvas), "colors": save_indexed(sprite, out / f"{path.stem}.png"),
+        "figure": [fig.shape[1], fig.shape[0]], "right_height": right_height(fig, canvas),
+        "ratio_error": round(error, 4), "right_ratio": bool(abs(error) <= MAX_RATIO_ERROR),
+        "colors": save_indexed(sprite, out / f"{path.stem}.png"),
     }
 
 
-def draw(sprite, row_sizes, col_sizes, rng):
-    """Enlarge a sprite the way a model would, each cell its own size, with noise."""
-    big = sprite.repeat(row_sizes, axis=0).repeat(col_sizes, axis=1).astype(int)
-    return np.clip(big + rng.integers(-6, 7, big.shape), 0, 255).astype(np.uint8)
+SKIN, WHITE, BLACK, HAIR = (235, 180, 140), (250, 250, 250), (20, 20, 25), (90, 55, 35)
+
+
+def test_figure(cell, wide=30, tall=80):
+    """A person drawn on a grid of its own, finer than the sprite's: eyes, moustache, many blues."""
+    grid = np.zeros((tall, wide, 3), np.uint8)
+    grid[:] = HAIR
+    mid = wide // 2
+    grid[6:24, mid - 8:mid + 8] = SKIN
+    for x in (mid - 6, mid + 3):
+        grid[11:14, x:x + 3] = WHITE
+        grid[11:14, x + 1] = BLACK
+    grid[18:20, mid - 3:mid + 3] = BLACK
+    for y in range(24, tall):  # a run of close blues that competes for the 15 colors
+        grid[y, :] = (100 + y % 12 * 9, 140 + y % 9 * 8, 190 + y % 7 * 8)
+    rows, cols = (np.arange(int(n * cell)) * n // int(n * cell) for n in (tall, wide))
+    return grid[rows][:, cols]
+
+
+def near(px, color, by=40):
+    return (np.abs(px[..., :3].astype(int) - color).max(axis=-1) < by) & (px[..., 3] > 0)
 
 
 def self_test():
     rng = np.random.default_rng(1)
-    palette = np.array([[40, 40, 90], [200, 60, 40], [240, 200, 150], [30, 120, 60]], np.uint8)
-    figure = palette[rng.integers(0, 4, (32, 14))]
-
-    even = [np.diff(np.round(np.arange(n + 1) * 17.3).astype(int)) for n in (40, 24)]
-    drifting = [np.round(np.linspace(15, 20, n)).astype(int) for n in (40, 24)]
-    for background in ([255, 0, 255], [225, 140, 80]):
-        for sizes in (even, drifting):
-            # A patch in the background's own color, closed in by the figure, like skin on orange.
-            inner = figure.copy()
-            if background != [255, 0, 255]:
-                inner[9:14, 4:9] = palette[0]
-                inner[10:13, 5:8] = background
-            sprite = np.full((40, 24, 3), background, np.uint8)
-            sprite[4:36, 5:19] = inner
-            big = draw(sprite, *sizes, rng)
-            small, found, _ = rebuild(big, key_background(big)[0])
-            assert sizes is drifting or abs(found - 17.3) < 0.3, found
-            assert small.shape[:2] == (32, 14), small.shape
-            assert small[..., 3].all(), "a hole in the figure"
-            assert np.abs(small[..., :3].astype(int) - inner).max() < 10
-
-    # canvas, drawn height and width, fitted height and width, passes the check
     trainer, overworld = CANVASES["trainer"], CANVASES["overworld"]
+
+    def raw(figure, background):
+        h, w = figure.shape[:2]
+        big = np.full((h + 90, w + 90, 3), background, np.uint8)
+        big[40:40 + h, 50:50 + w] = figure
+        return np.clip(big.astype(int) + rng.integers(-6, 7, big.shape), 0, 255).astype(np.uint8)
+
+    for cell in (8.0, 9.3, 11.7):
+        for background in ((255, 0, 255), (225, 90, 30)):
+            figure = test_figure(cell)
+            if background != (255, 0, 255):  # a patch in the background's own color, like skin on orange
+                figure[-200:-150, 60:110] = background
+            big = raw(figure, background)
+            mask = key_background(big)[0]
+            fig = shrink(big, mask, trainer.fit)
+            assert fig.shape[0] in (75, 76) and abs(ratio_error(fig, mask)) < 0.03, fig.shape
+            assert fig[1:-1, 1:-1, 3].all(), "a hole in the figure"
+            done = reduce_colors(fig)
+            assert len(np.unique(done[done[..., 3] > 0], axis=0)) <= 15
+            half = done.shape[1] // 2
+            eyes = [near(side, WHITE) for side in (done[:22, :half], done[:22, half:])]
+            assert all(e.sum() >= 3 for e in eyes), "eye whites lost"
+            widths = [np.ptp(np.where(e)[1]) + 1 for e in eyes]
+            assert abs(widths[0] - widths[1]) <= 1, widths
+            assert near(done[15:21, half - 4:half + 4], BLACK).sum() >= 4, "moustache lost"
+
+    # An overworld figure drawn at twice the sprite's detail keeps two separate pupils.
+    face = np.full((58, 36, 3), HAIR, np.uint8)
+    face[14:30, 6:30] = SKIN
+    face[20:24, 11:13] = face[20:24, 23:25] = BLACK
+    big = raw(face.repeat(15, 0).repeat(15, 1), (255, 0, 255))
+    fig = shrink(big, key_background(big)[0], overworld.fit)
+    assert ndimage.label(near(fig[8:14, 4:14], BLACK))[1] == 2, "a pupil lost"
+
+    # Dark lenses drawn finer than the sprite keep a highlight of one drawn pixel each.
+    face = test_figure(1, 40, 104)
+    for x in (13, 23):
+        face[10:15, x:x + 6] = BLACK
+        face[12, x + 2] = WHITE
+    big = raw(face.repeat(9, 0).repeat(9, 1), (255, 0, 255))
+    done = reduce_colors(shrink(big, key_background(big)[0], trainer.fit))
+    assert ndimage.label(near(done[6:13], WHITE, 80))[1] == 2, "a highlight lost"
+
+    # A few eye whites outlast many shades of blue cloth.
+    cloth = np.full((60, 30, 4), 255, np.uint8)
+    cloth[..., :3] = np.array([(45 + y % 20 * 9, 65 + y % 20 * 9, 178 + y % 20 * 3) for y in range(60)])[:, None]
+    cloth[5, 10:13, :3] = WHITE
+    assert near(reduce_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
+
+    # Where the background blends into the outline, its tint goes. Any other blend hardly votes.
+    for background, blend in (((255, 0, 255), (110, 10, 110)), ((225, 90, 30), (120, 55, 28))):
+        ringed = np.full((916, 316, 3), blend, np.uint8)
+        ringed[EDGE:-EDGE, EDGE:-EDGE] = BLACK
+        big = raw(ringed, background)
+        mask = key_background(big)[0]
+        assert background[2] < 255 or mask.sum() == (916 - 2 * EDGE) * (316 - 2 * EDGE), "tinted edge kept"
+        fig = shrink(big, mask, trainer.fit)
+        assert near(fig, BLACK, 20)[fig[..., 3] > 0].all(), "background color at the edge"
+
+    # One column of a narrow figure is most of the allowed error, so the grid has to mind the width.
+    for width in range(270, 420, 10):
+        rgb = rng.integers(0, 256, (29, width // 10, 3), np.uint8).repeat(30, 0).repeat(10, 1)
+        mask = np.ones(rgb.shape[:2], bool)
+        assert abs(ratio_error(shrink(rgb, mask, overworld.fit), mask)) <= MAX_RATIO_ERROR, width
+
+    # canvas, raw height and width in pixels, fitted height and width, height passes
     for canvas, drawn, fitted, passes in [
-        (trainer, (134, 63), (76, 36), True), (trainer, (90, 44), (76, 37), True),
-        (trainer, (76, 40), (76, 40), True), (trainer, (62, 34), (76, 42), True),
-        (trainer, (61, 34), (61, 34), False), (trainer, (80, 90), (69, 78), True),
-        (trainer, (80, 95), (66, 78), False),
-        (overworld, (58, 40), (29, 20), True), (overworld, (35, 22), (29, 18), True),
-        (overworld, (29, 18), (29, 18), True), (overworld, (24, 16), (29, 19), True),
-        (overworld, (23, 16), (23, 16), False), (overworld, (30, 40), (22, 30), False),
+        (trainer, (912, 456), (76, 38), True), (trainer, (500, 250), (76, 38), True),
+        (trainer, (800, 900), (69, 78), True), (trainer, (700, 900), (61, 78), False),
+        (overworld, (870, 540), (29, 18), True), (overworld, (600, 800), (23, 30), False),
     ]:
-        drawing = np.full((*drawn, 4), 255, np.uint8)
-        drawing[..., :3] = palette[rng.integers(0, 4, drawn)]
-        fig = fit(drawing, canvas)
-        assert fig.shape[:2] == fitted, (drawn, fig.shape)
+        rgb = np.full((*drawn, 3), SKIN, np.uint8)
+        fig = shrink(rgb, np.ones(drawn, bool), canvas.fit)
+        # The grid can start inside a cell, which adds or drops a row.
+        assert fig.shape[1] == fitted[1] and abs(fig.shape[0] - fitted[0]) <= 1, (drawn, fig.shape)
         assert right_height(fig, canvas) == passes, drawn
-        placed = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
+        placed = place(reduce_colors(fig), canvas.width, canvas.height, canvas.feet)
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
-
-    # Stretching repeats plain rows, never a mark one cell tall.
-    face = np.full((62, 30, 4), 255, np.uint8)
-    face[20, 10:20, :3] = 0
-    assert (fit(face, trainer)[..., 0] == 0).any(axis=1).sum() == 1
     print("ok")
 
 
@@ -360,8 +340,9 @@ if __name__ == "__main__":
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
         (args.out / "checks.json").write_text(json.dumps(results, indent=1))
         for stem, c in results.items():
-            print(stem, c["key"], c["cell"], c["grid_score"], c["native_cells"], c["extra_regions"],
+            print(stem, c["key"], c["figure"], f"{c['ratio_error']:+.1%}", c["extra_regions"],
                   *("EDGE" for _ in [0] if c["touches_edge"]))
-        wrong = [f"{stem}: {c['figure'][1]} rows" for stem, c in results.items() if not c["right_height"]]
+        wrong = [f"{stem}: {c['figure'][1]} rows, proportions {c['ratio_error']:+.1%}"
+                 for stem, c in results.items() if not (c["right_height"] and c["right_ratio"])]
         if wrong:
-            raise SystemExit("\n".join(["Height outside the limits:", *wrong]))
+            raise SystemExit("\n".join(["Height or proportions outside the limits:", *wrong]))
