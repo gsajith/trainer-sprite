@@ -12,9 +12,11 @@
 --examples holds trainer/trainer-sheet-80.png and overworld/overworld-sheet-32.png.
 
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
-successful line is skipped, so a stopped run can be started again without paying twice.
+successful line is skipped, so a stopped run can be started again without paying twice. Each call is
+also written to DIR/started.jsonl before it is sent: one with no result there, because the run was
+killed, counts against the limit at the most it could cost. Don't run two at once on one --out.
 """
-import argparse, base64, io, json, math, os, re, struct, tempfile, threading, time, zlib
+import argparse, base64, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -76,15 +78,27 @@ def key_of(call):
     return call["photo"], call["type"], call["model"], call["try"]
 
 
-def hold(key):
-    """Set aside the most this call could cost, or say no when that could pass the limit."""
+def hold(key, again=False):
+    """Set aside the most this call could cost and return an id for it. None means don't call:
+    it could pass the limit, is already running, or has worked before (unless again is set).
+    """
     most = IMAGE_MODELS.get(key[2], MOST_PER_TRAITS_CALL)
     with lock:
+        if key in held or not again and any(key_of(c) == key and c["status"] == 200 for c in calls):
+            return None
         if spent() + sum(held.values()) + most > STOP_USD:
             print("SPEND LIMIT, not calling", *key, flush=True)
-            return False
+            return None
         held[key] = most
-        return True
+        call = {"id": uuid.uuid4().hex, **dict(zip(("photo", "type", "model", "try"), key))}
+        with (args.out / "started.jsonl").open("a") as f:
+            f.write(json.dumps(call) + "\n")
+        return call["id"]
+
+
+def read_log(name):
+    log = args.out / name
+    return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 
 def record(row):
@@ -165,10 +179,11 @@ def traits_for(name, photo):
     cache = args.out / f"traits-{name}.json"
     if cache.exists():
         return json.loads(cache.read_text())
-    if not hold((name, "traits", VISION_MODEL, 1)):
+    # Again: a reply we couldn't read as a trait list has a successful line too.
+    if not (call_id := hold((name, "traits", VISION_MODEL, 1), again=True)):
         raise SystemExit("no money left for a trait list")
     status, data, seconds = chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo)
-    record({"photo": name, "type": "traits", "model": VISION_MODEL, "try": 1, "prompt": f"traits.{TRAITS_VERSION}", "size": "",
+    record({"id": call_id, "photo": name, "type": "traits", "model": VISION_MODEL, "try": 1, "prompt": f"traits.{TRAITS_VERSION}", "size": "",
             "status": status, "cost_usd": find_cost(data), "seconds": seconds,
             "error": "" if status == 200 else json.dumps(data)[:400]})
     text = data["choices"][0]["message"]["content"]
@@ -218,15 +233,12 @@ def picture_in(data):
 def run_job(job):
     model, name, kind, photo, sheet, prompt, n = job
     key = (name, kind, model, n)
-    with lock:
-        if any(key_of(c) == key and c["status"] == 200 for c in calls):
-            return
-    if not hold(key):
+    if not (call_id := hold(key)):
         return
     status, data, seconds = image_call(model, prompt, photo, sheet)
     im = picture_in(data)
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
-    record({"photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION}",
+    record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION}",
             "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
             "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
             "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
@@ -238,8 +250,9 @@ def run_job(job):
 
 def run():
     (args.out / "raw").mkdir(parents=True, exist_ok=True)
-    log = args.out / "calls.jsonl"
-    calls[:] = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    calls[:] = read_log("calls.jsonl")
+    finished = {c.get("id") for c in calls}
+    calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
     sheets = {(kind, model): example_sheet(args.examples / SHEETS[kind], times, (kind, model) in ONE_ROW)
               for (kind, model), times in SCALE.items()}
     jobs = []
@@ -320,6 +333,20 @@ def self_test():
         assert len(sent) == 36
         run()
         assert len(sent) == 36, "paid twice for a call that worked"
+
+        # A model named twice is still paid for once.
+        sent.clear()
+        args.out, args.model = Path(tmp) / "twice", ["meta/muse-image-2.0"] * 4
+        run()
+        assert len(sent) == 12, len(sent)
+        # Calls cut off by a killed run count at the most they could cost, and are made again.
+        rows = (args.out / "calls.jsonl").read_text().splitlines()
+        lost = [row for row in rows if json.loads(row)["type"] != "traits"][:3]
+        (args.out / "calls.jsonl").write_text("".join(row + "\n" for row in rows if row not in lost))
+        sent.clear()
+        run()
+        assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 11 * 0.02, 3), (len(sent), spent())
+        args.model = None
 
         # 192 calls would cost $19. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
