@@ -423,6 +423,8 @@ def choose(apart, count):
     n = len(apart)
     if count <= n:
         return np.arange(n) if count == n else group(apart, count)
+    if count > 2 * n:  # more repeats than lines
+        return spread(count, n)
     alone = np.minimum(np.append(np.inf, np.diagonal(apart, 1)), np.append(np.diagonal(apart, 1), np.inf))
     stretches = np.array_split(np.arange(n), count - n)
     return np.sort(np.append(np.arange(n), [part[alone[part].argmin()] for part in stretches]))

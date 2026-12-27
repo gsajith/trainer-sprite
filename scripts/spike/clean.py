@@ -334,6 +334,10 @@ def trainer_test():
         # The bag stays on its side, and nothing is mirrored over.
         red = near(done, (220, 60, 50), 90) & (done[..., 1] < 100)
         assert red[:, mid:].sum() > 20 and not red[:, :mid].any(), (case, "bag lost or mirrored")
+    # A figure drawn in fewer than half the rows a trainer needs has each row repeated.
+    cells, solid = (part[::2] for part in trainer_figure(60))
+    small, kept = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
+    assert len(small) == canvas.limits[0] and set(kept) == set(range(30)), kept
 
 
 def style_test():
