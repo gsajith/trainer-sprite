@@ -12,11 +12,11 @@ export const metadata: Metadata = { title: "Cleanup" };
 export default async function CleanupPage({ searchParams }: { searchParams: Promise<{ picture?: string }> }) {
   await connection();
   if (!spriteFolder()) notFound();
-  const { picture } = await searchParams;
+  const [{ picture }, pictures, saved] = await Promise.all([searchParams, rawPictures(), favourites()]);
   return (
     <main className={styles.page}>
       <h1>Cleanup</h1>
-      <Tuner start={await rawPictures()} favourites={await favourites()} asked={picture} />
+      <Tuner start={pictures} favourites={saved} asked={picture} />
     </main>
   );
 }
