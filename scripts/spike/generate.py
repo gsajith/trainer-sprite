@@ -195,7 +195,7 @@ def mannequin(folder, kind, key):
 def find_cost(obj):
     """Metadata sits in different places per endpoint, so look for the gateway block anywhere.
 
-    None when there is no usable number above 0: charge() then counts the most the call could cost.
+    None when there is no usable number: charge() then counts the most the call could cost.
     """
     if isinstance(obj, dict):
         gw = obj.get("gateway")
@@ -204,7 +204,7 @@ def find_cost(obj):
                 cost = float(gw.get("gatewayCost") or gw["cost"])
             except (TypeError, ValueError):
                 return None
-            return cost if math.isfinite(cost) and cost > 0 else None
+            return cost if math.isfinite(cost) and cost >= 0 else None
         obj = list(obj.values())
     if isinstance(obj, list):
         for v in obj:
