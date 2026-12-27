@@ -11,7 +11,8 @@
 The local model is asked for magenta or green and draws its own shade of it, a pinker magenta mostly. The distance rule
 of clean.py then takes skin and beige with the background. So here the background goes by its tint: how far red and blue
 lie over green, or green over the other two, as a share of the border's own tint. The figure then loses what tint it has,
-so clean.py, which finds the background by the exact key, takes nothing off it.
+so clean.py, which finds the background by the exact key, takes nothing off it. Clothes near the key's own hue
+keep their shape and turn grey, which is why pink and purple ones are drawn on green.
 """
 import argparse, json, tempfile
 from pathlib import Path
@@ -132,7 +133,7 @@ def self_test():
             assert (there == whole).all(), (green, int((there != whole).sum()))
             assert np.abs(out[coat + 20, edge + 90].astype(int) - (120, 25, 25 if not green else 40)).max() <= 15, out[coat + 20, edge + 90]
 
-            # Cloth of half the key's tint stays, up to the outline and in its own shade, though it is far more than a dot.
+            # Cloth of half the key's tint stays up to the outline, though it is far more than a dot. It turns grey, not a neighbour's color.
             dressed = clean_one.copy()
             cloth_at = np.zeros_like(whole)
             cloth_at[coat - 10 * size:coat, edge:edge + 160] = True
