@@ -1,5 +1,5 @@
 {
-  "K": { "sees": "cut-out person on a key color", "cut_out": true, "on_key": true, "adapter_strength": 0.8, "start": "4.5", "redraw": 0.94 },
+  "K": { "sees": "cut-out person on a key color", "cut_out": true, "on_key": true, "adapter_strength": 0.8, "start": "4.5", "redraw": 0.9 },
   "J": { "sees": "cut-out person", "cut_out": true, "on_key": false, "adapter_strength": 0.8, "start": "4.5", "redraw": 0.97 },
   "I": { "sees": "cut-out person", "cut_out": true, "on_key": false, "adapter_strength": 0.8, "start": null, "redraw": 0.85 },
   "H": { "sees": "cut-out person", "cut_out": true, "on_key": false, "adapter_strength": 0.55, "start": null, "redraw": 0.85 },
