@@ -1049,6 +1049,11 @@ def self_test():
     cloth[5, 10:13, :3] = WHITE
     assert near(fewest_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
 
+    # Of black, a little grey and white, grey is the best single color. For two, black and white are, so the grey goes again.
+    three = np.full((60, 30, 4), 255, np.uint8)
+    three[:28, :, :3], three[28:32, :, :3] = 0, 120
+    assert (fewest_colors(three, 2, together=True)[[5, 55], 5, :3] == [[0] * 3, [255] * 3]).all(), "a color chosen early stayed"
+
     # canvas, rows and columns of the figure, height passes
     for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (75, 40), False),
                                  (CANVASES["overworld"], (29, 18), True), (CANVASES["overworld"], (23, 30), False)):
