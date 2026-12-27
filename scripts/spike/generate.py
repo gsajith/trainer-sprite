@@ -55,6 +55,7 @@ SIZE = "1024x1024"
 STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
 UNPRICED = 3  # calls to try for a model's price before it is stopped
+TIMEOUT = 400  # seconds to wait for one call
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
@@ -164,17 +165,28 @@ def shrink(path):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def png(im):
+def png_bytes(im):
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    return buf.getvalue()
 
 
-def pair_sheet(folder, kind, times, key):
-    """Each pair side by side, the photo and then its sprite enlarged with square pixels, on the key color."""
+def png(im):
+    return "data:image/png;base64," + base64.b64encode(png_bytes(im)).decode()
+
+
+def on_key(im, key):
+    """The picture as sent, with the key color where it is clear."""
+    page = Image.new("RGB", im.size, key)
+    page.paste(im, (0, 0), im)
+    return png(page)
+
+
+def pair_sheet(folder, kind, times):
+    """Each pair side by side, the photo and then its sprite enlarged with square pixels, on clear."""
     (wide, tall), rows = PAIR_CELL[kind], PAIRS[kind]
     step, row = (wide + tall) * times, tall * times
-    sheet = Image.new("RGB", (len(rows[0]) * step, len(rows) * row), key)
+    sheet = Image.new("RGBA", (len(rows[0]) * step, len(rows) * row))
     for down, numbers in enumerate(rows):
         for across, number in enumerate(numbers):
             [photo], [sprite] = (list(folder.glob(f"pair-{number}-*-{part}.*")) for part in ("photo", "sprite"))
@@ -182,17 +194,28 @@ def pair_sheet(folder, kind, times, key):
             sprite = Image.open(sprite).convert("RGBA").resize((row, row), Image.Resampling.NEAREST)
             sheet.paste(photo, (across * step, down * row))
             sheet.paste(sprite, (across * step + wide * times, down * row), sprite)
-    return png(sheet)
+    return sheet
 
 
-def mannequin(folder, kind, key):
-    """The grey figure in the picture we ask for: the same canvas, blocks and background."""
-    im = Image.open(folder / MANNEQUIN[kind]).convert("RGBA")
+def mannequin(im, kind):
+    """The grey figure in the picture we ask for, on clear: the same canvas and blocks."""
+    im = im.convert("RGBA")
     im = im.resize((im.width * BLOCK[kind], im.height * BLOCK[kind]), Image.Resampling.NEAREST)
     side = int(SIZE.split("x")[0])
-    picture = Image.new("RGB", (side, side), key)
+    picture = Image.new("RGBA", (side, side))
     picture.paste(im, ((side - im.width) // 2, (side - im.height) // 2), im)
-    return png(picture)
+    return picture
+
+
+def key_for(traits):
+    """The background color, one the clothes don't have."""
+    return GREEN if traits["pink_or_purple_clothing"] else MAGENTA
+
+
+def inputs(kind, model, photo, traits, sheet, grey):
+    """What image_call sends for one photo: the prompt and the three pictures. The site and the local test flow both use this."""
+    key = key_for(traits)
+    return build_prompt(kind, traits, model), (photo, on_key(sheet, key), on_key(grey, key))
 
 
 def find_cost(obj):
@@ -220,7 +243,7 @@ def post(path, body):
     start = time.time()
     headers = {"Authorization": f"Bearer {os.environ['AI_GATEWAY_TOKEN']}"}
     try:
-        r = requests.post(API + path, headers=headers, json=body, timeout=400)
+        r = requests.post(API + path, headers=headers, json=body, timeout=TIMEOUT)
         status, data = r.status_code, r.json()
     except requests.JSONDecodeError:
         status, data = r.status_code, {"error": r.text[:500]}
@@ -234,6 +257,15 @@ def chat(model, text, picture):
     return post("/chat/completions", {"model": model, "messages": [{"role": "user", "content": content}]})
 
 
+def ask_traits(photo):
+    return chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo)
+
+
+def read_traits(data):
+    """The trait list in a reply. A reply without one raises KeyError, TypeError, ValueError or IndexError."""
+    return json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+
+
 def traits_for(name, photo):
     cache = args.out / f"traits-{name}.json"
     if cache.exists():
@@ -241,12 +273,11 @@ def traits_for(name, photo):
     # Again: a reply we couldn't read as a trait list has a successful line too.
     if not (call_id := hold((name, "traits", VISION_MODEL, 1), again=True)):
         raise SystemExit(f"no trait list for photo {name}")
-    status, data, seconds = chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo)
+    status, data, seconds = ask_traits(photo)
     record({"id": call_id, "photo": name, "type": "traits", "model": VISION_MODEL, "try": 1, "prompt": f"traits.{TRAITS_VERSION}", "size": "",
             "status": status, "cost_usd": find_cost(data), "seconds": seconds,
             "error": "" if status == 200 else json.dumps(data)[:400]})
-    text = data["choices"][0]["message"]["content"]
-    traits = json.loads(re.search(r"\{.*\}", text, re.S)[0])
+    traits = read_traits(data)
     cache.write_text(json.dumps(traits, indent=2))
     return traits
 
@@ -344,12 +375,12 @@ def run():
 
     @functools.cache
     def sheet(kind, model, key):
-        return pair_sheet(args.examples / "pairs" / kind, kind, SCALE[kind, model], key)
+        return on_key(pair_sheet(args.examples / "pairs" / kind, kind, SCALE[kind, model]), key)
 
     for kind, model in SCALE:  # a missing example stops the run here, before anything is paid
         if kind in kinds:
             sheet(kind, model, MAGENTA)
-    grey = {(kind, key): mannequin(args.mannequins, kind, key) for kind in kinds for key in (MAGENTA, GREEN)}
+    grey = {(kind, key): on_key(mannequin(Image.open(args.mannequins / MANNEQUIN[kind]), kind), key) for kind in kinds for key in (MAGENTA, GREEN)}
     jobs = []
     for path in sorted(args.photos.glob("*.png")):
         name = path.name[:2]
@@ -357,7 +388,7 @@ def run():
             continue
         photo = shrink(path)
         traits = traits_for(name, photo)
-        key = GREEN if traits["pink_or_purple_clothing"] else MAGENTA
+        key = key_for(traits)
         for kind in kinds:
             for n in range(1, args.tries + 1):
                 jobs += [(model, name, kind, (photo, sheet(k, model, key), grey[kind, key]), build_prompt(kind, traits, model), n)

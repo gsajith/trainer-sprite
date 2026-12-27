@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow==13.0.0", "requests", "numpy==2.5.5", "scipy==1.18.1"]
+# dependencies = ["pillow==13.0.0", "requests==2.34.2", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """One sprite for the Match tab's test flow (lib/generator.ts runs this): photo and mannequin -> raw
 picture -> cleaned sprite, with the locked prompt, inputs and cleanup of generate.py and clean.py.
@@ -73,8 +73,10 @@ def draw(a, day):
         traits = g.traits_for(a.photo, photo)
     except (KeyError, TypeError, ValueError, IndexError):
         raise Stop(f"The trait list failed: {g.calls[-1]['error'] or 'no list in the reply'}")
+    sheet = g.pair_sheet(a.folder / "examples/pairs" / a.type, a.type, g.SCALE[a.type, a.model])
+    grey = g.mannequin(Image.open(a.folder / MANNEQUINS[a.type] / f"{a.mannequin}.png"), a.type)
     try:
-        prompt = g.build_prompt(a.type, traits, a.model)
+        prompt, pictures = g.inputs(a.type, a.model, photo, traits, sheet, grey)
     except KeyError as missing:
         # Not kept, or every later run of this photo would fail on it too.
         listed.unlink()
@@ -82,10 +84,6 @@ def draw(a, day):
         raise Stop(f"The trait list came back without {missing}. The next try asks for a new one.")
     shutil.copy(listed, home / "traits.json")
 
-    key = g.GREEN if traits["pink_or_purple_clothing"] else g.MAGENTA
-    g.MANNEQUIN[a.type] = f"{a.mannequin}.png"
-    pictures = (photo, g.pair_sheet(a.folder / "examples/pairs" / a.type, a.type, g.SCALE[a.type, a.model], key),
-                g.mannequin(a.folder / MANNEQUINS[a.type], a.type, key))
     before = [c for c in g.calls if c["model"] == a.model]
     if not g.billed(a.model) and sum(g.charge(c) > 0 for c in before) >= g.UNPRICED:
         raise Stop(f"{a.model} reported no price for {g.UNPRICED} calls today, so it is stopped until tomorrow.")
