@@ -60,6 +60,16 @@ Raw pictures, sprites and marks stay outside the repo, so these take folders and
 
 The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`. `bash scripts/self-tests.sh scripts/spike` runs every script's self-test, parses each file on the oldest Python its header allows and fails a constant assigned twice.
 
+## Finish step
+
+`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it. To judge a result by eye, run the same step on a picture file:
+
+```sh
+uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" --type trainer --out "<folder outside this repo>"
+```
+
+It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
+
 ## Test
 
 ```sh
@@ -83,7 +93,7 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 | --- | --- |
 | `DATABASE_URL` | The Match tab, `npm run migrate`, `scripts/load-reference-sprites.py` and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
-| `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
+| `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the key that lets the site call `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |

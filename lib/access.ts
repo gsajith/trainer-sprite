@@ -22,6 +22,9 @@ export function hasAccess(token: string | undefined): boolean {
   return isSetUp() && !!token && timingSafeEqual(keyed("token", token), keyed("token", accessToken()));
 }
 
+/** What our own server shows api/finish.py, which makes the same one. A new TYPESAFE_API_KEY changes it on both sides. */
+export const finishToken = () => keyed("finish", "server").toString("hex");
+
 /** A keyed hash of the visitor's address. IPv6 counts by its /64, which one visitor usually has whole. */
 export function visitorKey(headers: Headers): string {
   // Vercel sets this header itself, so a visitor can't choose it.

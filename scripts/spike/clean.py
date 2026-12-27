@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow", "numpy", "scipy"]
+# dependencies = ["pillow==13.0.0", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """Turn raw model images into true low-resolution sprites.
 
@@ -30,7 +30,7 @@ FACE_LARGER times the rows, and in the full cleanup the face loses lines last. A
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
 face.py hold those steps, and shade.py the shades and the outline.
 """
-import argparse, json, math
+import argparse, io, json, math
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,6 +57,10 @@ GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model dr
 NEAR_GREY, DULL = 0.16, (4, 18)
 FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
+
+
+class NoFigure(ValueError):
+    """Nothing is left of the picture once the background goes."""
 
 
 class Canvas(NamedTuple):
@@ -407,7 +411,7 @@ def place(rgba, width, height, feet_row, middle=None):
     return canvas
 
 
-def save_indexed(rgba, path):
+def save_indexed(rgba, file):
     """4-bit indexed PNG with the transparent color in slot 0."""
     opaque = rgba[..., 3] > 0
     palette, index = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True)
@@ -416,8 +420,7 @@ def save_indexed(rgba, path):
     img[opaque] = index.reshape(-1) + 1
     im = Image.fromarray(img, "P")
     im.putpalette([0, 0, 0, *palette.flatten().tolist()])
-    im.save(path, transparency=0, bits=4)
-    return len(palette)
+    im.save(file, "PNG", transparency=0, bits=4)
 
 
 def merge_near(rgba, distance):
@@ -439,11 +442,29 @@ def merge_near(rgba, distance):
 
 def clean(path, kind, out, settings=None):
     """One raw picture to a sprite in out, and what was found. Without settings, the standard cleanup."""
+    with Image.open(path) as image:
+        data, found = cleaned(image, kind, settings)
+    (out / f"{path.stem}.png").write_bytes(data)
+    return path.stem, found
+
+
+def opaque(image):
+    """In RGB. Clear parts become the background we ask models for, so key_background finds them."""
+    if not image.has_transparency_data:
+        return image.convert("RGB")
+    under = Image.new("RGBA", image.size, (255, 0, 255, 255))
+    return Image.alpha_composite(under, image.convert("RGBA")).convert("RGB")
+
+
+def cleaned(image, kind, settings=None):
+    """The sprite of an open picture as the bytes of a PNG, and what was found. It writes no file."""
     settings, canvas = usable(settings or preset("standard", kind), kind), CANVASES[kind]
-    rgb = np.asarray(Image.open(path).convert("RGB"))
+    rgb = np.asarray(opaque(image))
     mask, key, flat, others = key_background(rgb)
     if not settings["background"]:
         mask = np.ones(mask.shape, bool)
+    if not mask.any():
+        raise NoFigure("no figure in the picture")
     if settings["mirror"]:
         (fig, middle), skin, found = overworld(rgb, mask, settings)
     else:
@@ -455,13 +476,13 @@ def clean(path, kind, out, settings=None):
         middle = None  # off the canvas about its own middle, so the figure is centred
     # The feet go on their row, or lower when a figure needs the last rows of the canvas.
     sprite = place(fig, canvas.width, canvas.height, max(canvas.feet, tall - 1), middle) if fits else fig
-    file, colors = out / f"{path.stem}.png", len(np.unique(fig[fig[..., 3] > 0], axis=0))
+    file, colors = io.BytesIO(), len(np.unique(fig[fig[..., 3] > 0], axis=0))
     if settings["limit"] and colors <= 15:  # 4 bits have room for 15 and the transparent one
         save_indexed(sprite, file)
     else:
-        Image.fromarray(sprite).save(file)
+        Image.fromarray(sprite).save(file, "PNG")
     rows, cols = (np.where(mask.any(axis=axis))[0] for axis in (1, 0))
-    return path.stem, {
+    return file.getvalue(), {
         "raw_colors": len(np.unique(rgb.astype(np.uint32) @ np.array([1 << 16, 1 << 8, 1], np.uint32))),
         "key": "#%02X%02X%02X" % tuple(int(v) for v in key),
         "flat_border": round(flat, 3), "extra_regions": others,

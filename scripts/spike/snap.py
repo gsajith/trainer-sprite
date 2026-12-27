@@ -372,9 +372,12 @@ def lost(lines, weight=1.0):
     """What is lost where one line stands for another, for each pair. weight is per cell of a line."""
     clear = lines[..., 3] == 0
     color = lines[..., :3].astype(float)
-    apart = np.minimum(np.sqrt(((color[:, None] - color[None]) ** 2).sum(axis=3)), LOST)
-    apart = np.where(clear[:, None] != clear[None], LOST, np.where(clear[:, None] & clear[None], 0, apart))
-    return (apart * weight).sum(axis=2) / LOST
+    out = np.zeros((len(lines), len(lines)))
+    for i in range(len(lines)):  # not all pairs in one array: a finely drawn figure needs gigabytes for that
+        apart = np.minimum(np.sqrt(((color[i] - color) ** 2).sum(axis=2)), LOST)
+        apart = np.where(clear[i] != clear, LOST, np.where(clear[i] & clear, 0, apart))
+        out[i] = (apart * weight).sum(axis=1) / LOST
+    return out
 
 
 def group(apart, count, keep_whole=(), beside=False):

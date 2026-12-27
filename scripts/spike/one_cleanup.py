@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow", "numpy", "scipy"]
+# dependencies = ["pillow==13.0.0", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """One raw picture through the cleanup steps the /cleanup page has on (lib/cleanup.ts runs this). No model calls.
 

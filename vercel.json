@@ -2,5 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "npm run migrate && npm run build",
+  "functions": {
+    "api/finish.py": { "maxDuration": 60, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" }
+  },
   "git": { "deploymentEnabled": { "main": true, "**": false } }
 }

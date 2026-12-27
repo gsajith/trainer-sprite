@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow", "requests", "numpy", "scipy"]
+# dependencies = ["pillow==13.0.0", "requests", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """One sprite for the Match tab's test flow (lib/generator.ts runs this): photo and mannequin -> raw
 picture -> cleaned sprite, with the locked prompt, inputs and cleanup of generate.py and clean.py.
