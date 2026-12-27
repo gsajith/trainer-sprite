@@ -15,8 +15,11 @@ def outside_repo(text):
 def with_hard(folders):
     """The folders of raw pictures, and the hard/ beside each: drawings that showed a fault the test trainers don't
     show. Every sheet and count goes through this, so a new hard picture is in all of them."""
-    beside = (folder.resolve().parent / "hard" for folder in folders)
-    return list(dict.fromkeys([*folders, *(folder for folder in beside if folder.is_dir())]))
+    beside = [folder.resolve().parent / "hard" for folder in folders]
+    once = {}  # a folder may be given twice, or be the hard/ of another
+    for folder in [*folders, *(hard for hard in beside if hard.is_dir())]:
+        once.setdefault(folder.resolve(), folder)
+    return list(once.values())
 
 
 def refuses_repo(parser, *flags):

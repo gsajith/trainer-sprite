@@ -14,11 +14,11 @@ SWITCHES are those of clean.py, such as --b="--no-together --colors 15", and "" 
 "=", or a single switch is read as one of this script's. A folder works too: the sprites it holds, such as
 --a=DIR/main/standard --b=DIR/branch/standard from same_as_main.py --out DIR, with the same --raw as there.
 
-It takes the raw pictures same_as_main.py would, with the hard/ beside each folder, under the same names.
---marks shows the marks of count_marks.py's file under each sprite. There a picture goes by the name on the sheet
-and the cleanup is a or b. marks.md says what is ok. lost_colors.py says what its lines mean.
+It takes the raw pictures same_as_main.py would, with the hard/ beside each folder. The sprites get the same names as there.
+--marks shows the marks of count_marks.py's file under each sprite. There a picture goes by the name on the sheet, which
+is its file name as in count_marks.py, and the cleanup is a or b. marks.md says what is ok. lost_colors.py says what its lines mean.
 """
-import argparse, csv, shlex, shutil, tempfile
+import argparse, contextlib, csv, io, shlex, shutil, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -29,7 +29,7 @@ from clean import crop, drifting, key_background, opaque, trainer_figure
 from folders import outside_repo, refuses_repo
 from lost_colors import changed, described
 from pictures import words
-from same_as_main import HERE, cleaned, found
+from same_as_main import HERE, RUN_NAME, cleaned, found
 from sheets import GREY
 
 WIDE, TALL, FACE = 300, 340, 190  # a column, and the height of a sprite and of a face crop
@@ -92,8 +92,14 @@ def read_marks(file):
             for row in csv.DictReader(file)}
 
 
+def on_sheet(pictures):
+    """What each picture is called on the sheet and in the marks: its file name, or the longer one when two files share it."""
+    stems = [file.stem for file in pictures.values()]
+    return {name: file.stem if RUN_NAME.fullmatch(file.stem) and stems.count(file.stem) == 1 else name for name, file in pictures.items()}
+
+
 def compare(pictures, a, b, out, marks):
-    """Writes the sheets and returns a (name, identical, lines) per picture, in the order they are on them."""
+    """Writes the sheets and returns a (name on the sheet, identical, lines) per picture, in the order they are on them."""
     if any(said and Path(said).resolve() in ((out / "a").resolve(), (out / "b").resolve()) for said in (a, b)):
         raise SystemExit("--a or --b is a folder this run writes to: give another --out")
     names = list(pictures)
@@ -108,20 +114,22 @@ def compare(pictures, a, b, out, marks):
         rows.append((name, one, other, same, 0 if same else changed(one, other), lines))
     rows.sort(key=lambda row: (row[3], -row[4], row[0]))
 
-    blocks = []
+    blocks, called = [], on_sheet(pictures)
+    if unknown := sorted({picture for picture, _ in marks} - set(called.values())):
+        print(f"marks for pictures that are not here: {', '.join(unknown)}")
     for name, one, other, same, count, lines in rows:
         image = np.asarray(opaque(Image.open(pictures[name])))
         figure = crop(np.dstack([image, key_background(image)[0] * np.uint8(255)]))
-        heading = " ".join(filter(None, [f"{name}:", words(name)])).removesuffix(":")
+        heading = " ".join(filter(None, [f"{called[name]}:", words(name)])).removesuffix(":")
         state = "identical" if same else f"{count} pixels in another color"
-        blocks.append((f"{state}. {heading}", (figure, one, other), [marks.get((name, side), "") for side in "ab"], lines))
+        blocks.append((f"{state}. {heading}", (figure, one, other), [marks.get((called[name], side), "") for side in "ab"], lines))
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("sheet-*.png"):
         old.unlink()  # an earlier run may have had more pictures
     titles = ["raw", *(f"{side.upper()}: {said or 'standard'}"[-36:] for side, said in (("a", a), ("b", b)))]
     for start in range(0, len(blocks), EACH):
         sheet(blocks[start:start + EACH], titles).save(out / f"sheet-{start // EACH + 1}.png")
-    return [(name, same, lines) for name, *_, same, _, lines in rows]
+    return [(called[name], same, lines) for name, *_, same, _, lines in rows]
 
 
 def self_test():
@@ -145,8 +153,8 @@ def self_test():
                 raise AssertionError("would have written over the sprites it was given")
             except SystemExit as stopped:
                 assert "another --out" in str(stopped), stopped
-        rows = compare(pictures, "", "--no-whole", out, {("98_model_trainer_1-run", "a"): "eyes ok"})
-        assert [(name, same) for name, same, _ in rows] == [("98_model_trainer_1-run", False), ("97_model_trainer_1-run", True)], rows
+        rows = compare(pictures, "", "--no-whole", out, {})
+        assert [(name, same) for name, same, _ in rows] == [("98_model_trainer_1", False), ("97_model_trainer_1", True)], rows
         assert not rows[1][2] and [file.name for file in out.glob("sheet-*.png")] == ["sheet-1.png"], rows
         assert Image.open(out / "sheet-1.png").width == 6 * WIDE
 
@@ -159,13 +167,26 @@ def self_test():
         sprite[bag, :3] = 110
         Image.fromarray(sprite).save(changed_one)
         rows = compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "b")), out, {})
-        assert rows[0][0] == "97_model_trainer_1-run" and "to #6E6E6E" in rows[0][2][0] and rows[1][1], rows
+        assert rows[0][0] == "97_model_trainer_1" and "to #6E6E6E" in rows[0][2][0] and rows[1][1], rows
         changed_one.unlink()
         try:
             compare(pictures, "", str(Path(tmp, "b")), out, {})
             raise AssertionError("compared a sprite that isn't there")
         except SystemExit as stopped:
             assert "no sprite for 1 of 2" in str(stopped), stopped
+        # One marks file serves count_marks.py and the sheet: both go by the file name, unless two files share it.
+        assert on_sheet(pictures) == {f"{stem}-run": stem for stem in ("97_model_trainer_1", "98_model_trainer_1")}
+        assert on_sheet({"a-x": Path("x/1_m_trainer_1.png"), "a-y": Path("y/1_m_trainer_1.png")}) == {"a-x": "a-x", "a-y": "a-y"}
+        for name, shows in (("98_model_trainer_1", True), ("96_model_trainer_1", False)):
+            shutil.copy(out / "a/97_model_trainer_1-run.png", changed_one)
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                compare(pictures, str(Path(tmp, "a")), str(Path(tmp, "a")), out, {(name, "a"): "eyes ok"})
+            sheets = Image.open(out / "sheet-1.png")
+            assert (name in said.getvalue()) != shows, said.getvalue()
+            shown = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, WIDE:2 * WIDE]
+            other = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, 4 * WIDE:5 * WIDE]
+            assert ((shown != GREY).any() or (other != GREY).any()) == shows, (name, "the mark under the sprite")
     text = "picture,cleanup,tuned,eyes,mouth\nx,A,yes,ok,no\nx,b,yes,,ok\n"
     assert read_marks(text.splitlines()) == {("x", "a"): "eyes ok, mouth NO", ("x", "b"): "mouth ok"}
     print("ok")

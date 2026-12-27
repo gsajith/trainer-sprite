@@ -80,6 +80,7 @@ def self_test():
             Path(tmp, f"{name}.png").touch()
         found = unmarked(io.StringIO("picture,cleanup,eyes\na,old,ok\nb.png,old,\na,new,ok\nb,new,ok\nc,new,ok\n"), [Path(tmp, "raw")])
         assert found == ["old: no marks for c"], found
+        assert len(with_hard([Path(tmp, "raw"), Path(tmp, "raw/../hard")])) == 2, "a folder twice"
     print("ok")
 
 

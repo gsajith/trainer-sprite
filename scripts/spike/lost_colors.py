@@ -32,7 +32,7 @@ from pictures import named
 FAR = 0.09  # distance from which a color is another color. The next step of one shade is closer
 ALIKE = 0.14  # up to this distance two colors count as shades of one thing
 HUE = 1.5  # what a difference in hue counts against one in lightness: red goggles that turn brown are as light as before
-BLACK = 0.25  # lightness below which all colors look black
+BLACK = 0.25  # lightness below which every color counts as black, navy and dark brown too
 LEAST = 6  # pixels a patch needs. Fewer are eyes and mouths, which are marked by eye (marks.md)
 HEIGHTS = {"head": 0.3, "upper body": 0.56, "legs": 0.86, "feet": 1}  # where each part of a figure ends, of all rows
 FACE = (0.1, 0.27)  # rows of a trainer's face, of all rows. Above are hats, below collars
@@ -48,7 +48,7 @@ def oklab(colors):
     light = np.where(part > 0.04045, ((part + 0.055) / 1.055) ** 2.4, part / 12.92)
     cones = np.cbrt(light @ np.array([[0.4122, 0.2119, 0.0883], [0.5363, 0.6807, 0.2817], [0.0514, 0.1074, 0.6300]]))
     spots = cones @ np.array([[0.2105, 1.9780, 0.0259], [0.7936, -2.4286, 0.7828], [-0.0041, 0.4506, -0.8087]])
-    return np.maximum(spots, (BLACK, -1, -1)) * (1, HUE, HUE)
+    return np.where(spots[..., :1] < BLACK, (BLACK, 0, 0), spots) * (1, HUE, HUE)
 
 
 def figure(sprite):
@@ -57,11 +57,22 @@ def figure(sprite):
 
 
 def pair(before, after):
-    """Both figures at the size of the first, and how far to look for a pixel: a line may have moved unless the outlines match."""
+    """Both figures at the size of the first, and how far to look for a pixel: a line may have moved unless the outlines match.
+
+    The second is stretched to that size, or laid into it from one of the corners when that leaves more pixels as they
+    were: when a broom at the side is gone, the rest is where it was.
+    """
     a, b = figure(before), figure(after)
     tall, wide = a.shape[:2]
     rows, columns = ((2 * np.arange(n) + 1) * had // (2 * n) for n, had in ((tall, len(b)), (wide, b.shape[1])))
-    b = b[rows][:, columns]
+    ways, high, across = [b[rows][:, columns]], min(tall, len(b)), min(wide, b.shape[1])
+    for down in (slice(None, high), slice(-high, None)):
+        for along in (slice(None, across), slice(-across, None)):
+            laid = np.zeros_like(a)
+            laid[down, along] = b[down, along]
+            ways.append(laid)
+    spots, solid = oklab(a), a[..., 3] > 0
+    b = max(ways, key=lambda way: (solid & (way[..., 3] > 0) & (np.linalg.norm(spots - oklab(way), axis=2) <= FAR)).sum())
     return a, b, 0 if np.array_equal(a[..., 3] > 0, b[..., 3] > 0) else 1
 
 
@@ -200,6 +211,12 @@ def self_test():
     broken = same.copy()  # a gap, whose rim has the color beside it
     broken[32:76, 50:52] = 0
     assert "84 to clear" in lost_colors(same, broken)[0], lost_colors(same, broken)
+    without = person()
+    without[:, 50:] = 0  # the broom is gone, and with it the right side of the figure
+    for one, other in ((same, without), (same[:, ::-1], without[:, ::-1]), (same[::-1], without[::-1])):
+        assert changed(one, other) == 96 and duller_whites(one, other)[0] == 0 and len(lost_colors(one, other)) == 1, lost_colors(one, other)
+        assert "96 to clear" in lost_colors(one, other)[0] and lost_colors(other, one) == [], (lost_colors(one, other), lost_colors(other, one))
+    assert lost_colors(person(broom=(0, 0, 40)), person(broom=(8, 8, 8))) == [], "near black is black"
     taller = same.repeat(2, axis=0).repeat(2, axis=1)
     assert lost_colors(same, taller) == [], "the size alone"
 
