@@ -32,6 +32,7 @@ jobs:
       - run: npm run build
       # Until launch, the home page tells search engines to stay away.
       - run: grep -q '<meta name="robots" content="noindex' .next/server/app/index.html
+
   self-tests:
     runs-on: ubuntu-latest
     if: ${{ !github.event.pull_request.draft }}
