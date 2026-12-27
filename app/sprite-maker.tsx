@@ -21,7 +21,8 @@ const MESSAGES: Record<SpriteError, string> = {
 type State =
   | { step: "ready" }
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
-  | { step: "drawing"; run?: string; chosen: boolean }
+  // `before` is the sprite to go back to when it turns out that the run never started.
+  | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun }
   | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; message: string };
 
@@ -38,12 +39,14 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
+  const before = drawing ? state.before : undefined;
 
   useEffect(() => {
     const sent = sessionStorage.getItem(SENT);
     sessionStorage.removeItem(SENT);
+    if (!sent || sent === last?.run || last?.state === "running") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-    if (sent && sent !== last?.run && last?.state !== "running") setState({ step: "drawing", run: sent, chosen: true });
+    setState({ step: "drawing", run: sent, chosen: true, before: last?.state === "done" ? last : undefined });
   }, [last]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
@@ -56,7 +59,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       timer = setTimeout(async () => {
         const next = await look(run, ++looks);
         if (gone) return;
-        if (next) setState(shown(next, chosen));
+        if (next) setState(shown(before && !("run" in next) ? before : next, chosen));
         else again();
       }, 2000);
     };
@@ -65,7 +68,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen]);
+  }, [run, chosen, before]);
 
   async function make(file: File, again = false) {
     setState({ step: "drawing", chosen: true });
