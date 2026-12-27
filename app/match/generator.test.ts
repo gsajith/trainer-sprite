@@ -15,7 +15,7 @@ const page = (edges?: string[]) => {
 };
 
 test("a drawing that runs off the picture says at which edge, and a whole or an old one says nothing", () => {
-  expect(page(["bottom"])).toContain("The figure reaches the bottom edge, so part of it may be cut off.");
-  expect(page(["top", "bottom"])).toContain("reaches the top and bottom edges, so");
-  for (const whole of [page([]), page()]) expect(whole).not.toContain("reaches the");
+  expect(page(["bottom"])).toContain("Before cleaning. May be cut off at the bottom.");
+  expect(page(["top", "bottom"])).toContain("May be cut off at the top and bottom.");
+  for (const whole of [page([]), page()]) expect(whole).not.toContain("cut off");
 });
