@@ -167,6 +167,7 @@ function pixelVariables({ colors: c, night, font, em }: Pixel): CSSProperties {
     "--pixel-font": font,
     "--em": em,
     "--haze": night ? -0.5 : 0.6,
+    "--shadow": night ? 0.65 : 0.4,
     "--ink": c.text,
     "--text": c.text,
     "--soft": c.soft,

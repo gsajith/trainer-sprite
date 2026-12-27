@@ -43,10 +43,10 @@ export const LOOK = {
   overlap: 90,
   drop: 22,
   /** A white border around every sprite, 1 to 3 of its pixels wide. */
-  sticker: false,
+  sticker: true,
   stickerWidth: 1,
   /** A hard shadow under the sprite, or under its sticker edge when that is on. */
-  shadow: false,
+  shadow: true,
   title: 44,
   titleWide: 68,
   waiting: "shuffle" as "shuffle" | "build" | "rain",

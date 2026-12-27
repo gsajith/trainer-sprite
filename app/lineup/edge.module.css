@@ -11,5 +11,5 @@
 }
 
 .edge[data-shadow="true"] {
-  filter: drop-shadow(var(--art) calc(2 * var(--art)) 0 rgb(0 0 0 / 0.4));
+  filter: drop-shadow(var(--art) calc(2 * var(--art)) 0 rgb(0 0 0 / var(--shadow, 0.4)));
 }
