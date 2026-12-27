@@ -10,7 +10,7 @@ import styles from "./site-header.module.css";
 export function SignInLink() {
   const path = usePathname();
   const query = useSearchParams().toString();
-  if (path === "/sign-in") return null;
+  if (path.startsWith("/sign-in")) return null;
   return (
     <Link href={`/sign-in?next=${encodeURIComponent(query ? `${path}?${query}` : path)}`} className={styles.action}>
       Sign in

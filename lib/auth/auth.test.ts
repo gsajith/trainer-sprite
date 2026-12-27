@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { getMigrations } from "better-auth/db/migration";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET, POST } from "@/app/api/auth/[...all]/route";
 import { POST as makeSprite } from "@/app/api/sprite/route";
+import { openLink } from "@/app/sign-in/link/actions";
+import LinkPage from "@/app/sign-in/link/page";
 import { ACCESS_COOKIE, accessToken, visitorKey } from "@/lib/access";
 import { setQuery, take } from "@/lib/match-store";
 import { auth, memberEmail } from "./auth";
@@ -20,15 +23,20 @@ vi.mock("@neondatabase/serverless", () => ({
   },
 }));
 vi.mock("next/server", () => ({ after: (work: () => Promise<void>) => void inBackground.push(work()) }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => ({ value: name === ACCESS_COOKIE ? accessToken() : undefined }) }) }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect to ${to}`);
+  },
+}));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(browser), cookies: async () => ({ get: (name: string) => ({ value: name === ACCESS_COOKIE ? accessToken() : undefined }) }) }));
 
 const SITE = "http://localhost:3000";
 const ADA = "ada@example.com";
-const PAGE_LOAD = { "sec-fetch-dest": "document", accept: "text/html,*/*;q=0.8" };
 const EMPTY = { accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null, password: null };
 
 type Email = { to: string; from: string; reply_to: string; text: string; html: string };
 let sent: Email[];
+let browser: Record<string, string>; // the headers of whoever opens a link
 let resend: () => Response;
 const network = vi.fn<typeof fetch>();
 const log = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -42,9 +50,19 @@ const cookiesOf = (response: Response) => response.headers.getSetCookie().map((c
 
 const post = (path: string, body: object, headers: Record<string, string> = {}) =>
   POST(new Request(`${SITE}/api/auth${path}`, { method: "POST", headers: { "content-type": "application/json", origin: SITE, ...headers }, body: JSON.stringify(body) }));
-const open = (url: string, headers: Record<string, string> = PAGE_LOAD) => GET(new Request(url, { headers }));
+const goneTo = (work: Promise<unknown>) => work.then(() => "nowhere", (error: Error) => error.message.replace("redirect to ", ""));
+const query = (link: string) => Object.fromEntries(new URL(link).searchParams);
+/** The page an emailed link leads to, and the click on its button, which answers with where it went. */
+const look = async (link: string) => renderToStaticMarkup(await LinkPage({ params: Promise.resolve({}), searchParams: Promise.resolve(query(link)) }));
+const click = (link: string) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(query(link))) form.set(name, value);
+  return goneTo(openLink(form));
+};
+/** What that click does inside, which gives the test the cookies. */
+const signIn = (link: string) => auth().api.magicLinkVerify({ query: { token: query(link).token }, headers: new Headers(browser), asResponse: true });
 const ask = async (email = ADA, body: object = {}, headers: Record<string, string> = {}) => {
-  const response = await post("/sign-in/magic-link", { email, callbackURL: "/match?a=1", errorCallbackURL: "/sign-in?error=link", ...body }, headers);
+  const response = await post("/sign-in/magic-link", { email, callbackURL: "/match?a=1", ...body }, headers);
   await Promise.all(inBackground);
   return response;
 };
@@ -63,7 +81,7 @@ async function withGoogle(claims: object = {}): Promise<Response> {
   network.mockResolvedValueOnce(
     Response.json({ access_token: "secret-access", refresh_token: "secret-refresh", expires_in: 3600, token_type: "Bearer", scope: "openid email", id_token: `${part({ alg: "RS256" })}.${part(person)}.sig` }),
   );
-  return open(`${SITE}/api/auth/callback/google?code=code&state=${google.searchParams.get("state")}`, { ...PAGE_LOAD, cookie: cookiesOf(start) });
+  return GET(new Request(`${SITE}/api/auth/callback/google?code=code&state=${google.searchParams.get("state")}`, { headers: { cookie: cookiesOf(start) } }));
 }
 
 beforeEach(async () => {
@@ -83,6 +101,7 @@ beforeEach(async () => {
   }))
     vi.stubEnv(name, value);
   sent = [];
+  browser = {};
   resend = () => Response.json({ id: "1" });
   inBackground.length = 0;
   network.mockReset().mockImplementation(async (url, init) => {
@@ -102,47 +121,54 @@ test("the tables are the ones Better Auth asks for", async () => {
 
 test("an emailed link signs in once and goes back to the page they came from", async () => {
   const link = await emailedLink();
+  expect(link).toMatch(`${SITE}/sign-in/link?token=`);
   expect(sent[0]).toMatchObject({ to: ADA, from: "SpriteBooth <signin@site.example>", reply_to: "support@spritebooth.com" });
   expect(sent[0].html).toContain(`href="${link.replaceAll("&", "&amp;")}"`);
 
-  const first = await open(link);
-  expect(first.headers.get("location")).toBe(`${SITE}/match?a=1`);
-  expect(signsIn(first)).toBe(true);
-  expect(await memberEmail(new Headers({ cookie: cookiesOf(first) }))).toBe(ADA);
+  expect(await click(link)).toBe("/match?a=1");
+  expect(await rows("sessions")).toHaveLength(1);
+  expect(await click(link)).toBe("/sign-in?error=link&next=%2Fmatch%3Fa%3D1");
+  expect(await goneTo(look(link))).toBe("/sign-in?error=link&next=%2Fmatch%3Fa%3D1");
+  expect(await rows("sessions")).toHaveLength(1);
+});
 
-  const second = await open(link);
-  expect(second.headers.get("location")).toBe(`${SITE}/sign-in?error=INVALID_TOKEN`);
-  expect(signsIn(second)).toBe(false);
+test("opening the link names the account and changes nothing until the click", async () => {
+  const link = await emailedLink("Mallory@example.com");
+  expect(await look(link)).toContain("This signs you in as <strong>mallory@example.com</strong>.");
+  browser = { cookie: cookiesOf(await signIn(await emailedLink())) };
+  expect(await look(link)).toContain(`<strong>mallory@example.com</strong>, and out of ${ADA}.`);
+  expect(await rows("members")).toMatchObject([{ email: ADA }]);
+  expect(await click(link)).toBe("/match?a=1");
 });
 
 test("a link opened twice at the same moment signs in once", async () => {
   const link = await emailedLink();
-  const opened = await Promise.all([open(link), open(link), open(link)]);
-  expect(opened.filter(signsIn)).toHaveLength(1);
+  await Promise.all([click(link), click(link), click(link)]);
+  expect(await rows("sessions")).toHaveLength(1);
 });
 
 test("a link stops working after 5 minutes", async () => {
   const link = await emailedLink();
   await db.query(`update verifications set "expiresAt" = "expiresAt" - interval '301 seconds'`);
-  expect(signsIn(await open(link))).toBe(false);
+  expect(await goneTo(look(link))).toMatch("/sign-in?error=link");
+  expect(await click(link)).toMatch("/sign-in?error=link");
+  expect(await rows("sessions")).toEqual([]);
 });
 
 test("signing out ends the session, not only the cookie", async () => {
-  const cookie = cookiesOf(await open(await emailedLink()));
+  const cookie = cookiesOf(await signIn(await emailedLink()));
   expect((await post("/sign-out", {}, { cookie })).status).toBe(200);
   expect(await memberEmail(new Headers({ cookie }))).toBeNull();
 });
 
 test.each(["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)"])("no way of signing in leads to %s", async (evil) => {
-  for (const name of ["callbackURL", "errorCallbackURL", "newUserCallbackURL"]) {
-    expect((await ask(ADA, { [name]: evil })).status).toBe(403);
+  expect((await ask(ADA, { callbackURL: evil })).status).toBe(403);
+  for (const name of ["callbackURL", "errorCallbackURL"])
     expect((await post("/sign-in/social", { provider: "google", [name]: evil })).status).toBe(403);
-    const link = new URL(await emailedLink(`${name}@example.com`));
-    link.searchParams.set(name, evil);
-    const response = await open(String(link));
-    expect(response.status).toBe(403);
-    expect(signsIn(response)).toBe(false);
-  }
+  const link = new URL(await emailedLink());
+  link.searchParams.set("next", evil);
+  expect(await look(String(link))).not.toContain("evil");
+  expect(await click(String(link))).toBe("/");
 });
 
 test("an address gets 5 emails a day, and the answer to the sixth is the same", async () => {
@@ -173,31 +199,27 @@ test("one visitor gets 20 emails a day sent, and everybody together 80", async (
   expect(sent).toHaveLength(80);
 });
 
-test.each([
-  ["an image", { "sec-fetch-dest": "image", accept: "image/*" }],
-  ["a frame", { ...PAGE_LOAD, "sec-fetch-dest": "iframe" }],
-  ["an image in an old Safari", { accept: "image/*,*/*;q=0.5" }],
-])("a link loaded as %s does nothing, and still works after", async (_, headers) => {
-  const link = await emailedLink();
-  const response = await open(link, headers);
-  expect([response.status, signsIn(response)]).toEqual([400, false]);
-  expect(signsIn(await open(link, { accept: "text/html" }))).toBe(true);
-});
+test.each(["/magic-link/verify", "/link-social", "/update-user", "/get-access-token", "/get-session", "/sign-up/email", "/sign-out/"])(
+  "Better Auth's %s isn't there",
+  async (path) => {
+    expect((await post(path, {})).status).toBe(404);
+    expect((await GET(new Request(`${SITE}/api/auth${path}?token=x`))).status).toBe(404);
+  },
+);
 
-test("a link never replaces the account a browser is signed in to, and still works after signing out", async () => {
-  const cookie = cookiesOf(await open(await emailedLink()));
-  const link = await emailedLink("mallory@example.com");
-  const response = await open(link, { ...PAGE_LOAD, cookie });
-  expect(response.headers.get("location")).toBe("/sign-in?error=signed-in&next=%2Fmatch%3Fa%3D1");
-  expect(signsIn(response)).toBe(false);
-  expect(signsIn(await open(link))).toBe(true);
+test("a request can't store more than the site's own pages send", async () => {
+  for (const field of ["name", "metadata"]) expect((await ask(ADA, { [field]: "x" })).status).toBe(400);
+  for (const field of ["additionalData", "idToken", "scopes"]) expect((await post("/sign-in/social", { provider: "google", [field]: {} })).status).toBe(400);
+  expect((await ask(ADA, { callbackURL: `/${"x".repeat(5000)}` })).status).toBe(413);
+  expect(await rows("verifications")).toEqual([]);
 });
 
 test("an email sign-in keeps the address and nothing else about the person", async () => {
-  await ask(ADA, { name: "Ada" }, { "x-forwarded-for": "203.0.113.1", "user-agent": "a browser" });
+  browser = { "x-forwarded-for": "203.0.113.1", "user-agent": "a browser" };
+  await ask(ADA, {}, browser);
   const link = linkIn(sent[0].text);
   expect(JSON.stringify(await rows("verifications"))).not.toContain(new URL(link).searchParams.get("token"));
-  await open(link, { ...PAGE_LOAD, "x-forwarded-for": "203.0.113.1", "user-agent": "a browser" });
+  await click(link);
 
   expect(await rows("members")).toMatchObject([{ email: ADA, name: "", image: null, emailVerified: true }]);
   expect(await rows("sessions")).toMatchObject([{ ipAddress: null, userAgent: null }]);
@@ -216,31 +238,32 @@ test("a Google sign-in keeps the address and Google's id for the account, the se
   }
 });
 
-test("a member can't fill in the empty columns", async () => {
-  const cookie = cookiesOf(await open(await emailedLink()));
-  expect((await post("/update-user", { name: "Ada", image: "https://pictures.example/ada.png" }, { cookie })).status).toBe(404);
-  expect(await rows("members")).toMatchObject([{ name: "", image: null }]);
-});
-
 test("Google joins the account the email link made", async () => {
-  await open(await emailedLink());
+  await click(await emailedLink());
   expect(signsIn(await withGoogle())).toBe(true);
   expect(await rows("members")).toHaveLength(1);
   expect(await rows("accounts")).toMatchObject([{ providerId: "google", ...EMPTY }]);
 });
 
 test("Google stays out of an existing account when it hasn't checked the address", async () => {
-  await open(await emailedLink());
+  await click(await emailedLink());
   const response = await withGoogle({ email_verified: false });
   expect(response.headers.get("location")).toBe("/sign-in?error=google&error=account_not_linked");
   expect(signsIn(response)).toBe(false);
   expect(await rows("accounts")).toEqual([]);
 });
 
+test("Google makes no account from an address it hasn't checked", async () => {
+  const response = await withGoogle({ email_verified: false });
+  expect(response.headers.get("location")).toMatch("/sign-in?error=google&error=address_not_checked");
+  expect(signsIn(response)).toBe(false);
+  expect(await rows("members")).toEqual([]);
+});
+
 test("signing in gives no second allowance of sprites", async () => {
   const from = { "x-forwarded-for": "203.0.113.1" };
   for (let i = 0; i < 10; i++) await take({ name: "sprite", most: 10, hours: 24 }, visitorKey(new Headers(from)));
-  const cookie = cookiesOf(await open(await emailedLink(), { ...PAGE_LOAD, ...from }));
+  const cookie = cookiesOf(await signIn(await emailedLink()));
   const body = new Uint8Array(await (await import("sharp")).default({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer());
   const response = await makeSprite(new Request(`${SITE}/api/sprite`, { method: "POST", body, headers: { ...from, cookie, host: "localhost:3000", origin: SITE } }));
   expect(response.status).toBe(429);
@@ -250,7 +273,7 @@ test("without an email key the link goes to the log, outside production only", a
   vi.stubEnv("RESEND_API_KEY", "");
   await ask();
   expect(network).not.toHaveBeenCalled();
-  expect(signsIn(await open(linkIn(String(log.mock.calls[0][0]))))).toBe(true);
+  expect(await click(linkIn(String(log.mock.calls[0][0])))).toBe("/match?a=1");
 
   log.mockClear();
   vi.stubEnv("NODE_ENV", "production");
@@ -265,10 +288,19 @@ test("a failed email is logged without the address or the link", async () => {
 });
 
 test("without a database everybody is a guest, and the log says so", async () => {
-  const cookie = cookiesOf(await open(await emailedLink()));
+  const cookie = cookiesOf(await signIn(await emailedLink()));
   const broken = vi.spyOn(db, "query").mockRejectedValue(new Error(`lost while reading ${ADA}`));
   expect(await memberEmail(new Headers({ cookie }))).toBeNull();
   broken.mockRestore();
   expect(consoleError).toHaveBeenCalledWith("sign-in: no answer from the database");
+  expect(JSON.stringify(consoleError.mock.calls)).not.toContain(ADA);
+});
+
+test("an error in the database is logged without the address", async () => {
+  const broken = vi.spyOn(db, "query").mockRejectedValue(Object.assign(new Error(`${ADA} already exists`), { code: "23505" }));
+  const response = await post("/sign-in/magic-link", { email: ADA });
+  broken.mockRestore();
+  expect(response.status).toBe(500);
+  expect(consoleError).toHaveBeenCalledWith("sign-in failed: 23505");
   expect(JSON.stringify(consoleError.mock.calls)).not.toContain(ADA);
 });

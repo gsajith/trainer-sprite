@@ -4,71 +4,72 @@ import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import styles from "./sign-in.module.css";
 
-type State = { step: "ready" | "sending" } | { step: "sent" } | { step: "error"; message: string };
+type State = { step: "ready" | "sending" | "asking Google" | "sent" } | { step: "error"; message: string };
 
 /** An emailed link or Google. The first sign-in makes the account. */
 export function SignInForm({ google, next, problem }: { google: boolean; next: string; problem: string | null }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<State>(problem ? { step: "error", message: problem } : { step: "ready" });
-  const busy = state.step === "sending";
-  const failedAt = (way: "link" | "google") => `/sign-in?error=${way}&next=${encodeURIComponent(next)}`;
+  const busy = state.step === "sending" || state.step === "asking Google";
 
   async function sendLink(event: FormEvent) {
     event.preventDefault();
     setState({ step: "sending" });
-    const { error } = await authClient.signIn
-      .magicLink({ email, callbackURL: next, errorCallbackURL: failedAt("link") })
-      .catch(() => ({ error: { status: 0 } }));
+    const { error } = await authClient.signIn.magicLink({ email, callbackURL: next }).catch(() => ({ error: { status: 0 } }));
     if (!error) setState({ step: "sent" });
     else if (error.status === 429) setState({ step: "error", message: "Too many tries. Wait a minute, then try again." });
     else setState({ step: "error", message: "That didn't work. Check the address and try again." });
   }
 
   async function withGoogle() {
-    setState({ step: "sending" });
+    setState({ step: "asking Google" });
     const { error } = await authClient.signIn
-      .social({ provider: "google", callbackURL: next, errorCallbackURL: failedAt("google") })
+      .social({ provider: "google", callbackURL: next, errorCallbackURL: `/sign-in?error=google&next=${encodeURIComponent(next)}` })
       .catch(() => ({ error: true }));
-    // Without an error the browser is on its way to Google.
-    if (error) setState({ step: "error", message: "Google sign-in didn't start. Try again, or use an email link." });
+    // Without an error the browser is on its way to Google. Going back shows this page as it was left, so it has to work then.
+    setState(error ? { step: "error", message: "Google sign-in didn't start. Try again, or use an email link." } : { step: "ready" });
   }
-
-  if (state.step === "sent")
-    return (
-      <>
-        <p role="status">
-          Check <strong className={styles.address}>{email}</strong> for a link. It works once and expires in 5 minutes. An address gets only a few
-          a day, so if none arrives, try again tomorrow{google ? " or use Google" : null}.
-        </p>
-        <button type="button" className={styles.secondary} onClick={() => setState({ step: "ready" })}>
-          Use another address
-        </button>
-      </>
-    );
 
   return (
     <div className={styles.ways}>
-      <form className={styles.form} onSubmit={sendLink}>
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          aria-describedby="sign-in-error"
-        />
-        <button className={styles.primary} disabled={busy}>
-          Email me a link
+      {/* Always there, so a screen reader hears when it fills. */}
+      <div role="status">
+        {state.step === "sent" ? (
+          <p className={styles.sent}>
+            Check <strong>{email}</strong> for a link. It works once and expires in 5 minutes. An address gets only a few a day, so if none
+            arrives, try again tomorrow{google ? " or use Google" : null}.
+          </p>
+        ) : null}
+      </div>
+      {state.step === "sent" ? (
+        <button type="button" className={styles.secondary} onClick={() => setState({ step: "ready" })}>
+          Use another address
         </button>
-      </form>
-      {google ? (
-        <button type="button" className={styles.google} disabled={busy} onClick={withGoogle}>
-          <GoogleG />
-          Continue with Google
-        </button>
-      ) : null}
+      ) : (
+        <>
+          <form className={styles.form} onSubmit={sendLink}>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-describedby="sign-in-error"
+            />
+            <button className={styles.primary} disabled={busy}>
+              {state.step === "sending" ? "Sending" : "Email me a link"}
+            </button>
+          </form>
+          {google ? (
+            <button type="button" className={styles.google} disabled={busy} onClick={withGoogle}>
+              <GoogleG />
+              Continue with Google
+            </button>
+          ) : null}
+        </>
+      )}
       <p id="sign-in-error" role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>

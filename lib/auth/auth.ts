@@ -1,11 +1,16 @@
 // Sign-in by an emailed link or with Google, through Better Auth. Its tables are in db/auth.sql.
+import { createHash } from "node:crypto";
 import { Pool } from "@neondatabase/serverless";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
+import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { after } from "next/server";
 import { canEmail, sendSignInEmail } from "./email";
 import { safeNext } from "./safe-next";
+
+// What the site's own pages send. Better Auth takes more, and stores some of it whatever its size.
+const FIELDS = ["email", "provider", "callbackURL", "errorCallbackURL"];
 
 /** False while the server lacks a setting. The site then works without sign-in. */
 export const canSignIn = () =>
@@ -29,6 +34,7 @@ const create = () =>
     // Signed in for 30 days from the link, however often they visit: a page can't renew a cookie while it renders.
     session: { modelName: "sessions", expiresIn: 60 * 60 * 24 * 30, disableSessionRefresh: true },
     // An emailed link proves the address, and so does Google when it says it checked it, so both lead to one account.
+    // The hooks below refuse a Google account whose address it didn't check.
     account: { modelName: "accounts", updateAccountOnSignIn: false },
     verification: { modelName: "verifications" },
     socialProviders: hasGoogle()
@@ -36,7 +42,14 @@ const create = () =>
       : {},
     // What Better Auth would keep and we have no use for.
     databaseHooks: {
-      user: { create: { before: async (user) => ({ data: { ...user, name: "", image: null } }) } },
+      user: {
+        create: {
+          before: async (user) => {
+            if (!user.emailVerified) throw new APIError("FORBIDDEN", { code: "address_not_checked" });
+            return { data: { ...user, name: "", image: null } };
+          },
+        },
+      },
       session: { create: { before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
       account: {
         create: {
@@ -46,38 +59,34 @@ const create = () =>
         },
       },
     },
-    disabledPaths: ["/update-user"], // it could fill the name and picture in again
     advanced: { disableOriginCheck: false }, // the default, except in tests, which should see the same checks
-    onAPIError: { errorURL: "/sign-in?error=google" }, // for a Google sign-in too broken to know where it came from
+    // The address is for a Google sign-in too broken to know where it came from. Other errors go to the route, which
+    // logs less of them than Better Auth would.
+    onAPIError: { errorURL: "/sign-in?error=google", throw: true },
     // Its details can hold an address, so the log gets only their kind.
     logger: { log: (level, message, ...details) => console[level](["sign-in:", message, ...details.map(kind)].join(" ").trim()) },
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/magic-link/verify") return;
-        // Another site's image or frame must not sign anybody in, or use up the link.
-        if (!isPageLoad(ctx.headers)) throw new APIError("BAD_REQUEST", { message: "Open the sign-in link in a browser tab." });
-        // Anybody can send a link to their own account, so it never replaces the account a browser is signed in to.
-        if (await getSessionFromCtx(ctx)) throw ctx.redirect(`/sign-in?error=signed-in&next=${encodeURIComponent(safeNext(ctx.query?.callbackURL))}`);
+      before: createAuthMiddleware(async ({ body }) => {
+        if (Object.keys(body ?? {}).some((field) => !FIELDS.includes(field))) throw new APIError("BAD_REQUEST");
       }),
     },
     plugins: [
       magicLink({
-        storeToken: "hashed",
-        sendMagicLink: ({ email, url }, ctx) => {
+        storeToken: { type: "custom-hasher", hash: async (token) => hashed(token) },
+        sendMagicLink: ({ email, token }, ctx) => {
           const visitor = (ctx?.headers && getIP(ctx.headers, ctx.context.options)) ?? "unknown";
-          after(() => sendSignInEmail(email, url, visitor));
+          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL) });
+          after(() => sendSignInEmail(email, `${process.env.BETTER_AUTH_URL}/sign-in/link?${query}`, visitor));
         },
       }),
+      nextCookies(), // lets the server action behind that page set the cookie. It has to come last
     ],
   });
 
-const kind = (detail: unknown) => (detail instanceof Error ? String((detail as { code?: unknown }).code ?? detail.name) : "");
+const hashed = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** Safari before 16.4 doesn't send Sec-Fetch headers, but every browser asks for a page as HTML. */
-function isPageLoad(headers: Headers | undefined): boolean {
-  const loadedAs = headers?.get("sec-fetch-dest");
-  return loadedAs ? loadedAs === "document" : !!headers?.get("accept")?.includes("text/html");
-}
+/** What may be logged of an error: its message can hold an address. */
+export const kind = (error: unknown) => (error instanceof Error ? String((error as { code?: unknown }).code ?? error.name) : "");
 
 let made: ReturnType<typeof create> | undefined;
 
@@ -93,4 +102,11 @@ export async function memberEmail(headers: Headers): Promise<string | null> {
     console.error("sign-in: no answer from the database");
     return null;
   }
+}
+
+/** The address an emailed link signs in, or null once it was used or has expired. Doesn't use it up. */
+export async function linkEmail(token: string): Promise<string | null> {
+  const { internalAdapter } = await auth().$context;
+  const link = await internalAdapter.findVerificationValue(`magic-link:${hashed(token)}`); // as the magic link plugin stores it
+  return link && link.expiresAt > new Date() ? (JSON.parse(link.value) as { email: string }).email.toLowerCase() : null;
 }

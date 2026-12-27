@@ -94,9 +94,9 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Sign-in
 
-A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing on the site needs it yet, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. Of a person it keeps the email address and, for Google, the id of their account there.
+A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing on the site needs it yet, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
 
-A link works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
+The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
 
 ```sh
 RESEND_API_KEY= npm run dev

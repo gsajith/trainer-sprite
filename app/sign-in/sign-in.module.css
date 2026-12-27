@@ -28,6 +28,11 @@
   composes: error from "../match/match.module.css";
 }
 
-.address {
+.sent {
+  margin: 0;
   overflow-wrap: anywhere;
+}
+
+.confirm {
+  margin-top: 1.25rem;
 }
