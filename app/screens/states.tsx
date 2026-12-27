@@ -40,6 +40,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
+      { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true },
+      { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },

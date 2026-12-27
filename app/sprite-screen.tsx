@@ -10,8 +10,8 @@ import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
 
 export type State =
-  /** `added` is how many credits a payment just brought. */
-  | { step: "ready"; added?: number }
+  /** `added` is how many credits a payment just brought. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
+  | { step: "ready"; added?: number; earlierFailed?: boolean }
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
@@ -53,6 +53,8 @@ type Props = {
 export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale, words, onPhoto, onMake }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const drawing = state.step === "drawing";
+  // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
+  const another = state.step === "done" && !state.chosen && !!photo;
   const pick = () => picker.current?.click();
   const take = (file: File | undefined) => file && !drawing && onPhoto(file);
   const credits = typeof account === "object" ? (account.credits ?? 0) : null;
@@ -65,7 +67,9 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
   const quiet = (label: string, onClick: () => void) => button(label, onClick, styles.quiet);
 
   let title = photo ? "Ready when you are" : "There's a spot for you";
-  let text: ReactNode = state.step === "ready" && state.added ? `${inCredits(state.added)} added.` : null;
+  let text: ReactNode = null;
+  if (state.step === "ready" && state.added) text = `${inCredits(state.added)} added.`;
+  if (state.step === "ready" && state.earlierFailed) text = "The one you started earlier didn't work.";
   let actions: ReactNode = (
     <>
       {photo ? button(makes, () => onMake(false)) : button("Choose a photo", pick)}
@@ -79,12 +83,14 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
     actions = null;
   } else if (state.step === "done") {
     title = state.saved ? "You made this one already" : "There you are";
+    if (another) text = "You started this one earlier. Your new photo is next.";
     actions = (
       <>
         <a href={state.scaled} download="sprite-large.png" className={styles.primary}>
           Download
         </a>
         {(FREE_SPRITES > 1 || credits) && photo && state.chosen ? button(usesCredit ? "Make another, 1 credit" : "Make another", () => onMake(true), styles.second) : null}
+        {another ? button(makes, () => onMake(false), styles.second) : null}
         <div className={styles.also}>
           <a href={state.sprite} download="sprite.png" className={styles.quiet}>
             80 x 80
@@ -128,7 +134,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
   return (
     <Lineup
       pairs={pairs}
-      you={{ photo, sprite: state.step === "done" ? state.sprite : undefined, busy: drawing }}
+      you={{ photo: another ? undefined : photo, sprite: state.step === "done" ? state.sprite : undefined, busy: drawing }}
       account={account}
       title={title}
       text={text}

@@ -94,6 +94,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, forSale }: Props
       forSale={forSale}
       words={words}
       onPhoto={(file) => {
+        words.current?.focus(); // the pressed button can go away here too
         const picked = check(file);
         setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
         setState("file" in picked ? { step: "ready" } : failed(picked.error));
@@ -103,7 +104,8 @@ export function SpriteMaker({ pairs, last, account, usesCredit, forSale }: Props
   );
 }
 
-function shown(reply: SpriteReply, chosen = true, saved = false): State {
+export function shown(reply: SpriteReply, chosen = true, saved = false): State {
+  if ("run" in reply && reply.state === "failed" && !chosen) return { step: "ready", earlierFailed: true }; // nobody has looked at the chosen photo yet
   if ("error" in reply) return failed(reply.error);
   if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };

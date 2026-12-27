@@ -196,6 +196,8 @@ The site needs the first three for the Match tab and all of the first five for t
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
+| `PAIRS_FOLDER` | The people in the row and the `/screens` page, on the dev server only (see Screens). |
+| `PHONE_HOST` | With `PAIRS_FOLDER`: this computer's name on a private network, to open the dev server from a phone. Goes in `.env.local` or the command only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |

@@ -91,7 +91,7 @@ export function Figure({ sprite, busy = false, photo, look, edgeColor }: Props) 
       <>
         <Edge sprite={sprite} look={look} color={edgeColor} />
         {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-        <img src={sprite} alt="Your sprite" width={SIZE} height={SIZE} />
+        <img src={sprite} alt="Trainer sprite" width={SIZE} height={SIZE} />
       </>
     );
   return <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden="true" />;

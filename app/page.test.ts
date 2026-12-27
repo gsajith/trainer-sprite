@@ -11,6 +11,7 @@ import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
 import { type Account } from "./account";
+import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 
 const jar = new Map<string, string>();
@@ -112,4 +113,16 @@ test("a member can draw the same photo again and a guest can't", () => {
   const done: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
   expect(screen(done, { account: { email: "ada", credits: 9, canBuy: true }, usesCredit: true })).toContain("Make another, 1 credit");
   expect(screen(done, { account: "guest" })).not.toContain("Make another");
+});
+
+test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
+  const member: Account = { email: "ada", credits: 9, canBuy: true };
+  const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
+  expect(done).not.toContain("blob:photo");
+  expect(done).toContain("Make my sprite, 1 credit");
+  const failed = screen(shown({ run: "1", state: "failed", error: "no-person" }, false), { account: member, usesCredit: true });
+  expect(failed).not.toContain("no one in that photo");
+  expect(failed).toContain("blob:photo");
+  expect(failed).toContain("Make my sprite, 1 credit");
+  expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
 });
