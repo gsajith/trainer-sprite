@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Next.js refuses a second server in the same folder.
+`npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Only this machine can reach the server. Next.js refuses a second server in the same folder.
 
 In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links the env files from the main checkout, installs, and starts the dev server in the background, logging to `.dev-server.log`. The server stops when the worktree is removed. Orca runs the script for every worktree it creates.
 
