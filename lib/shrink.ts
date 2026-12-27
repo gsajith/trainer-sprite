@@ -1,5 +1,5 @@
 // The classifier takes sides of 280 to 1568 pixels and charges by the pixel, so photos are sent under the largest size.
-const LONGEST = 1152;
+export const LONGEST = 1152;
 const SHORTEST = 280;
 
 /** The size to send a photo at, or null when it is too long and thin to fit. */
@@ -10,6 +10,8 @@ export function sendSize(width: number, height: number): { width: number; height
   if (Math.round(short * scale) < SHORTEST) return null;
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
+
+export const NOT_A_PHOTO = "That file can't be read as a photo. Try a JPEG or PNG.";
 
 /** A smaller, upright JPEG with no location data, or null when the file isn't a usable picture. */
 export async function shrink(file: File): Promise<Blob | null> {

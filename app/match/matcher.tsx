@@ -1,14 +1,11 @@
 "use client";
 
-import { type ChangeEvent, type DragEvent, useEffect, useState } from "react";
+import { useState } from "react";
+import { type Picked, PhotoPicker } from "@/app/photo-picker";
 import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply } from "@/lib/match-api";
 import { Generator } from "./generator";
 import styles from "./match.module.css";
-import { shrink } from "./shrink";
-
-const MAX_FILE_MB = 20;
-const NOT_A_PHOTO = "That file can't be read as a photo. Try a JPEG or PNG.";
-const TOO_LARGE = `That photo is over ${MAX_FILE_MB} MB. Choose a smaller one.`;
+import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 
 const MESSAGES: Record<MatchError, string> = {
   locked: "Your access has ended. Reload the page and enter the code again.",
@@ -19,38 +16,21 @@ const MESSAGES: Record<MatchError, string> = {
   failed: "No answer this time. Try again.",
 };
 
-type Photo = { url: string; name: string; file: File };
 type State = { step: "ready" | "looking" } | ({ step: "done"; body: Blob } & MatchReply) | { step: "error"; message: string };
 
 /** Saves is true while the local test flow is on, which keeps photos. */
 export function Matcher({ saves }: { saves: boolean }) {
-  const [photo, setPhoto] = useState<Photo | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>({ step: "ready" });
   const [selected, setSelected] = useState("");
   const looking = state.step === "looking";
 
-  useEffect(() => {
-    if (photo) return () => URL.revokeObjectURL(photo.url);
-  }, [photo]);
-
-  function choose(file: File | undefined) {
-    if (!file || looking) return;
-    const problem = !file.type.startsWith("image/") ? NOT_A_PHOTO : file.size > MAX_FILE_MB * 1e6 ? TOO_LARGE : null;
-    setPhoto(problem ? null : { url: URL.createObjectURL(file), name: file.name, file });
-    setState(problem ? { step: "error", message: problem } : { step: "ready" });
+  function choose(picked: Picked) {
+    setPhoto("file" in picked ? picked.file : null);
+    setState("file" in picked ? { step: "ready" } : { step: "error", message: picked.problem });
   }
 
-  function onPick(event: ChangeEvent<HTMLInputElement>) {
-    choose(event.target.files?.[0]);
-    event.target.value = ""; // so picking the same file again still counts as a change
-  }
-
-  function onDrop(event: DragEvent) {
-    event.preventDefault();
-    choose(event.dataTransfer.files[0]);
-  }
-
-  async function findMatches({ file }: Photo) {
+  async function findMatches(file: File) {
     setState({ step: "looking" });
     const next = await match(file);
     if (next.step === "done") setSelected(next.matches[0].id);
@@ -59,14 +39,7 @@ export function Matcher({ saves }: { saves: boolean }) {
 
   return (
     <>
-      <label className={styles.picker} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-        <input type="file" accept="image/*" onChange={onPick} disabled={looking} className={styles.file} />
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a local file, nothing to optimize
-          <img src={photo.url} alt={`Your photo, ${photo.name}`} className={styles.photo} />
-        ) : null}
-        <span className={styles.choose}>{photo ? "Change photo" : "Choose a photo"}</span>
-      </label>
+      <PhotoPicker disabled={looking} onPick={choose} />
       <p className={styles.privacy}>
         Your photo goes to TypeSafe, whose Jev model reads it.{" "}
         {saves

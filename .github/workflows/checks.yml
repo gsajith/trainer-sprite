@@ -31,7 +31,9 @@ jobs:
       # Vercel builds only main (vercel.json), so this is a pull request's only build.
       - run: npm run build
       # Until launch, the home page tells search engines to stay away.
-      - run: grep -q '<meta name="robots" content="noindex' .next/server/app/index.html
+      - run: |
+          npx --no next start --port 3111 &
+          curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3111 | grep '<meta name="robots" content="noindex'
 
   self-tests:
     runs-on: ubuntu-latest

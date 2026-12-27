@@ -11,12 +11,15 @@ const spriteName = (id: string) => `picture-sprite-${id}`;
 const PICK =
   "Each option is a pixel art sprite of a person. Which sprite has the pose and body build closest to the person in the photo? Compare only the arms, the legs, the way the body faces and the build. Ignore clothes, hair and accessories.";
 
+/** How many people there are, and the build and pose. */
+export const lookAt = async (photo: Picture) => (await askJev({ [PHOTO]: photo }, { photo: PHOTO }, QUESTIONS)) as Answers;
+
 /** Best first. The answers about the photo choose a shortlist, then Jev picks from that. */
-export async function findMatches(photo: Picture): Promise<Match[]> {
+export async function findMatches(photo: Picture, known?: Answers): Promise<Match[]> {
   const enlarged = await enlargedSprites();
   if (!enlarged.size) throw new SafeError("the database has no kept sprites");
 
-  const answers = (await askJev({ [PHOTO]: photo }, { photo: PHOTO }, QUESTIONS)) as Answers;
+  const answers = known ?? (await lookAt(photo));
   const best = shortlist(answers, sprites().filter(({ id }) => enlarged.has(id)));
   const pictures: Record<string, Picture> = { [PHOTO]: photo };
   for (const { id } of best) pictures[spriteName(id)] = { format: "png", base64: enlarged.get(id)! };
