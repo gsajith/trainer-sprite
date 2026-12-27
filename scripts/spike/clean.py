@@ -720,6 +720,12 @@ def overworld_test():
         (cells, _), _skin, found = overworld(figure, solid, preset("full", "overworld") | {"most": most} | off)
         assert len(cells) == np.clip(found["drawn"][1], 26, most) == found["wanted_rows"], (tall, most, off, cells.shape, found)
 
+    # Wider than the canvas at its own height: it loses only the rows the width needs.
+    figure, solid = (drifting(np.repeat(part, 2, axis=1), 16, rng) for part in overworld_figure(29, 16))
+    (cells, _), _skin, found = overworld(figure, solid)
+    assert found["wanted_rows"] == 29 and cells.shape[1] == canvas.width, (cells.shape, found)
+    assert len(cells) < 29 and (len(cells) + 2) * solid.shape[1] / solid.shape[0] > canvas.width, (cells.shape, solid.shape)
+
     # A bag on one side stays, and the centre line stays with the body.
     _, cells, middle, found = made(44, 17, bag=True)
     left, right = cells[:, :middle], cells[:, middle:]
