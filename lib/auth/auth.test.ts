@@ -142,6 +142,16 @@ test("opening the link names the account and changes nothing until the click", a
   expect(await click(link)).toBe("/match?a=1");
 });
 
+test("a new sign-in ends the browser's old session and clears the expired ones", async () => {
+  const cookie = cookiesOf(await signIn(await emailedLink()));
+  await signIn(await emailedLink("another@example.com")); // in another browser, and long ago
+  await db.query(`update sessions set "expiresAt" = now() - interval '1 second' where "userId" = (select id from members where email = 'another@example.com')`);
+  browser = { cookie };
+  await click(await emailedLink("bob@example.com"));
+  expect(await memberEmail(new Headers({ cookie }))).toBeNull();
+  expect((await db.query("select email from sessions join members on members.id = \"userId\"")).rows).toEqual([{ email: "bob@example.com" }]);
+});
+
 test("a link opened twice at the same moment signs in once", async () => {
   const link = await emailedLink();
   await Promise.all([click(link), click(link), click(link)]);
@@ -282,6 +292,11 @@ test("without an email key the link goes to the log, outside production only", a
   expect(log).not.toHaveBeenCalled();
 });
 
+test("with a key but no sender nobody is told to wait for an email", async () => {
+  vi.stubEnv("EMAIL_FROM", "");
+  expect((await ask()).status).toBe(503);
+});
+
 test("a failed email is logged without the address or the link", async () => {
   resend = () => Response.json({ statusCode: 422, name: "validation_error", message: `can't send to ${ADA}` }, { status: 422 });
   expect((await ask()).status).toBe(200);
@@ -298,10 +313,19 @@ test("without a database everybody is a guest, and the log says so", async () =>
 });
 
 test("an error in the database is logged without the address", async () => {
+  const link = await emailedLink();
   const broken = vi.spyOn(db, "query").mockRejectedValue(Object.assign(new Error(`${ADA} already exists`), { code: "23505" }));
   const response = await post("/sign-in/magic-link", { email: ADA });
+  expect(await goneTo(look(link))).toBe("/sign-in?error=failed&next=%2Fmatch%3Fa%3D1");
+  expect(await click(link)).toBe("/sign-in?error=failed&next=%2Fmatch%3Fa%3D1");
   broken.mockRestore();
   expect(response.status).toBe(500);
-  expect(consoleError).toHaveBeenCalledWith("sign-in failed: 23505");
+  expect(consoleError.mock.calls.filter(([line]) => line === "sign-in failed: 23505")).toHaveLength(3);
   expect(JSON.stringify(consoleError.mock.calls)).not.toContain(ADA);
+});
+
+test("a request can't write its own lines into the log", async () => {
+  await ask(ADA, { callbackURL: `https://evil.example/\nsign-in: all is well${"x".repeat(1000)}` });
+  for (const [line] of consoleError.mock.calls) expect(line).toMatch(/^.{1,250}$/);
+  expect(consoleError).toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { auth, canSignIn, kind } from "@/lib/auth/auth";
+import { auth, canSignIn, logFailure } from "@/lib/auth/auth";
 import { readUpTo } from "@/lib/upload";
 
 // All the site uses of Better Auth. Its other endpoints, and those an upgrade adds, don't exist here. An emailed link
@@ -15,7 +15,7 @@ async function answer(request: Request): Promise<Response> {
   try {
     return await auth().handler(new Request(url, { method, headers, body: body && new Uint8Array(body) }));
   } catch (error) {
-    console.error(`sign-in failed: ${kind(error)}`);
+    logFailure(error);
     return new Response(null, { status: 500 });
   }
 }

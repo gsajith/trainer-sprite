@@ -147,7 +147,7 @@ The site needs the first three for the Match tab and all of the first five for t
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
-| `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. |
+| `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. With that key it also needs `EMAIL_FROM`. |
 | `BETTER_AUTH_URL` | The address that sign-in links and Google lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |

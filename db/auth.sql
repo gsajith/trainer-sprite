@@ -12,7 +12,7 @@ create table if not exists members (
   "updatedAt" timestamptz not null default now()
 );
 
--- One row per signed-in browser.
+-- One row per signed-in browser. A new sign-in deletes the browser's old row and all expired ones.
 create table if not exists sessions (
   id text primary key,
   "expiresAt" timestamptz not null,

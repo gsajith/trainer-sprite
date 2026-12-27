@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { Pool } from "@neondatabase/serverless";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { after } from "next/server";
@@ -50,7 +50,17 @@ const create = () =>
           },
         },
       },
-      session: { create: { before: async (session) => ({ data: { ...session, ipAddress: null, userAgent: null } }) } },
+      session: {
+        create: {
+          before: async (session, ctx) => {
+            // The new cookie takes the place of the old one, whose session would otherwise go on without a browser.
+            const old = ctx && (await getSessionFromCtx(ctx));
+            if (old) await ctx.context.internalAdapter.deleteSession(old.session.token);
+            await ctx?.context.adapter.deleteMany({ model: "session", where: [{ field: "expiresAt", operator: "lt", value: new Date() }] });
+            return { data: { ...session, ipAddress: null, userAgent: null } };
+          },
+        },
+      },
       account: {
         create: {
           before: async (account) => ({
@@ -63,8 +73,11 @@ const create = () =>
     // The address is for a Google sign-in too broken to know where it came from. Other errors go to the route, which
     // logs less of them than Better Auth would.
     onAPIError: { errorURL: "/sign-in?error=google", throw: true },
-    // Its details can hold an address, so the log gets only their kind.
-    logger: { log: (level, message, ...details) => console[level](["sign-in:", message, ...details.map(kind)].join(" ").trim()) },
+    // Its details can hold an address, so the log gets only their kind. Its message can quote the request.
+    logger: {
+      log: (level, message, ...details) =>
+        console[level](["sign-in:", message.replace(/\s+/g, " ").slice(0, 200), ...details.map(kind)].join(" ").trim()),
+    },
     hooks: {
       before: createAuthMiddleware(async ({ body }) => {
         if (Object.keys(body ?? {}).some((field) => !FIELDS.includes(field))) throw new APIError("BAD_REQUEST");
@@ -86,7 +99,10 @@ const create = () =>
 const hashed = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** What may be logged of an error: its message can hold an address. */
-export const kind = (error: unknown) => (error instanceof Error ? String((error as { code?: unknown }).code ?? error.name) : "");
+const kind = (error: unknown) => (error instanceof Error ? String((error as { code?: unknown }).code ?? error.name) : "");
+
+/** For what Better Auth throws. Next.js would log all of it. */
+export const logFailure = (error: unknown) => console.error(`sign-in failed: ${kind(error)}`);
 
 let made: ReturnType<typeof create> | undefined;
 

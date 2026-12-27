@@ -14,8 +14,8 @@ const SUPPORT = "support@spritebooth.com";
 /** The limits table gets a keyed hash, never the address itself. */
 const keyed = (text: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(`sign-in-email:${text}`).digest("hex");
 
-/** In production a link must never reach the log, so there sign-in needs the key. */
-export const canEmail = () => !!process.env.RESEND_API_KEY || process.env.NODE_ENV !== "production";
+/** In production a link must never reach the log, so there sign-in needs the key. With a key it needs the sender too. */
+export const canEmail = () => (process.env.RESEND_API_KEY ? !!process.env.EMAIL_FROM : process.env.NODE_ENV !== "production");
 
 /**
  * Emails the link through Resend, or without a key prints it to the server's log. Over a limit it sends nothing.

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { canSignIn, linkEmail, memberEmail } from "@/lib/auth/auth";
+import { canSignIn, linkEmail, logFailure, memberEmail } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
 import styles from "../sign-in.module.css";
 import { openLink } from "./actions";
@@ -14,8 +14,15 @@ export const metadata: Metadata = { title: "Sign in" };
  */
 export default async function LinkPage({ searchParams }: PageProps<"/sign-in/link">) {
   const { token, next } = await searchParams;
-  const email = canSignIn() && typeof token === "string" ? await linkEmail(token) : null;
-  if (!email) redirect(`/sign-in?error=link&next=${encodeURIComponent(safeNext(next))}`);
+  let problem = "link";
+  const email =
+    canSignIn() && typeof token === "string"
+      ? await linkEmail(token).catch((error) => {
+          logFailure(error);
+          problem = "failed";
+        })
+      : null;
+  if (!email) redirect(`/sign-in?error=${problem}&next=${encodeURIComponent(safeNext(next))}`);
   const current = await memberEmail(await headers());
   return (
     <main>
