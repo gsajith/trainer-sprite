@@ -1,4 +1,4 @@
-// The reference sprites and the usage counts, in Postgres (db/match.sql).
+// The database connection, and the reference sprites and usage counts in it (db/match.sql).
 import { neon } from "@neondatabase/serverless";
 import { SafeError } from "./safe-error";
 
@@ -14,7 +14,8 @@ export function setQuery(q: Query) {
   enlarged = undefined;
 }
 
-function run(text: string, values: unknown[]) {
+/** Runs one statement in the database. */
+export function run(text: string, values: unknown[]) {
   query ??= (() => {
     const sql = neon(process.env.DATABASE_URL!);
     return (t, v) => sql.query(t, v);

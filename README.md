@@ -17,7 +17,9 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. Nothing is stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+
+Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. "Draw again" makes a new one, which counts like any other. A failed run stays for a day. There is no daily job yet, so old rows go when somebody next opens the page or starts a drawing.
 
 `api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
 
@@ -27,7 +29,7 @@ The home page shrinks the photo in the browser, which also drops its location. `
 SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 ```
 
-With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
@@ -132,7 +134,7 @@ Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull req
 
 ## Environment variables
 
-The site needs the first three for the Match tab and all of the first four for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
+The site needs the first three for the Match tab and all of the first five for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
 
 | Name | Used by |
 | --- | --- |
@@ -140,6 +142,7 @@ The site needs the first three for the Match tab and all of the first four for t
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
+| `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`. At least 32 random characters. A new value makes the site forget which photos it has drawn, and nothing else. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
