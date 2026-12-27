@@ -60,8 +60,9 @@ def on_white(picture):
 
 
 def cut_out(photo, person):
-    ran = subprocess.run(["swift", g.HERE / "cut_out.swift", photo, person], capture_output=True)
-    if ran.returncode or not person.exists():
+    if shutil.which("swift"):
+        subprocess.run(["swift", g.HERE / "cut_out.swift", photo, person], capture_output=True)
+    if not person.exists():
         raise Stop("The person couldn't be cut out of the photo. Way E uses the whole photo.")
 
 
@@ -103,7 +104,7 @@ def draw(a, home, raw, seed):
         try:
             pc = subprocess.Popen([command, "--job", tmp / "job.json", "--photo", tmp / "photo.png",
                                    "--start", tmp / "start.png", "--out", tmp / "out.png"],
-                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
         except OSError as e:
             raise Stop(f"The command in LOCAL_SPRITE_COMMAND can't be run: {e.strerror}.")
         try:
@@ -187,6 +188,8 @@ def self_test():
         assert error() == "The PC doesn't answer. It may be off or asleep."
         answers("echo 'Another job has it.' >&2; exit 4")
         assert error(busy=True) == "The PC can't draw right now. Another job has it."
+        answers("printf 'It\\222s in use.' >&2; exit 4")  # not UTF-8
+        assert "in use" in error(busy=True)
         answers("while [ $# -gt 0 ]; do [ $1 = --out ] && echo no > $2; shift; done")
         assert "isn't a picture" in error()
         answers("exit 0")

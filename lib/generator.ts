@@ -103,6 +103,7 @@ export async function generate(photo: Buffer, { mode, model, mannequin, way }: C
   const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN, SPRITE_FAKE_PICTURE, LOCAL_SPRITE_COMMAND } = process.env;
   const env: Record<string, string | undefined> = { PATH, HOME };
   if (model === LOCAL) {
+    if (SPRITE_FAKE_PICTURE) return { error: "SPRITE_FAKE_PICTURE is set, so the local model isn't asked.", cost: 0 };
     env.LOCAL_SPRITE_COMMAND = LOCAL_SPRITE_COMMAND;
     args.push("--way", way!);
   } else {

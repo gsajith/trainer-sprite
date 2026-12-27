@@ -52,7 +52,10 @@ def limit_for(day):
     path = day / "limit.json"
     if not path.exists():
         return g.STOP_USD
-    said = path.read_text().strip()
+    try:
+        said = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        said = ""
     if not re.fullmatch(r"\d{1,3}(\.\d{1,2})?", said, re.ASCII) or float(said) > HIGHEST_LIMIT:
         raise Stop(f"limit.json in today's call folder must hold dollars from 0 to {HIGHEST_LIMIT}, like 4 or 2.50.")
     return float(said)
@@ -248,6 +251,8 @@ def self_test():
         for odd in ("nan", "inf", "-1", "1_0", "1e1", "$5", "", "11"):
             (day / "limit.json").write_text(odd)
             assert "limit.json" in make(a)["error"] and not sent, odd
+        (day / "limit.json").write_text("4", encoding="utf-16")
+        assert "limit.json" in make(a)["error"] and not sent
         (day / "limit.json").write_text(f"{g.spent() + 1:.2f}\n")
         gateway(fake(buf.getvalue()))
         assert "id" in make(a) and len(sent) == 1

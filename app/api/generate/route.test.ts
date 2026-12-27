@@ -191,3 +191,11 @@ test("shows the last billed price and today's total", async () => {
   expect(spentToday).toBe(0.25);
   expect(expected.trainer).toMatchObject({ "openai/gpt-image-2.6-flare": 0.08, "openai/gpt-image-2.6-sunburst": 0.075 });
 });
+
+test("a run with a fake picture doesn't ask the local model", async () => {
+  vi.stubEnv("SPRITE_FAKE_PICTURE", "/a/picture.png");
+  const response = await send({ ...SUNBURST, model: "local" });
+  expect(response.status).toBe(502);
+  expect(await response.json()).toMatchObject({ error: expect.stringContaining("SPRITE_FAKE_PICTURE"), cost: 0 });
+  expect(runs()).toEqual([]);
+});
