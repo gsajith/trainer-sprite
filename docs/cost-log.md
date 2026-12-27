@@ -193,7 +193,7 @@ The rule for a sprite: the background is gone, the figure is whole with its feet
 | 0.90 | 5 | 3 | 8 of 12 |
 | 0.94 | 4 | 4 | 8 of 12 |
 
-The default is 0.90, for the 14 photos. It was 0.94 for part of a day, which followed the standing photo's pose more often: both hands on the hips in 5 of 6 tries, against 3. Known limit: about 1 try in 3 fails in this table, and at 0.90 half of those with a hard pose, a kick or a crouch. They come out with a third leg, a missing hand or no feet, so drawing again matters. At 0.94 a photo that shows only the upper body also came out without feet.
+The default is 0.90, for the 14 photos. It was 0.94 for part of a day, which followed the standing photo's pose more often: both hands on the hips in 5 of 6 tries, against 3. Known limit: about 1 try in 3 fails in this table, and at 0.90 half of those with a hard pose, a kick or a crouch. Failures at 0.90 had a third leg, a tangled leg, a missing hand or no feet, so drawing again matters. At 0.94 a photo that shows only the upper body also came out without feet.
 
 The model never draws the exact color. Asked for `#FF00FF`, the background came out with red 225 to 251, green 20 to 116 and blue 160 to 217, a pinker magenta that differs per photo. Asked for `#00FF00`, it came out with red 0 to 15, green 205 to 229 and blue 1 to 32. Within one picture it is nearly flat. `key_tint.py` therefore goes by the tint of the picture's own border. Clothes near the key's hue turn grey, and ones almost as vivid as the key go with the background, such as something bright green on a person who also wears pink.
 
