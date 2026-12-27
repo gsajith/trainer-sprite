@@ -4,7 +4,7 @@
   settle_skin(cells, kind, skin)  the same for shades of the head the ladder left out
   outline(cells, kind)            black edge pixels, and a darker shade of the fill where the light falls
   face_skin(cells)                the skin color of a face that wasn't found by its eyes
-  skin_colors(cells, face)        every skin color of a head, which score.py counts too
+  skin_colors(cells, face)        the skin color of a head and the shades that touch it
 
 The steps and the shares come from the reference sheets, measured in issue #42 by style/measure.py.
 """
@@ -16,6 +16,7 @@ from snap import skin_like
 SKIN = {"trainer": (1, 0.78, 0.62), "overworld": (1, 0.74, 0.38)}  # shades of the references' skin
 HEAD = {"trainer": 0.36, "overworld": 0.6}  # rows that hold the largest heads, of all rows
 CLOTH = {"trainer": 0.73, "overworld": 0.70}  # how light each shade of hair or cloth is against the one above
+NO_SKIN = 0.75  # against the darkest step: anything darker is hair, a hat, a lens or a line
 BLACK = 45  # no channel above this: the outline, which is no shade of anything
 INK = (16, 16, 24)
 RIM = (48, 48, 56)  # the lit edge of black cloth and hair on the references
@@ -123,7 +124,8 @@ def skin_colors(cells, face):
 
     A color joins when it has a skin hue, is no greyer or redder and not much stronger, has 3 pixels or more, and
     most of them touch the skin found so far and are no higher than the face. So hair of a skin-like
-    color mostly stays out, and so do red lenses and grey ones. On the references this finds the shades their report gives.
+    color mostly stays out, and so do red lenses and grey ones. A shadow several pixels deep, or in a color the
+    hair has too, stays out as well: score.py counts by place instead, so that one it leaves off a step shows.
     """
     solid, left = cells[..., 3] > 0, {}
     for color in np.unique(cells[solid][:, :3], axis=0):
@@ -159,7 +161,7 @@ def settle_skin(cells, kind, skin):
             where = (head[..., :3] == color).all(axis=-1) & (head[..., 3] > 0)
             # Shadows are redder than the skin they fall on, so they keep their hue.
             shade = skin if step == 1 else np.array(color) * step / light
-            head[where, :3] = INK if light < 0.75 * steps[-1] else np.clip(np.round(shade), 0, 255)
+            head[where, :3] = INK if light < NO_SKIN * steps[-1] else np.clip(np.round(shade), 0, 255)
     return cells
 
 

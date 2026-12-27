@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from shade import BLACK, SKIN, edge_sides, skin_colors
+from shade import BLACK, NO_SKIN, SKIN, edge_sides, hue_and_strength
 from sheets import EXAMPLES, GAP, GREY, HEAD, MOST_BYTES, grid, raw_tile, size, sprite_tile
 from snap import DARK
 
@@ -41,15 +41,24 @@ def black_share(sprite):
     return float((sprite[..., :3].max(axis=-1) <= BLACK)[edge].mean())
 
 
-def skin_shades(sprite, head_rows):
-    """How light each skin shade of the head is against the lightest, from light to dark."""
-    solid = sprite[:head_rows, :, 3] > 0
-    middle = np.flatnonzero(solid.any(axis=0)).mean()
-    face = np.zeros(sprite.shape[:2], bool)
-    face[int(np.ceil(0.6 * head_rows)):head_rows] = np.abs(np.arange(sprite.shape[1]) - middle) < 0.25 * head_rows
-    found = skin_colors(sprite[:head_rows + 2], face[:head_rows + 2])
-    light = np.sort([np.mean(color) for color in found])[::-1]
-    return [round(float(v), 3) for v in light / light[0]] if found else []
+def skin_shades(sprite, head_rows, kind):
+    """How light each skin shade of the face and neck is against the lightest, from light to dark.
+
+    Counts every color there with a skin hue, a strength near the skin's and 3 pixels or more, whatever it
+    touches. So a lens or a lock of hair in such a color counts too, down to the limit the cleanup has for skin.
+    """
+    middle = np.flatnonzero((sprite[:head_rows, :, 3] > 0).any(axis=0)).mean()
+    across = np.abs(np.arange(sprite.shape[1]) - middle) < 0.25 * head_rows
+    part = sprite[int(np.ceil(0.6 * head_rows)):head_rows + 2, across]  # two rows of neck
+    colors, counts = np.unique(part[part[..., 3] > 0][:, :3], axis=0, return_counts=True)
+    found = [(count, color.mean(), *hue_and_strength(color.astype(float)))
+             for color, count in zip(colors, counts) if count >= 3 and color.max() > BLACK]
+    found = [shade for shade in found if shade[2] is not None and 8 < shade[2] < 38]
+    if not found:
+        return []
+    _, _, hue, strength = max(found)
+    light = np.sort([light for _, light, own_hue, own in found if 0.6 * strength < own < strength + 0.35 and hue - own_hue < 9])[::-1]
+    return [round(float(v), 3) for v in light / light[0] if v >= NO_SKIN * SKIN[kind][-1]]
 
 
 def on_ladder(shades, kind):
@@ -75,7 +84,7 @@ def score(canvas, kind, checks, raw_heads, eyes):
         head = int(np.searchsorted(checks["rows_kept"], checks["drawn"][1] / raw_heads))
     else:
         head = checks["head"] or round(tall / 1.8)
-    shades, share = skin_shades(figure, head), black_share(figure)
+    shades, share = skin_shades(figure, head, kind), black_share(figure)
     colors = len(np.unique(figure[figure[..., 3] > 0], axis=0))
     row = {"skin_shades": " ".join(map(str, shades)), "black_share": round(share, 3), "colors": colors,
            "ratio_error": checks["ratio_error"], "raw_heads": raw_heads, "heads": round(tall / head, 2),
@@ -159,6 +168,11 @@ def self_test():
     assert good["right_skin"] and len(good["skin_shades"].split()) == 3, good
     assert good["heads"] == 4 and good["right_heads"] and not good["right_outline"], good
     assert not score(canvas((0.9, 0.62)), "trainer", checks, 4.0, True)["right_skin"], "a shade between two steps"
+    deep = canvas(())
+    deep[39:43, 35:45, :3] = deep[47:49, 35:45, :3] = skin * 0.88
+    assert not score(deep, "trainer", checks, 4.0, True)["right_skin"], "a deep shadow, in a color the hair has too"
+    deep[48:50, 35:45, :3] = skin * 0.3
+    assert min(map(float, score(deep, "trainer", checks, 4.0, True)["skin_shades"].split())) > 0.8, "a beard is no skin"
     assert not score(canvas(()), "trainer", checks | {"ratio_error": -0.06}, 4.0, True)["right_ratio"]
     # Rows that went from the head make it smaller, so the figure is more heads high.
     lost = score(canvas(()), "trainer", checks | {"rows_kept": [0, 1, 2, 3, *range(9, 45)], "drawn": [20, 45]}, 4.5, True)
