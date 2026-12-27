@@ -21,7 +21,7 @@ The picture of a person a visitor uploads. It is user data and is never stored.
 _Avoid_: Image, selfie, input
 
 **Sprite**:
-The finished result: 96x96 pixels for a trainer sprite or 64x64 for an overworld sprite, at most 16 palette entries, one of them transparent. Always our own generated art.
+The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 palette entries, one of them transparent. Always our own generated art.
 _Avoid_: Avatar, character, output
 
 **Kind**:
