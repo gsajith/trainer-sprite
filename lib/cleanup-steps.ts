@@ -10,12 +10,12 @@ export type Step = {
   about: string;
   presets: string[];
   kinds?: Mode[];
-  /** Steps that must be on. "size=grid" is the size step with that choice. */
+  /** Steps that must be on. "size=grid|bent" is the size step with one of those choices. */
   needs?: string[];
   numbers?: NumberBox[];
 };
 /** The size step: one of several ways instead of a switch. */
-type SizeStep = { label: string; options: { name: string; label: string; about: string }[]; inside: { label: string }; numbers: [NumberBox]; preset: Record<Exclude<Preset, "standard">, string> };
+type SizeStep = { label: string; options: { name: string; label: string; about: string; kinds?: Mode[] }[]; inside: { label: string }; numbers: [NumberBox]; preset: Record<Exclude<Preset, "standard">, string> };
 /** A switch per step, the steps' numbers, the size step's choice, and inside: whether a resize fits the canvas instead of a number of rows. */
 export type Settings = Record<string, boolean | number | string>;
 
@@ -30,8 +30,10 @@ export const SIZE = list.steps.find(({ name }) => name === "size") as unknown as
 /** The steps with a switch. The size step runs right after the background. */
 export const stepsOf = (kind: Mode) => STEPS.filter(({ kinds }) => !kinds || kinds.includes(kind));
 
-/** Whether the size step has a target size: a plain resize, not the grid or none. */
-export const hasTarget = (settings: Settings) => settings.size !== "none" && settings.size !== "grid";
+export const sizesOf = (kind: Mode) => SIZE.options.filter(({ kinds }) => !kinds || kinds.includes(kind));
+
+/** Whether the size step has a target size: a plain resize, not a grid or none. */
+export const hasTarget = ({ size }: Settings) => size !== "none" && size !== "grid" && size !== "bent";
 
 export function presetSettings(preset: Preset, kind: Mode): Settings {
   if (preset === "standard") return filledIn<boolean | number | string>(list.standard[kind], kind);
@@ -48,9 +50,10 @@ export function presetSettings(preset: Preset, kind: Mode): Settings {
 /** The label of the first thing this step needs that isn't on, or whose own needs aren't. */
 export function missing(step: Step, settings: Settings, kind: Mode): string | undefined {
   for (const need of step.needs ?? []) {
-    const [name, value] = need.split("=");
-    if (value) {
-      if (settings[name] !== value) return SIZE.options.find((option) => option.name === value)!.label;
+    const [name, values] = need.split("=");
+    if (values) {
+      const any = values.split("|");
+      if (!any.includes(settings[name] as string)) return SIZE.options.find((option) => option.name === any[0])!.label;
       continue;
     }
     const other = stepsOf(kind).find((one) => one.name === name)!;
@@ -82,7 +85,7 @@ const UNKNOWN = "The page and the cleanup don't have the same steps. Reload the 
 export function readSettings(sent: unknown, kind: Mode): Settings | string {
   if (typeof sent !== "object" || !sent) return UNKNOWN;
   const given = filledIn(sent as Record<string, unknown>, kind);
-  const size = SIZE.options.find(({ name }) => name === given.size)?.name;
+  const size = sizesOf(kind).find(({ name }) => name === given.size)?.name;
   if (!size || typeof given.inside !== "boolean") return UNKNOWN;
   const settings: Settings = { size, inside: given.inside };
   for (const { name } of stepsOf(kind)) {

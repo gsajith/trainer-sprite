@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
+import { filledIn, hasTarget, inWords, missing, presetOf, presetSettings, readSettings, sizesOf, stepsOf } from "./cleanup-steps";
 
 const step = (name: string) => stepsOf("overworld").find((one) => one.name === name)!;
 
@@ -15,7 +15,7 @@ test("the presets are found again, and any change to what runs is none of them",
 
 test("the standard cleanup of each type is the approved mix", () => {
   const standard = { trainer: presetSettings("standard", "trainer"), overworld: presetSettings("standard", "overworld") };
-  expect(inWords(standard.trainer, "trainer")).toBe("size=grid, background, shades, resize fewest=76 most=80, ratio, merge distance=16, ladder, skin, limit colors=16, outline");
+  expect(inWords(standard.trainer, "trainer")).toBe("size=bent, background, shades, resize fewest=76 most=80, whole, ratio, merge distance=16, ladder, skin, beige, limit colors=16, early, greys, outline");
   expect(inWords(standard.overworld, "overworld")).toBe("size=grid, background, shades, mirror, resize fewest=26 most=32, heads, ratio, merge distance=16, ladder, skin, limit colors=16, outline, lit darker=51");
   for (const kind of ["trainer", "overworld"] as const) expect(readSettings(standard[kind], kind)).toEqual(standard[kind]);
 });
@@ -30,6 +30,17 @@ test("a step waits for the one it needs, and for that one's needs", () => {
   expect(missing(step("mirror"), plain, "overworld")).toBe("Snap to the drawn grid");
   expect(inWords(plain, "overworld")).toBe("size=average inside, background, shades, resize fewest=26 most=31, ratio, ladder, skin, limit colors=15, outline, lit darker=51");
   expect(inWords({ ...presetSettings("raw", "trainer"), size: "nearest", inside: false }, "trainer")).toBe("size=nearest rows=80");
+});
+
+test("the bent grid is a grid too, for trainers only", () => {
+  const trainer = presetSettings("standard", "trainer");
+  const whole = stepsOf("trainer").find((one) => one.name === "whole")!;
+  expect(hasTarget(trainer)).toBe(false);
+  for (const size of ["grid", "bent"]) expect(missing(whole, { ...trainer, size }, "trainer")).toBeUndefined();
+  expect(missing(whole, { ...trainer, size: "average" }, "trainer")).toBe("Snap to the drawn grid");
+  expect(sizesOf("trainer").map(({ name }) => name)).toContain("bent");
+  expect(sizesOf("overworld").map(({ name }) => name)).toEqual(["none", "grid", "nearest", "average", "common"]);
+  expect(readSettings({ ...presetSettings("standard", "overworld"), size: "bent" }, "overworld")).toBeTypeOf("string");
 });
 
 test("a request may send only a switch for every step and numbers in range", () => {

@@ -2,11 +2,11 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow", "numpy", "scipy"]
 # ///
-"""The standard cleanup with "Size down" on the drawn grid beside the same with nearest pixel. No model calls.
+"""The standard cleanup with "Size down" on each grid beside the same with nearest pixel. No model calls.
 
   uv run size_sheet.py --raw DIR [--raw DIR] [--beside "trainer:before=DIR"] --out DIR
       writes DIR/sheet.png and DIR/results.csv: a row per raw picture with the figure without its background,
-      a column for each --beside of its type, then the grid and nearest pixel
+      a column for each --beside of its type, then the drawn grid, for trainers its bent lines, and nearest pixel
   uv run size_sheet.py --self-test
 
 --beside shows the sprites an earlier clean.py made of the same pictures, from its --out folder. Size and
@@ -27,7 +27,7 @@ from sheets import GAP, GREY
 
 ZOOM = {"trainer": 4, "overworld": 9}
 WIDE, LINE, HEAD = 340, 17, 130  # a column, a line of text, and the counts over the columns
-SIZES = {"grid": "drawn grid", "nearest": "nearest pixel"}
+SIZES = {"grid": "drawn grid", "bent": "bent grid lines", "nearest": "nearest pixel"}
 
 
 def kind_of(path):
@@ -54,6 +54,8 @@ def made(job):
             found["right_height"] = right_height(crop(sprite), CANVASES[kind])  # by today's limits, like the other columns
             columns[label] = crop(sprite), found["colors"], rules(sprite, kind, preset("full", kind), found), []
         for size, label in SIZES.items():
+            if usable(preset("standard", kind) | {"size": size}, kind)["size"] != size:
+                continue  # not a choice for this type
             found = make(path, kind, preset("standard", kind) | {"size": size}, Path(tmp))
             sprite = np.asarray(Image.open(Path(tmp, "sprite.png")).convert("RGBA"))
             columns[label + (", standard" if preset("standard", kind)["size"] == size else "")] = crop(sprite), found["colors"], found["rules"], skipped(kind, size)
@@ -156,7 +158,7 @@ def self_test():
         rows = sheet(sorted(raws.glob("*.png")), [beside(f"overworld:old full={old}")], Path(tmp, "out"))
         assert [(row["cleanup"], row["rows"]) for row in rows if "overworld" in row["picture"]] == [
             ("old full", 31), ("drawn grid, standard", 32), ("nearest pixel", 32)], rows
-        assert [row["cleanup"] for row in rows if "trainer" in row["picture"]] == ["drawn grid, standard", "nearest pixel"], rows
+        assert [row["cleanup"] for row in rows if "trainer" in row["picture"]] == ["drawn grid", "bent grid lines, standard", "nearest pixel"], rows
         assert all(row["height"] for row in rows), rows
         assert {row["drawn_rows"] for row in rows if "trainer" in row["picture"]} == {72}, rows
         assert Image.open(Path(tmp, "out/sheet.png")).width == 4 * WIDE and Path(tmp, "out/results.csv").is_file()
