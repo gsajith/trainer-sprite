@@ -4,11 +4,21 @@
 # each script's dependencies from its own header. Also fails a script that takes `--out` with a
 # folder inside the repo: it must be `type=outside_repo` (folders.py). A default on it fails too,
 # because argparse doesn't put every default through that check.
+# Every Python file, modules too, must parse on the oldest Python its header allows and assign no
+# constant twice (source_checks.py). A file with no header goes by the oldest one in the folder.
 set -uo pipefail
 
 scripts=$(grep -rlE --include='*.py' "__name__ *== *[\"']__main__" "$1" | sort)
 [ -n "$scripts" ] || { echo "no scripts in $1"; exit 1; }
 failed=0
+oldest() { sed -nE 's/^# requires-python *= *">=(3\.[0-9]+).*/\1/p' "$@" | sort -t. -k2n | head -1; }
+files=$(find "$1" -name '*.py' | sort)
+# shellcheck disable=SC2086 # no spaces in script names
+folder_oldest=$(oldest $files)
+while read -r file; do
+  version=$(oldest "$file")
+  uv run --managed-python --no-project --python "${version:-${folder_oldest:-3.12}}" "$(dirname "$0")/source_checks.py" "$file" </dev/null || failed=1
+done <<<"$files"
 while read -r script; do
   echo "== $script"
   if ! grep -qE "add_argument\([\"']--self-test" "$script"; then
