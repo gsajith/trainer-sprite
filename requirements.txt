@@ -1,0 +1,5 @@
+# The libraries of the cleanup, on Vercel (api/finish.py) and in the scripts on this computer. The self-test of
+# scripts/spike/finish.py fails when a script's header has another version, as sprites could then differ.
+numpy==2.5.5
+pillow==13.0.0
+scipy==1.18.1

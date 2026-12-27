@@ -48,6 +48,16 @@ The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mann
 
 With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light, Full and Standard presets are the modes of `scripts/spike/clean.py`. Standard is the cleanup new sprites get on the Match tab, with at most 16 colors. For a trainer it reads the blocks along grid lines that bend to the drawing, takes no rows or columns out of the face when a figure drawn in up to 1.2 times the rows has to get smaller, and limits the colors before it sets the shades. Greys stay grey, and beige cloth gets no skin shade. A figure keeps the height the model drew when that is 76 to 80 rows for a trainer or 26 to 32 for overworld, and else goes to the nearest of those. A trainer's outline is black all around, where the reference trainers are 39 to 68% black. Light and Full show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
 
+## Finish step
+
+`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it. To judge a result by eye, run the same step on a picture file:
+
+```sh
+uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" --type trainer --out "<folder outside this repo>"
+```
+
+It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
+
 ## Test
 
 ```sh
@@ -71,7 +81,7 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 | --- | --- |
 | `DATABASE_URL` | The Match tab, `npm run migrate`, `scripts/load-reference-sprites.py` and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
-| `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
+| `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the key that lets the site call `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a model. Use a throwaway sprite folder, because the results are saved like real ones. |
