@@ -20,7 +20,9 @@ also written to DIR/started.jsonl before it is sent: one with no result there, b
 killed, counts against the limit at the most it could cost. Don't run two at once on one --out.
 
 Each model first gets one call. When the rest of the plan would pass the limit at the price that
-call was billed, the run stops there. To halt a run from outside, put a file named HOLD in --out:
+call was billed, the run stops there. An image model with no known price after three calls that may
+have cost something is stopped, and the other image models carry on. The trait-list model isn't: it
+gets one call per photo either way. To halt a run from outside, put a file named HOLD in --out:
 calls already sent finish, and no new one starts until the file is gone.
 """
 import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
@@ -52,7 +54,7 @@ TRAITS_VERSION = "v3"
 SIZE = "1024x1024"
 STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
-UNPRICED = 3  # calls to try for a model's price
+UNPRICED = 3  # calls to try for a model's price before it is stopped
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
@@ -300,8 +302,8 @@ def run_job(job):
 def first_bill(jobs):
     """One model's jobs, one at a time, until one has a known price. A refused or lost call has none.
 
-    After UNPRICED calls in this run that count against the limit without one, the plan is priced at
-    what we hold.
+    After UNPRICED calls in this run that count against the limit without one, the model is stopped:
+    it may cost more than we hold, and nothing would show it.
 
     Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
     """
@@ -313,8 +315,8 @@ def first_bill(jobs):
         if billed(job[0]):
             return jobs[i:]
         if charged(job[0]) - before >= UNPRICED:
-            print(f"NO PRICE for {job[0]} after {UNPRICED} calls, so its plan is priced at ${most_for(job[0])} a call", flush=True)
-            return jobs[i:]
+            print(f"STOPPED {job[0]}: no price after {UNPRICED} calls, so no more calls to it in this run", flush=True)
+            return []
         run_job(job)
     return []
 
@@ -323,7 +325,7 @@ def check_plan(jobs):
     """Stop when the calls still to make, at the price each model bills, would pass the limit."""
     done = {key_of(c) for c in calls if c["status"] == 200}
     left = Counter(model for model, name, kind, _, _, n in jobs if (name, kind, model, n) not in done)
-    prices = {model: billed(model) or most_for(model) for model in left}
+    prices = {model: billed(model) for model in left}  # first_bill passes on no job without a price
     total = spent() + sum(count * prices[model] for model, count in left.items())
     if left and round(total, 6) > STOP_USD:
         plan = ", ".join(f"{count} x {model} at ${prices[model]:.4f}" for model, count in left.items())
@@ -403,6 +405,8 @@ def self_test():
             bills.append(0.001)
             return answer(path, {"gateway": {"cost": "0.001"}})
         bills.append(cost)
+        if body["model"] == reply.get("never priced"):
+            return answer(path, {})
         return answer(path, {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}})
 
     def answer(path, data):
@@ -563,12 +567,19 @@ def self_test():
         sent.clear()
         stops("PLAN OVER THE LIMIT")
         assert drawn_by() == {muse: 1}, drawn_by()
-        # When no call ever gets a price, the plan is checked at what we hold: 96 calls at 0.05 are too many.
-        args.model, args.out, args.tries, reply["cost"] = ["bytedance/seedream-5.5"], Path(tmp) / "unpriced", 12, "0"
+        # A model that never reports a price is stopped after three calls, and the other one still runs
+        # its plan. Its real price is three times what we hold, which the run can't see.
+        seedream = "bytedance/seedream-5.5"
+        args.model, args.out = [muse, seedream], Path(tmp) / "unpriced"
+        prices[muse], reply["never priced"] = 0.06, muse
         sent.clear()
-        stops("PLAN OVER THE LIMIT")
-        assert sum(drawn_by().values()) == UNPRICED, drawn_by()
-        args.model, args.tries, reply["cost"] = [muse], 1, "real"
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            run()
+        assert drawn_by() == {muse: 3, seedream: 8}, drawn_by()
+        assert f"STOPPED {muse}: no price" in printed.getvalue(), printed.getvalue()
+        assert f"STOPPED {seedream}" not in printed.getvalue(), printed.getvalue()
+        del reply["never priced"]
+        args.model, prices[muse] = [muse], 0.3
 
         # A run folder whose raw/ leads into a repo is refused before anything is paid.
         (Path(tmp) / "repo/.git").mkdir(parents=True)
