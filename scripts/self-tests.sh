@@ -47,7 +47,7 @@ check() {
 export -f check
 
 # Four at a time. Each script writes to its own log, printed afterwards in order, so their lines
-# don't mix. The "start" lines name what was running if one hangs.
+# don't mix. A "start" with no "done" names a script that hung.
 # A script passes only if it left an .ok file, so one that never ran fails.
 logs=$(mktemp -d)
 # One log per path. `_` is escaped before `/`, so a/b.py and a_b.py don't share one.
@@ -56,7 +56,7 @@ export logs
 export -f log_of
 trap 'rm -rf "$logs"' EXIT
 # shellcheck disable=SC2016 # the inner bash expands these
-xargs -P 4 -I {} bash -c 'echo "start $1" >&2; log=$(log_of "$1"); check "$1" >"$log" 2>&1 && touch "$log.ok"' _ {} <<<"$scripts"
+xargs -P 4 -I {} bash -c 'echo "start $1" >&2; log=$(log_of "$1"); check "$1" >"$log" 2>&1 && touch "$log.ok"; echo "done $1" >&2' _ {} <<<"$scripts"
 while read -r script; do
   log=$(log_of "$script")
   cat "$log"
