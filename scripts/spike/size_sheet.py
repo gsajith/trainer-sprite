@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 from clean import CANVASES, STEPS, clean, crop, drifting, overworld_figure, preset, right_height, trainer_figure, usable
 from folders import outside_repo, refuses_repo
 from one_cleanup import make, rules
+from pictures import named
 from sheets import GAP, GREY
 
 ZOOM = {"trainer": 4, "overworld": 9}
@@ -91,7 +92,7 @@ def part(kind, paths, results):
     for i, (path, (raw, drawn, columns)) in enumerate(zip(paths, results)):
         y = HEAD + i * row
         pen.line((0, y, im.width, y), fill=(90, 90, 90), width=2)
-        pen.text((GAP, y + 4), path.stem.replace("_", " "), fill="yellow", font=small)
+        pen.text((GAP, y + 4), named(path.stem.replace("_", " "), path.stem), fill="yellow", font=small)
         base = y + GAP + LINE + tall
         # The raw figure is as tall on the sheet as the standard sprite.
         high = len(next(cells for name, (cells, *_) in columns.items() if name.endswith("standard"))) * zoom

@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from clean import CANVASES, crop, right_height
 from folders import outside_repo, refuses_repo
+from pictures import named
 from score import RULES, marked, score
 from sheets import GAP, GREY, HEAD
 
@@ -200,7 +201,7 @@ if __name__ == "__main__":
         light, full = (np.asarray(Image.open(args.run / name / f"{stem}.png").convert("RGBA")) for name in (args.light, args.full))
         rows[stem] = measure(np.asarray(raw), light, checks[stem], float(raw_heads.get(stem, 0)), {"yes": True, "no": False}.get(eyes.get(stem), ""))
         photo, model, _, n = stem.split("_")
-        pictures.append((f"photo {photo}  {model} {n}", raw.convert("RGBA").crop(checks[stem]["raw_box"]),
+        pictures.append((named(f"photo {photo}  {model} {n}", photo), raw.convert("RGBA").crop(checks[stem]["raw_box"]),
                          *(Image.fromarray(crop(tile)) for tile in (light, full)), label(rows[stem])))
         print(stem, *label(rows[stem]), sep=" | ")
     args.out.mkdir(parents=True, exist_ok=True)

@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from folders import outside_repo, refuses_repo
+from pictures import words
 from shade import BLACK, COLORS, NO_SKIN, SKIN, edge_sides, hue_and_strength
 from sheets import EXAMPLES, GAP, GREY, HEAD, MOST_BYTES, grid, raw_tile, size, sprite_tile
 from snap import DARK
@@ -129,6 +130,7 @@ def sheet(kind, run, before, cleaned, examples, stems, checks, rows):
             missed = [rule for rule in RULES[kind] if not rows[stems[i]][f"right_{rule}"]]
             pen.text((x, y + 6), f"photo {photo}  {model} {n}", fill="yellow", font=font)
             pen.text((x, y + 32), "misses: " + ", ".join(missed) if missed else "all rules pass", fill="white", font=small)
+            pen.text((x, y + 46), words(photo), fill="yellow", font=small)
             for tile, width in zip(blocks[i], wide):
                 im.paste(tile, (x, y + 2 * HEAD + height - tile.height), tile)
                 x += width
