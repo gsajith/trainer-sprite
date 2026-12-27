@@ -9,9 +9,11 @@
   uv run sheets.py --run DIR --cleaned NAME --pairs DIR --earlier OLD --models a,b
       writes DIR/sheets/<type>.png for the types DIR has: the photo and sprite pairs in --pairs/<type>
       on top, then a row per photo with, for each model and try, the raw figure of the earlier run in OLD, then raw and cleaned in DIR
-  uv run sheets.py --run DIR --grid trainer --models a,b [--earlier OLD]
-      writes DIR/sheets/raw-grid-trainer.png: the full pictures, a row per photo, two tries per model. A
-      model with no pictures in DIR is taken from OLD. Needs nothing but raw/
+  uv run sheets.py --run DIR --grid trainer --models a,b [--earlier OLD --earlier OLDER]
+      writes DIR/sheets/raw-grid-trainer.png, a row per photo with the tries grouped by model. Before
+      the run is measured it shows the full pictures. After that it shows the figures, and
+      cleaned-grid-trainer.png the sprites, all at the same zoom per drawn pixel. Files stay under
+      7 MB. A model with no pictures in DIR is taken from the first --earlier folder that has some
   uv run sheets.py --run DIR --cleaned NAME --before OLD --models a,b
       writes DIR/NAME/compare/<photo>-<type>.png: raw figure, sprite in OLD, sprite in NAME, all
       drawn at the same height so a changed width shows
@@ -21,12 +23,13 @@ the examples comes out larger than them. Rows follow the order of --models. DIR 
 the contact sheets, the results.csv results.py wrote and the example chins in heads.csv. NAME holds
 the sprites and checks.json clean.py wrote.
 """
-import argparse, csv, json
+import argparse, csv, io, json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 GAP, HEAD = 12, 30
+MOST_BYTES = 7_000_000  # for a grid, so it can be sent
 # Example sheet, the side of one sprite, and how many screen pixels one drawn pixel gets.
 EXAMPLES = {"trainer": ("trainer/trainer-sheet-80.png", 80, 4), "overworld": ("overworld/overworld-sheet-32.png", 32, 8)}
 NUMBERS = {"trainer": ["02", "04", "06"], "overworld": ["01", "02", "03", "04", "05", "06"]}  # the pairs each call got
@@ -163,24 +166,62 @@ def pairs_sheet(kind, models, run, cleaned, earlier, pairs, numbers, results, bo
     return im
 
 
-def raw_grid(kind, models, folders):
-    """Every picture as the model returned it."""
-    side, font = 512, ImageFont.load_default(22)
-    photos = sorted({f.name.split("_")[0] for f in folders[0].glob(f"*_{kind}_*.png")})
-    im = Image.new("RGB", (GAP + 2 * len(models) * (side + GAP), GAP + len(photos) * (side + HEAD + GAP)), GREY)
-    pen = ImageDraw.Draw(im)
-    for r, photo in enumerate(photos):
-        for c, (model, n) in enumerate((m, n) for m in models for n in "12"):
-            x, y = GAP + c * (side + GAP), GAP + r * (side + HEAD + GAP)
-            pen.text((x, y), f"photo {photo}  {model} {n}", fill="white", font=font)
-            # A model comes from one run only, so a failed call never shows an older picture.
-            folder = next((d for d in folders if any(d.glob(f"*_{model}_{kind}_*.png"))), folders[0])
-            file = folder / f"{photo}_{model}_{kind}_{n}.png"
-            if file.exists():
-                im.paste(Image.open(file).convert("RGB").resize((side, side), Image.Resampling.LANCZOS), (x, y + HEAD))
-            else:
-                pen.text((x, y + HEAD), "no picture", fill="white", font=font)
+def picture(run, stem, kind, step, zoom, measured):
+    """A full picture at 1/16 size per zoom step, or once measured, the figure at zoom screen pixels per drawn pixel."""
+    if not (run / "raw" / f"{stem}.png").exists():
+        return None
+    if step == "cleaned":
+        tile = sprite_tile(run / "cleaned", stem, EXAMPLES[kind][1], zoom)
+        return tile.crop(tile.getchannel("A").getbbox())
+    if not measured:
+        return Image.open(run / "raw" / f"{stem}.png").convert("RGBA").resize((64 * zoom, 64 * zoom), Image.Resampling.LANCZOS)
+    photo, model, _, n = stem.split("_")
+    results, checks = measured[run]
+    return raw_tile(run, stem, results[photo, model, kind, n], checks[stem]["raw_box"], zoom)
+
+
+def grid(kind, step, models, runs, zoom, measured):
+    """A row per photo. The two tries of a model touch, under its name, with a wide gap to the next model."""
+    big, small, apart = ImageFont.load_default(48), ImageFont.load_default(22), 60
+    photos = sorted({f.name.split("_")[0] for f in (runs[0] / "raw").glob(f"*_{kind}_*.png")})
+    # A model comes from one run only, so a failed call never shows an older picture.
+    source = {m: next((d for d in runs if any(d.glob(f"raw/*_{m}_{kind}_*.png"))), runs[0]) for m in models}
+    tiles = {(p, m, n): picture(source[m], f"{p}_{m}_{kind}_{n}", kind, step, zoom, measured) for p in photos for m in models for n in "12"}
+    wide = {m: max([t.width for (_, model, _), t in tiles.items() if t and model == m] + [int(big.getlength(m) / 2) + 1]) + GAP for m in models}
+    tall = {p: max([t.height for (photo, _, _), t in tiles.items() if t and photo == p] + [HEAD]) for p in photos}
+    im = Image.new("RGB", (apart * (len(models) + 1) + 2 * sum(wide.values()), 60 + sum(tall.values()) + len(photos) * (HEAD + GAP)), GREY)
+    pen, x = ImageDraw.Draw(im), apart
+    for model in models:
+        if x > apart:
+            pen.line((x - apart // 2, 0, x - apart // 2, im.height), fill="white", width=3)
+        pen.text((x, 2), model, fill="yellow", font=big)
+        y = 60
+        for photo in photos:
+            pen.text((x, y), f"photo {photo}", fill="white", font=small)
+            for i, n in enumerate("12"):
+                if tile := tiles[photo, model, n]:
+                    im.paste(tile, (x + wide[model] + (GAP // 2 if n == "2" else -GAP // 2 - tile.width), y + HEAD + tall[photo] - tile.height), tile)
+                else:
+                    pen.text((x + i * wide[model], y + HEAD), "no picture", fill="white", font=small)
+            y += HEAD + tall[photo] + GAP
+        x += 2 * wide[model] + apart
     return im
+
+
+def grids(kind, models, runs):
+    """The raw grid, and the cleaned one once every model is measured, both at the largest zoom that fits MOST_BYTES."""
+    measured = {d: read_run(d, "cleaned") for d in runs if (d / "results.csv").exists()}
+    if any(not any((m, kind) == key[1:3] for results, _ in measured.values() for key in results) for m in models):
+        measured = None
+    for zoom in range(EXAMPLES[kind][2], 0, -1):
+        pages = {f"{step}-grid-{kind}": grid(kind, step, models, runs, zoom, measured) for step in (("raw", "cleaned") if measured else ("raw",))}
+        if all(size(page) < MOST_BYTES for page in pages.values()):
+            return pages
+
+
+def size(page):
+    page.save(file := io.BytesIO(), "PNG")
+    return file.tell()
 
 
 def drawn(kind, models, *runs):
@@ -227,27 +268,27 @@ if __name__ == "__main__":
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
     p.add_argument("--pairs", type=Path, help="folder with the photo and sprite pairs of each type")
     p.add_argument("--numbers", type=lambda v: v.split(","), help="pairs that were sent, all six or trainer 02,04,06 if left out")
-    p.add_argument("--earlier", type=Path, help="folder of the run to compare raw figures with, or to fill the grid from")
+    p.add_argument("--earlier", type=Path, action="append", default=[],
+                   help="folder of the run to compare raw figures with, or of runs to fill the grid from")
     p.add_argument("--grid", choices=list(EXAMPLES))
     p.add_argument("--models", type=lambda v: v.split(","), required=True)
     args = p.parse_args()
-    if sum(map(bool, (args.examples, args.before, args.pairs, args.grid))) != 1 or args.pairs and not args.earlier:
+    if sum(map(bool, (args.examples, args.before, args.pairs, args.grid))) != 1 or args.pairs and len(args.earlier) != 1:
         p.error("give one of --examples, --before, --grid, or --pairs with --earlier")
     cleaned = args.run / args.cleaned
     pages = {}
     if args.grid:
         out = args.run / "sheets"
-        folders = [d / "raw" for d in (args.run, args.earlier) if d]
-        pages[f"raw-grid-{args.grid}"] = raw_grid(args.grid, args.models, folders)
+        pages = grids(args.grid, args.models, [args.run, *args.earlier])
     elif args.before:
         out, checks = cleaned / "compare", json.loads((cleaned / "checks.json").read_text())
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):
             pages[f"{photo}-{kind}"] = compare(photo, kind, args.models, args.run, args.run / args.before, cleaned, checks)
     elif args.pairs:
         out = args.run / "sheets"
-        results, boxes = zip(read_run(args.earlier, "cleaned"), read_run(args.run, args.cleaned))
+        results, boxes = zip(read_run(args.earlier[0], "cleaned"), read_run(args.run, args.cleaned))
         for kind in sorted({key[2] for key in results[1]}):
-            pages[kind] = pairs_sheet(kind, drawn(kind, args.models, *results), args.run, cleaned, args.earlier, args.pairs / kind,
+            pages[kind] = pairs_sheet(kind, drawn(kind, args.models, *results), args.run, cleaned, args.earlier[0], args.pairs / kind,
                                       args.numbers or NUMBERS[kind], results, boxes)
     else:
         out = args.run / "sheets"
