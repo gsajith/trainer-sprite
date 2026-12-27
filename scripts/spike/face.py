@@ -1,8 +1,8 @@
-"""Find the chin of an overworld figure, and repair its face, body and outline.
+"""Find the chin of an overworld figure, and repair its face and body.
 
   find_chin(sprite, eyes)          first row below the face
   look(sprite, eyes, chin)         what the model drew on the face, read before the figure is reduced
-  repair(sprite, eyes, chin, face) even pupils, glasses, mouth, mirrored body, dark outline
+  repair(sprite, eyes, chin, face) even pupils, glasses, mouth, mirrored body
 
 It repairs what the model drew: the eyes keep their height and the mouth its row where they can.
 The layout comes from the reference sprites, measured in issues #36 and #42.
@@ -134,7 +134,7 @@ def repair(sprite, eyes, chin, face):
         mouth = chin - 1
     paint(mouth, 0, 2 if face.moustache else 1, face.skin * (0.25 if face.moustache else SHADE * 0.8))
     cells = mirror_body(cells, middle, chin)
-    return Sprite(outline(cells, face.skin), sprite.middle)
+    return Sprite(cells, sprite.middle)
 
 
 def mirror_body(cells, middle, chin):
@@ -146,17 +146,3 @@ def mirror_body(cells, middle, chin):
     small = differs & (size[patches] < CARRIED)
     right = np.where(small[..., None], left, right)
     return np.concatenate([cells[:chin], np.concatenate([left[:, ::-1], right], axis=1)])
-
-
-def outline(cells, skin):
-    """Edge pixels as dark as the references': black like the rest of the outline, or dark skin."""
-    figure = np.pad(cells[..., 3] > 0, 1)
-    edge = (figure & ~ndimage.binary_erosion(figure))[1:-1, 1:-1]
-    light = cells[..., :3].mean(axis=2)
-    dark = edge & (light < DARK / 2)
-    ink = np.median(cells[dark][:, :3], axis=0) if dark.any() else np.array([20, 20, 20])
-    hands = is_skin(cells, skin)
-    cells = cells.copy()
-    for y, x in np.argwhere(edge & (light >= DARK * 0.9)):
-        cells[y, x, :3] = cells[y, x, :3] * (DARK * 0.8 / light[y, x]) if hands[y, x] else ink
-    return cells
