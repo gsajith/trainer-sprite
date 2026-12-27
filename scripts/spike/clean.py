@@ -50,6 +50,7 @@ MANY = 256  # more colors than this are cut to this many first, or the color ste
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
 ENOUGH = 150  # pixels to read of a cell for its most common color
 GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model drew
+FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -246,7 +247,11 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
     else:
         columns = max(1, min(round(wide * rows / tall), widest))
     if settings["size"] != "none":
-        small, kept = fit(drawn, rows, columns, face_box(drawn) if settings["whole"] else None)
+        kept, most = np.arange(tall), round(FACE_LARGER * rows)
+        if settings["whole"] and tall > most:  # the face goes down with the rest until it may be left whole
+            drawn, kept = fit(drawn, most, min(wide, round(FACE_LARGER * columns)))
+        small, last = fit(drawn, rows, columns, face_box(drawn) if settings["whole"] else None)
+        kept = kept[last]
     else:  # hundreds of pixel lines, so every so many are kept
         kept = spread(rows, tall)
         small = drawn[kept][:, spread(columns, wide)]
@@ -327,7 +332,7 @@ def style(rgba, kind, skin=None, settings=None):
     # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
-        done = fewest_colors(rgba, colors, face)
+        done = fewest_colors(rgba, colors, face, skin if early else None)
         # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
         done = lined(shaded(merged(done))) if early else settled(lined(settled(done)))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
@@ -351,18 +356,20 @@ def right_height(rgba, canvas):
     return fewest <= len(rgba) <= most
 
 
-def fewest_colors(rgba, colors=15, face=None):
+def fewest_colors(rgba, colors=15, face=None, skin=None):
     """At most this many colors, each channel on the console's 5-bit steps, alpha on or off.
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
-    outlast one of many near-equal shades of cloth.
+    outlast one of many near-equal shades of cloth. The color closest to skin, when given, always stays.
     """
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
     if face is not None:  # glasses and eyes are few pixels, but they are what a face is known by
         counts = counts + FACE_COLORS * np.bincount(index.reshape(-1), face[opaque], len(palette))
     palette, weight, target = palette.astype(float), counts ** 0.25, np.arange(len(palette))
+    if skin is not None:
+        weight[np.linalg.norm(palette - skin, axis=1).argmin()] = 1e9
     alive = list(range(len(palette)))
     # A red lens is close to brown skin in color, but it is another thing.
     other = np.array([[1 if same_material(a, b) else 3 for a in palette] for b in palette])
@@ -594,6 +601,15 @@ def whole_test():
             views = np.lib.stride_tricks.sliding_window_view(made[..., :3].astype(int), (*face.shape[:2], 3))[:, :, 0]
             found[whole] = (np.abs(views - face).max(axis=(2, 3, 4)) < 30).any()
         assert found == {False: False, True: True}, (tall, "the face as drawn, without and with the step", found)
+    # Drawn in far more rows, the face shrinks too, or the head would grow large over a short body.
+    cells, solid = trainer_figure(130)
+    cells[:36], cells[36:] = SKIN, (60, 90, 150)  # the head is 36 of 130 rows, 22 of 80
+    cells[36::2] = (95, 125, 185)
+    rgb, mask = (part.repeat(8, 0).repeat(8, 1) for part in (cells, solid))
+    made, _ = trainer(rgb, mask, preset("standard", "trainer") | {"size": "bent", "whole": True})
+    head = near(made[:, 10], SKIN).sum()
+    assert len(made) == 80 and 22 <= head <= 22 * 1.25, ("rows of the head", head)
+
     # A figure that is in range, or grows, is the same with the step.
     for tall in (72, 78):
         rgb, mask = (part.repeat(10, 0).repeat(10, 1) for part in trainer_figure(tall))
@@ -714,6 +730,13 @@ def style_test():
     for early in (False, True):
         done = style(many, "trainer", skin, preset("full", "trainer") | {"early": early, "merge": True})
         assert len(np.unique(done.reshape(-1, 4), axis=0)) <= 15, early
+
+    # The limit runs first on hair and skin of nearly one color. The hair has more pixels, and the skin still stays.
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3], cells[8:22, 9:21, :3] = (190, 134, 68), (226, 160, 96)
+    cells[30:, ::2, :3], cells[30:, 1::2, :3] = (60, 90, 150), (250, 250, 250)
+    settings = preset("standard", "trainer") | {"early": True, "colors": 3, "outline": False}
+    assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), "the skin went to the hair"
 
     # Two greys 17 apart are 14 apart on the console's steps. So the merge at 16 joins them only when the limit runs before it.
     greys = np.full((78, 30, 4), 255, np.uint8)
