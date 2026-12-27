@@ -2,26 +2,27 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow", "requests"]
 # ///
-"""Model spike: photo and example sheet -> trait list -> raw sprite images, through Vercel AI Gateway.
+"""Model spike: photo and examples -> trait list -> raw sprite images, through Vercel AI Gateway.
 
   AI_GATEWAY_TOKEN=... uv run generate.py --photos DIR --examples DIR --out DIR
       [--only-photo 02 --type trainer --tries 1]
   uv run generate.py --self-test
       checks the spend limit, the skipping of paid calls and the request body, offline
 
---examples holds trainer/trainer-sheet-80.png and overworld/overworld-sheet-32.png.
+--examples holds pairs/trainer/pair-NN-name-photo.jpg and -sprite.png, matched by number, and
+overworld/overworld-sheet-32.png.
 
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
 successful line is skipped, so a stopped run can be started again without paying twice. Each call is
 also written to DIR/started.jsonl before it is sent: one with no result there, because the run was
 killed, counts against the limit at the most it could cost. Don't run two at once on one --out.
 """
-import argparse, base64, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
+import argparse, base64, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
-from PIL import Image
+from PIL import Image, ImageOps
 
 API = "https://ai-gateway.vercel.sh/v1"
 VISION_MODEL = "google/gemini-3.1-flash-lite"
@@ -34,29 +35,30 @@ IMAGE_MODELS = {
     "google/gemini-3-pro-image": 0.17,
 }
 MOST_PER_TRAITS_CALL = 0.005
-PROMPT_VERSION = "v3"
+PROMPT_VERSION = {"trainer": "v4", "overworld": "v3"}
 TRAITS_VERSION = "v2"
 SIZE = "1024x1024"
-STOP_USD = 4.60
+STOP_USD = 1.20
 PARALLEL = 4  # calls at once per model
-SHEETS = {"trainer": "trainer/trainer-sheet-80.png", "overworld": "overworld/overworld-sheet-32.png"}
+OVERWORLD_SHEET = "overworld/overworld-sheet-32.png"
+# The before and after pairs a trainer call gets. In 01, 03 and 05 a symbol shows.
+PAIRS = ("02", "04", "06")
+PAIR_CELL = (48, 80)  # width a photo is cropped to and height of a row, in sprite pixels
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
-# How many times each model's example sheet is enlarged: the most it takes without shrinking it, as
-# far as its input token count shows. Found by sending sheets of different sizes and looking for the
-# size where the count stops growing. GPT Image takes 1,536 patches of 32 pixels and Muse about
-# 10,000 of 16. Google bills every picture the same, so its limit is a guess. Seedream reports no
-# tokens. These sheets are 3 by 2, which fits a square limit better, except one.
+# How many times each model's example sprites are enlarged: the most it takes without shrinking the
+# sheet, as far as its input token count shows. Found by sending sheets of different sizes and
+# looking for the size where the count stops growing. GPT Image takes 1,536 patches of 32 pixels and
+# Muse about 10,000 of 16. Google bills every picture the same, so its limit is a guess. Seedream
+# reports no tokens.
 SCALE = {
-    ("trainer", "meta/muse-image-2.0"): 8,
     ("trainer", "bytedance/seedream-5.5"): 12,
-    ("trainer", "openai/gpt-image-2.6-flare"): 6,
-    ("trainer", "google/gemini-3-pro-image"): 6,
+    ("trainer", "openai/gpt-image-2.6-flare"): 7,
     ("overworld", "meta/muse-image-2.0"): 20,
     ("overworld", "bytedance/seedream-5.5"): 32,
     ("overworld", "openai/gpt-image-2.6-flare"): 16,
     ("overworld", "google/gemini-3-pro-image"): 16,
 }
-ONE_ROW = {("trainer", "bytedance/seedream-5.5")}
+MAGENTA, GREEN = (255, 0, 255), (0, 255, 0)
 HERE = Path(__file__).parent
 
 lock = threading.Lock()
@@ -122,19 +124,33 @@ def shrink(path):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def example_sheet(path, times, one_row):
-    """The six sprites of the one-row sheet, enlarged with square, unblurred pixels."""
-    im = Image.open(path).convert("RGB")
-    if not one_row:
-        w, h = im.width // 2, im.height
-        grid = Image.new("RGB", (w, 2 * h))
-        for row in (0, 1):
-            grid.paste(im.crop((row * w, 0, (row + 1) * w, h)), (0, row * h))
-        im = grid
-    im = im.resize((im.width * times, im.height * times), Image.Resampling.NEAREST)
+def png(im):
     buf = io.BytesIO()
     im.save(buf, "PNG")
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def example_sheet(path, times):
+    """The six sprites of the one-row sheet in two rows, enlarged with square, unblurred pixels."""
+    im = Image.open(path).convert("RGB")
+    w, h = im.width // 2, im.height
+    grid = Image.new("RGB", (w, 2 * h))
+    for row in (0, 1):
+        grid.paste(im.crop((row * w, 0, (row + 1) * w, h)), (0, row * h))
+    return png(grid.resize((grid.width * times, grid.height * times), Image.Resampling.NEAREST))
+
+
+def pair_sheet(folder, times, key):
+    """One row per pair: the photo, then its sprite enlarged with square pixels on the key color."""
+    wide, tall = PAIR_CELL
+    sheet = Image.new("RGB", ((wide + tall) * times, len(PAIRS) * tall * times), key)
+    for row, number in enumerate(PAIRS):
+        [photo], [sprite] = (list(folder.glob(f"pair-{number}-*-{part}.*")) for part in ("photo", "sprite"))
+        photo = ImageOps.fit(Image.open(photo).convert("RGB"), (wide * times, tall * times), Image.Resampling.LANCZOS)
+        sprite = Image.open(sprite).convert("RGBA").resize((tall * times, tall * times), Image.Resampling.NEAREST)
+        sheet.paste(photo, (0, row * tall * times))
+        sheet.paste(sprite, (wide * times, row * tall * times), sprite)
+    return png(sheet)
 
 
 def find_cost(obj):
@@ -196,11 +212,11 @@ def traits_for(name, photo):
 def build_prompt(kind, traits, model):
     times = SCALE[kind, model]
     traits = traits | {
-        "sheet_layout": "side by side" if (kind, model) in ONE_ROW else "in two rows of three",
+        "sheet_layout": "in two rows of three",
         "sheet_blocks": "The blocks in image 2 are the same size." if times == BLOCK[kind] else
         f"In image 2 each sprite pixel is a {times} by {times} block, so draw yours larger than those.",
     }
-    text = (HERE / f"prompts/{kind}.{PROMPT_VERSION}.txt").read_text()
+    text = (HERE / f"prompts/{kind}.{PROMPT_VERSION[kind]}.txt").read_text()
     text = re.sub(r"\{(\w+)\}", lambda m: str(traits[m[1]]), text)
     if traits["pink_or_purple_clothing"]:
         text = text.replace("pure magenta #FF00FF. Use no magenta, pink or purple on the figure.",
@@ -239,7 +255,7 @@ def run_job(job):
     status, data, seconds = image_call(model, prompt, photo, sheet)
     im = picture_in(data)
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
-    record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION}",
+    record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
             "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
             "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
             "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
@@ -254,8 +270,14 @@ def run():
     calls[:] = read_log("calls.jsonl")
     finished = {c.get("id") for c in calls}
     calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
-    sheets = {(kind, model): example_sheet(args.examples / SHEETS[kind], times, (kind, model) in ONE_ROW)
-              for (kind, model), times in SCALE.items()}
+    kinds = [args.type] if args.type else list(BLOCK)
+
+    @functools.cache
+    def sheet(kind, model, key):
+        if kind == "trainer":
+            return pair_sheet(args.examples / "pairs/trainer", SCALE[kind, model], key)
+        return example_sheet(args.examples / OVERWORLD_SHEET, SCALE[kind, model])
+
     jobs = []
     for path in sorted(args.photos.glob("*.png")):
         name = path.name[:2]
@@ -263,9 +285,10 @@ def run():
             continue
         photo = shrink(path)
         traits = traits_for(name, photo)
-        for kind in [args.type] if args.type else ["overworld", "trainer"]:
+        key = GREEN if traits["pink_or_purple_clothing"] else MAGENTA
+        for kind in kinds:
             for n in range(1, args.tries + 1):
-                jobs += [(model, name, kind, photo, sheets[k, model], build_prompt(kind, traits, model), n)
+                jobs += [(model, name, kind, photo, sheet(k, model, key), build_prompt(kind, traits, model), n)
                          for k, model in SCALE if k == kind]
 
     def run_model(model):
@@ -280,7 +303,8 @@ def run():
 
 def self_test():
     """Runs the whole job loop against a fake gateway whose calls cost what we hold back."""
-    global post
+    global post, STOP_USD
+    limit, STOP_USD = STOP_USD, 5  # enough for one try of everything
     sent = []
     traits = dict.fromkeys(re.findall(r"^- (\w+):", (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), re.M),
                            "none") | {"pink_or_purple_clothing": False}
@@ -309,9 +333,15 @@ def self_test():
         args.photos.mkdir()
         for n in range(1, 5):
             Image.new("RGB", (20, 30)).save(args.photos / f"0{n}.png")
-        for file in SHEETS.values():
-            (args.examples / file).parent.mkdir(parents=True)
-            Image.new("RGB", (6, 1)).save(args.examples / file)
+        (args.examples / OVERWORLD_SHEET).parent.mkdir(parents=True)
+        Image.new("RGB", (6, 1)).save(args.examples / OVERWORLD_SHEET)
+        pairs = args.examples / "pairs/trainer"
+        pairs.mkdir(parents=True)
+        for n in range(1, 7):  # photo n is grey n, and its sprite has one pixel of red n
+            Image.new("RGB", (1024, 1536), (n * 20,) * 3).save(pairs / f"pair-0{n}-x-photo.jpg")
+            sprite = Image.new("RGBA", (80, 80))
+            sprite.putpixel((3, 5), (n * 20, 0, 0, 255))
+            sprite.save(pairs / f"pair-0{n}-x-sprite.png")
 
         args.out = Path(tmp) / "small"
         args.tries = 1
@@ -323,33 +353,52 @@ def self_test():
             sheet = [u["url"] if isinstance(u, dict) else u for u in urls][1]
             sheet = Image.open(io.BytesIO(base64.b64decode(sheet.split(",")[1])))
             kind = next(k for k in BLOCK if f"{BLOCK[k]} by {BLOCK[k]} block" in text)
-            across, down = (6, 1) if (kind, b["model"]) in ONE_ROW else (3, 2)
+            across, down = (128, 240) if kind == "trainer" else (3, 2)
             times = sheet.width // across
             assert sheet.size == (across * times, down * times)
+            if kind == "trainer":  # photo n and its own sprite share a row, on the key color
+                for row, n in enumerate((2, 4, 6)):
+                    top = row * 80 * times
+                    assert abs(sheet.getpixel((times, top + times))[0] - n * 20) < 3
+                    x, y = (48 + 3) * times, top + 5 * times
+                    square = {sheet.getpixel((x + i, y + j)) for i in range(times) for j in range(times)}
+                    assert square == {(n * 20, 0, 0)}, "the sprite is not in blocks"
+                    assert sheet.getpixel((x - 1, y)) == MAGENTA
             assert "{" not in text, "a trait was not filled in"
             assert times == BLOCK[kind] or f"image 2 each sprite pixel is a {times} by {times} block" in text
-            assert ("side by side" in text) == (down == 1)
             drawn.append((kind, b["model"], times))
         assert sorted(drawn) == sorted([(*k, times) for k, times in SCALE.items()] * 4), drawn
-        assert len(sent) == 36
+        assert len(sent) == 28
         run()
-        assert len(sent) == 36, "paid twice for a call that worked"
+        assert len(sent) == 28, "paid twice for a call that worked"
 
         # A model named twice is still paid for once.
         sent.clear()
         args.out, args.model = Path(tmp) / "twice", ["meta/muse-image-2.0"] * 4
         run()
-        assert len(sent) == 12, len(sent)
+        assert len(sent) == 8, len(sent)
         # Calls cut off by a killed run count at the most they could cost, and are made again.
         rows = (args.out / "calls.jsonl").read_text().splitlines()
         lost = [row for row in rows if json.loads(row)["type"] != "traits"][:3]
         (args.out / "calls.jsonl").write_text("".join(row + "\n" for row in rows if row not in lost))
         sent.clear()
         run()
-        assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 11 * 0.02, 3), (len(sent), spent())
+        assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 7 * 0.02, 3), (len(sent), spent())
         args.model = None
 
-        # 192 calls would cost $19. The limit holds whatever the gateway says they cost, and when
+        # A person in pink gets a green background, and pairs on green to match.
+        sent.clear()
+        traits["pink_or_purple_clothing"] = True
+        args.out, args.type, args.only_photo = Path(tmp) / "green", "trainer", "01"
+        run()
+        assert len(sent) == 3 and all("pure green" in b["prompt"] for b in sent[1:])
+        for b in sent[1:]:
+            sheet = Image.open(io.BytesIO(base64.b64decode(b["images"][1]["image_url"].split(",")[1])))
+            assert sheet.getpixel((sheet.width - 1, 0)) == GREEN
+        traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
+        STOP_USD = limit
+
+        # 144 calls would cost $15. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
         for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
@@ -381,7 +430,7 @@ if __name__ == "__main__":
     p.add_argument("--examples", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--only-photo", help="photo number, such as 02")
-    p.add_argument("--type", choices=list(SHEETS))
+    p.add_argument("--type", choices=list(BLOCK))
     p.add_argument("--model", action="append", choices=list(IMAGE_MODELS))
     p.add_argument("--tries", type=int, default=2)
     p.add_argument("--self-test", action="store_true")

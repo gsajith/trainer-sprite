@@ -10,6 +10,8 @@
   uv run results.py --run DIR --cleaned NAME
       joins calls.jsonl, checks.json and the verdicts into DIR/results.csv and prints the pass
       counts per rule, how many heads high the figures are and the cost per model
+  uv run results.py --run DIR --cleaned NAME --before OLD
+      also prints the same counts beside those of the earlier run in OLD, from its results.csv
   uv run results.py --self-test
 
 DIR holds calls.jsonl, raw/ and heads.csv. NAME is the folder in it that clean.py wrote.
@@ -39,11 +41,14 @@ DRAWN = {"trainer": (70, 84), "overworld": (26, 33)}  # fewest and most rows in 
 SYMMETRY = 0.9
 DARK = 90  # brightest a pupil may be, 0 to 255
 # "Two eyes" counts two separate eyes, two lenses, or a one-piece visor that spans the face.
-VERDICTS = ["background_removed", "one_person", "whole_body", "raw_two_eyes", "two_eyes"]
+VERDICTS = ["background_removed", "one_person", "whole_body", "raw_two_eyes", "two_eyes", "no_symbol"]
 MARKS = ["raw_chin", "chin_row", "raw_pupils", "left_pupil", "right_pupil", "item", "block", "finer", "tones", "note"]
 BASIC = ["right_height", "right_ratio", "right_colors", "background_removed", "one_person", "whole_body", "two_eyes"]
-RULES = {"trainer": ["right_heads", "right_grid", "basic"],
-         "overworld": ["right_heads", "right_symmetry", "right_pupils", "right_grid", "basic"]}
+RULES = {"trainer": ["right_heads", "right_grid", "no_symbol", "basic"],
+         "overworld": ["right_heads", "right_symmetry", "right_pupils", "right_grid", "no_symbol", "basic"]}
+NAMES = {"right_raw_heads": "Heads high, raw", "right_heads": "Heads high, cleaned", "right_symmetry": "Symmetry",
+         "raw_pupils": "Pupils, raw", "right_pupils": "Pupils, cleaned", "right_grid": "Drawn grid",
+         "no_symbol": "No symbol or logo", "basic": "Issue #32 rules", "passes": "All rules"}
 TILE, GAP, HEAD, ACROSS = 640, 60, 34, 2  # 640 is 8 times 80 and 20 times 32
 GREY = (128, 128, 128)
 
@@ -186,15 +191,14 @@ def join(calls, checks, key, verdicts, sprite):
 
 
 def tables(rows, chins, calls):
-    names = {"right_raw_heads": "Heads high, raw", "right_heads": "Heads high, cleaned", "right_symmetry": "Symmetry",
-             "raw_pupils": "Pupils, raw", "right_pupils": "Pupils, cleaned", "right_grid": "Drawn grid",
-             "basic": "Issue #32 rules", "passes": "All rules"}
     for kind in KINDS:
         mine = [r for r in rows if r["type"] == kind]
-        shown = [k for k in names if any(k in r for r in mine)]
+        if not mine:
+            continue
+        shown = [k for k in NAMES if any(k in r for r in mine)]
         examples = [1 / v for figure, v in chins.items() if figure.startswith(kind)]
         print(f"\n{kind.capitalize()}. Example sprites: {min(examples):.1f} to {max(examples):.1f} heads high, median {median(examples):.1f}.\n")
-        print("| Model | " + " | ".join(names[k] for k in shown) + " | Median heads, raw and cleaned | Drawn rows | Cost per image | Median seconds |")
+        print("| Model | " + " | ".join(NAMES[k] for k in shown) + " | Median heads, raw and cleaned | Drawn rows | Cost per image | Median seconds |")
         print("|---" * (len(shown) + 5) + "|")
         for m in sorted({r["model"] for r in mine}):
             own = [r for r in mine if r["model"] == m]
@@ -206,6 +210,27 @@ def tables(rows, chins, calls):
     total = sum(c["cost_usd"] or 0 for c in calls)
     probes = [c["cost_usd"] or 0 for c in calls if c["type"] == "probe"]
     print(f"\nTotal measured: ${total:.4f}, of which {len(probes)} probes ${sum(probes):.4f}")
+
+
+def against(rows, before):
+    """Each model's counts beside those of an earlier run, whose rows come from a CSV and are text."""
+    def count(own, rule):
+        judged = [str(r[rule]) for r in own if r.get(rule) not in (None, "")]
+        return f"{judged.count('True')} of {len(own)}" if judged else "not judged"
+
+    def middle(own, field):
+        return f"{median(float(r[field]) for r in own if r.get(field)):g}"
+
+    lines = []
+    for kind, model in sorted({(r["type"], r["model"]) for r in rows}):
+        new, old = ([r for r in run if (r["type"], r["model"]) == (kind, model)] for run in (rows, before))
+        if not old:
+            continue
+        lines += ["", f"{model}, {kind}", "", f"| | {old[0]['prompt']} | {new[0]['prompt']} |", "|---|---|---|"]
+        lines += [f"| {name} | {count(old, k)} | {count(new, k)} |" for k, name in NAMES.items() if any(k in r for r in new)]
+        lines += [f"| {name} | {middle(old, k)} | {middle(new, k)} |"
+                  for k, name in {"raw_heads": "Median heads, raw", "drawn_rows": "Median drawn rows"}.items()]
+    return lines
 
 
 def self_test():
@@ -231,6 +256,13 @@ def self_test():
         raise AssertionError("an empty verdict was accepted")
     except SystemExit:
         pass
+
+    new = [result(), result(no_symbol="no")]
+    old = [{k: str(v) for k, v in result(chin_row="10").items() if k != "no_symbol"} | {"prompt": "o"}]
+    table = against(new, old)
+    assert "| Heads high, cleaned | 0 of 1 | 2 of 2 |" in table and "| All rules | 0 of 1 | 1 of 2 |" in table, table
+    assert "| No symbol or logo | not judged | 1 of 2 |" in table and "| Median heads, raw | 2 | 2 |" in table, table
+    assert against(new, []) == []
 
     # Heads high: 28 rows with the chin 14 down is 2.0; 10 down is 2.8; 18 down is 1.56, shown as 1.6.
     assert result()["heads"] == 2 and result()["raw_heads"] == 2
@@ -284,6 +316,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--run", type=Path)
     p.add_argument("--cleaned", default="cleaned")
+    p.add_argument("--before", type=Path, help="folder of an earlier run to compare with")
     p.add_argument("--blind", action="store_true")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
@@ -306,3 +339,6 @@ if __name__ == "__main__":
             table.writerows(rows)
         with (args.run / "heads.csv").open() as f:
             tables(rows, {r["figure"]: float(r["chin"]) for r in csv.DictReader(f)}, calls)
+        if args.before:
+            with (args.before / "results.csv").open() as f:
+                print(*against(rows, list(csv.DictReader(f))), sep="\n")

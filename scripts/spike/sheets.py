@@ -2,10 +2,13 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow"]
 # ///
-"""One contact sheet per sprite type: the example sprites on top, then a row per photo and model.
+"""Contact sheets: the example sprites on top, then the raw figures and the sprites made from them.
 
   uv run sheets.py --run DIR --cleaned NAME --examples DIR --models a,b
-      writes DIR/sheets/<type>.png: raw 1, cleaned 1, raw 2, cleaned 2
+      writes DIR/sheets/<type>.png, a row per photo and model: raw 1, cleaned 1, raw 2, cleaned 2
+  uv run sheets.py --run DIR --cleaned NAME --pairs DIR --earlier OLD --models a,b
+      writes DIR/sheets/trainer.png: the photo and sprite pairs on top, then a row per photo with,
+      for each model and try, the raw figure of the earlier run in OLD, then raw and cleaned in DIR
   uv run sheets.py --run DIR --cleaned NAME --before OLD --models a,b
       writes DIR/NAME/compare/<photo>-<type>.png: raw figure, sprite in OLD, sprite in NAME, all
       drawn at the same height so a changed width shows
@@ -36,9 +39,22 @@ def labels(kind, row, step):
     more = [say("heads", row["right_heads"]), say("rows", row["right_grid"])]
     if kind == "overworld":
         more += [say("symmetry", row["right_symmetry"]), say("pupils", row["right_pupils"])]
+    if row.get("no_symbol"):
+        more.append(say("no symbol", row["no_symbol"]))
     more.append(say("basics", row["basic"]))
     return (say(f"{float(row['heads']):.1f} heads " + ("pass" if row["right_heads"] == "True" else "fail"), row["right_heads"])
             + (", all rules pass" if row["passes"] == "True" else ", all rules FAIL"), " ".join(more))
+
+
+def raw_tile(run, stem, row, box, zoom):
+    """The raw figure, scaled so each block the model drew is one drawn pixel at this zoom."""
+    tile = Image.open(run / "raw" / f"{stem}.png").convert("RGBA").crop(box)
+    scale = int(row["drawn_rows"]) * zoom / tile.height
+    return tile.resize((round(tile.width * scale), round(tile.height * scale)), Image.Resampling.LANCZOS)
+
+
+def sprite_tile(folder, stem, side, zoom):
+    return Image.open(folder / f"{stem}.png").convert("RGBA").resize((side * zoom, side * zoom), Image.Resampling.NEAREST)
 
 
 def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
@@ -55,12 +71,9 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                         tiles.append((None, ("no picture", "")))
                         continue
                     if step == "raw":
-                        left, top, right, bottom = boxes[stem]["raw_box"]
-                        tile = Image.open(run / "raw" / f"{stem}.png").convert("RGBA").crop((left, top, right, bottom))
-                        scale = int(row["drawn_rows"]) * zoom / tile.height
-                        tile = tile.resize((round(tile.width * scale), round(tile.height * scale)), Image.Resampling.LANCZOS)
+                        tile = raw_tile(run, stem, row, boxes[stem]["raw_box"], zoom)
                     else:
-                        tile = Image.open(cleaned / f"{stem}.png").convert("RGBA").resize((side * zoom, side * zoom), 0)
+                        tile = sprite_tile(cleaned, stem, side, zoom)
                     tiles.append((tile, labels(kind, row, step)))
             lines.append((f"photo {photo}  {model}", tiles))
     # Raw figures differ in width, so each column is as wide as its widest tile.
@@ -91,6 +104,64 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
             x += widths[c] + GAP
         y += head + height + GAP
     return im
+
+
+def pairs_sheet(models, run, cleaned, earlier, pairs, numbers, results, boxes):
+    """results and boxes hold the earlier run's first, then this run's."""
+    kind, side, zoom = "trainer", 80, EXAMPLES["trainer"][2]
+    font, small = ImageFont.load_default(18), ImageFont.load_default(14)
+    lines = []
+    for photo in sorted({key[0] for key in results[1]}):
+        tiles = []
+        for model in models:
+            for n in "12":
+                stem = f"{photo}_{model}_{kind}_{n}"
+                old, new = (r[photo, model, kind, n] for r in results)
+                for name, row, step in ((old["prompt"], old, "raw"), (new["prompt"], new, "raw"), (new["prompt"], new, "cleaned")):
+                    if row["status"] != "200":
+                        tiles.append((None, (f"{name} {step}", "no picture", "")))
+                    elif step == "cleaned":
+                        tiles.append((sprite_tile(cleaned, stem, side, zoom), (f"{name.split('.')[1]} cleaned {n}", *labels(kind, row, step))))
+                    else:
+                        where, box = (earlier, boxes[0]) if row is old else (run, boxes[1])
+                        tiles.append((raw_tile(where, stem, row, box[stem]["raw_box"], zoom), (f"{name.split('.')[1]} raw {n}", *labels(kind, row, step))))
+        lines.append((photo, tiles))
+    widths = [max([240] + [tiles[c][0].width for _, tiles in lines if tiles[c][0]]) for c in range(len(lines[0][1]))]
+    head, cell, top = 3 * HEAD, side * zoom, 2 * HEAD + side * zoom + GAP
+    tall = [max(tile.height for tile, _ in tiles if tile) for _, tiles in lines]
+    im = Image.new("RGB", (GAP + sum(widths) + len(widths) * GAP, top + HEAD + sum(tall) + len(tall) * (head + GAP)), GREY)
+    pen = ImageDraw.Draw(im)
+    pen.text((GAP, 5), f"The pairs every call got. Every sprite and raw figure is at the same zoom per drawn pixel: {zoom}. "
+             "Capitals mark a rule that failed.", fill="white", font=font)
+    x = GAP
+    for number in numbers:
+        photo, sprite = (Image.open(next(pairs.glob(f"pair-{number}-*-{part}.*"))) for part in ("photo", "sprite"))
+        photo = photo.convert("RGB").resize((round(cell * photo.width / photo.height), cell), Image.Resampling.LANCZOS)
+        sprite = sprite.convert("RGBA").resize((cell, cell), Image.Resampling.NEAREST)
+        im.paste(photo, (x, HEAD))
+        im.paste(sprite, (x + photo.width, HEAD), sprite)
+        pen.text((x, HEAD + cell + 4), f"pair {number}", fill="white", font=font)
+        x += photo.width + cell + 3 * GAP
+    starts = [GAP + sum(widths[:c]) + c * GAP for c in range(len(widths))]
+    for m, model in enumerate(models):
+        pen.text((starts[m * len(widths) // len(models)], top), model, fill="yellow", font=ImageFont.load_default(24))
+    y = top + HEAD + GAP
+    for (photo, tiles), height in zip(lines, tall):
+        pen.line((0, y - GAP // 2, im.width, y - GAP // 2), fill=(90, 90, 90))
+        for c, (tile, text) in enumerate(tiles):
+            pen.text((starts[c], y), (f"photo {photo}  " if c == 0 else "") + text[0], fill="yellow", font=font)
+            pen.text((starts[c], y + 26), text[1], fill="white", font=small)
+            pen.text((starts[c], y + 48), text[2], fill="white", font=small)
+            if tile:
+                im.paste(tile, (starts[c] + (widths[c] - tile.width) // 2, y + head + height - tile.height), tile)
+        y += head + height + GAP
+    return im
+
+
+def read_run(run, cleaned):
+    with (run / "results.csv").open() as f:
+        results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
+    return results, json.loads((run / cleaned / "checks.json").read_text())
 
 
 def compare(photo, kind, models, run, old, new, checks):
@@ -124,20 +195,26 @@ if __name__ == "__main__":
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--examples", type=Path)
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
+    p.add_argument("--pairs", type=Path, help="folder with the photo and sprite pairs")
+    p.add_argument("--numbers", type=lambda v: v.split(","), default=["02", "04", "06"], help="pairs that were sent")
+    p.add_argument("--earlier", type=Path, help="folder of the run to compare raw figures with")
     p.add_argument("--models", type=lambda v: v.split(","), required=True)
     args = p.parse_args()
-    if bool(args.examples) == bool(args.before):
-        p.error("give either --examples or --before")
+    if sum(map(bool, (args.examples, args.before, args.pairs))) != 1 or bool(args.pairs) != bool(args.earlier):
+        p.error("give one of --examples, --before, or --pairs with --earlier")
     cleaned = args.run / args.cleaned
     pages = {}
     if args.before:
         out, checks = cleaned / "compare", json.loads((cleaned / "checks.json").read_text())
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):
             pages[f"{photo}-{kind}"] = compare(photo, kind, args.models, args.run, args.run / args.before, cleaned, checks)
+    elif args.pairs:
+        out = args.run / "sheets"
+        results, boxes = zip(read_run(args.earlier, "cleaned"), read_run(args.run, args.cleaned))
+        pages["trainer"] = pairs_sheet(args.models, args.run, cleaned, args.earlier, args.pairs, args.numbers, results, boxes)
     else:
-        out, checks = args.run / "sheets", json.loads((cleaned / "checks.json").read_text())
-        with (args.run / "results.csv").open() as f:
-            results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
+        out = args.run / "sheets"
+        results, checks = read_run(args.run, args.cleaned)
         with (args.run / "heads.csv").open() as f:
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
         for kind in EXAMPLES:

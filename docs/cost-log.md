@@ -44,3 +44,14 @@ The same four photos and two tries, prompts `v3`, 1024x1024, four models on both
 | `google/gemini-3-pro-image`, 1K | $0.1421 | $0.1423 | 17.1, 17.4 |
 
 There is no cost per passing sprite, because no sprite passed every rule of issue #34. The rules are stricter than before: heads-high, drawn block size, and for overworld body symmetry and pupils.
+
+## 2026-12-27: trainer sprites with photo and sprite pairs
+
+The same four photos and two tries, trainer sprites only, prompt `trainer.v4`, 1024x1024: 16 images. The example sheet held three pairs, each a photo beside the sprite made from it. Total spend: $0.81.
+
+| Model | Cost per image | Passed | Cost per passing sprite | Median seconds |
+| --- | --- | --- | --- | --- |
+| `bytedance/seedream-5.5` | $0.0360 | 1 of 8 | $0.288 | 29.5 |
+| `openai/gpt-image-2.6-flare`, medium quality | $0.0655 | 4 of 8 | $0.131 | 8.1 |
+
+"Passed" is every trainer rule of issue #38: 3.4 to 4.4 heads high, 70 to 84 drawn rows, no symbol or logo, and the issue #32 rules. With the sprites-only sheet and prompt `v3`, neither model passed any.
