@@ -156,3 +156,14 @@ The Match tab runs D, picking from a kept list of 51 sprites. It now puts the sp
 | D, 51 kept sprites | $0.00021 | $0.00043 | 9,567 to 12,007 | 0.3 to 0.7 | 4 of 4 |
 
 The sources of the other two photos aren't on the kept list. Both photos of children got only child sprites.
+
+## 2026-12-27: from the Match tab to a sprite
+
+The first two pictures made through the page, with the locked model, prompt and cleanup of each type:
+
+| Type | Model | Cost | Seconds |
+| --- | --- | --- | --- |
+| trainer | `openai/gpt-image-2.6-sunburst`, with a matched mannequin | $0.0742 | 16.8 |
+| overworld | `bytedance/seedream-5.5` | $0.0440 | 26.8 |
+
+The trainer cost includes the photo's trait list, $0.0005, which is paid once per photo.

@@ -1,0 +1,98 @@
+// The test flow behind the Match tab (issue 67): matched mannequin -> generated sprite, on the local
+// dev server only. The pictures it needs and the results it saves are in the folder SPRITE_FOLDER
+// names, outside this repo. scripts/spike/one_sprite.py does the paid part and writes the results.
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+import { type Choice, type Expected, type Generated, type Mode, type Model, MODELS, MODES, type TestFlow } from "./generate-api";
+
+/** Undefined means the test flow doesn't exist. Production has neither the variable nor this branch. */
+export const spriteFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPRITE_FOLDER || undefined);
+
+const inFolder = (...parts: string[]) => path.join(/* turbopackIgnore: true */ spriteFolder()!, ...parts);
+const photoFolder = (photo: Buffer) =>
+  inFolder("generated", createHash("sha256").update(photo).digest("hex").slice(0, 16));
+
+/** Null when there is no such file. */
+async function read(file: string): Promise<Buffer | null> {
+  return readFile(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+}
+
+const png = async (file: string) => {
+  const data = await read(file);
+  return data && `data:image/png;base64,${data.toString("base64")}`;
+};
+
+/** The grey figure of a kept sprite, or of the overworld, by name. */
+export async function mannequinPicture(name: string): Promise<string | null> {
+  if (/^\d+\.\d+$/.test(name)) return png(inFolder("style/mannequins-all/kept", `${name}.png`));
+  return /^overworld-\w+$/.test(name) ? png(inFolder("style/mannequins-v2", `${name}.png`)) : null;
+}
+
+/** Every saved result of a photo, newest first. */
+export async function earlier(photo: Buffer): Promise<Generated[]> {
+  const folder = photoFolder(photo);
+  const names = await readdir(folder).catch(() => [] as string[]);
+  const ids = names.filter((name) => /^\d{8}-.*\.json$/.test(name)).map((name) => name.slice(0, -5));
+  return Promise.all(ids.sort().reverse().map((id) => load(folder, id)));
+}
+
+async function load(folder: string, id: string): Promise<Generated> {
+  const saved = JSON.parse(await readFile(path.join(folder, `${id}.json`), "utf8")) as Generated;
+  const [raw, sprite, grey] = await Promise.all([
+    png(path.join(folder, `${id}-raw.png`)),
+    png(path.join(folder, `${id}-sprite.png`)),
+    mannequinPicture(saved.mannequin),
+  ]);
+  return { ...saved, raw: raw ?? "", sprite, mannequinPicture: grey };
+}
+
+/** The newest saved result of the same photo and choices. */
+export async function cached(photo: Buffer, choice: Choice): Promise<Generated | undefined> {
+  return (await earlier(photo)).find(
+    ({ mode, model, mannequin }) => mode === choice.mode && model === choice.model && mannequin === choice.mannequin,
+  );
+}
+
+// Billed on 2026-12-27 with the locked inputs, trait list included. Flare had no run with a mannequin:
+// it bills like Sunburst. Each new bill replaces its number.
+const FIRST_PRICES: Expected = {
+  trainer: { "openai/gpt-image-2.6-sunburst": 0.075, "openai/gpt-image-2.6-flare": 0.075, "bytedance/seedream-5.5": 0.045 },
+  overworld: { "openai/gpt-image-2.6-sunburst": 0.076, "openai/gpt-image-2.6-flare": 0.076, "bytedance/seedream-5.5": 0.045 },
+};
+
+/** The last known price of every model, and what today's pictures cost so far. */
+export async function money(): Promise<Pick<TestFlow, "expected" | "spentToday">> {
+  const today = new Date().toLocaleDateString("sv-SE"); // 2026-12-27, in local time like the script's
+  const [prices, spent] = await Promise.all([
+    read(inFolder("generated/calls/prices.json")),
+    read(inFolder("generated/calls", today, "spent.json")),
+  ]);
+  const billed = prices ? (JSON.parse(prices.toString()) as Record<string, number>) : {};
+  const expected = structuredClone(FIRST_PRICES);
+  for (const mode of Object.keys(MODES) as Mode[])
+    for (const model of Object.keys(MODELS) as Model[]) expected[mode][model] = billed[`${mode} ${model}`] ?? expected[mode][model];
+  return { expected, spentToday: spent ? Number(spent.toString()) : 0 };
+}
+
+const SCRIPT = ["run", "--managed-python", "--python", "3.12", "scripts/spike/one_sprite.py"];
+
+/** One paid run. The script outlives the request, so closing the page doesn't lose a paid picture. */
+export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | { error: string; cost: number }> {
+  const folder = photoFolder(photo);
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, "photo.jpg"), photo);
+
+  const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--type", mode, "--model", model, "--mannequin", mannequin];
+  if (process.env.SPRITE_FAKE_PICTURE) args.push("--fake-picture", process.env.SPRITE_FAKE_PICTURE);
+  const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN } = process.env;
+  const env = { PATH, HOME, AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN ?? VERCEL_OIDC_TOKEN } as unknown as NodeJS.ProcessEnv;
+  const { stdout } = await promisify(execFile)("uv", [...SCRIPT, ...args], { env });
+  const said = JSON.parse(stdout.trim().split("\n").at(-1)!) as { id: string } | { error: string; cost: number };
+  return "id" in said ? load(folder, said.id) : said;
+}

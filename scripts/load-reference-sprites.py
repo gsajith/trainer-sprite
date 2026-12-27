@@ -5,13 +5,17 @@
 """Load the tagged reference sprites into the database DATABASE_URL names, replacing what is there.
 
   vercel env run -e development -- uv run --managed-python --python 3.12 \
-      scripts/load-reference-sprites.py "<examples folder>" ["<kept list>"]
+      scripts/load-reference-sprites.py "<examples folder>" ["<kept list>"] [--yes]
+
+It prints the host it writes to. Any host but the dev database's, which .env.local names, needs --yes.
+Read that line: `vercel env run -e production` can't read a sensitive value, and .env.local's is used instead.
 
 The kept list is a text file with one sprite number per line, such as 2.10. Other lines are notes.
 The matcher picks from those sprites only. Without a list it picks from all of them.
 """
-import io, os, re, sys
+import argparse, io, os, re, sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 from PIL import Image
@@ -34,12 +38,26 @@ def enlarged(image):
     return page
 
 
+p = argparse.ArgumentParser()
+p.add_argument("examples", type=Path)
+p.add_argument("kept", type=Path, nargs="?")
+p.add_argument("--yes", action="store_true", help="write to a database that isn't the dev one")
+args = p.parse_args()
+
+host = urlsplit(os.environ["DATABASE_URL"]).hostname
+local = Path(__file__).parent.parent / ".env.local"
+dev = re.search(r"^DATABASE_URL=[\"']?([^\"'\n]+)", local.read_text() if local.exists() else "", re.M)
+is_dev = bool(dev) and host == urlsplit(dev[1]).hostname
+print(f"Database host: {host}, {'the dev database' if is_dev else 'NOT the dev database'}", flush=True)
+if not is_dev and not args.yes:
+    sys.exit("Nothing written. Add --yes to write there.")
+
 marks = s.MARKS["trainer"]
 ids = [*marks["standing"], *(i for group in marks["left_out"].values() for i in group)]
-cut = {name: Image.fromarray(sprite) for name, sprite in s.load(Path(sys.argv[1]), "trainer", ids).items()}
+cut = {name: Image.fromarray(sprite) for name, sprite in s.load(args.examples, "trainer", ids).items()}
 kept = set(cut)
-if len(sys.argv) > 2:
-    lines = [line.strip() for line in Path(sys.argv[2]).read_text().splitlines()]
+if args.kept:
+    lines = [line.strip() for line in args.kept.read_text().splitlines()]
     kept = {line for line in lines if re.fullmatch(r"\d+\.\d+", line)}
     if not kept or kept - set(cut):
         sys.exit(f"The kept list has no sprite numbers, or some that aren't sprites: {sorted(kept - set(cut))}")
@@ -48,4 +66,4 @@ with psycopg.connect(os.environ["DATABASE_URL"]) as db:  # one transaction: all 
     db.execute("delete from reference_sprites")
     with db.cursor() as cursor:
         cursor.executemany("insert into reference_sprites (id, png, enlarged, kept) values (%s, %s, %s, %s)", rows)
-print(f"Loaded {len(rows)} sprites, {len(kept)} kept.")
+print(f"Loaded {len(rows)} sprites, {len(kept)} kept, into {host}.")

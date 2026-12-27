@@ -1,0 +1,45 @@
+// What the test flow's page and route agree on (issue 67). It runs on the local dev server only.
+
+export const MODES = { trainer: "Trainer sprite", overworld: "Overworld sprite" };
+export type Mode = keyof typeof MODES;
+
+export const MODELS = {
+  "openai/gpt-image-2.6-sunburst": "GPT Image Sunburst",
+  "openai/gpt-image-2.6-flare": "GPT Image Flare",
+  "bytedance/seedream-5.5": "Seedream",
+};
+export type Model = keyof typeof MODELS;
+
+/** The locked model of each mode. */
+export const DEFAULT_MODEL: Record<Mode, Model> = {
+  trainer: "openai/gpt-image-2.6-sunburst",
+  overworld: "bytedance/seedream-5.5",
+};
+
+/** Every overworld sprite uses this one, whatever the match. */
+export const OVERWORLD_MANNEQUIN = "overworld-1A";
+
+export type Choice = { mode: Mode; model: Model; mannequin: string };
+
+/** One saved picture. The pictures are data URLs, and dollars are what it was billed. */
+export type Generated = Choice & {
+  id: string;
+  cost: number;
+  /** False when the gateway named no price, so cost is the most it could be. */
+  billed: boolean;
+  seconds: number;
+  time: string;
+  /** What went wrong after the picture came back, if anything. */
+  problem: string | null;
+  raw: string;
+  sprite: string | null;
+  mannequinPicture: string | null;
+};
+
+export type Expected = Record<Mode, Record<Model, number>>;
+/** What a match adds while the test flow is on. Earlier results are newest first. */
+export type TestFlow = { earlier: Generated[]; spentToday: number; expected: Expected };
+
+export type GenerateReply =
+  | { result: Generated; cached: boolean; spentToday: number; expected: Expected }
+  | { error: string; cost: number; spentToday?: number };
