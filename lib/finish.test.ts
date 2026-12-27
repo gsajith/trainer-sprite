@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { finish } from "./finish";
+import { finish, FinishBusy } from "./finish";
 
 const raw = Buffer.from("a raw picture");
 const answer = (status: number, body: unknown) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
@@ -29,6 +29,14 @@ test("a refusal is an error that says why", async () => {
   await expect(finish(raw)).rejects.toThrow("finish: 422 no figure in the picture");
   vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 504 })));
   await expect(finish(raw)).rejects.toThrow("finish: 504 no answer");
+});
+
+test("a busy function is an error that says to try again, and no other refusal is", async () => {
+  vi.stubGlobal("fetch", answer(503, { error: "busy" }));
+  await expect(finish(raw)).rejects.toThrow(FinishBusy);
+  await expect(finish(raw)).rejects.toThrow("busy, try again");
+  vi.stubGlobal("fetch", answer(422, { error: "no figure in the picture" }));
+  await expect(finish(raw)).rejects.not.toThrow(FinishBusy);
 });
 
 test("a picture over Vercel's limit isn't sent", async () => {
