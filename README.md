@@ -70,7 +70,7 @@ SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
 
 The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. Pictures cost at most $2.00 a day. To change that for one day, write the dollars to `generated/calls/2026-01-31/limit.json`, with that day's date. It takes up to 10. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
 
-A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. `scripts/spike/ways.json` lists this and three older ways that start from the matched mannequin, and the page has a switch for them. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
+A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. The person cut out of the photo and the mannequin are both on a key color, magenta, or green for pink or purple clothes. `scripts/spike/key_tint.py` takes that color out by its tint before the cleanup, here and on `/cleanup`. `scripts/spike/ways.json` lists this way, K, and four older ones on white, and the page has a switch for them. Hard poses, such as a kick or a crouch, fail about 1 try in 3, with a third leg or missing feet. Draw those again: it is free. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
 
 ### Tuning the cleanup, on the dev server only
 
@@ -96,6 +96,18 @@ uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" 
 
 It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
 
+## Sign-in
+
+A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing on the site needs it yet, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+
+The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
+
+```sh
+RESEND_API_KEY= npm run dev
+```
+
+Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
+
 ## Support mail
 
 Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards at most 20 messages in the 24 hours after the first, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
@@ -120,7 +132,7 @@ GitHub runs all four on every pull request that isn't a draft, then starts the b
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table in `db/match.sql`.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table in `db/match.sql` and `db/auth.sql`.
 
 ## Environment variables
 
@@ -128,7 +140,7 @@ The site needs the first three for the Match tab and all of the first five for t
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The home page, the Match tab, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
+| `DATABASE_URL` | The home page, the Match tab, sign-in, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
@@ -138,11 +150,16 @@ The site needs the first three for the Match tab and all of the first five for t
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
+| `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. With that key it also needs `EMAIL_FROM`. |
+| `BETTER_AUTH_URL` | The address that sign-in links and Google lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
+| `RESEND_API_KEY` | Sends the sign-in emails. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
+| `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
 | `SUPPORT_EMAIL` | `app/api/support-mail`: the public support address. Only mail to it is forwarded. |
 | `SUPPORT_FORWARD_TO` | `app/api/support-mail`: where support mail goes. Private, so mark it sensitive in Vercel. Never the support address itself, which would loop. |
-| `EMAIL_FROM` | `app/api/support-mail`: the sender of forwarded mail, on a domain verified in Resend. |
+| `EMAIL_FROM` | The sender of the sign-in emails and of forwarded support mail, on a domain verified in Resend. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |

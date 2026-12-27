@@ -16,6 +16,7 @@ from PIL import Image
 
 from clean import STEPS, clean, crop, drifting, overworld_figure, preset, shrink, trainer_figure, usable
 from folders import outside_repo, refuses_repo
+from key_tint import ready, without_key
 from score import BLACK_SHARE, black_share, matching_pupils, on_ladder, skin_shades
 from shade import COLORS, INK, LIT, beside, edge_sides
 
@@ -38,12 +39,19 @@ def rules(sprite, kind, settings, found):
     return said
 
 
+def saved_result(raw):
+    """What the Match tab saved beside its raw picture. Nothing for a picture from anywhere else."""
+    file = raw.with_name(raw.name.removesuffix("-raw.png") + ".json")
+    return json.loads(file.read_text()) if raw.name.endswith("-raw.png") and file.exists() else {}
+
+
 def make(raw, kind, settings, out):
     """All of it or nothing: found.json comes last, so a run that was stopped leaves no result."""
     settings = usable(preset("full", kind) | settings, kind)
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as tmp:
-        _, found = clean(raw, kind, Path(tmp), settings)
+        source = ready(raw, saved_result(raw), Path(tmp)) if settings["background"] else raw
+        _, found = clean(source, kind, Path(tmp), settings)
         made = Path(tmp, f"{raw.stem}.png")
         sprite = np.asarray(Image.open(made).convert("RGBA"))
         found["rules"] = rules(sprite, kind, settings, found)
@@ -152,6 +160,24 @@ def self_test():
                 clean(file, kind, there, settings)
                 make(file, kind, preset(name, kind), Path(tmp, "out"))
                 assert (there / file.name).read_bytes() == Path(tmp, "out/sprite.png").read_bytes(), (kind, name)
+
+        # A picture on the local model's own shade of the key is cleaned as the Match tab does it, and only that one.
+        pinker = raw.copy()
+        pinker[(raw == (255, 0, 255)).all(axis=2)] = (243, 80, 188)
+        drawn = Path(tmp, "20000101-raw.png")
+        Image.fromarray(pinker).save(drawn)
+
+        def sprite(picture, settings=preset("standard", "trainer")):
+            make(picture, "trainer", settings, Path(tmp, "out"))
+            return Path(tmp, "out/sprite.png").read_bytes()
+
+        plain = Path(tmp, "plain.png")
+        Image.fromarray(without_key(pinker)).save(plain)
+        for way, same_as in (("J", None), ("K", plain)):
+            Path(tmp, "20000101.json").write_text(json.dumps({"mode": "trainer", "way": way}))
+            assert (sprite(drawn) == sprite(plain)) == (same_as == plain), way
+        as_drawn = preset("raw", "trainer")  # with the background left on, nothing is taken out
+        assert sprite(drawn, as_drawn) != sprite(plain, as_drawn)
     print("ok")
 
 
