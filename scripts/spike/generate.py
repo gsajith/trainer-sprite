@@ -271,6 +271,7 @@ def run():
     finished = {c.get("id") for c in calls}
     calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
     kinds = [args.type] if args.type else list(BLOCK)
+    models = args.model or list(IMAGE_MODELS)
 
     @functools.cache
     def sheet(kind, model, key):
@@ -278,6 +279,8 @@ def run():
             return pair_sheet(args.examples / "pairs/trainer", SCALE[kind, model], key)
         return example_sheet(args.examples / OVERWORLD_SHEET, SCALE[kind, model])
 
+    if not any(kind in kinds and model in models for kind, model in SCALE):
+        raise SystemExit("none of these models has a sheet size for this type")
     for kind, model in SCALE:  # a missing example stops the run here, before anything is paid
         if kind in kinds:
             sheet(kind, model, MAGENTA)
@@ -298,7 +301,6 @@ def run():
         with ThreadPoolExecutor(PARALLEL) as pool:
             list(pool.map(run_job, [job for job in jobs if job[0] == model]))
 
-    models = args.model or list(IMAGE_MODELS)
     with ThreadPoolExecutor(len(models)) as pool:
         list(pool.map(run_model, models))
     print(f"measured spend ${spent():.4f}")
@@ -400,6 +402,15 @@ def self_test():
         except ValueError:
             assert not sent, "paid before the examples were read"
         (pairs / "gone.jpg").rename(lost)
+
+        # Neither does asking for a model that has no trainer sheet.
+        args.out, args.model = Path(tmp) / "nothing", ["meta/muse-image-2.0"]
+        try:
+            run()
+            raise AssertionError("ran with nothing to draw")
+        except SystemExit:
+            assert not sent, "paid for trait lists with nothing to draw"
+        args.model = None
 
         # A person in pink gets a green background, and pairs on green to match.
         sent.clear()

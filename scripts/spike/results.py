@@ -19,7 +19,7 @@ DIR holds calls.jsonl, raw/ and heads.csv. NAME is the folder in it that clean.p
 heads.csv has the example sprites: figure (trainer-01 and so on) and chin, the lower edge of the
 face as a share of the figure's height. The head starts at the top of the hair or hat.
 
-verdicts.csv has one row per picture. The VERDICTS columns and raw_pupils take yes or no. The rest:
+verdicts.csv has one row per picture. The VERDICTS and ADDED columns and raw_pupils take yes or no. The rest:
   raw_chin    the chin in the raw figure, in percent of its height
   chin_row    first row of the cleaned sprite below the face
   left_pupil, right_pupil, item
@@ -41,7 +41,8 @@ DRAWN = {"trainer": (70, 84), "overworld": (26, 33)}  # fewest and most rows in 
 SYMMETRY = 0.9
 DARK = 90  # brightest a pupil may be, 0 to 255
 # "Two eyes" counts two separate eyes, two lenses, or a one-piece visor that spans the face.
-VERDICTS = ["background_removed", "one_person", "whole_body", "raw_two_eyes", "two_eyes", "no_symbol"]
+VERDICTS = ["background_removed", "one_person", "whole_body", "raw_two_eyes", "two_eyes"]
+ADDED = ["no_symbol"]  # judged since issue #38; a verdicts.csv from before has no such column
 MARKS = ["raw_chin", "chin_row", "raw_pupils", "left_pupil", "right_pupil", "item", "block", "finer", "tones", "note"]
 BASIC = ["right_height", "right_ratio", "right_colors", "background_removed", "one_person", "whole_body", "two_eyes"]
 RULES = {"trainer": ["right_heads", "right_grid", "no_symbol", "basic"],
@@ -96,7 +97,7 @@ def blind(run, cleaned):
             im.save(out / f"{kind}-{page // (2 * ACROSS) + 1}.png")
     (out / "key.json").write_text(json.dumps(key, indent=1))
     with (out / "verdicts.csv").open("w", newline="") as f:
-        csv.writer(f).writerows([["id", *VERDICTS, *MARKS], *([code] for code in key)])
+        csv.writer(f).writerows([["id", *VERDICTS, *ADDED, *MARKS], *([code] for code in key)])
 
 
 def boxes(text):
@@ -177,15 +178,16 @@ def join(calls, checks, key, verdicts, sprite):
         row = {k: c[k] for k in ("model", "type", "photo", "try", "prompt", "returned", "cost_usd", "seconds", "status")}
         if c["status"] == 200:
             check, verdict = checks[stem], judged[stem]
-            if any(verdict[k] not in ("yes", "no") for k in VERDICTS):
+            judged_by_eye = VERDICTS + [k for k in ADDED if k in verdict]
+            if any(verdict[k] not in ("yes", "no") for k in judged_by_eye):
                 raise SystemExit(f"verdict missing for {verdict['id']}")
             row |= {"ratio_error": check["ratio_error"], "width": check["figure"][0], "rows": check["figure"][1],
                     "colors": check["colors"], "right_height": check["right_height"],
                     "right_ratio": check["right_ratio"], "right_colors": check["colors"] <= 15,
-                    **{k: verdict[k] == "yes" for k in VERDICTS},
+                    **{k: verdict[k] == "yes" for k in judged_by_eye},
                     **measure(c["type"], check, verdict, sprite(stem)), "note": verdict["note"]}
             row["basic"] = all(row[k] for k in BASIC)
-        row["passes"] = c["status"] == 200 and all(row[k] for k in RULES[c["type"]])
+        row["passes"] = c["status"] == 200 and all(row[k] for k in RULES[c["type"]] if k in row or k not in ADDED)
         rows.append(row)
     return sorted(rows, key=lambda r: (r["type"], r["photo"], r["model"], r["try"]))
 
@@ -237,7 +239,7 @@ def self_test():
     call = {"model": "a/m", "photo": "01", "try": 1, "prompt": "p", "returned": "", "cost_usd": 0.01, "seconds": 1, "status": 200}
     good = {"ratio_error": 0.01, "figure": [10, 28], "colors": 15, "right_height": True, "right_ratio": True,
             "raw_box": [0, 0, 300, 840]}
-    marks = dict.fromkeys(VERDICTS, "yes") | {"raw_chin": "50", "chin_row": "16", "raw_pupils": "yes", "item": "", "block": "30",
+    marks = dict.fromkeys(VERDICTS + ADDED, "yes") | {"raw_chin": "50", "chin_row": "16", "raw_pupils": "yes", "item": "", "block": "30",
              "left_pupil": "13 8 1 2", "right_pupil": "18 8 1 2", "finer": "no", "tones": "3", "note": ""}
     sprite = np.zeros((32, 32, 4), np.uint8)
     sprite[2:30, 11:21] = 200, 150, 120, 255  # 28 rows, columns 11 to 20, so the centre is 15.5
@@ -251,6 +253,10 @@ def self_test():
     assert not result(status="no-image")["passes"]
     assert not any(result(check=c)["passes"] for c in ({"right_height": False}, {"colors": 16}, {"right_ratio": False}))
     assert not any(result(**{k: "no"})["passes"] for k in VERDICTS if k != "raw_two_eyes")
+    assert not result(no_symbol="no")["passes"]
+    marks.pop("no_symbol")  # an older verdicts.csv
+    assert result()["passes"] and "no_symbol" not in result()
+    marks["no_symbol"] = "yes"
     try:
         result(whole_body="")
         raise AssertionError("an empty verdict was accepted")

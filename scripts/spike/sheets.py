@@ -9,6 +9,9 @@
   uv run sheets.py --run DIR --cleaned NAME --pairs DIR --earlier OLD --models a,b
       writes DIR/sheets/trainer.png: the photo and sprite pairs on top, then a row per photo with,
       for each model and try, the raw figure of the earlier run in OLD, then raw and cleaned in DIR
+  uv run sheets.py --run DIR --grid trainer --models a,b [--earlier OLD]
+      writes DIR/sheets/raw-grid.png: the full pictures, a row per photo, two tries per model. A
+      model with no pictures in DIR is taken from OLD. Needs nothing but raw/
   uv run sheets.py --run DIR --cleaned NAME --before OLD --models a,b
       writes DIR/NAME/compare/<photo>-<type>.png: raw figure, sprite in OLD, sprite in NAME, all
       drawn at the same height so a changed width shows
@@ -158,6 +161,24 @@ def pairs_sheet(models, run, cleaned, earlier, pairs, numbers, results, boxes):
     return im
 
 
+def raw_grid(kind, models, folders):
+    """Every picture as the model returned it."""
+    side, font = 512, ImageFont.load_default(22)
+    photos = sorted({f.name.split("_")[0] for f in folders[0].glob(f"*_{kind}_*.png")})
+    im = Image.new("RGB", (GAP + 2 * len(models) * (side + GAP), GAP + len(photos) * (side + HEAD + GAP)), GREY)
+    pen = ImageDraw.Draw(im)
+    for r, photo in enumerate(photos):
+        for c, (model, n) in enumerate((m, n) for m in models for n in "12"):
+            x, y = GAP + c * (side + GAP), GAP + r * (side + HEAD + GAP)
+            pen.text((x, y), f"photo {photo}  {model} {n}", fill="white", font=font)
+            files = [f for d in folders if (f := d / f"{photo}_{model}_{kind}_{n}.png").exists()]
+            if files:
+                im.paste(Image.open(files[0]).convert("RGB").resize((side, side), Image.Resampling.LANCZOS), (x, y + HEAD))
+            else:
+                pen.text((x, y + HEAD), "no picture", fill="white", font=font)
+    return im
+
+
 def read_run(run, cleaned):
     with (run / "results.csv").open() as f:
         results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
@@ -197,14 +218,19 @@ if __name__ == "__main__":
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
     p.add_argument("--pairs", type=Path, help="folder with the photo and sprite pairs")
     p.add_argument("--numbers", type=lambda v: v.split(","), default=["02", "04", "06"], help="pairs that were sent")
-    p.add_argument("--earlier", type=Path, help="folder of the run to compare raw figures with")
+    p.add_argument("--earlier", type=Path, help="folder of the run to compare raw figures with, or to fill the grid from")
+    p.add_argument("--grid", choices=list(EXAMPLES))
     p.add_argument("--models", type=lambda v: v.split(","), required=True)
     args = p.parse_args()
-    if sum(map(bool, (args.examples, args.before, args.pairs))) != 1 or bool(args.pairs) != bool(args.earlier):
-        p.error("give one of --examples, --before, or --pairs with --earlier")
+    if sum(map(bool, (args.examples, args.before, args.pairs, args.grid))) != 1 or args.pairs and not args.earlier:
+        p.error("give one of --examples, --before, --grid, or --pairs with --earlier")
     cleaned = args.run / args.cleaned
     pages = {}
-    if args.before:
+    if args.grid:
+        out = args.run / "sheets"
+        folders = [d / "raw" for d in (args.run, args.earlier) if d]
+        pages["raw-grid"] = raw_grid(args.grid, args.models, folders)
+    elif args.before:
         out, checks = cleaned / "compare", json.loads((cleaned / "checks.json").read_text())
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):
             pages[f"{photo}-{kind}"] = compare(photo, kind, args.models, args.run, args.run / args.before, cleaned, checks)
