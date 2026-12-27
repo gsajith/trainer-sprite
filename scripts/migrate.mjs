@@ -3,6 +3,12 @@
 import { readFileSync } from "node:fs";
 import { Client } from "@neondatabase/serverless";
 
+// Node's own error for a broken address prints all of it, password included.
+if (!URL.canParse(process.env.DATABASE_URL ?? "")) {
+  console.error("DATABASE_URL is missing or isn't an address.");
+  process.exit(1);
+}
+
 const client = new Client(process.env.DATABASE_URL);
 await client.connect();
 try {

@@ -150,6 +150,23 @@ test("the photo is neither stored nor logged, and the key stays on the server", 
   expect((await db.query("select * from reference_sprites")).rows).toHaveLength(trainers().length);
 });
 
+test("a key pasted in with a line break isn't logged", async () => {
+  vi.stubEnv("TYPESAFE_API_KEY", "broken\nkey");
+  jar.set(ACCESS_COOKIE, accessToken());
+  jev.mockImplementationOnce(async (_, init) => {
+    new Headers(init?.headers); // throws, quoting the value, as the real fetch does
+    return answered();
+  });
+  expect((await send()).status).toBe(502);
+  expect(consoleError.mock.calls).toEqual([["match failed:", "TypeError"]]);
+});
+
+test("a visitor's hash goes once its day is over", async () => {
+  await db.query("insert into match_limits values ('match:old-visitor', now() - interval '25 hours', 3)");
+  await send();
+  expect((await db.query("select 1 from match_limits where key = 'match:old-visitor'")).rows).toEqual([]);
+});
+
 test("the right code unlocks, and wrong guesses run out", async () => {
   jar.clear();
   expect(await guess("wrong")).toMatch(/isn't right/);

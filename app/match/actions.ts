@@ -15,7 +15,7 @@ export async function unlock(_: string | null, form: FormData): Promise<string |
   try {
     // Every try counts, before it is checked, so guesses sent all at once are counted too.
     const allowed = (await take(PER_VISITOR, visitorKey(await headers()))) && (await take(IN_TOTAL));
-    if (!allowed) return "Too many tries. Wait an hour, then try again.";
+    if (!allowed) return "Too many tries. Try again later.";
   } catch {
     console.error("unlock failed: no answer from the database");
     return "Something went wrong. Try again.";

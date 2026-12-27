@@ -30,6 +30,8 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
      returning used`,
     [`${name}:${who}`, most, hours],
   );
+  // No window is longer than a day, so an older row counts for nothing and its hash needn't be kept.
+  await run("delete from match_limits where since < now() - interval '1 day'", []);
   return rows.length > 0;
 }
 

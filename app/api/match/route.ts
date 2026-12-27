@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess, isSetUp, visitorKey } from "@/lib/access";
-import { askJev, PhotoRefused } from "@/lib/jev";
+import { askJev, JevError } from "@/lib/jev";
 import { rank, trainers } from "@/lib/match";
 import { MAX_UPLOAD_BYTES, type MatchError, type MatchResult } from "@/lib/match-api";
 import { sprites, take } from "@/lib/match-store";
@@ -31,13 +31,15 @@ export async function POST(request: Request) {
     const pictures = await sprites(best.map(({ id }) => id));
     const matches: MatchResult[] = best.map(({ id, score, reasons }) => {
       const png = pictures.get(id);
-      if (!png) throw new Error(`no sprite ${id} in the database`);
+      if (!png) throw new Error("sprite missing from the database");
       return { id, score: Math.round(score), reasons, sprite: `data:image/png;base64,${png}` };
     });
     return Response.json({ matches }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error instanceof PhotoRefused) return fail(422, "not-a-photo");
-    console.error("match failed:", error instanceof Error ? error.message : "unknown error");
+    // Jev refused the photo itself, so sending it again won't help.
+    if (error instanceof JevError && (error.status === 400 || error.status === 413)) return fail(422, "not-a-photo");
+    // Other errors can quote a setting that was pasted in wrongly, so only their kind is logged.
+    console.error("match failed:", error instanceof JevError ? error.message : error instanceof Error ? error.name : "unknown");
     return fail(502, "failed");
   }
 }

@@ -5,10 +5,14 @@ type Answer = { type: "noul"; noul: number } | { type: "choice"; probabilities: 
 
 export type Usage = { input_tokens: number; output_tokens: number };
 
-/** Jev refused the photo itself, so sending it again won't help. */
-export class PhotoRefused extends Error {}
+/** Carries the status only, never Jev's reply, so it is safe to log. */
+export class JevError extends Error {
+  constructor(readonly status: number) {
+    super(`Jev answered ${status}`);
+  }
+}
 
-/** Jev gets the photo in this one request. Errors carry the status only, never Jev's reply. */
+/** Jev gets the photo in this one request. */
 export async function askJev(photo: Buffer, format: "jpeg" | "png"): Promise<{ answers: Answers; usage: Usage }> {
   const response = await fetch("https://api.typesafe.ai/v1/systemone", {
     method: "POST",
@@ -26,8 +30,7 @@ export async function askJev(photo: Buffer, format: "jpeg" | "png"): Promise<{ a
     }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (response.status === 400 || response.status === 413) throw new PhotoRefused(`Jev answered ${response.status}`);
-  if (!response.ok) throw new Error(`Jev answered ${response.status}`);
+  if (!response.ok) throw new JevError(response.status);
   const { answers, usage } = (await response.json()) as { answers: Record<Trait, Answer>; usage: Usage };
   const likely = Object.entries(answers).map(([trait, answer]) => [
     trait,
