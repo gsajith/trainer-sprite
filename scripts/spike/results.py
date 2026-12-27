@@ -35,6 +35,7 @@ from statistics import mean, median
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+# chin_row is one row below the chin that chin.md defines.
 KINDS = {"trainer": 80, "overworld": 32}
 HEADS = {"trainer": (3.4, 4.4), "overworld": (1.6, 2.1)}  # fewest and most heads high that pass
 DRAWN = {"trainer": (70, 84), "overworld": (26, 33)}  # fewest and most rows in the raw picture

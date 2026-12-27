@@ -32,3 +32,24 @@ jobs:
       - run: npm run build
       # Until launch, the home page tells search engines to stay away.
       - run: grep -q '<meta name="robots" content="noindex' .next/server/app/index.html
+  self-tests:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      # Finds the scripts by their --self-test argument, so a new one needs no edit here. uv takes
+      # each script's dependencies from its own header.
+      - name: Run every --self-test under scripts/spike
+        run: |
+          scripts=$(grep -rlE --include='*.py' "add_argument\([\"']--self-test" scripts/spike | sort)
+          test -n "$scripts"
+          failed=0
+          for script in $scripts; do
+            echo "== $script"
+            uv run --managed-python --python 3.12 "$script" --self-test || failed=1
+          done
+          exit $failed
