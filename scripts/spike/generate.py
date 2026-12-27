@@ -282,32 +282,29 @@ def run_job(job):
     model, name, kind, pictures, prompt, n = job
     key = (name, kind, model, n)
     if not (call_id := hold(key)):
-        return None
+        return
     status, data, seconds = image_call(model, prompt, pictures)
     im = picture_in(data)
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
-    row = {"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
-           "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
-           "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
-           "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
-           "error": "" if im else shape[:600]}
-    record(row)
+    record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
+            "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
+            "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
+            "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
+            "error": "" if im else shape[:600]})
     # Logged first, so a failed save can't hide what the call cost.
     if im:
         im.save(args.out / "raw" / f"{name}_{model.split('/')[1]}_{kind}_{n}.png")
-    return row
 
 
 def first_bill(jobs):
-    """One model's jobs, one at a time, until a call was billed. Refused calls are free, so they don't end it.
+    """One model's jobs, one at a time, until one has a known price. A refused or lost call has none.
 
     Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
     """
     for i, job in enumerate(jobs):
         if billed(job[0]):
             return jobs[i:]
-        if (row := run_job(job)) and charge(row):
-            return jobs[i + 1:]
+        run_job(job)
     return []
 
 
@@ -387,8 +384,8 @@ def self_test():
         first = [b["model"] for b in sent].count(body["model"]) == 1
         if "hold" in reply and path != "/chat/completions":
             reply["hold"].touch()
-        if first and "refused" in reply and path != "/chat/completions":
-            return 400, {}, 0
+        if first and "no price" in reply and path != "/chat/completions":
+            return reply["no price"], {}, 0
         cost = prices.get(body["model"], most_for(body["model"]))
         if first and "cheap first" in reply:
             bills.append(0.001)
@@ -538,12 +535,14 @@ def self_test():
         sent.clear()
         stops("PLAN OVER THE LIMIT")
         assert not sent, "a second run paid again before it priced the plan"
-        # A refused call has no price, so the next one gives it.
-        args.model, args.out = [muse], Path(tmp) / "refused"
-        reply["refused"] = True
-        stops("PLAN OVER THE LIMIT")
-        assert drawn_by() == {muse: 2}, drawn_by()
-        del reply["refused"]
+        # A call that was refused, failed or timed out has no price, so the next one gives it.
+        args.model = [muse]
+        for status in (400, 500, 0):
+            args.out, reply["no price"] = Path(tmp) / f"no-price-{status}", status
+            sent.clear()
+            stops("PLAN OVER THE LIMIT")
+            assert drawn_by() == {muse: 2}, (status, drawn_by())
+        del reply["no price"]
 
         # A first call that is billed but draws nothing isn't sent again in the same run.
         args.out, reply["picture"] = Path(tmp) / "unreadable", "AAAA"
