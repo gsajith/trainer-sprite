@@ -6,7 +6,8 @@
   uv run count_marks.py --marks FILE.csv
       prints, for each cleanup and feature, how many pictures are marked ok
   uv run count_marks.py --marks FILE.csv --raw DIR [--raw DIR]
-      the same, and names the raw pictures in DIR and in the hard/ beside it that a cleanup has no row for
+      the same, and names the raw pictures in DIR and in the hard/ beside it, not in folders below them, that a
+      cleanup has no row for
   uv run count_marks.py --self-test
 
 What is ok for eyes, glasses and mouths is written in marks.md. FILE has a row per picture and cleanup, with the columns picture and cleanup, then one per feature,

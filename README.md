@@ -84,7 +84,7 @@ With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the fol
 
 Raw pictures, sprites and marks stay outside the repo, so these take folders and files as arguments. Run each with `uv run --managed-python`.
 
-A folder named `hard/` beside a folder of raw pictures holds drawings that once showed a fault the test trainers don't show. Every script here that takes `--raw` reads it too. To add one, copy the raw picture in as `<photo>_<model>_trainer_<try>.png` and give the photo a few words in `scripts/spike/pictures.json`.
+A folder named `hard/` beside a folder of raw pictures holds drawings that once showed a fault the test trainers don't show. `compare_settings.py`, `same_as_main.py`, `size_sheet.py` and `count_marks.py` read it too when `--raw` names the folder beside it. `clean.py` doesn't, so `size_sheet.py --beside` names those drawings and leaves them out. To add one, copy the raw picture in as `<photo>_<model>_trainer_<try>.png` and give the photo a few words in `scripts/spike/pictures.json`.
 
 - `scripts/spike/compare_settings.py --raw DIR --a= --b=--no-together --out DIR` cleans every picture with two sets of `clean.py` switches and writes sheets with the raw picture, A and B, each with its face enlarged. The most changed come first and the identical ones last. `--a` and `--b` also take folders of sprites, so it can show main beside your branch.
 - `scripts/spike/lost_colors.py --before DIR --after DIR` lists, for each sprite, the colors that many pixels lost, what they are now and where on the figure, and counts the eye whites that turned duller. The sheet shows the same lines. Its list goes in the first message about a change.

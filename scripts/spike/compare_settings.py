@@ -87,7 +87,7 @@ def sheet(blocks, titles):
 
 def read_marks(file):
     """The marks by picture and cleanup, as text, from an open CSV in count_marks.py's format."""
-    return {(row["picture"], row["cleanup"].lower()): ", ".join(f"{name} {mark if mark == 'ok' else mark.upper()}" for name, mark in row.items()
+    return {(row["picture"].removesuffix(".png"), row["cleanup"].lower()): ", ".join(f"{name} {mark if mark == 'ok' else mark.upper()}" for name, mark in row.items()
                                                                  if name not in ("picture", "cleanup", "tuned") and mark)
             for row in csv.DictReader(file)}
 
@@ -187,7 +187,7 @@ def self_test():
             shown = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, WIDE:2 * WIDE]
             other = np.asarray(sheets)[28 + LINE + 3:28 + 2 * LINE + 4, 4 * WIDE:5 * WIDE]
             assert ((shown != GREY).any() or (other != GREY).any()) == shows, (name, "the mark under the sprite")
-    text = "picture,cleanup,tuned,eyes,mouth\nx,A,yes,ok,no\nx,b,yes,,ok\n"
+    text = "picture,cleanup,tuned,eyes,mouth\nx,A,yes,ok,no\nx.png,b,yes,,ok\n"
     assert read_marks(text.splitlines()) == {("x", "a"): "eyes ok, mouth NO", ("x", "b"): "mouth ok"}
     print("ok")
 
