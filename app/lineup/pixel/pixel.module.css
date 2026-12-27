@@ -424,6 +424,7 @@ input.value::placeholder {
 }
 
 .window {
+  --base: calc(var(--px) * 5);
   position: relative;
   isolation: isolate;
   height: calc(var(--px) * 90);

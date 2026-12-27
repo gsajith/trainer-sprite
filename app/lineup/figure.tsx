@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
+import { Edge } from "./edge";
 
 const SIZE = 80;
 const CELL = 5;
@@ -84,8 +85,14 @@ export function Figure({ sprite, busy = false, photo, look }: Props) {
     };
   }, [sprite, busy, photo, waiting, tick, loop, block, blockColors, reveal]);
 
-  // eslint-disable-next-line @next/next/no-img-element -- a data URL
-  if (sprite && shown === sprite) return <img src={sprite} alt="Your trainer sprite" width={SIZE} height={SIZE} />;
+  if (sprite && shown === sprite)
+    return (
+      <>
+        <Edge sprite={sprite} look={look} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
+        <img src={sprite} alt="Your trainer sprite" width={SIZE} height={SIZE} />
+      </>
+    );
   return <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden="true" />;
 }
 

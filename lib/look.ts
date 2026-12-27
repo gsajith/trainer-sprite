@@ -42,6 +42,10 @@ export const LOOK = {
   side: "right" as "right" | "left",
   overlap: 90,
   drop: 22,
+  /** A white border around every sprite, 1 to 3 of its pixels wide. */
+  sticker: false,
+  stickerWidth: 2,
+  stickerShadow: false,
   title: 44,
   titleWide: 68,
   waiting: "shuffle" as "shuffle" | "build" | "rain",

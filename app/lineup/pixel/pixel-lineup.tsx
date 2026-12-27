@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { buttonText, DAY, NIGHT, type Palette, textColor } from "@/lib/pixel";
+import { Edge } from "../edge";
 import { Art } from "./art";
 import { Card } from "./card";
 import styles from "./pixel.module.css";
@@ -36,10 +37,10 @@ export function PixelLineup({ look, font, night, pairs, sprite, title, onFrame, 
         </div>
       )}
       {sprite ? (
-        <Card sprite={sprite} number="No. 0001" made="Dec 27, 2026" colors={colors} night={night} size={look.mini} />
+        <Card look={look} sprite={sprite} number="No. 0001" made="Dec 27, 2026" colors={colors} night={night} size={look.mini} />
       ) : (
         <div className={styles.row} data-ground>
-          <People people={people.filter((_, i) => i % 2).reverse()} left />
+          <People people={people.filter((_, i) => i % 2).reverse()} look={look} left />
           <div className={styles.pair}>
             <span className={styles.photo}>
               <span className={styles.print} onClick={onFrame} data-opens={!!onFrame}>
@@ -53,7 +54,7 @@ export function PixelLineup({ look, font, night, pairs, sprite, title, onFrame, 
               </span>
             </span>
           </div>
-          <People people={people.filter((_, i) => i % 2 === 0)} />
+          <People people={people.filter((_, i) => i % 2 === 0)} look={look} />
         </div>
       )}
       <div className={`${styles.box} ${styles.panel}`} data-ground={sprite ? true : undefined}>
@@ -64,7 +65,7 @@ export function PixelLineup({ look, font, night, pairs, sprite, title, onFrame, 
   );
 }
 
-function People({ people, left = false }: { people: Pair[]; left?: boolean }) {
+function People({ people, look, left = false }: { people: Pair[]; look: Look; left?: boolean }) {
   return (
     <div className={styles.people} data-left={left} aria-hidden="true">
       {people.map(({ photo, sprite }) => (
@@ -76,6 +77,7 @@ function People({ people, left = false }: { people: Pair[]; left?: boolean }) {
             </span>
           </span>
           <span className={styles.sprite}>
+            <Edge sprite={sprite} look={look} />
             <img src={sprite} alt="" />
           </span>
           {/* eslint-enable @next/next/no-img-element */}
@@ -88,6 +90,7 @@ function People({ people, left = false }: { people: Pair[]; left?: boolean }) {
 function variables(look: Look, c: Palette, night: boolean, font: string): CSSProperties {
   return {
     "--px": `${look.mini}px`,
+    "--art": `${look.mini}px`,
     "--pixel-font": font,
     "--text": textColor(night),
     "--button-text": buttonText(night),

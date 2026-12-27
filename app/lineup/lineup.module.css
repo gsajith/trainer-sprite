@@ -104,7 +104,7 @@
   gap: var(--gap);
   min-width: 0;
   min-height: calc(var(--row) * var(--grown));
-  overflow: clip;
+  overflow-x: clip; /* only sideways: a sticker edge goes on below the feet */
   background: linear-gradient(to top, var(--floor) calc(var(--drop) * var(--grown)), transparent 0);
 }
 
@@ -125,7 +125,7 @@
 
 [data-row="swipe"] .row {
   justify-content: flex-start;
-  overflow-x: auto;
+  overflow: auto hidden;
   scrollbar-width: none;
   scroll-snap-type: x proximity;
 }
@@ -151,7 +151,8 @@
   --size: var(--mini);
   /* A whole number all through a move. It goes up as the photo arrives, so the sprite never covers a face on the way. */
   --whole: round(down, var(--size) + 0.1, 1);
-  --sprite: calc(var(--whole) * 80px);
+  --art: calc(var(--whole) * 1px);
+  --sprite: calc(var(--art) * 80);
   --figure: calc(var(--whole) * 40px);
   --grown: 1;
   display: flex;

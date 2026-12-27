@@ -1,12 +1,14 @@
+import type { Look } from "@/lib/look";
 import type { Palette } from "@/lib/pixel";
+import { Edge } from "../edge";
 import { Art } from "./art";
 import styles from "./pixel.module.css";
 import { Scene } from "./scene";
 
-type Props = { sprite: string; number: string; made: string; colors: Palette; night: boolean; size: number };
+type Props = { look: Look; sprite: string; number: string; made: string; colors: Palette; night: boolean; size: number };
 
 /** The finished sprite on a pass of its own, with a name to fill in. */
-export function Card({ sprite, number, made, colors, night, size }: Props) {
+export function Card({ look, sprite, number, made, colors, night, size }: Props) {
   return (
     <div className={styles.hang}>
       <span className={styles.strap} />
@@ -38,6 +40,7 @@ export function Card({ sprite, number, made, colors, night, size }: Props) {
           </div>
           <div className={styles.window}>
             <Scene colors={colors} night={night} size={size} small />
+            <Edge sprite={sprite} look={look} />
             {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
             <img src={sprite} alt="Your trainer sprite" />
           </div>

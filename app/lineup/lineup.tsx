@@ -3,6 +3,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import type { Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
+import { Edge } from "./edge";
 import { Figure } from "./figure";
 import styles from "./lineup.module.css";
 
@@ -45,7 +46,7 @@ export function Lineup({ look, pairs, you, account, title, text, problem, onFram
         {text ? <p>{text}</p> : null}
       </div>
       <div className={styles.row}>
-        <People people={left} from={-left.length} />
+        <People people={left} from={-left.length} look={look} />
         <div ref={place} className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
           {you.photo ? (
             <Photo src={you.photo} alt="Your photo" />
@@ -56,7 +57,7 @@ export function Lineup({ look, pairs, you, account, title, text, problem, onFram
             <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} />
           </span>
         </div>
-        <People people={right} from={1} />
+        <People people={right} from={1} look={look} />
       </div>
       <div className={styles.floor}>{children}</div>
     </div>
@@ -73,13 +74,14 @@ function Photo({ src, alt }: { src: string; alt: string }) {
 }
 
 /** Examples, for the eye only: the title and the button say what the page does. */
-function People({ people, from }: { people: Pair[]; from: number }) {
+function People({ people, from, look }: { people: Pair[]; from: number; look: Look }) {
   return (
     <div className={styles.people} data-left={from < 0} aria-hidden="true">
       {people.map(({ photo, sprite }, i) => (
         <div key={photo} className={styles.pair} style={{ "--turn": from + i } as CSSProperties}>
           <Photo src={photo} alt="" />
           <span className={styles.sprite}>
+            <Edge sprite={sprite} look={look} />
             {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
             <img src={sprite} alt="" />
           </span>
