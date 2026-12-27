@@ -49,11 +49,15 @@ export -f check
 # Four at a time. Each script writes to its own log, printed afterwards in order, so their lines
 # don't mix. A script passes only if it left an .ok file, so one that never ran fails.
 logs=$(mktemp -d)
+# One log per path. `_` is escaped before `/`, so a/b.py and a_b.py don't share one.
+log_of() { local name=${1//_/_u}; echo "$logs/${name//\//_s}"; }
+export logs
+export -f log_of
 trap 'rm -rf "$logs"' EXIT
 # shellcheck disable=SC2016 # the inner bash expands these
-xargs -P 4 -I {} bash -c 'log=$2/${1//\//_}; check "$1" >"$log" 2>&1 && touch "$log.ok"' _ {} "$logs" <<<"$scripts"
+xargs -P 4 -I {} bash -c 'log=$(log_of "$1"); check "$1" >"$log" 2>&1 && touch "$log.ok"' _ {} <<<"$scripts"
 while read -r script; do
-  log=$logs/${script//\//_}
+  log=$(log_of "$script")
   cat "$log"
   [ -e "$log.ok" ] || failed+=("$script")
 done <<<"$scripts"
