@@ -2,7 +2,7 @@
 
 Measured cost and time per sprite for each route we try. Costs come from the gateway's reported cost per call.
 
-"Usable" is a judgement by eye on the cleaned 64x64 sprite: whole figure, no background left, readable eyes or glasses, main traits kept.
+"Usable" is a judgement by eye on the cleaned 64x64 sprite: whole figure, no background left, readable eyes or glasses, main traits kept. These counts predate the 96x96 trainer canvas, so the trainer half was judged at 64x64.
 
 ## 2026-12-26: one hosted image call per sprite
 

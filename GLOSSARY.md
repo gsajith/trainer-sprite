@@ -21,7 +21,7 @@ The picture of a person a visitor uploads. It is user data and is never stored.
 _Avoid_: Image, selfie, input
 
 **Sprite**:
-The finished result: 64x64 pixels, at most 16 palette entries, one of them transparent. Always our own generated art.
+The finished result: 96x96 pixels for a trainer sprite or 64x64 for an overworld sprite, at most 16 palette entries, one of them transparent. Always our own generated art.
 _Avoid_: Avatar, character, output
 
 **Kind**:
@@ -33,7 +33,7 @@ What an image model returns, before the finish step. Never shown to a visitor.
 _Avoid_: Sprite, draft
 
 **Finish step**:
-The code that turns a raw image into a sprite: crop, downsize to 64x64, reduce the palette, make the background transparent.
+The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent.
 _Avoid_: Post-processing, pixelation
 
 **Generator**:

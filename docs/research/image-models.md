@@ -17,7 +17,7 @@ A pack at $3 for 10 is 30 cents a sprite, before Stripe's fee, input tokens and 
 
 ## Size
 
-None of these models can return 64x64. The Gemini models above start at 1K, and OpenAI needs at least 655,360 pixels. A finish step is required whichever one wins.
+None of these models can return 96x96, the trainer sprite's size, or 64x64, the overworld sprite's. The Gemini models above start at 1K, and OpenAI needs at least 655,360 pixels. A finish step is required whichever one wins.
 
 ## The SDXL LoRA
 
