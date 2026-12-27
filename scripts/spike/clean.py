@@ -4,8 +4,10 @@
 # ///
 """Turn raw model images into true low-resolution sprites.
 
-  uv run clean.py --raw DIR --out DIR      writes DIR/*.png and DIR/checks.json
-  uv run clean.py --self-test              checks the steps on a synthetic sprite
+  uv run clean.py --raw DIR --out DIR [--models a,b]
+      writes DIR/*.png and DIR/checks.json, exits 1 if a figure is too short for its canvas
+  uv run clean.py --self-test
+      checks the steps on synthetic sprites
 
 Order matters: key, find the grid, rebuild cells, fit the height, then cut colors. Nothing
 interpolates, because every blended pixel would become a color of its own.
@@ -13,15 +15,28 @@ interpolates, because every blended pixel would become a color of its own.
 import argparse, json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-# canvas width, height, lowest figure row, figure height when it has to be reduced, tallest allowed
+MAX_STRETCH = 1.24
+
+
+class Canvas(NamedTuple):
+    width: int
+    height: int
+    feet: int  # lowest figure row
+    fit: tuple[int, int]  # width and height a resized figure must fit in
+    tallest: int  # taller figures are reduced
+    shortest: int | None  # shorter figures fail the check; None means never stretch or check
+
+
 CANVASES = {
-    "overworld": {"16x32": (16, 32, 30, 20, 22), "64x64": (64, 64, 62, 60, 63)},
-    "trainer": {"64x64": (64, 64, 62, 60, 63)},
+    "overworld": {"16x32": Canvas(16, 32, 30, (16, 20), 22, None),
+                  "64x64": Canvas(64, 64, 62, (62, 62), 62, 60)},
+    "trainer": {"96x96": Canvas(96, 96, 94, (94, 94), 94, 92)},
 }
 
 
@@ -145,6 +160,11 @@ def crop(rgba):
     return rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
+def line_costs(px):
+    """How much each row but the first differs from the row above."""
+    return np.abs(px[1:] - px[:-1]).max(axis=2).sum(axis=1) + 60.0
+
+
 def drop_lines(rgba, count):
     """Drop the rows that differ least from the row above, spread out over the figure.
 
@@ -154,12 +174,44 @@ def drop_lines(rgba, count):
     px = rgba.astype(int)
     cut = np.zeros(len(rgba))  # how many cuts were made near each row
     for _ in range(count):
-        a = px[rows]
-        cost = np.abs(a[1:] - a[:-1]).max(axis=2).sum(axis=1) + 60.0
-        i = 1 + int(np.argmin(cost * (1 + cut[rows][1:])))
+        i = 1 + int(np.argmin(line_costs(px[rows]) * (1 + cut[rows][1:])))
         row = rows.pop(i)
         cut[max(row - 3, 0):row + 4] += 1
     return rgba[rows]
+
+
+def repeat_lines(rgba, count):
+    """The reverse of drop_lines: double the rows that differ least from the row above."""
+    cost = line_costs(rgba.astype(int))
+    near = np.zeros(len(rgba))  # how many repeats were made near each row
+    times = np.ones(len(rgba), int)
+    for _ in range(count):
+        row = 1 + int(np.argmin(np.where(times[1:] > 1, np.inf, cost * (1 + near[1:]))))
+        times[row] = 2
+        near[max(row - 3, 0):row + 4] += 1
+    return rgba.repeat(times, axis=0)
+
+
+def both_ways(step, rgba, rows, cols):
+    return step(step(rgba, rows).swapaxes(0, 1), cols).swapaxes(0, 1)
+
+
+def fit(rgba, canvas):
+    """Resize a figure to its canvas. One too small to stretch keeps its drawn size."""
+    h, w = rgba.shape[:2]
+    max_width, height = canvas.fit
+    if h > canvas.tallest or w > max_width:
+        return reduce_to(rgba, height, max_width)
+    scale = min(height / h, max_width / w)
+    if canvas.shortest is None or height / h > MAX_STRETCH:
+        return rgba
+    return both_ways(repeat_lines, rgba, round(h * scale) - h, round(w * scale) - w)
+
+
+def fills(rgba, canvas):
+    """The pass rule: tall enough for the canvas, or wider than tall."""
+    h, w = rgba.shape[:2]
+    return canvas.shortest is None or h >= canvas.shortest or w > h
 
 
 def reduce_to(rgba, height, max_width):
@@ -168,7 +220,7 @@ def reduce_to(rgba, height, max_width):
     scale = min(height / h, max_width / w)
     nh, nw = max(1, round(h * scale)), max(1, round(w * scale))
     if scale > 0.6:
-        return crop(drop_lines(drop_lines(rgba, h - nh).swapaxes(0, 1), w - nw).swapaxes(0, 1))
+        return crop(both_ways(drop_lines, rgba, h - nh, w - nw))
     # Work on an enlarged copy so that cells can cover fractions of a source pixel.
     k = 12
     big = rgba.repeat(k, 0).repeat(k, 1)
@@ -223,34 +275,68 @@ def clean(path, kind, out):
         "native_cells": [small.shape[1], small.shape[0]],
         "touches_edge": bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()),
     }
-    for name, (w, h, feet, target, tallest) in CANVASES[kind].items():
-        fig = small
-        if fig.shape[0] > tallest or fig.shape[1] > w:
-            fig = reduce_to(small, target, w)
-        used = save_indexed(place(quantise(fig), w, h, feet), out / f"{path.stem}_{name}.png")
-        checks[name] = {"figure": [fig.shape[1], fig.shape[0]], "colors": used, "reduced": fig is not small}
+    for name, canvas in CANVASES[kind].items():
+        fig = fit(small, canvas)
+        sprite = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
+        used = save_indexed(sprite, out / f"{path.stem}_{name}.png")
+        checks[name] = {"figure": [fig.shape[1], fig.shape[0]], "colors": used,
+                        "scale": round(fig.shape[0] / small.shape[0], 2), "fills": fills(fig, canvas)}
     return path.stem, checks
+
+
+def draw(sprite, row_sizes, col_sizes, rng):
+    """Enlarge a sprite the way a model would, each cell its own size, with noise."""
+    big = sprite.repeat(row_sizes, axis=0).repeat(col_sizes, axis=1).astype(int)
+    return np.clip(big + rng.integers(-6, 7, big.shape), 0, 255).astype(np.uint8)
 
 
 def self_test():
     rng = np.random.default_rng(1)
-    sprite = np.zeros((40, 24, 3), np.uint8)
-    sprite[:] = [255, 0, 255]
     palette = np.array([[40, 40, 90], [200, 60, 40], [240, 200, 150], [30, 120, 60]], np.uint8)
-    sprite[4:36, 5:19] = palette[rng.integers(0, 4, (32, 14))]
-    cell = 17.3
-    yy = np.minimum((np.arange(int(40 * cell)) / cell).astype(int), 39)
-    xx = np.minimum((np.arange(int(24 * cell)) / cell).astype(int), 23)
-    big = sprite[yy][:, xx].astype(int) + rng.integers(-6, 7, (len(yy), len(xx), 3))
-    big = np.clip(big, 0, 255).astype(np.uint8)
-    mask, *_ = key_background(big)
-    small, found, _ = rebuild(big, mask)
-    assert abs(found - cell) < 0.3, found
-    assert small.shape[:2] == (32, 14), small.shape
-    assert np.abs(small[..., :3].astype(int) - sprite[4:36, 5:19]).max() < 10
-    placed = place(quantise(reduce_to(small, 20, 16)), 16, 32, 30)
-    assert placed.shape == (32, 16, 4) and placed[30, :, 3].any() and not placed[31, :, 3].any()
-    assert set(np.unique(placed[..., 3])) == {0, 255}
+    figure = palette[rng.integers(0, 4, (32, 14))]
+
+    even = [np.diff(np.round(np.arange(n + 1) * 17.3).astype(int)) for n in (40, 24)]
+    drifting = [np.round(np.linspace(15, 20, n)).astype(int) for n in (40, 24)]
+    for background in ([255, 0, 255], [225, 140, 80]):
+        for sizes in (even, drifting):
+            # A patch in the background's own color, closed in by the figure, like skin on orange.
+            inner = figure.copy()
+            if background != [255, 0, 255]:
+                inner[9:14, 4:9] = palette[0]
+                inner[10:13, 5:8] = background
+            sprite = np.full((40, 24, 3), background, np.uint8)
+            sprite[4:36, 5:19] = inner
+            big = draw(sprite, *sizes, rng)
+            small, found, _ = rebuild(big, key_background(big)[0])
+            assert sizes is drifting or abs(found - 17.3) < 0.3, found
+            assert small.shape[:2] == (32, 14), small.shape
+            assert small[..., 3].all(), "a hole in the figure"
+            assert np.abs(small[..., :3].astype(int) - inner).max() < 10
+
+    # canvas, drawn height and width, fitted height and width, passes the check
+    trainer, overworld = CANVASES["trainer"]["96x96"], CANVASES["overworld"]["64x64"]
+    for canvas, drawn, fitted, passes in [
+        (trainer, (134, 63), (94, 44), True), (trainer, (94, 40), (94, 40), True),
+        (trainer, (76, 34), (94, 42), True), (trainer, (75, 34), (75, 34), False),
+        (trainer, (80, 90), (84, 94), True),
+        (overworld, (71, 41), (62, 36), True), (overworld, (62, 30), (62, 30), True),
+        (overworld, (50, 33), (62, 41), True), (overworld, (49, 33), (49, 33), False),
+        (overworld, (60, 64), (58, 62), True), (overworld, (58, 60), (60, 62), True),
+    ]:
+        drawing = np.full((*drawn, 4), 255, np.uint8)
+        drawing[..., :3] = palette[rng.integers(0, 4, drawn)]
+        fig = fit(drawing, canvas)
+        assert fig.shape[:2] == fitted, (drawn, fig.shape)
+        assert fills(fig, canvas) == passes, drawn
+        placed = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
+        assert placed.shape == (canvas.height, canvas.width, 4)
+        assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
+        assert set(np.unique(placed[..., 3])) == {0, 255}
+
+    # Stretching repeats plain rows, never a mark one cell tall.
+    face = np.full((50, 30, 4), 255, np.uint8)
+    face[20, 10:20, :3] = 0
+    assert (fit(face, overworld)[..., 0] == 0).any(axis=1).sum() == 1
     print("ok")
 
 
@@ -258,13 +344,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--raw", type=Path)
     p.add_argument("--out", type=Path)
+    p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
         self_test()
     else:
         args.out.mkdir(parents=True, exist_ok=True)
-        files = sorted(args.raw.glob("*.png"))
+        files = [f for f in sorted(args.raw.glob("*.png"))
+                 if not args.models or f.stem.split("_")[1] in args.models]
         kinds = [f.stem.split("_")[-2] for f in files]
         with ProcessPoolExecutor() as pool:
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
@@ -272,3 +360,7 @@ if __name__ == "__main__":
         for stem, c in results.items():
             print(stem, c["key"], c["cell"], c["grid_score"], c["native_cells"], c["extra_regions"],
                   *("EDGE" for _ in [0] if c["touches_edge"]))
+        short = [f"{stem} {name}: {c[name]['figure'][1]} rows" for stem, c in results.items()
+                 for name in c.keys() & {"64x64", "96x96"} if not c[name]["fills"]]
+        if short:
+            raise SystemExit("\n".join(["Too short for the canvas:", *short]))
