@@ -448,13 +448,14 @@ async function buyer(credits: number, id = "ada") {
   if (!(await db.query("select from sprite_runs where free_for is not null")).rows.length) await draw(undefined, HOME);
   signedIn = id;
 }
-const paidStart = (headers = {}) => post(undefined, { ...HOME, ...AGAIN, ...headers });
+const PAY = { ...AGAIN, "x-credit": "1" };
+const paidStart = (headers = {}) => post(undefined, { ...HOME, ...PAY, ...headers });
 
 test("a member's free sprite comes first, then each drawing uses a credit, and without one it stops", async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 2)`);
   signedIn = "ada";
   for (const left of [2, 1, 0]) {
-    expect(await draw(undefined, { ...HOME, ...AGAIN })).toMatchObject({ state: "done" });
+    expect(await draw(undefined, { ...HOME, ...PAY })).toMatchObject({ state: "done" });
     expect(await creditBalance("ada")).toBe(left);
   }
   const refused = await paidStart();
@@ -482,7 +483,7 @@ test("a guest, and a member without credits, can't use somebody else's", async (
 
 test("the same photo gives a member the saved sprite without a credit", async () => {
   await buyer(1);
-  expect(await start(undefined, HOME)).toMatchObject({ state: "done" });
+  expect(await start(undefined, { ...HOME, "x-credit": "1" })).toMatchObject({ state: "done" });
   expect(await creditBalance("ada")).toBe(1);
 });
 
@@ -510,21 +511,29 @@ test("credits work after the daily cap is reached, and the cap doesn't count the
   vi.stubEnv("DAILY_BUDGET_USD", "0.11"); // room for one
   await buyer(3);
   await db.query("update free_spend set usd = 0.11");
-  await end((await start(undefined, AGAIN)).run, 0.08); // from an address that still has its free sprite
-  await end((await start(undefined, AGAIN)).run, 0.03, "refused");
+  await end((await start(undefined, PAY)).run, 0.08); // from an address that still has its free sprite
+  await end((await start(undefined, PAY)).run, 0.03, "refused");
   expect([await spent(), await creditBalance("ada")]).toEqual([0.11, 2]);
   expect((await db.query("select cost, credit_from, free_for from sprite_runs order by started desc limit 2")).rows).toEqual([
     { cost: "0.03", credit_from: "cs_live_ada", free_for: null }, { cost: "0.08", credit_from: "cs_live_ada", free_for: null },
   ]);
   signedIn = null;
-  expect((await post(undefined, AGAIN)).status).toBe(429);
+  expect((await post(undefined, PAY)).status).toBe(429);
+});
+
+test("no credit is used unless the button named it, whether the address or the day has no free sprite left", async () => {
+  await buyer(1);
+  expect(await start(undefined, { ...HOME, ...AGAIN })).toEqual({ error: "free-used" });
+  vi.stubEnv("DAILY_BUDGET_USD", "0");
+  expect(await start(undefined, AGAIN)).toEqual({ error: "too-many" });
+  expect([drawings.length, await creditBalance("ada")]).toEqual([0, 1]);
 });
 
 test("deleting a paid sprite gives nothing back, and its id is never used again", async () => {
   await buyer(2);
-  const { run } = await draw(undefined, { ...HOME, ...AGAIN });
+  const { run } = await draw(undefined, { ...HOME, ...PAY });
   await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
-  expect(await start(undefined, { ...HOME, ...AGAIN, "x-run": run })).toEqual({ error: "failed" });
+  expect(await start(undefined, { ...HOME, ...PAY, "x-run": run })).toEqual({ error: "failed" });
   await db.query("update sprite_runs set started = now() - interval '1 year'");
   await paidStart();
   expect(await creditBalance("ada")).toBe(1);
@@ -533,7 +542,7 @@ test("deleting a paid sprite gives nothing back, and its id is never used again"
 test("after ten failed paid drawings in a day a member waits and keeps the credits", async () => {
   await buyer(1);
   vi.stubEnv("SPRITE_FAKE", "refused");
-  for (let i = 0; i < 10; i++) expect(await draw(undefined, { ...HOME, ...AGAIN })).toMatchObject({ error: "refused" });
+  for (let i = 0; i < 10; i++) expect(await draw(undefined, { ...HOME, ...PAY })).toMatchObject({ error: "refused" });
   const refused = await paidStart();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "too-many-failed" }]);
   expect([await creditBalance("ada"), await db.query("select from sprite_runs").then(({ rows }) => rows.length)]).toEqual([1, 11]);
@@ -563,6 +572,6 @@ test("a paid start that the database fails uses no credit", async () => {
     return (await db.query<Record<string, unknown>>(text, values)).rows;
   });
   expect((await paidStart({ "x-again": "0" })).status).toBe(200); // the saved sprite, before any credit
-  expect((await post(new Uint8Array(other), HOME)).status).toBe(502);
+  expect((await post(new Uint8Array(other), { ...HOME, "x-credit": "1" })).status).toBe(502);
   expect(await creditBalance("ada")).toBe(1);
 });

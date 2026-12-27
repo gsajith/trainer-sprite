@@ -20,7 +20,7 @@ const MESSAGES: Record<SpriteError, string> = {
   "too-large": "That photo is too large to send. Choose a smaller one.",
   "not-a-photo": NOT_A_PHOTO,
   "free-used": "The free sprite on this connection is already used.",
-  "too-many": "Today's free sprites are all used. Try again tomorrow.",
+  "too-many": "Our server is overloaded right now, please try again later.",
   "too-many-failed": "Too many of your drawings failed today. You keep your credits. Try again tomorrow.",
 };
 
@@ -39,9 +39,9 @@ const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGE
 
 /**
  * Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. `credits` is null for
- * a guest, and `forSale` says whether more can be bought.
+ * a guest, `usesCredit` says whether the next drawing uses one, and `forSale` whether more can be bought.
  */
-export function SpriteMaker({ last, credits, forSale }: { last?: SpriteRun; credits: number | null; forSale: boolean }) {
+export function SpriteMaker({ last, credits, usesCredit, forSale }: { last?: SpriteRun; credits: number | null; usesCredit: boolean; forSale: boolean }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
@@ -85,7 +85,7 @@ export function SpriteMaker({ last, credits, forSale }: { last?: SpriteRun; cred
 
   async function make(file: File, again = false) {
     setState({ step: "drawing", chosen: true });
-    setState(await ask(file, again));
+    setState(await ask(file, again, usesCredit));
     router.refresh(); // the start can have used a credit
   }
 
@@ -102,13 +102,12 @@ export function SpriteMaker({ last, credits, forSale }: { last?: SpriteRun; cred
         Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
       </p>
       <button type="button" className={styles.primary} disabled={!photo || drawing || (state.step === "done" && state.chosen)} onClick={() => photo && make(photo)}>
-        {drawing ? "Drawing" : "Make my sprite"}
+        {drawing ? "Drawing" : usesCredit ? "Make my sprite, 1 credit" : "Make my sprite"}
       </button>
-      {credits ? <p>Without a free sprite left, a drawing uses 1 credit. It comes back if the drawing fails.</p> : null}
       <p role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>
-      {state.step === "error" && state.outOfSprites && forSale ? <MoreSprites guest={credits === null} /> : null}
+      {state.step === "error" && state.outOfSprites && !credits && forSale ? <MoreSprites guest={credits === null} /> : null}
       <div ref={status} tabIndex={-1} aria-live="polite" aria-busy={drawing}>
         {drawing ? <p>{state.chosen ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
         {state.step === "done" ? (
@@ -132,7 +131,7 @@ export function SpriteMaker({ last, credits, forSale }: { last?: SpriteRun; cred
                   make(photo, true);
                 }}
               >
-                {credits ? "Draw again for 1 credit" : "Draw again"}
+                {usesCredit ? "Draw again for 1 credit" : "Draw again"}
               </button>
             ) : null}
           </section>
@@ -158,14 +157,15 @@ function shown(reply: SpriteReply, chosen = true, saved = false): State {
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-async function ask(file: File, again: boolean): Promise<State> {
+/** `mayPay` says that the button named the credit. Without it the server uses none, even if the free sprite has gone since the page loaded. */
+async function ask(file: File, again: boolean, mayPay: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }), ...(mayPay && { "x-credit": "1" }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if ("error" in reply || reply.run === run) return shown(reply);

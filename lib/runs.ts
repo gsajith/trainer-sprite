@@ -37,6 +37,7 @@ const credit = (): Source => ({
   left: `select pack, n from (${unspentCredits()}) unspent order by bought, random() limit 1`,
 });
 const DAY = "(started at time zone 'utc')::date";
+const TODAY = "(now() at time zone 'utc')::date";
 
 /** A run's id is a random UUID that the browser made. */
 export const isRunId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
@@ -63,7 +64,7 @@ export async function deleteExpired(): Promise<number> {
 /**
  * Null when the run is new and the caller has to draw it. Else what to show instead: the same run, the sprite saved
  * for this fingerprint, the run this visitor already has going, or why there can't be a new one. A new run uses a free
- * sprite of the address `freeFor`, and when it can't have one, a credit of the member. Without a fingerprint no saved sprite counts.
+ * sprite of the address `freeFor`, and when it can't have one, a credit of the member, if one is given. Without a fingerprint no saved sprite counts.
  */
 export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
   const saved = async () => (fingerprint ? await first("fingerprint = $1 order by started desc", [fingerprint]) : undefined);
@@ -106,6 +107,15 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
     if (paid !== "none-left") return paid;
   }
   return free === "none-left" ? "free-used" : free;
+}
+
+/** Whether a start would be free now, for what the page says of it. The start itself decides. */
+export async function hasFreeSprite(freeFor: string): Promise<boolean> {
+  const [{ free }] = await sql(
+    `select exists (${FREE.left}) and coalesce((select usd from free_spend where day = ${TODAY}), 0) + $2::numeric <= $3::numeric as free`,
+    [freeFor, MOST_SPRITE_COST, dailyCap()],
+  );
+  return free === true;
 }
 
 /** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */

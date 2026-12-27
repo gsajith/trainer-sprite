@@ -112,7 +112,7 @@ Google accepts the site's own address and `http://localhost:3000` only, so to tr
 
 ## Credits
 
-A member buys a pack of credits from the header and sees the balance there. A drawing uses one when there is no free sprite for it, and "Draw again" always asks for a new drawing. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
+A member buys a pack of credits from the header and sees the balance there. A drawing uses one when there is no free sprite for it, and the button says so before it is pressed. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
 
 A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
 

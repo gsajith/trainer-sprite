@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
+import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
@@ -76,13 +76,21 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
   expect(visit(`${VISITOR_COOKIE}=${first.value}`).value).toBe(first.value);
 });
 
-test("only a member with credits is told what a drawing uses", async () => {
-  expect(await page()).not.toContain("credit");
-  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true)`);
+test("the button names the credit when the next drawing would use one", async () => {
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
+  const label = async () => (await page()).match(/Make my sprite[^<]*/)![0];
   signedIn = { id: "ada" };
-  expect(await page()).not.toContain("credit");
-  await db.exec("insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 10)");
-  expect(await page()).toContain("a drawing uses 1 credit");
+  expect(await label()).toBe("Make my sprite"); // the free one is left
+  vi.stubEnv("DAILY_BUDGET_USD", "0");
+  expect(await label()).toBe("Make my sprite, 1 credit");
+  vi.stubEnv("DAILY_BUDGET_USD", "2");
+  await db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
+  expect(await label()).toBe("Make my sprite, 1 credit");
+  signedIn = null;
+  expect(await label()).toBe("Make my sprite");
+  signedIn = { id: "ada" };
+  await db.exec("update credit_purchases set refunded = now()");
+  expect(await label()).toBe("Make my sprite"); // it would be refused, not paid
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
