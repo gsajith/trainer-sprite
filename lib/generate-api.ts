@@ -45,10 +45,16 @@ export type Generated = Choice & {
   time: string;
   /** What went wrong after the picture came back, if anything. */
   problem: string | null;
+  /** The edges of the raw picture that the figure reaches. Results from before issue 89 have none. */
+  edges?: string[];
   raw: string;
   sprite: string | null;
   mannequinPicture: string | null;
 };
+
+/** What to say beside a raw picture whose figure reaches an edge. */
+export const edgeNote = (edges: string[] = []) =>
+  edges.length ? `The figure reaches the ${new Intl.ListFormat("en").format(edges)} edge${edges.length > 1 ? "s" : ""}, so part of it may be cut off.` : "";
 
 export type Expected = Record<Mode, Record<Model, number>>;
 /** What a match adds while the test flow is on. Earlier results are newest first. */

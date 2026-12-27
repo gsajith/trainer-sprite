@@ -105,6 +105,7 @@ def finish(home, result):
         with tempfile.TemporaryDirectory() as tmp:
             _, checks = clean(ready(raw, result, Path(tmp)), result["mode"], Path(tmp))
             shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
+        result["edges"] = checks["edges"]
         result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
             f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
             "That is outside the cleanup's limits.")
@@ -208,7 +209,7 @@ def self_test():
         gateway(fake(buf.getvalue()))
         said = make(a)
         result = json.loads((home / f"{said['id']}.json").read_text())
-        assert result["problem"] is None, result
+        assert result["problem"] is None and result["edges"] == [], result
         assert abs(result["cost"] - 0.0747) < 1e-9 and result["mannequin"] == "2.1" and result["billed"]
         assert Image.open(home / f"{said['id']}-sprite.png").size == (80, 80)
         assert Image.open(home / f"{said['id']}-raw.png").size == (1024, 1024)
@@ -221,6 +222,14 @@ def self_test():
         assert [path for path, _ in sent].count("/chat/completions") == 1 and len(sent) == 3
         assert again["id"] != said["id"] and (home / f"{said['id']}-raw.png").exists()
         assert abs(json.loads((day / "spent.json").read_text()) - 0.1488) < 1e-9
+
+        # The shoes run off the bottom: the sprite is within the limits, and the page is told all the same.
+        low, buffer = Image.new("RGB", (1024, 1024), g.MAGENTA), io.BytesIO()
+        low.paste(drawn, (0, 1024 - 60 - size[1] + 30))
+        low.save(buffer, "PNG")
+        gateway(fake(buffer.getvalue()))
+        cut = json.loads((home / f"{make(a)['id']}.json").read_text())
+        assert cut["edges"] == ["bottom"] and cut["problem"] is None, cut
 
         # A picture the cleanup can't read is still kept, with its cost.
         blank = io.BytesIO()

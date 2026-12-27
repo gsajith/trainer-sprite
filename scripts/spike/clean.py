@@ -143,6 +143,11 @@ def key_background(rgb):
     return ~near & keep, key, flat, others
 
 
+def touched(mask):
+    """The edges of the picture that the figure reaches. What it had beyond them was never drawn."""
+    return [name for name, line in (("top", mask[0]), ("bottom", mask[-1]), ("left", mask[:, 0]), ("right", mask[:, -1])) if line.any()]
+
+
 def crop(rgba):
     ys, xs = np.where(rgba[..., 3] > 0)
     return rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
@@ -553,7 +558,7 @@ def cleaned(image, kind, settings=None):
         "flat_border": round(flat, 3), "extra_regions": others,
         "raw_box": [int(v) for v in (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)],
         "raw_height": round(float(rows[-1] - rows[0] + 1) / len(rgb), 4),  # share of the picture
-        "touches_edge": bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()),
+        "edges": touched(mask) if settings["background"] else [],  # with the background left on, it reaches all of them
         "figure": [wide, tall], "fits": fits, "right_height": right_height(fig, canvas),
         **found, "right_ratio": abs(found["ratio_error"]) <= MAX_RATIO_ERROR, "colors": colors,
     }
@@ -1086,6 +1091,16 @@ def self_test():
             assert json.loads(json.dumps(checks))["right_ratio"] and stem == path.stem, checks
             with Image.open(out / path.name) as sprite:
                 assert sprite.size == (canvas.width, canvas.height)
+        # One whose shoes the bottom of the picture cuts off is flagged there, and a whole one 1 pixel away from it is not.
+        figure, solid = trainer_figure(78)
+        figure[~solid] = (255, 0, 255)
+        path, whole = Path(folder, "03_model_trainer_1.png"), raw(figure.repeat(12, 0).repeat(12, 1), (255, 0, 255))
+        feet = 40 + 78 * 12  # the first row below them
+        for turn, edge in enumerate(("bottom", "right", "top", "left")):
+            for rows, edges in ((feet - 30, [edge]), (feet, [edge]), (feet + 1, [])):
+                Image.fromarray(np.rot90(whole[:rows], turn)).save(path)
+                assert clean(path, "trainer", out)[1]["edges"] == edges, (edge, rows)
+        assert clean(path, "trainer", out, preset("raw", "trainer"))[1]["edges"] == [], "no background taken out"
         # Full keeps 72 drawn rows, too few for the standard cleanup, and that is no fault of its own.
         figure, solid = trainer_figure(72)
         figure[~solid] = (255, 0, 255)
@@ -1136,7 +1151,7 @@ if __name__ == "__main__":
         (args.out / "checks.json").write_text(json.dumps(results, indent=1))
         for stem, c in results.items():
             print(stem, c["key"], c["figure"], f"{c['ratio_error']:+.1%}", c["extra_regions"],
-                  *("EDGE" for _ in [0] if c["touches_edge"]),
+                  *(["reaches the edge:", *c["edges"]] if c["edges"] else []),
                   *(["no face found" if not c["chin"] else "head and body resized" if c["resized"]
                      else "in range, not resized"] if "chin" in c else []))
         wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}, proportions {c['ratio_error']:+.1%}"

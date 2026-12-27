@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
 import { type Favourites, filledIn, hasTarget, inWords, missing, PRESET_NAMES, presetOf, PRESETS, presetSettings, type Settings, SIZE, sizesOf, type Step, stepsOf } from "@/lib/cleanup-steps";
-import { type Mode, MODES } from "@/lib/generate-api";
+import { edgeNote, type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
 const TALL = 640; // screen pixels the largest figure may take
@@ -367,6 +367,7 @@ function Column({ name, made: { result, error, busy }, children }: { name: strin
 /** How the chosen mix does on the rules. */
 function Facts({ kind, result, small }: { kind: Mode; result: Cleaned; small: boolean }) {
   const rules = Object.entries(result.rules);
+  const note = edgeNote(result.edges);
   const list = (wanted: boolean | null) => rules.filter(([, met]) => met === wanted).map(([rule]) => rule).join(", ");
   return (
     <>
@@ -377,6 +378,7 @@ function Facts({ kind, result, small }: { kind: Mode; result: Cleaned; small: bo
           {small ? <div className={styles.true}><Figure result={result} zoom={1} label="Custom at true size" /></div> : null}
           {result.fits ? null : `Too large for ${CANVAS[kind]}`}
         </dd>
+        {note ? <><dt>Raw picture</dt><dd>{note}</dd></> : null}
         <dt>Passes</dt>
         <dd>{list(true) || "none"}</dd>
         <dt>Misses</dt>
