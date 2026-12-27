@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { deleteExpiredSignIns } from "@/lib/auth/expired";
 import { deleteExpired } from "@/lib/runs";
 
 const digest = (text: string) => createHash("sha256").update(text).digest();
@@ -10,14 +11,15 @@ function fromCron(headers: Headers): boolean {
   return !!secret && timingSafeEqual(digest(headers.get("authorization") ?? ""), digest(`Bearer ${secret}`));
 }
 
-/** The daily job (vercel.json): deletes sprites after 30 days, with their fingerprints, and failed runs after a day. It also forgets addresses within 90 days. */
+/** The daily job (vercel.json): deletes sprites after 30 days, with their fingerprints, and failed runs after a day. It also forgets addresses within 90 days, and deletes expired sign-ins. */
 export async function GET(request: Request) {
   if (!fromCron(request.headers)) return new Response(null, { status: 401 });
   try {
     console.log(`expired sprites: ${await deleteExpired()} runs emptied`);
+    await deleteExpiredSignIns();
     return new Response(null, { status: 200 });
   } catch {
-    console.error("expired sprites not deleted: no answer from the database");
+    console.error("daily job failed: no answer from the database");
     return new Response(null, { status: 500 }); // Vercel lists the run as failed
   }
 }
