@@ -35,6 +35,8 @@ const answered = () =>
       beard: { type: "noul", noul: 0 },
       build: likely("average"),
       pose: likely("arms at sides"),
+      people: likely("1"),
+      extras: likely("none"),
     },
     usage: { input_tokens: 4000, output_tokens: 20 },
   });
