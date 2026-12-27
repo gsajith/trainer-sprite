@@ -5,11 +5,13 @@ import { COLORS, type Colors, LOOK, textPairs } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { Lineup } from "../lineup/lineup";
 import lineup from "../lineup/lineup.module.css";
+import pixelStyles from "../lineup/pixel/pixel.module.css";
+import { PixelLineup } from "../lineup/pixel/pixel-lineup";
 import { type Action, GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the font until branding picks one. */
-const VIEW = { theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
+const VIEW = { style: "plain" as "plain" | "pixel", pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = Exclude<keyof Values, "colors">;
@@ -66,12 +68,16 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     name: "Type",
     rows: [
       { key: "font", name: "Font", options: { Bricolage: "Bricolage", Figtree: "Figtree", System: "System" } },
+      { key: "pixelFont", name: "Font, pixel look", options: { Pixelify: "Pixelify", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
       { key: "title", name: "Headline, phone", min: 24, max: 64, unit: "px" },
       { key: "titleWide", name: "Headline, desktop", min: 32, max: 120, unit: "px" },
     ],
   },
 ];
 const PARTS = { wall: "Wall", floor: "Floor", ink: "Text", action: "Button", actionInk: "Button text" };
+
+/** The states that have a pixel version so far. */
+const PIXEL = ["empty", "done"];
 
 const darkQuery = "(prefers-color-scheme: dark)";
 const onSystem = (change: () => void) => {
@@ -165,11 +171,28 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
       </button>
     ) : null;
   const colors = values.colors;
+  const pixel = values.style === "pixel" && PIXEL.includes(screen.id);
+  const pixelButton = (action: Action, className: string) => (
+    <button key={action.label} type="button" className={className} onClick={() => press(action)}>
+      <span className={pixelStyles.choice}>
+        <span className={pixelStyles.arrow} />
+        {action.label}
+      </span>
+    </button>
+  );
+  const privacy = "Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn't store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can't show it.";
 
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <main ref={view} className={styles.view} hidden={!ready}>
         <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px`, "--font": fonts[values.font] } as CSSProperties}>
+          {pixel && primary ? (
+            <PixelLineup look={values} font={fonts[values.pixelFont]} night={dark} pairs={pairs} sprite={screen.sprite ? you.sprite : undefined} title={screen.title} onFrame={() => press(primary)}>
+              {pixelButton(screen.sprite ? { ...primary, label: "Download card" } : primary, pixelStyles.primary)}
+              {also ? <div className={pixelStyles.also}>{also.map((action) => pixelButton(action, pixelStyles.quiet))}</div> : null}
+              {screen.privacy ? <p className={pixelStyles.privacy}>{privacy}</p> : null}
+            </PixelLineup>
+          ) : (
           <Lineup
             key={`${scheme}${JSON.stringify(colors)}`}
             look={values}
@@ -192,11 +215,10 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
             {button(swap ? primary : second, lineup.second)}
             {also ? <div className={lineup.also}>{also.map((action) => button(action, lineup.quiet))}</div> : null}
             {screen.privacy ? (
-              <p className={lineup.privacy}>
-                Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
-              </p>
+              <p className={lineup.privacy}>{privacy}</p>
             ) : null}
           </Lineup>
+          )}
         </div>
       </main>
       <input
@@ -247,6 +269,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                   {copied ? "Copied" : "Copy link"}
                 </button>
               </div>
+              <Choice name="Look" value={values.style} options={{ plain: "plain", pixel: "pixel" }} onChange={(style) => change({ style } as Partial<Values>)} />
+              {values.style === "pixel" && !pixel ? <p className={styles.ratio}>The pixel look has Empty and Done so far, so this is the plain one.</p> : null}
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               {SECTIONS.map((section) => (
