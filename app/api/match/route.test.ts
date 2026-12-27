@@ -46,8 +46,8 @@ const answered = (init: RequestInit | undefined, person = "9.3", pick = person) 
   return Response.json({ answers, usage: { input_tokens: 10_000, output_tokens: 20 } });
 };
 
-const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1") =>
-  POST(new Request("http://site/api/match", { method: "POST", body, headers: { "x-forwarded-for": from } }));
+const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1", origin = "http://site") =>
+  POST(new Request("http://site/api/match", { method: "POST", body, headers: { "x-forwarded-for": from, host: "site", origin } }));
 
 const guess = (code: string) => {
   const form = new FormData();
@@ -89,6 +89,13 @@ test("returns three sprites with reasons", async () => {
     reasons: ["Average build", "Arm out", "Hand on hip", "Standing", "Facing forward"],
     sprite: `data:image/png;base64,${Buffer.from("9.3").toString("base64")}`,
   });
+});
+
+test("refuses another page before spending or counting anything", async () => {
+  for (const origin of ["http://evil.example", "http://site:8080", "null", ""])
+    expect((await send(undefined, undefined, origin)).status).toBe(403);
+  expect(jev).not.toHaveBeenCalled();
+  expect((await db.query("select * from match_limits")).rows).toEqual([]);
 });
 
 test("Jev answers about the photo alone, then picks from a shortlist without pairs", async () => {

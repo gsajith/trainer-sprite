@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess, isSetUp, visitorKey } from "@/lib/access";
-import { earlier, mannequinPicture, money, spriteFolder } from "@/lib/generator";
+import { earlier, fromElsewhere, mannequinPicture, money, spriteFolder } from "@/lib/generator";
 import { JevError } from "@/lib/jev";
 import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply, type MatchResult } from "@/lib/match-api";
 import { shownSprites, take } from "@/lib/match-store";
@@ -21,6 +21,8 @@ const fail = (status: number, error: MatchError) => Response.json({ error }, { s
 export async function POST(request: Request) {
   if (!isSetUp()) return fail(503, "unavailable");
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
+  // Every match spends money, so only our own page may ask for one. Our page never sees this refusal.
+  if (fromElsewhere(request.headers)) return fail(403, "unavailable");
 
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo) return fail(413, "too-large");
