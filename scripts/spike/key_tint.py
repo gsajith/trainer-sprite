@@ -12,7 +12,7 @@ The local model is asked for magenta or green and draws its own shade of it, a p
 of clean.py then takes skin and beige with the background. So here the background goes by its tint: how far red and blue
 lie over green, or green over the other two, as a share of the border's own tint. The figure then loses what tint it has,
 so clean.py, which finds the background by the exact key, takes nothing off it. Clothes near the key's own hue
-keep their shape and turn grey, which is why pink and purple ones are drawn on green.
+turn grey, and ones almost as vivid as the key go with the background, so pink and purple ones are drawn on green.
 """
 import argparse, json, tempfile
 from pathlib import Path
