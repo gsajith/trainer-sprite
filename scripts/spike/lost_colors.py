@@ -231,15 +231,14 @@ def self_test():
     for one, other in ((same, without), (same[:, ::-1], without[:, ::-1]), (same[::-1], without[::-1])):
         assert changed(one, other) == 96 and duller_whites(one, other)[0] == 0 and len(lost_colors(one, other)) == 1, lost_colors(one, other)
         assert "96 to clear" in lost_colors(one, other)[0] and lost_colors(other, one) == [], (lost_colors(one, other), lost_colors(other, one))
-    # Gone on one side and new on the other, in a box of the same size, and gone on both sides.
-    moved = np.zeros_like(without)
-    moved[:, 2:] = without[:, :-2]
-    moved[30:40, 2:4] = moved[30:40, 50:52] = (240, 240, 0, 255)
-    hands = without.copy()
-    hands[30:40, 0:4] = hands[30:40, 50:54] = (240, 240, 0, 255)
-    for one, other in ((without, moved), (hands, without)):
-        assert not [line for line in lost_colors(one, other) if not line.startswith("#F0F000")], lost_colors(one, other)
-        assert changed(one, other) <= 80, changed(one, other)
+    left, right, hands = without.copy(), without.copy(), without.copy()
+    for made, sides in ((left, (16,)), (right, (42,)), (hands, (16, 42))):
+        for side in sides:
+            made[30:40, side:side + 2] = (240, 240, 0, 255)
+    # Moved from one side to the other, in a box of the same size, and gone on both sides.
+    for one, other, count in ((left, right, 20), (right, left, 20), (hands, without, 40)):
+        assert changed(one, other) == count and all(line.startswith("#F0F000") for line in lost_colors(one, other)), lost_colors(one, other)
+    assert lost_colors(without, hands) == [], "new on both sides"
     navy = np.array([[0x1C, 0x20, 0x44], [0x18, 0x1C, 0x40]], np.uint8)
     assert np.linalg.norm(np.diff(oklab(navy), axis=0)) < FAR / 2, "two close navies"
     assert lost_colors(person(broom=(0, 0, 60)), person(broom=(8, 8, 8))) == [], "near black is black"
