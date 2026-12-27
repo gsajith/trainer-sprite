@@ -5,7 +5,17 @@ import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 const main = 'if __name__ == "__main__":\n';
-const tested = `${main}    p.add_argument("--self-test")\n`;
+// Real Python, because the --out rule asks the script itself. `outside_repo` stands in for folders.py.
+const script = (...lines: string[]) =>
+  `import argparse
+from pathlib import Path
+def outside_repo(text):
+    raise argparse.ArgumentTypeError("inside the git repo")
+${main}    p = argparse.ArgumentParser()
+    p.add_argument("--self-test", action="store_true")
+${lines.map((line) => `    ${line}\n`).join("")}    p.parse_args()
+`;
+const tested = script();
 
 let dir: string;
 
@@ -13,8 +23,13 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "self-tests-"));
   mkdirSync(join(dir, "bin"));
   mkdirSync(join(dir, "spike/style"), { recursive: true });
-  // Stands in for uv: names the script it was given, and fails the one called broken.py.
-  writeFileSync(join(dir, "bin/uv"), '#!/bin/sh\necho "ran $5 $6"\ncase $5 in *broken.py) exit 1;; esac\n', { mode: 0o755 });
+  // Stands in for uv: names the script it was given, and fails the one called broken.py. With
+  // --out it runs the script, as uv would.
+  writeFileSync(
+    join(dir, "bin/uv"),
+    '#!/bin/sh\nshift 4\n[ "$2" = --out ] && exec python3 "$@"\necho "ran $1 $2"\ncase $1 in *broken.py) exit 1;; esac\n',
+    { mode: 0o755 },
+  );
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -40,6 +55,21 @@ test("fails on a script with a __main__ block and no --self-test", () => {
 test("fails when one self-test fails, after running the rest", () => {
   const { status, stdout } = run({ "broken.py": tested, "z.py": tested });
   expect(stdout).toContain("ran spike/z.py");
+  expect(status).toBe(1);
+});
+
+test("fails on a script whose --out skips the folder guard", () => {
+  const { status, stdout } = run({
+    "guarded.py": script('p.add_argument("--out", type=outside_repo)'),
+    "bare.py": script('p.add_argument("--out", type=Path)'),
+    "looped.py": script('for name in ("--raw", "--out"):', "    p.add_argument(name, type=Path)"),
+    "defaulted.py": script('p.add_argument("--out", help="(a folder)", type=outside_repo, default=Path("x"))'),
+  });
+  expect([...stdout.matchAll(/== (.*)\nran .*\n--out/g)].map((found) => found[1])).toEqual([
+    "spike/bare.py",
+    "spike/defaulted.py",
+    "spike/looped.py",
+  ]);
   expect(status).toBe(1);
 });
 
