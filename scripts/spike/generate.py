@@ -278,6 +278,9 @@ def run():
             return pair_sheet(args.examples / "pairs/trainer", SCALE[kind, model], key)
         return example_sheet(args.examples / OVERWORLD_SHEET, SCALE[kind, model])
 
+    for kind, model in SCALE:  # a missing example stops the run here, before anything is paid
+        if kind in kinds:
+            sheet(kind, model, MAGENTA)
     jobs = []
     for path in sorted(args.photos.glob("*.png")):
         name = path.name[:2]
@@ -385,6 +388,18 @@ def self_test():
         run()
         assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 7 * 0.02, 3), (len(sent), spent())
         args.model = None
+
+        # A missing example costs nothing.
+        sent.clear()
+        lost = pairs / "pair-04-x-photo.jpg"
+        lost.rename(pairs / "gone.jpg")
+        args.out, args.type = Path(tmp) / "missing", "trainer"
+        try:
+            run()
+            raise AssertionError("ran without an example photo")
+        except ValueError:
+            assert not sent, "paid before the examples were read"
+        (pairs / "gone.jpg").rename(lost)
 
         # A person in pink gets a green background, and pairs on green to match.
         sent.clear()
