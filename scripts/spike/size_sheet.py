@@ -10,7 +10,8 @@
   uv run size_sheet.py --self-test
 
 --beside shows the sprites an earlier clean.py made of the same pictures, from its --out folder. Size and
-colors are under each sprite, with the rules it misses and the steps that did not run without the grid.
+colors are under each sprite, with the rows the model drew and how far the sprite is from them,
+the rules it misses and the steps that did not run without the grid.
 """
 import argparse, csv, json, tempfile
 from concurrent.futures import ProcessPoolExecutor
@@ -41,7 +42,7 @@ def skipped(kind, size):
 
 
 def made(job):
-    """The raw figure without its background, then the figure, colors, rules and skipped steps per column."""
+    """The raw figure without its background, the rows the model drew, then the figure, colors, rules and skipped steps per column."""
     path, beside = job
     kind, columns = kind_of(path), {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,31 +56,36 @@ def made(job):
             found = make(path, kind, preset("standard", kind) | {"size": size}, Path(tmp))
             sprite = np.asarray(Image.open(Path(tmp, "sprite.png")).convert("RGBA"))
             columns[label + (", standard" if preset("standard", kind)["size"] == size else "")] = crop(sprite), found["colors"], found["rules"], skipped(kind, size)
-    return raw, columns
+            if size == "grid":
+                drawn = found["drawn"][1]
+    return raw, drawn, columns
 
 
-def caption(cells, colors, met, left_out):
+def caption(drawn, cells, colors, met, left_out):
     missed = [rule for rule, passed in met.items() if passed is False]
-    lines = [f"{cells.shape[1]} x {len(cells)}, {colors} colors", "misses: " + ", ".join(missed) if missed else "all counted rules pass"]
+    more = len(cells) - drawn
+    change = f"{abs(more)} rows {'added' if more > 0 else 'dropped'}, {more / drawn:+.0%}" if more else "height kept"
+    lines = [f"{cells.shape[1]} x {len(cells)}, {colors} colors", f"drawn in {drawn} rows: {change}",
+             "misses: " + ", ".join(missed) if missed else "all counted rules pass"]
     return lines + [f"skipped: {label}" for label in left_out]
 
 
 def part(kind, paths, results):
     """The rows of one sprite type, with how many sprites meet each rule over each column."""
-    zoom, names = ZOOM[kind], list(results[0][1])
-    tall = max(len(cells) for _, columns in results for cells, *_ in columns.values()) * zoom
-    row = tall + 2 * GAP + LINE * (3 + max(len(caption(*column)) for _, columns in results for column in columns.values()))
+    zoom, names = ZOOM[kind], list(results[0][2])
+    tall = max(len(cells) for *_, columns in results for cells, *_ in columns.values()) * zoom
+    row = tall + 2 * GAP + LINE * (3 + max(len(caption(drawn, *column)) for _, drawn, columns in results for column in columns.values()))
     im = Image.new("RGB", (WIDE * (1 + len(names)), HEAD + row * len(paths)), GREY)
     pen, font, small = ImageDraw.Draw(im), ImageFont.load_default(17), ImageFont.load_default(12)
     pen.text((GAP, 8), f"{len(paths)} {kind} pictures: raw figure", fill="yellow", font=font)
     for c, name in enumerate(names, 1):
-        met = [columns[name][2] for _, columns in results]
+        met = [columns[name][2] for *_, columns in results]
         counts = [f"{rule} {sum(one.get(rule) is True for one in met)}/{sum(one.get(rule) is not None for one in met)}"
                   for rule in met[0] if any(one.get(rule) is not None for one in met)]
         pen.text((c * WIDE + GAP, 8), name, fill="yellow", font=font)
         for i in range(0, len(counts), 2):
             pen.text((c * WIDE + GAP, 34 + LINE * (i // 2)), ",  ".join(counts[i:i + 2]), fill="white", font=small)
-    for i, (path, (raw, columns)) in enumerate(zip(paths, results)):
+    for i, (path, (raw, drawn, columns)) in enumerate(zip(paths, results)):
         y = HEAD + i * row
         pen.line((0, y, im.width, y), fill=(90, 90, 90), width=2)
         pen.text((GAP, y + 4), path.stem.replace("_", " "), fill="yellow", font=small)
@@ -93,7 +99,7 @@ def part(kind, paths, results):
             tile = Image.fromarray(column[0])
             tile = tile.resize((tile.width * zoom, tile.height * zoom), Image.Resampling.NEAREST)
             im.paste(tile, (c * WIDE + (WIDE - tile.width) // 2, base - tile.height), tile)
-            for n, line in enumerate(caption(*column)):
+            for n, line in enumerate(caption(drawn, *column)):
                 pen.text((c * WIDE + GAP, base + 4 + LINE * n), line, fill="white", font=small)
     return im
 
@@ -113,8 +119,8 @@ def sheet(paths, beside, out):
         im.paste(one, (0, y))
         y += one.height
     im.save(out / "sheet.png")
-    rows = [{"picture": path.stem, "cleanup": name, "rows": len(cells), "columns": cells.shape[1], "color_count": colors, "skipped": "; ".join(left_out)} | met
-            for path, (_, columns) in zip(paths, results) for name, (cells, colors, met, left_out) in columns.items()]
+    rows = [{"picture": path.stem, "cleanup": name, "drawn_rows": drawn, "rows": len(cells), "columns": cells.shape[1], "color_count": colors, "skipped": "; ".join(left_out)} | met
+            for path, (_, drawn, columns) in zip(paths, results) for name, (cells, colors, met, left_out) in columns.items()]
     with (out / "results.csv").open("w", newline="") as f:
         table = csv.DictWriter(f, list(dict.fromkeys(key for row in rows for key in row)))
         table.writeheader()
@@ -148,7 +154,8 @@ def self_test():
         rows = sheet(sorted(raws.glob("*.png")), [beside(f"overworld:old full={old}")], Path(tmp, "out"))
         assert [(row["cleanup"], row["rows"]) for row in rows if "overworld" in row["picture"]] == [
             ("old full", 31), ("drawn grid, standard", 32), ("nearest pixel", 32)], rows
-        assert [row["cleanup"] for row in rows if "trainer" in row["picture"]] == ["drawn grid", "nearest pixel, standard"], rows
+        assert [row["cleanup"] for row in rows if "trainer" in row["picture"]] == ["drawn grid, standard", "nearest pixel"], rows
+        assert {row["drawn_rows"] for row in rows if "trainer" in row["picture"]} == {72}, rows
         assert Image.open(Path(tmp, "out/sheet.png")).width == 4 * WIDE and Path(tmp, "out/results.csv").is_file()
     print("ok")
 

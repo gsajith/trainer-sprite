@@ -1,6 +1,6 @@
 {
   "standard": {
-    "trainer": { "size": "nearest", "inside": true, "background": true, "shades": true, "resize": true, "fewest": 68, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true },
+    "trainer": { "size": "grid", "background": true, "shades": true, "resize": true, "fewest": 76, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true },
     "overworld": { "size": "grid", "background": true, "shades": true, "mirror": true, "resize": true, "fewest": 26, "most": 32, "heads": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true, "lit": true, "darker": 51 }
   },
   "steps": [

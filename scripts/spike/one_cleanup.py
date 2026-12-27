@@ -139,11 +139,11 @@ def self_test():
             block[8:12, 8:12, :3] = 0
             assert shrink(block, 1, 1, "average")[0, 0, 0] == 192 and shrink(block, 1, 1, "common")[0, 0, 0] == 200
 
-            # The standard cleanup is what the script does unasked, and it keeps the drawn height when that is allowed.
+            # The standard cleanup is what the script does unasked, and 72 drawn rows go to the fewest allowed.
             found = make(file, kind, preset("standard", kind), Path(tmp, "out"))
             assert found["fits"] and found["colors"] <= COLORS and found["right_height"] and found["right_ratio"], (kind, "standard", found)
             assert found["rules"][f"{preset('standard', kind)['colors']} colors"], (kind, "the limit isn't the rule's", found)
-            assert kind == "overworld" or abs(found["figure"][1] - 72) <= 1, found
+            assert kind == "overworld" or found["figure"][1] == 76, found
 
             # The presets are the script's modes.
             for name, settings in (("light", preset("light", kind)), ("full", preset("full", kind)), ("standard", None)):

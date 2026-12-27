@@ -8,7 +8,7 @@
       writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
       with the standard cleanup, the one the Match page uses
   uv run clean.py --raw DIR --out DIR --full [--models a,b]
-      a trainer is read on its drawn grid, keeps at most 78 rows and loses the black on its lit edges.
+      a trainer keeps 68 to 78 rows and loses the black on its lit edges.
       An overworld figure keeps at most 31 rows and gets its face repaired
   uv run clean.py --raw DIR --out DIR --light [--models a,b]
       the background goes, each drawn block becomes one pixel, and nothing else changes. A figure
@@ -22,9 +22,8 @@
 Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
-A figure keeps the height the model drew, or goes to the nearest one allowed. A standard trainer
-is resized to that height by the middle pixel of each cell. Any other figure is
-read on the grid the model drew it on, then loses whole rows and columns. A trainer
+A figure keeps the height the model drew, or goes to the nearest one allowed. It is
+read on the grid the model drew it on, then loses or repeats whole rows and columns. A trainer
 keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
 face.py hold those steps, and shade.py the shades and the outline.
@@ -64,7 +63,7 @@ HEADS_HIGH = (1.6, 2.1)  # overworld figures drawn in this range keep their prop
 HEAD_SHARE = 16 / 29  # head rows of all rows on the reference overworld sprites
 
 CANVASES = {
-    "trainer": Canvas(80, 80, 77, (68, 80)),
+    "trainer": Canvas(80, 80, 77, (76, 80)),
     "overworld": Canvas(32, 32, 30, (26, 32)),
 }
 
@@ -515,11 +514,13 @@ def trainer_test():
         case = tall, size, found["drawn"], small.shape
         drawn = found["drawn"][1]  # rows of one plain color leave no line to count
         assert abs(drawn / tall - 1) < 0.05, (case, "drawn cells miscounted")
-        assert len(small) == np.clip(drawn, canvas.limits[0], 78) == len(found["rows_kept"]), case
-        # A plain resize keeps the drawn height too, or goes to the nearest one allowed.
-        plain, resized = trainer(rgb, mask, preset("standard", "trainer"))
-        assert len(plain) == np.clip(drawn, 68, 80) == resized["wanted_rows"], (case, plain.shape)
-        assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR and right_height(small, canvas), (case, found)
+        assert len(small) == np.clip(drawn, 68, 78) == len(found["rows_kept"]), case
+        # The standard cleanup and a plain resize keep the drawn height too, or go to the nearest one allowed.
+        for way in ({}, {"size": "nearest", "inside": True}):
+            kept, resized = trainer(rgb, mask, preset("standard", "trainer") | way)
+            assert len(kept) == np.clip(drawn, *canvas.limits) == resized["wanted_rows"], (case, way, kept.shape)
+            assert abs(resized["ratio_error"]) <= MAX_RATIO_ERROR and right_height(kept, canvas), (case, way, resized)
+        assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR, (case, found)
         done, mid = style(small, "trainer"), round(small.shape[1] * 15 / 36)
         eyes = [ndimage.label(near(side, BLACK, 30) & (ndimage.uniform_filter(near(side, WHITE).astype(float), 3) > 0))[1]
                 for side in (done[4:18, mid - 9:mid], done[4:18, mid:mid + 9])]
@@ -532,10 +533,10 @@ def trainer_test():
     # Too wide for the canvas: only as many rows go as the width needs, and the wanted height is kept to say so.
     cells, solid = (np.repeat(part, 3, axis=1) for part in trainer_figure(72))
     rgb, mask = drifting(cells, 11, rng, False), drifting(solid, 11, rng, False)
-    for name in ("full", "standard"):
-        small, found = trainer(rgb, mask, preset(name, "trainer"))
+    for name, way in (("full", {}), ("standard", {}), ("standard", {"size": "nearest", "inside": True})):
+        small, found = trainer(rgb, mask, preset(name, "trainer") | way)
         rows, columns = small.shape[:2]
-        assert rows < 68 <= found["wanted_rows"] and columns <= canvas.width < (rows + 2) * mask.shape[1] / mask.shape[0], (name, small.shape, found)
+        assert rows < preset(name, "trainer")["fewest"] <= found["wanted_rows"] and columns <= canvas.width < (rows + 2) * mask.shape[1] / mask.shape[0], (name, small.shape, found)
     # A figure drawn in fewer than half the rows a trainer needs has each row repeated.
     cells, solid = (part[::2] for part in trainer_figure(60))
     small, kept = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
@@ -809,7 +810,7 @@ def self_test():
     assert near(fewest_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
 
     # canvas, rows and columns of the figure, height passes
-    for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (67, 40), False),
+    for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (75, 40), False),
                                  (CANVASES["overworld"], (29, 18), True), (CANVASES["overworld"], (23, 30), False)):
         fig = np.full((*size, 4), 255, np.uint8)
         assert right_height(fig, canvas) == passes, size
@@ -817,7 +818,7 @@ def self_test():
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
-    assert [right_height(np.empty((tall, 40)), CANVASES["trainer"]) for tall in (68, 80, 81)] == [True, True, False]
+    assert [right_height(np.empty((tall, 40)), CANVASES["trainer"]) for tall in (75, 76, 80, 81)] == [False, True, True, False]
     assert [right_height(np.empty((tall, 18)), CANVASES["overworld"]) for tall in (25, 26, 32)] == [False, True, True]
     trainer_test()
     light_test()
