@@ -2,7 +2,7 @@
 import { Resend, type WebhookEventPayload } from "resend";
 import { giveBack, take } from "@/lib/match-store";
 import { SafeError } from "@/lib/safe-error";
-import { forwardToOwner } from "@/lib/support-mail";
+import { forwardToOwner, UNREADABLE } from "@/lib/support-mail";
 
 export const maxDuration = 60;
 
@@ -50,7 +50,9 @@ export async function POST(request: Request) {
       console.error(`support mail ${id}: over the daily cap, so it is only in the Resend dashboard`);
       return reply(200);
     }
-    console.log(`support mail ${id}: ${await forwardToOwner(id, from)}`);
+    const outcome = await forwardToOwner(id, from);
+    console.log(`support mail ${id}: ${outcome}`);
+    if (outcome === UNREADABLE) await giveBack(PER_DAY); // nothing was sent
     return reply(200);
   } catch (error) {
     console.error(`support mail ${id} failed: ${error instanceof SafeError ? error.message : "no answer from the database or Resend"}`);

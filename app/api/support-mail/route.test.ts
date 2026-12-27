@@ -162,7 +162,10 @@ test("a message Resend won't send, such as one with a program attached, becomes 
 test("mail Resend took in over its quota isn't asked for again", async () => {
   network.mockResolvedValueOnce(Response.json({ statusCode: 403, name: "email_above_quota", message: "" }, { status: 403 }));
   expect(await post()).toBe(200);
+  expect(await post()).toBe(200);
   expect(sent).toEqual([]);
+  expect(network).toHaveBeenCalledTimes(1);
+  expect(await counted()).toBe(0);
 });
 
 test.each(["RESEND_RECEIVING_API_KEY", "RESEND_WEBHOOK_SECRET", "SUPPORT_EMAIL", "SUPPORT_FORWARD_TO", "EMAIL_FROM"])("without %s nothing happens", async (name) => {
