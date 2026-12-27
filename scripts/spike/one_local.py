@@ -18,7 +18,9 @@ one_sprite.py, which reads the trait list from the photo, so that one runs first
 
 The picture starts from the grey mannequin given, and a photo adapter on the model looks at the photo. ways.json says how:
 at the whole photo or at the person cut out of it (cut_out.swift, macOS only), how strongly, and how much of the
-mannequin is drawn over (redraw, 1 for all of it). The page's route picks the mannequin: the way's own start, or the match.
+mannequin is drawn over (redraw, 1 for all of it).
+A way that is on_key puts the person and the mannequin on the background color asked for, so no white stays between arm and body.
+The model draws its own shade of that color, and key_tint.py takes it out. The page's route picks the mannequin: the way's own start, or the match.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
@@ -27,6 +29,7 @@ from pathlib import Path
 import generate as g
 from clean import trainer_figure
 from folders import outside_repo, refuses_repo
+from key_tint import tint
 import one_sprite
 from one_sprite import Stop, finish, write
 from PIL import Image
@@ -39,22 +42,23 @@ WAYS = json.loads((g.HERE / "ways.json").read_text())
 OFF, BUSY = 3, 4
 AVOID = ("photo, realistic, 3d, blurry, cropped, cut off feet, close-up, portrait, two people, text, watermark, "
          "scenery, ground, shadow, ball")
+NO_FLOOR = "shadow under feet, cast shadow, floor, ground line, "  # first, because the model reads the first words best
 
 
 class Busy(Stop):
     """Worth another try in a while."""
 
 
-def words(traits):
+def words(traits, background):
     """The model reads 77 tokens at most, so this is a list and what matters most comes first."""
     ending = {"hair": " hair", "skin_tone": " skin"}
     said = [f"{traits[name]}{ending.get(name, '')}" for name in g.TRAITS if traits[name] and traits[name].lower() != "none"]
-    return ", ".join(["pixel art, 1 person, full body, standing", *said, "simple white background"])
+    return ", ".join(["pixel art, 1 person, full body, standing", *said, f"{background} background"])
 
 
-def on_white(picture):
-    """In the middle of a white square, whole."""
-    whole = Image.new("RGB", (SIDE, SIDE), "white")
+def centred(picture, color):
+    """In the middle of a square of this color, whole."""
+    whole = Image.new("RGB", (SIDE, SIDE), color)
     whole.paste(picture, ((SIDE - picture.width) // 2, (SIDE - picture.height) // 2), picture)
     return whole
 
@@ -66,7 +70,7 @@ def cut_out(photo, person):
         raise Stop("The person couldn't be cut out of the photo. Way E uses the whole photo.")
 
 
-def seen(way, photo, tmp):
+def seen(way, photo, tmp, color):
     """What the adapter looks at."""
     picture = Image.open(photo).convert("RGBA")
     if way["cut_out"]:
@@ -74,13 +78,13 @@ def seen(way, photo, tmp):
         picture = Image.open(tmp / "person.png").convert("RGBA")
         picture = picture.crop(picture.getchannel("A").point(lambda alpha: 255 * (alpha > 127)).getbbox())
     picture.thumbnail((SIDE, SIDE), Image.Resampling.LANCZOS)
-    return on_white(picture)
+    return centred(picture, color)
 
 
-def grey(path):
+def grey(path, color):
     """The mannequin in the model's sprite pixels."""
     figure = Image.open(path).convert("RGBA")
-    return on_white(figure.resize((figure.width * 8, figure.height * 8), Image.Resampling.NEAREST))
+    return centred(figure.resize((figure.width * 8, figure.height * 8), Image.Resampling.NEAREST), color)
 
 
 def draw(a, home, raw, seed):
@@ -93,13 +97,18 @@ def draw(a, home, raw, seed):
     if not (home / "traits.json").exists():
         raise Stop("This photo has no trait list yet. The hosted model's run reads it, so generate that one first.")
     way = WAYS[a.way]
-    job = SETTINGS | {"prompt": words(json.loads((home / "traits.json").read_text())), "negative": AVOID,
+    traits = json.loads((home / "traits.json").read_text())
+    color, background, avoid = "white", "simple white", AVOID
+    if way["on_key"]:
+        color = g.key_for(traits)
+        background, avoid = f"solid bright {'green' if color == g.GREEN else 'magenta'}", NO_FLOOR + AVOID
+    job = SETTINGS | {"prompt": words(traits, background), "negative": avoid,
                       "seed": seed, "adapter_strength": way["adapter_strength"], "redraw": way["redraw"]}
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "job.json").write_text(json.dumps(job))
-        seen(way, home / "photo.jpg", tmp).save(tmp / "photo.png")
-        grey(a.folder / one_sprite.MANNEQUINS["trainer"] / f"{a.mannequin}.png").save(tmp / "start.png")
+        seen(way, home / "photo.jpg", tmp, color).save(tmp / "photo.png")
+        grey(a.folder / one_sprite.MANNEQUINS["trainer"] / f"{a.mannequin}.png", color).save(tmp / "start.png")
         began = time.monotonic()
         try:
             pc = subprocess.Popen([command, "--job", tmp / "job.json", "--photo", tmp / "photo.png",
@@ -229,7 +238,26 @@ def self_test():
         job = json.loads((folder / "job.json").read_text())
         assert (job["adapter_strength"], job["redraw"]) == (0.8, 0.97)
         look = Image.open(folder / "seen.png")
+        assert "simple white background" in job["prompt"] and job["negative"].startswith("photo, realistic")
         assert look.getpixel((SIDE // 2, SIDE // 2))[1:] == (0, 0) and look.getpixel((SIDE // 2 - 8, SIDE // 2)) == (255, 255, 255)
+
+        # The key way has both on the color asked for, green when the clothes are pink or purple, and its raw picture loses that color.
+        a.way = "K"
+        for pink, name, color, drawn in ((False, "magenta", (255, 0, 255), (243, 80, 188)), (True, "green", (0, 255, 0), (10, 226, 4))):
+            write(home / "traits.json", traits | {"pink_or_purple_clothing": pink})
+            answer = Image.new("RGB", (96, 96), drawn)
+            answer.paste(Image.fromarray(cells), (30, 10), Image.fromarray(solid))
+            answer.resize((SIDE, SIDE), Image.Resampling.NEAREST).save(folder / "answer.png")
+            said = make(a)
+            assert json.loads((home / f"{said['id']}.json").read_text())["problem"] is None
+            job = json.loads((folder / "job.json").read_text())
+            assert job["prompt"].endswith(f"red coat, solid bright {name} background") and job["negative"].startswith("shadow under feet")
+            assert (job["adapter_strength"], job["redraw"]) == (0.8, 0.94)
+            for file in ("seen.png", "start.png"):
+                assert Image.open(folder / file).getpixel((0, 0)) == color, (file, name)
+            assert Image.open(home / f"{said['id']}-raw.png").getpixel((0, 0)) == drawn
+            sprite = Image.open(home / f"{said['id']}-sprite.png").convert("RGBA")
+            assert sprite.getpixel((0, 0))[3] == 0 and tint([p[:3] for p in sprite.get_flattened_data() if p[3]], pink).max() <= 15
 
         def cut_out(photo, person):
             real(folder / "missing.jpg", person)

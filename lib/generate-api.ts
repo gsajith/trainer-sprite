@@ -22,7 +22,7 @@ export const nameOf = (model: AnyModel) => (model === LOCAL ? "Local model" : MO
  */
 export { WAYS };
 export type Way = keyof typeof WAYS;
-export const DEFAULT_WAY: Way = "J";
+export const DEFAULT_WAY: Way = "K";
 
 /** The locked model of each mode. */
 export const DEFAULT_MODEL: Record<Mode, Model> = {
