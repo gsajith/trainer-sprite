@@ -1,0 +1,34 @@
+name: PR title
+
+# A squash merge puts the pull request's title on main, so the title follows the same commit
+# convention as the commits, which the husky commit-msg hook checks locally.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      # The title goes through env, so it can't inject shell. The number is what the squash adds.
+      - run: printf '%s (#%s)\n' "$TITLE" "$NUMBER" | npx --no -- commitlint
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
