@@ -18,6 +18,7 @@ from scipy import ndimage
 
 import sprites as s
 from measure import BLACK, edges, runs, shades, standing, zones
+from folders import outside_repo, refuses_repo
 
 # Canvas side, lowest figure row, head rows and figure rows: the medians measure.py prints.
 CANVAS = {"trainer": (80, 77, 19, 75), "overworld": (32, 30, 16, 28)}
@@ -214,6 +215,8 @@ def main(examples, out):
 
 
 def self_test():
+    refuses_repo(p, "--out")
+
     # Half the rows and columns of a figure with one leg longer than the other.
     mask = np.ones((8, 4), bool)
     mask[4:, 2:] = False
@@ -235,7 +238,7 @@ def self_test():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--examples", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:

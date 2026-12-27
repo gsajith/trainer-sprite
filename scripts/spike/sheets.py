@@ -30,6 +30,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
+from folders import outside_repo, refuses_repo
+
 GAP, HEAD = 12, 30
 MOST_BYTES = 7_000_000  # for a grid, so it can be sent
 LABEL_WIDE = 360  # room for the labels of a cleaned sprite, the longest ones
@@ -274,6 +276,8 @@ def compare(photo, kind, models, run, old, new, checks):
 
 
 def self_test():
+    refuses_repo(p, "--run")
+
     def make(run, model, kind, colour, cleaned="cleaned", measured=True, failed=(), prompt="p.v1"):
         """Two tries of one photo: a figure of 20 blocks and its sprite in this colour, on magenta."""
         for folder in ("raw", cleaned):
@@ -395,7 +399,7 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--run", type=Path)
+    p.add_argument("--run", type=outside_repo)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--examples", type=Path)
     p.add_argument("--before", help="folder in --run with the sprites to compare against")

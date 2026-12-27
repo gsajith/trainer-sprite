@@ -31,7 +31,7 @@ from pathlib import Path
 import requests
 from PIL import Image, ImageOps
 
-from folders import outside_repo
+from folders import outside_repo, refuses_repo
 
 API = "https://ai-gateway.vercel.sh/v1"
 VISION_MODEL = "google/gemini-3.1-flash-lite"
@@ -299,12 +299,16 @@ def run_job(job):
 
 
 def first_bill(jobs):
-    """One model's jobs, one at a time, until a call was billed. Refused calls are free, so they don't end it."""
-    for job in jobs:
+    """One model's jobs, one at a time, until a call was billed. Refused calls are free, so they don't end it.
+
+    Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
+    """
+    for i, job in enumerate(jobs):
         if billed(job[0]):
-            return
+            return jobs[i:]
         if (row := run_job(job)) and charge(row):
-            return
+            return jobs[i + 1:]
+    return []
 
 
 def check_plan(jobs):
@@ -355,8 +359,8 @@ def run():
             list(pool.map(run_job, jobs))
 
     with ThreadPoolExecutor(len(models)) as pool:
-        list(pool.map(first_bill, by_model))
-        check_plan(jobs)
+        by_model = list(pool.map(first_bill, by_model))
+        check_plan([job for jobs in by_model for job in jobs])
         list(pool.map(run_model, by_model))
     print(f"measured spend ${spent():.4f}")
 
@@ -411,13 +415,7 @@ def self_test():
     def drawn_by():
         return Counter(b["model"] for b in sent if b["model"] != VISION_MODEL)
 
-    for flag in ("--out", "--photos"):
-        try:
-            with contextlib.redirect_stderr(io.StringIO()) as said:
-                p.parse_args([flag, str(HERE / "new-run")])
-            raise AssertionError(f"{flag} took a folder inside the repo")
-        except SystemExit:
-            assert "inside the git repo" in said.getvalue(), said.getvalue()
+    refuses_repo(p, "--out", "--photos")
     assert "Put no brand names" in (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -547,11 +545,18 @@ def self_test():
         assert drawn_by() == {muse: 2}, drawn_by()
         del reply["refused"]
 
+        # A first call that is billed but draws nothing isn't sent again in the same run.
+        args.out, reply["picture"] = Path(tmp) / "unreadable", "AAAA"
+        prices.clear()
+        sent.clear()
+        run()
+        assert drawn_by() == {muse: 8}, drawn_by()
+        reply["picture"] = picture
+
         # HOLD stops before the first trait list, and in the middle of a run. A call already sent is logged.
         args.out = Path(tmp) / "hold"
         args.out.mkdir()
         (args.out / "HOLD").touch()
-        prices.clear()
         sent.clear()
         stops("HOLD")
         assert not sent, "called with HOLD there"

@@ -11,10 +11,10 @@
 --into must lie outside any git repo. Names are without the maker. clean.py, results.py and sheets.py then work on DIR as on any run. Don't
 give DIR to generate.py: its spend limit would count every run in it.
 """
-import argparse, contextlib, io, json, re, shutil, tempfile
+import argparse, json, re, shutil, tempfile
 from pathlib import Path
 
-from folders import outside_repo
+from folders import outside_repo, refuses_repo
 
 
 def combine(into, models, runs):
@@ -39,12 +39,7 @@ def combine(into, models, runs):
 
 
 def self_test():
-    try:
-        with contextlib.redirect_stderr(io.StringIO()) as said:
-            p.parse_args(["--into", str(Path(__file__).parent / "new-run")])
-        raise AssertionError("--into took a folder inside the repo")
-    except SystemExit:
-        assert "inside the git repo" in said.getvalue(), said.getvalue()
+    refuses_repo(p, "--into")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for run, models in {"old": "a b", "new": "a"}.items():

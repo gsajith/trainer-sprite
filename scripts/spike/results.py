@@ -46,6 +46,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from blocks import best, largest, picture_gaps
+from folders import outside_repo, refuses_repo
 
 # chin_row is one row below the chin that chin.md defines.
 KINDS = {"trainer": 80, "overworld": 32}
@@ -366,6 +367,7 @@ def against(rows, before):
 
 
 def self_test():
+    refuses_repo(p, "--run")
     call = {"model": "a/m", "photo": "01", "try": 1, "prompt": "p", "returned": "", "cost_usd": 0.01, "seconds": 1, "status": 200}
     good = {"ratio_error": 0.01, "figure": [10, 28], "colors": 15, "right_height": True, "right_ratio": True,
             "raw_box": [0, 0, 300, 840]}
@@ -549,7 +551,7 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--run", type=Path)
+    p.add_argument("--run", type=outside_repo)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--before", type=Path, help="folder of an earlier run to compare with")
     p.add_argument("--beside", type=Path, action="append", default=[], help="folder of an earlier run to add to the tables")
