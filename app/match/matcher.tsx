@@ -1,7 +1,7 @@
 "use client";
 
 import { type ChangeEvent, type DragEvent, useEffect, useState } from "react";
-import { MAX_UPLOAD_BYTES, type MatchError, type MatchResult } from "@/lib/match-api";
+import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply, type Version, VERSIONS } from "@/lib/match-api";
 import styles from "./match.module.css";
 import { shrink } from "./shrink";
 
@@ -19,12 +19,23 @@ const MESSAGES: Record<MatchError, string> = {
 };
 
 type Photo = { url: string; name: string; file: File };
-type State = { step: "ready" | "looking" } | { step: "done"; matches: MatchResult[] } | { step: "error"; message: string };
+type Outcome = MatchReply | { message: string };
+type State =
+  | { step: "ready" }
+  | { step: "problem"; message: string }
+  | { step: "asked"; versions: Version[]; outcomes: Partial<Record<Version, Outcome>> };
+
+const CHOICES: { label: string; versions: Version[] }[] = [
+  { label: VERSIONS.a, versions: ["a"] },
+  { label: VERSIONS.b, versions: ["b"] },
+  { label: "Both", versions: ["a", "b"] },
+];
 
 export function Matcher() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [state, setState] = useState<State>({ step: "ready" });
-  const looking = state.step === "looking";
+  const [choice, setChoice] = useState(CHOICES[2]);
+  const looking = state.step === "asked" && state.versions.some((version) => !state.outcomes[version]);
 
   useEffect(() => {
     if (photo) return () => URL.revokeObjectURL(photo.url);
@@ -34,7 +45,7 @@ export function Matcher() {
     if (!file || looking) return;
     const problem = !file.type.startsWith("image/") ? NOT_A_PHOTO : file.size > MAX_FILE_MB * 1e6 ? TOO_LARGE : null;
     setPhoto(problem ? null : { url: URL.createObjectURL(file), name: file.name, file });
-    setState(problem ? { step: "error", message: problem } : { step: "ready" });
+    setState(problem ? { step: "problem", message: problem } : { step: "ready" });
   }
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {
@@ -48,8 +59,16 @@ export function Matcher() {
   }
 
   async function findMatches({ file }: Photo) {
-    setState({ step: "looking" });
-    setState(await match(file));
+    const { versions } = choice;
+    setState({ step: "asked", versions, outcomes: {} });
+    const body = await shrink(file);
+    if (!body) return setState({ step: "problem", message: NOT_A_PHOTO });
+    if (body.size > MAX_UPLOAD_BYTES) return setState({ step: "problem", message: MESSAGES["too-large"] });
+    // Each version shows up as soon as it has an answer.
+    for (const version of versions)
+      void match(body, version).then((outcome) =>
+        setState((now) => (now.step === "asked" ? { ...now, outcomes: { ...now.outcomes, [version]: outcome } } : now)),
+      );
   }
 
   return (
@@ -65,6 +84,15 @@ export function Matcher() {
       <p className={styles.privacy}>
         Your photo goes to TypeSafe, whose Jev model reads it. This site doesn&apos;t store or log it.
       </p>
+      <fieldset className={styles.versions} disabled={looking}>
+        <legend>Version</legend>
+        {CHOICES.map((option) => (
+          <label key={option.label}>
+            <input type="radio" name="version" checked={choice === option} onChange={() => setChoice(option)} />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
       <button
         type="button"
         className={styles.primary}
@@ -75,26 +103,50 @@ export function Matcher() {
       </button>
 
       <p role="alert" className={styles.error}>
-        {state.step === "error" ? state.message : null}
+        {state.step === "problem" ? state.message : null}
       </p>
-      <div aria-live="polite" aria-busy={looking}>
-        {looking ? (
-          <ol className={styles.matches} aria-label="Looking for matches">
+      {state.step === "asked" ? (
+        <div className={state.versions.length > 1 ? styles.sideBySide : undefined} aria-live="polite" aria-busy={looking}>
+          {state.versions.map((version) => (
+            <Results key={version} title={VERSIONS[version]} outcome={state.outcomes[version]} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function Results({ title, outcome }: { title: string; outcome: Outcome | undefined }) {
+  return (
+    <section className={styles.results}>
+      <h2>{title}</h2>
+      {!outcome ? (
+        <>
+          <p className={styles.cost}>Looking</p>
+          <ol className={styles.matches} aria-hidden>
             {[0, 1, 2].map((place) => (
               <li key={place} className={`${styles.match} ${styles.waiting}`} />
             ))}
           </ol>
-        ) : null}
-        {state.step === "done" ? (
-          <ol className={styles.matches} aria-label="Closest matches">
-            {state.matches.map(({ id, score, reasons, sprite }, place) => (
+        </>
+      ) : "message" in outcome ? (
+        <p className={styles.error}>{outcome.message}</p>
+      ) : (
+        <>
+          <p className={styles.cost}>
+            ${outcome.dollars.toFixed(5)}, {outcome.seconds.toFixed(1)} seconds
+          </p>
+          <ol className={styles.matches}>
+            {outcome.matches.map(({ id, pick, alike, reasons, sprite }, place) => (
               <li key={id} className={styles.match}>
                 <div className={styles.stage}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- pixel art, already tiny */}
                   <img src={sprite} alt={`Match ${place + 1}`} />
                 </div>
                 <div>
-                  <p className={styles.score}>{score}% match</p>
+                  <p className={styles.score}>
+                    {pick}% picked, {alike}% alike
+                  </p>
                   <ul className={styles.reasons}>
                     {reasons.map((reason) => (
                       <li key={reason}>{reason}</li>
@@ -104,23 +156,18 @@ export function Matcher() {
               </li>
             ))}
           </ol>
-        ) : null}
-      </div>
-    </>
+        </>
+      )}
+    </section>
   );
 }
 
-async function match(file: File): Promise<State> {
-  const body = await shrink(file);
-  if (!body) return { step: "error", message: NOT_A_PHOTO };
-  if (body.size > MAX_UPLOAD_BYTES) return { step: "error", message: MESSAGES["too-large"] };
+async function match(body: Blob, version: Version): Promise<Outcome> {
   try {
-    const response = await fetch("/api/match", { method: "POST", body });
-    const reply = (await response.json()) as { matches: MatchResult[] } | { error: MatchError };
-    return "matches" in reply
-      ? { step: "done", matches: reply.matches }
-      : { step: "error", message: MESSAGES[reply.error] };
+    const response = await fetch(`/api/match?version=${version}`, { method: "POST", body });
+    const reply = (await response.json()) as MatchReply | { error: MatchError };
+    return "error" in reply ? { message: MESSAGES[reply.error] } : reply;
   } catch {
-    return { step: "error", message: MESSAGES.failed };
+    return { message: MESSAGES.failed };
   }
 }

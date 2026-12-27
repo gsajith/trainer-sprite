@@ -8,7 +8,10 @@ export type Limit = { name: string; most: number; hours: number };
 
 // Tests put an in-process database here.
 let query: Query | undefined;
-export const setQuery = (q: Query) => void (query = q);
+export function setQuery(q: Query) {
+  query = q;
+  enlarged = undefined;
+}
 
 function run(text: string, values: unknown[]) {
   query ??= (() => {
@@ -35,9 +38,22 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
   return rows.length > 0;
 }
 
-/** The sprites as base64 PNGs, by id. */
-export async function sprites(ids: string[]): Promise<Map<string, string>> {
-  const rows = await run("select id, encode(png, 'base64') as png from reference_sprites where id = any($1)", [ids]);
-  // Postgres breaks base64 into lines.
-  return new Map(rows.map(({ id, png }) => [String(id), String(png).replaceAll("\n", "")]));
+let enlarged: Promise<Map<string, string>> | undefined;
+
+/** Every sprite as Jev sees it, by id. Read once per server: they change only when they are loaded again. */
+export function enlargedSprites(): Promise<Map<string, string>> {
+  enlarged ??= run("select id, encode(enlarged, 'base64') as png from reference_sprites", []).then(byId);
+  // An error, or a database not loaded yet, mustn't stick.
+  enlarged.then(({ size }) => size || (enlarged = undefined)).catch(() => (enlarged = undefined));
+  return enlarged;
 }
+
+/** The sprites to show, as base64 PNGs, by id. */
+export async function shownSprites(ids: string[]): Promise<Map<string, string>> {
+  const rows = await run("select id, encode(png, 'base64') as png from reference_sprites where id = any($1)", [ids]);
+  return byId(rows);
+}
+
+// Postgres breaks base64 into lines.
+const byId = (rows: Record<string, unknown>[]) =>
+  new Map(rows.map(({ id, png }) => [String(id), String(png).replaceAll("\n", "")]));

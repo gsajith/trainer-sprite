@@ -1,154 +1,177 @@
-// Scores the tagged reference trainers against what Jev sees in a photo.
+// Puts the reference sprites in order for one photo. Both versions share it.
 import marks from "@/scripts/spike/style/marks.json";
+import type { Likely, Trait, Traits } from "./questions";
+import spriteTraits from "./sprite-traits.json";
 
-// The labels are the tag table's own values. The descriptions tell Jev what each one covers.
-const HAIR = {
-  short: "Hair above the ears or close to the head",
-  medium: "Loose hair between the ears and the shoulders",
-  long: "Loose hair past the shoulders",
-  tied: "Hair tied up or back: a ponytail, a bun, bunches or braids",
-  bald: "No hair on the head",
-  hidden: "A hat, helmet or hood covers all the hair",
-};
-const HAT = {
-  none: "Nothing on the head",
-  cap: "A cap with a peak at the front",
-  brim: "A hat with a brim all the way round",
-  soft: "A soft hat with no peak or brim: a beanie, a beret, a bandana over the hair or a cloth bonnet",
-  tall: "A tall hat with no brim, such as a chef's hat",
-  headband: "A band or scarf around the head that leaves the hair showing",
-  "helmet or hood": "A helmet, a hard hat, or a hood that is up",
-};
-const BUILD = {
-  average: "An adult or teenager with a slim or average body",
-  broad: "An adult with a large, wide or heavy body",
-  child: "A young child",
-};
-const POSE = {
-  "arms at sides": "Standing with both arms down and empty hands",
-  "arms folded": "Standing with the arms crossed or both hands together in front of the body",
-  "arm out": "One arm or both stretched out to the side or to the front",
-  "hand raised": "Standing with a hand lifted to the head or higher than the shoulder",
-  "holding something": "Standing and holding or carrying an object",
-  "one leg raised": "Standing on one leg",
-  "crouching, kneeling or sitting": "Crouching, kneeling or sitting",
-  "action pose or wide stance": "Moving, or standing with the legs wide apart",
-  "on a vehicle": "Riding a vehicle",
-};
-const PEOPLE = { "1": "One person", "2": "Two people", more: "Three people or more" };
-const EXTRAS = {
-  none: "Nothing bigger than the person's torso",
-  creature: "An animal",
-  vehicle: "A bicycle, a motorbike or another vehicle",
-  "large prop": "An object bigger than the person's torso, such as a guitar, an open umbrella or a very large backpack",
+export type Sprite = {
+  id: string;
+  /** Jev's answers about the sprite. */
+  traits: Traits;
+  /** Marked by eye, and trusted over Jev's answers: "1" or "2", and "none", "vehicle" or "large prop". */
+  people: string;
+  extras: string;
+  /** The same for every pose of one character. */
+  character: string;
 };
 
-export const QUESTIONS = {
-  hair: { type: "choice", instructions: "What is the person's hair like?", criteria: HAIR },
-  hat: { type: "choice", instructions: "What is the person wearing on their head?", criteria: HAT },
-  glasses: { type: "noul", instructions: "Is the person wearing glasses, sunglasses or goggles over their eyes?" },
-  beard: { type: "noul", instructions: "Does the person have a beard or a moustache?" },
-  build: { type: "choice", instructions: "What is the person's build?", criteria: BUILD },
-  pose: { type: "choice", instructions: "What is the person's pose?", criteria: POSE },
-  people: { type: "choice", instructions: "How many people are in the photo?", criteria: PEOPLE },
-  extras: { type: "choice", instructions: "What large thing is with the person?", criteria: EXTRAS },
-} as const;
+export type Match = { id: string; pick: number; alike: number; reasons: string[] };
 
-export type Trait = keyof typeof QUESTIONS;
-const TRAITS = Object.keys(QUESTIONS) as Trait[];
-
-/** How likely each value of each trait is, from 0 to 1. */
-export type Answers = Record<Trait, Record<string, number>>;
-
-export type Trainer = { id: string; tags: Record<Trait, string> };
-
-export type Match = { id: string; score: number; reasons: string[] };
-
-// Set before the run on the check photos, and not tuned on them (issue #54). They add up to 100.
-// Hair, hat and pose are what a person looking at two pictures compares first.
-const WEIGHTS = { hair: 22, hat: 22, pose: 22, glasses: 13, beard: 13, build: 8 };
-// What a sprite loses for a vehicle or a large prop the photo doesn't have. About one wrong hat.
-const EXTRAS_PENALTY = 20;
-
-const WORDS: Record<Trait, Record<string, string>> = {
-  hair: {
-    short: "Short hair",
-    medium: "Medium-length hair",
-    long: "Long hair",
-    tied: "Tied-up hair",
-    bald: "Bald",
-    hidden: "Hair hidden",
-  },
-  hat: {
-    none: "No hat",
-    cap: "Cap",
-    brim: "Hat with a brim",
-    soft: "Soft hat",
-    tall: "Tall hat",
-    headband: "Headband",
-    "helmet or hood": "Helmet or hood",
-  },
-  glasses: { yes: "Glasses", no: "No glasses" },
-  beard: { yes: "Beard", no: "No beard" },
-  build: { average: "Average build", broad: "Broad build", child: "Child" },
-  pose: {
-    "arms at sides": "Arms at sides",
-    "arms folded": "Arms folded",
-    "arm out": "Arm out",
-    "hand raised": "Hand raised",
-    "holding something": "Holding something",
-    "one leg raised": "One leg raised",
-    "crouching, kneeling or sitting": "Sitting or crouching",
-    "action pose or wide stance": "Action pose",
-    "on a vehicle": "On a vehicle",
-  },
-  people: { "1": "One person", "2": "Two people" },
-  extras: { none: "Nothing large", vehicle: "Vehicle", "large prop": "Large prop" },
+// All fixed before the check photos were run, and not tuned on them (issue #54).
+// How much each trait counts when two sets of traits are compared. They add up to 100. "arms" is both.
+const WEIGHTS = {
+  hair: 14,
+  hat: 14,
+  arms: 12,
+  topColour: 10,
+  stance: 10,
+  bottomColour: 8,
+  glasses: 8,
+  beard: 8,
+  hatColour: 6,
+  build: 6,
+  facing: 2,
+  gloves: 2,
 };
+// What a vehicle or large prop costs a sprite when the photo has none: points of trait score, and a
+// share of its chance of being picked.
+const EXTRAS_POINTS = 20;
+const EXTRAS_SHARE = 0.5;
+// Under this, Jev's pick is a guess among many, so the traits decide the order.
+const NEAR_ZERO = 0.02;
+export const SHORTLIST = 15;
 
-/** Every tagged trainer. Colour tags are not in here: they are unreliable. */
-export function trainers(): Trainer[] {
-  const { standing, left_out, tags } = marks.trainer;
+export function sprites(): Sprite[] {
+  const { tags, same_character } = marks.trainer;
   const tagged = (values: Record<string, string[]>, id: string) =>
     Object.keys(values).find((value) => values[value].includes(id));
-  const groups: [string | null, string[]][] = [[null, standing], ...Object.entries(left_out)];
-  return groups.flatMap(([group, ids]) =>
-    ids.map((id) => {
-      const own = Object.fromEntries(
-        TRAITS.map((trait) => [trait, tagged(tags[trait], id) ?? marks.default_tags[trait]]),
-      ) as Trainer["tags"];
-      // Outside the standing set, the reason for leaving a trainer out is its pose, unless the reason
-      // isn't a pose, such as "child". Those have a pose tag of their own.
-      if (group) own.pose = tagged(tags.pose_outside_standing_set, id) ?? group;
-      return { id, tags: own };
-    }),
-  );
+  return Object.entries(spriteTraits as unknown as Record<string, Traits>).map(([id, traits]) => ({
+    id,
+    traits,
+    people: tagged(tags.people, id) ?? marks.default_tags.people,
+    extras: tagged(tags.extras, id) ?? marks.default_tags.extras,
+    character: same_character.find((ids) => ids.includes(id))?.[0] ?? id,
+  }));
 }
 
-const topAnswer = (likely: Record<string, number>) =>
+const top = (likely: Likely) =>
   Object.keys(likely).reduce((best, value) => (likely[value] > likely[best] ? value : best));
 
-/** Best first. The score is out of 100. */
-export function rank(answers: Answers, all: Trainer[]): Match[] {
-  const alone = topAnswer(answers.people) === "1";
-  const ranked = all
-    // One person never gets a sprite of two.
-    .filter(({ tags }) => !alone || tags.people === "1")
-    .map(({ id, tags }) => {
-      const likely = (trait: Trait) => answers[trait][tags[trait]] ?? 0;
-      const traits = Object.entries(WEIGHTS) as [keyof typeof WEIGHTS, number][];
-      const alike = traits.reduce((sum, [trait, weight]) => sum + weight * likely(trait), 0);
-      const penalty = tags.extras === "none" ? 0 : EXTRAS_PENALTY * (1 - likely("extras"));
+/** How much two lists of probabilities share, from 0 to 1. */
+const overlap = (a: Likely, b: Likely) =>
+  Object.keys(a).reduce((sum, value) => sum + Math.min(a[value], b[value] ?? 0), 0);
 
-      const shared = TRAITS.filter((trait) => tags[trait] === topAnswer(answers[trait]));
-      // What the two have in common comes before what neither has. One person and nothing large is
-      // the usual case, so it isn't worth a line.
-      const has = shared.filter((trait) => !["no", "none", "1"].includes(tags[trait]));
-      const lacks = shared.filter((trait) => ["hat", "glasses", "beard"].includes(trait) && !has.includes(trait));
-      const reasons = [...has, ...lacks].map((trait) => WORDS[trait][tags[trait]]);
-      return { id, score: Math.max(0, alike - penalty), reasons, several: tags.people !== "1" };
-    })
-    // Two people or more get the sprites of two first. The sort is stable, so ties keep the table's order.
-    .sort((a, b) => Number(b.several) - Number(a.several) || b.score - a.score);
-  return ranked.map(({ id, score, reasons }) => ({ id, score, reasons }));
+/** Which of the sprite's arms goes with the photo's left one. A mirrored pose is the same pose. */
+function armPairs(photo: Traits, sprite: Traits): [Likely, Likely][] {
+  const same: [Likely, Likely][] = [
+    [photo.leftArm, sprite.leftArm],
+    [photo.rightArm, sprite.rightArm],
+  ];
+  const mirrored: [Likely, Likely][] = [
+    [photo.leftArm, sprite.rightArm],
+    [photo.rightArm, sprite.leftArm],
+  ];
+  const total = (pairs: [Likely, Likely][]) => pairs.reduce((sum, [a, b]) => sum + overlap(a, b), 0);
+  return total(mirrored) > total(same) ? mirrored : same;
+}
+
+/** How alike the traits are, out of 100. What the photo doesn't show counts for less, for every sprite alike. */
+export function alike(photo: Traits, sprite: Sprite): number {
+  let score = 0;
+  let most = 0;
+  const add = (weight: number, a: Likely, b: Likely) => {
+    const seen = weight * (1 - (a["not visible"] ?? 0));
+    score += seen * overlap(a, b);
+    most += seen;
+  };
+  for (const [trait, weight] of Object.entries(WEIGHTS))
+    if (trait === "arms") for (const [a, b] of armPairs(photo, sprite.traits)) add(weight / 2, a, b);
+    else add(weight, photo[trait as Trait], sprite.traits[trait as Trait]);
+  return Math.max(0, (100 * score) / most - EXTRAS_POINTS * unwantedExtras(photo, sprite));
+}
+
+/** From 0 to 1: how sure it is that the sprite has a vehicle or large prop the photo doesn't. */
+const unwantedExtras = (photo: Traits, { extras }: Sprite) => (extras === "none" ? 0 : 1 - (photo.extras[extras] ?? 0));
+
+const isAlone = (photo: Traits) => top(photo.people) === "1";
+
+/** One person never gets a sprite of two. Two or more people get the sprites of two first. */
+function byPeople(photo: Traits, all: Sprite[]): Sprite[] {
+  const single = all.filter(({ people }) => people === "1");
+  return isAlone(photo) ? single : [...all.filter(({ people }) => people !== "1"), ...single];
+}
+
+function onePerCharacter<T extends { sprite: Sprite }>(ranked: T[]): T[] {
+  const seen = new Set<string>();
+  return ranked.filter(({ sprite: { character } }) => !seen.has(character) && seen.add(character));
+}
+
+/** The sprites most alike by traits alone, for version B's second call. */
+export function shortlist(photo: Traits, all: Sprite[]): Sprite[] {
+  const scored = byPeople(photo, all).map((sprite) => ({ sprite, score: alike(photo, sprite) }));
+  scored.sort((a, b) => pairsFirst(photo, a.sprite, b.sprite) || b.score - a.score);
+  return onePerCharacter(scored)
+    .slice(0, SHORTLIST)
+    .map(({ sprite }) => sprite);
+}
+
+const pairsFirst = (photo: Traits, a: Sprite, b: Sprite) =>
+  isAlone(photo) ? 0 : Number(b.people !== "1") - Number(a.people !== "1");
+
+/** Best first. Jev's picks set the order, and the traits decide among sprites it hardly considered. */
+export function rank(photo: Traits, picks: Likely, all: Sprite[]): Match[] {
+  const scored = byPeople(photo, all).map((sprite) => {
+    const pick = (picks[sprite.id] ?? 0) * (1 - EXTRAS_SHARE * unwantedExtras(photo, sprite));
+    return { sprite, pick, order: pick < NEAR_ZERO ? 0 : pick, score: alike(photo, sprite) };
+  });
+  scored.sort((a, b) => pairsFirst(photo, a.sprite, b.sprite) || b.order - a.order || b.score - a.score);
+  return onePerCharacter(scored).map(({ sprite, pick, score }) => ({
+    id: sprite.id,
+    pick,
+    alike: score,
+    reasons: reasons(photo, sprite),
+  }));
+}
+
+const ARMS: Record<string, string> = {
+  down: "Arm down",
+  raised: "Arm raised",
+  out: "Arm out",
+  "on head": "Hand on head",
+  "on hip": "Hand on hip",
+  "in front": "Arm in front",
+};
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** What both have, most telling first, then what neither has. */
+function reasons(photo: Traits, sprite: Sprite): string[] {
+  const shared = (trait: Trait) => {
+    const value = top(photo[trait]);
+    return value === top(sprite.traits[trait]) ? value : null;
+  };
+  const word = (trait: Trait, words: (value: string) => string | undefined) => {
+    const value = shared(trait);
+    return value ? words(value) : undefined;
+  };
+  const colour = (part: string) => (value: string) =>
+    ["none", "not visible"].includes(value) ? undefined : `${capital(value)} ${part}`;
+  const isPair = !isAlone(photo) && sprite.people !== "1";
+  const hasExtras = sprite.extras !== "none" && top(photo.extras) === sprite.extras;
+  const found = [
+    isPair ? "Two people" : undefined,
+    word("hat", (value) => ({ cap: "Cap", brim: "Hat with a brim", soft: "Soft hat", tall: "Tall hat", headband: "Headband", "helmet or hood": "Helmet or hood" })[value]),
+    word("hair", (value) => (value === "bald" ? "Bald" : value === "hidden" ? undefined : `${capital(value === "tied" ? "tied-up" : value === "medium" ? "medium-length" : value)} hair`)),
+    word("glasses", (value) => (value === "yes" ? "Glasses" : undefined)),
+    word("beard", (value) => (value === "yes" ? "Beard" : undefined)),
+    ...armPairs(photo, sprite.traits).map(([a, b]) => (top(a) === top(b) ? ARMS[top(a)] : undefined)),
+    word("stance", (value) => ({ wide: "Legs apart", crouching: "Crouching", kneeling: "Kneeling", sitting: "Sitting", running: "Running", jumping: "Jumping" })[value]),
+    hasExtras ? capital(sprite.extras) : undefined,
+    word("topColour", colour("top")),
+    word("bottomColour", colour("bottoms")),
+    word("build", (value) => ({ broad: "Broad build", child: "Child" })[value]),
+    word("gloves", (value) => (value === "yes" ? "Gloves" : undefined)),
+    word("hat", (value) => (value === "none" ? "No hat" : undefined)),
+    word("glasses", (value) => (value === "no" ? "No glasses" : undefined)),
+    word("beard", (value) => (value === "no" ? "No beard" : undefined)),
+  ];
+  return [...new Set(found.filter((text) => text !== undefined))].slice(0, 6);
 }

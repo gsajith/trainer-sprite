@@ -1,12 +1,12 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess, isSetUp, visitorKey } from "@/lib/access";
-import { askJev, JevError } from "@/lib/jev";
-import { rank, trainers } from "@/lib/match";
-import { MAX_UPLOAD_BYTES, type MatchError, type MatchResult } from "@/lib/match-api";
-import { sprites, take } from "@/lib/match-store";
+import { JevError } from "@/lib/jev";
+import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply } from "@/lib/match-api";
+import { shownSprites, take } from "@/lib/match-store";
+import { MATCHERS } from "@/lib/matchers";
 import { SafeError } from "@/lib/safe-error";
 
-const PER_VISITOR = { name: "match", most: 20, hours: 1 };
+const PER_VISITOR = { name: "match", most: 60, hours: 1 };
 // The access code is easy to share, so this caps what everyone together can spend.
 const IN_TOTAL = { name: "match", most: 500, hours: 24 };
 
@@ -17,6 +17,7 @@ export async function POST(request: Request) {
   if (!isSetUp()) return fail(503, "unavailable");
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
 
+  const version = new URL(request.url).searchParams.get("version") === "b" ? "b" : "a";
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo) return fail(413, "too-large");
   const format = pictureFormat(photo);
@@ -27,15 +28,23 @@ export async function POST(request: Request) {
     const allowed = (await take(PER_VISITOR, visitorKey(request.headers))) && (await take(IN_TOTAL));
     if (!allowed) return fail(429, "too-many");
 
-    const { answers } = await askJev(photo, format);
-    const best = rank(answers, trainers()).slice(0, 3);
-    const pictures = await sprites(best.map(({ id }) => id));
-    const matches: MatchResult[] = best.map(({ id, score, reasons }) => {
-      const png = pictures.get(id);
-      if (!png) throw new SafeError(`sprite ${id} is missing from the database`);
-      return { id, score: Math.round(score), reasons, sprite: `data:image/png;base64,${png}` };
-    });
-    return Response.json({ matches }, { headers: { "Cache-Control": "no-store" } });
+    const start = performance.now();
+    const { matches, dollars } = await MATCHERS[version]({ format, base64: photo.toString("base64") });
+    const seconds = (performance.now() - start) / 1000;
+
+    const best = matches.slice(0, 3);
+    const pictures = await shownSprites(best.map(({ id }) => id));
+    const reply: MatchReply = {
+      matches: best.map(({ id, pick, alike, reasons }) => {
+        const png = pictures.get(id);
+        if (!png) throw new SafeError(`sprite ${id} is missing from the database`);
+        const sprite = `data:image/png;base64,${png}`;
+        return { id, pick: Math.round(100 * pick), alike: Math.round(alike), reasons, sprite };
+      }),
+      dollars,
+      seconds,
+    };
+    return Response.json(reply, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     // Other errors can quote a setting that was pasted in wrongly, so only their kind is logged.
     console.error("match failed:", error instanceof SafeError ? error.message : error instanceof Error ? error.name : "unknown");

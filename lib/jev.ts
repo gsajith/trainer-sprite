@@ -1,10 +1,6 @@
 // One call to TypeSafe's Jev classifier. Server only: it reads the key.
-import { type Answers, QUESTIONS, type Trait } from "./match";
+import { type Likely, toLikely } from "./questions";
 import { SafeError } from "./safe-error";
-
-type Answer = { type: "noul"; noul: number } | { type: "choice"; probabilities: Record<string, number> };
-
-export type Usage = { input_tokens: number; output_tokens: number };
 
 /** Carries the status only, never Jev's reply. */
 export class JevError extends SafeError {
@@ -13,8 +9,14 @@ export class JevError extends SafeError {
   }
 }
 
-/** Jev gets the photo in this one request. */
-export async function askJev(photo: Buffer, format: "jpeg" | "png"): Promise<{ answers: Answers; usage: Usage }> {
+export type Picture = { format: "jpeg" | "png"; base64: string };
+
+/** Asks about pictures. Anywhere in the state or a question, a picture's name stands for the picture. */
+export async function askJev(
+  pictures: Record<string, Picture>,
+  state: Record<string, string>,
+  questions: Record<string, object>,
+): Promise<{ answers: Record<string, Likely>; dollars: number }> {
   const response = await fetch("https://api.typesafe.ai/v1/systemone", {
     method: "POST",
     headers: {
@@ -25,17 +27,24 @@ export async function askJev(photo: Buffer, format: "jpeg" | "png"): Promise<{ a
     body: JSON.stringify({
       // Photo input is a preview feature, so the version is pinned. jev-preview pointed here on 2026-12-27.
       model: "jev-1.16.0",
-      state: { photo: "photo-1" },
-      assets: { "photo-1": { type: "image", format, data_base64: photo.toString("base64") } },
-      questions: QUESTIONS,
+      state,
+      assets: Object.fromEntries(
+        Object.entries(pictures).map(([name, { format, base64 }]) => [name, { type: "image", format, data_base64: base64 }]),
+      ),
+      questions,
     }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new JevError(response.status);
-  const { answers, usage } = (await response.json()) as { answers: Record<Trait, Answer>; usage: Usage };
-  const likely = Object.entries(answers).map(([trait, answer]) => [
-    trait,
-    answer.type === "noul" ? { yes: answer.noul, no: 1 - answer.noul } : answer.probabilities,
-  ]);
-  return { answers: Object.fromEntries(likely) as Answers, usage };
+  const { answers, usage } = (await response.json()) as {
+    answers: Record<string, Parameters<typeof toLikely>[0]>;
+    usage: { input_tokens: number };
+  };
+  return {
+    answers: Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, toLikely(answer)])),
+    dollars: usage.input_tokens * pricePerToken(new Date()),
+  };
 }
+
+/** Listed at half price until the end of 2026. Output is free. */
+const pricePerToken = (now: Date) => (now < new Date("2027-01-01T00:00:00Z") ? 0.021 : 0.042) / 1e6;

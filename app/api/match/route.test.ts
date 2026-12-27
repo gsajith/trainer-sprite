@@ -5,7 +5,8 @@ import { unlock } from "@/app/match/actions";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
 import { setQuery } from "@/lib/match-store";
-import { trainers } from "@/lib/match";
+import { sprites } from "@/lib/match";
+import { QUESTIONS } from "@/lib/questions";
 import { POST } from "./route";
 
 const jar = new Map<string, string>();
@@ -25,24 +26,24 @@ const db = new PGlite();
 const jev = vi.fn<typeof fetch>();
 const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
-const likely = (value: string) => ({ type: "choice", choice: value, probabilities: { [value]: 1 } });
-const answered = () =>
-  Response.json({
-    answers: {
-      hair: likely("short"),
-      hat: likely("cap"),
-      glasses: { type: "noul", noul: 0 },
-      beard: { type: "noul", noul: 0 },
-      build: likely("average"),
-      pose: likely("arms at sides"),
-      people: likely("1"),
-      extras: likely("none"),
-    },
-    usage: { input_tokens: 4000, output_tokens: 20 },
-  });
+const ALL = sprites();
+const like = (id: string) => ALL.find((sprite) => sprite.id === id)!.traits;
 
-const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1") =>
-  POST(new Request("http://site/api/match", { method: "POST", body, headers: { "x-forwarded-for": from } }));
+type Asked = { assets: object; questions: Record<string, { criteria?: object }> };
+const asked = () => jev.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Asked);
+
+/** Jev, looking at a person exactly like one sprite and sure about which to pick. */
+const answered = (init: RequestInit | undefined, person = "9.3", pick = person) => {
+  const { questions } = JSON.parse(String(init?.body)) as Asked;
+  const choice = (probabilities: object) => ({ type: "choice", probabilities });
+  const traits = Object.keys(QUESTIONS).filter((trait) => trait in questions);
+  const answers = Object.fromEntries(traits.map((trait) => [trait, choice(like(person)[trait as keyof typeof QUESTIONS])]));
+  if (questions.pick) answers.pick = choice({ [pick]: 1 });
+  return Response.json({ answers, usage: { input_tokens: 10_000, output_tokens: 20 } });
+};
+
+const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1", version = "a") =>
+  POST(new Request(`http://site/api/match?version=${version}`, { method: "POST", body, headers: { "x-forwarded-for": from } }));
 
 const guess = (code: string) => {
   const form = new FormData();
@@ -52,13 +53,16 @@ const guess = (code: string) => {
 
 beforeEach(async () => {
   await db.exec(`drop table if exists reference_sprites, match_limits; ${readFileSync("db/match.sql", "utf8")}`);
-  for (const { id } of trainers()) await db.query("insert into reference_sprites values ($1, $2)", [id, Buffer.from(id)]);
+  await db.query(
+    "insert into reference_sprites select id, convert_to(id, 'UTF8'), convert_to('big ' || id, 'UTF8') from unnest($1::text[]) as id",
+    [ALL.map(({ id }) => id)],
+  );
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("TYPESAFE_API_KEY", KEY);
   vi.stubEnv("MATCH_ACCESS_CODE", "open-sesame");
   vi.stubEnv("DATABASE_URL", "postgres://unused");
   vi.stubGlobal("fetch", jev);
-  jev.mockReset().mockImplementation(async () => answered());
+  jev.mockReset().mockImplementation(async (_, init) => answered(init));
   consoleError.mockClear();
   jar.clear();
   jar.set(ACCESS_COOKIE, accessToken());
@@ -67,17 +71,39 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-test("returns the three closest trainers with their sprites and reasons", async () => {
-  const response = await send();
+test.each([
+  ["a", 1, 0.00021],
+  ["b", 2, 0.00042],
+])("version %s returns three sprites with reasons, and what %i call(s) cost", async (version, calls, dollars) => {
+  vi.useFakeTimers({ now: new Date("2026-12-28"), toFake: ["Date"] });
+  const response = await send(undefined, undefined, version);
+  vi.useRealTimers();
   expect(response.status).toBe(200);
-  const { matches } = await response.json();
-  expect(matches).toHaveLength(3);
-  expect(matches[0]).toEqual({
+  const reply = await response.json();
+  expect(reply.matches).toHaveLength(3);
+  expect(reply.matches[0]).toMatchObject({
     id: "9.3",
-    score: 100,
-    reasons: ["Short hair", "Cap", "Average build", "Arms at sides", "No glasses", "No beard"],
+    pick: 100,
+    alike: 100,
     sprite: `data:image/png;base64,${Buffer.from("9.3").toString("base64")}`,
   });
+  expect(reply.matches[0].reasons).toContain("Cap");
+  expect(reply.dollars).toBeCloseTo(dollars, 8);
+  expect(jev).toHaveBeenCalledTimes(calls);
+});
+
+test("version A shows Jev every sprite, and version B only a shortlist without pairs", async () => {
+  await send();
+  await send(undefined, undefined, "b");
+  const [all, traits, short] = asked();
+  expect(Object.keys(all.questions.pick.criteria!)).toHaveLength(ALL.length);
+  expect(Object.keys(all.assets)).toHaveLength(ALL.length + 1);
+  expect(traits.questions).not.toHaveProperty("pick");
+  expect(Object.keys(traits.assets)).toHaveLength(1);
+  expect(Object.keys(short.questions.pick.criteria!)).toHaveLength(15);
+  expect(Object.keys(short.assets)).toHaveLength(16);
+  for (const { id } of ALL.filter(({ people }) => people !== "1"))
+    expect(short.questions.pick.criteria).not.toHaveProperty([id]);
 });
 
 test("without access nothing is read, counted or paid for", async () => {
@@ -104,15 +130,15 @@ test("refuses files that are too large or not a photo, before paying", async () 
 });
 
 test("requests at the same moment can't pass a visitor's limit, and others still can match", async () => {
-  const statuses = await Promise.all(Array.from({ length: 25 }, () => send().then(({ status }) => status)));
-  expect(statuses.filter((status) => status === 200)).toHaveLength(20);
+  const statuses = await Promise.all(Array.from({ length: 65 }, () => send().then(({ status }) => status)));
+  expect(statuses.filter((status) => status === 200)).toHaveLength(60);
   expect(statuses.filter((status) => status === 429)).toHaveLength(5);
-  expect(jev).toHaveBeenCalledTimes(20);
+  expect(jev).toHaveBeenCalledTimes(60);
   expect((await send(undefined, "203.0.113.2")).status).toBe(200);
 });
 
 test("addresses in one IPv6 network share a limit", async () => {
-  for (let i = 1; i <= 20; i++) await send(undefined, `2001:db8:0:1::${i}`);
+  for (let i = 1; i <= 60; i++) await send(undefined, `2001:db8:0:1::${i}`);
   expect((await send(undefined, "2001:0db8::1:9:9:9:9")).status).toBe(429);
   expect((await send(undefined, "2001:db8:0:2::1")).status).toBe(200);
 });
@@ -124,7 +150,7 @@ test("everyone together has a daily limit", async () => {
 });
 
 test("a limit starts over once its window has passed", async () => {
-  for (let i = 0; i < 20; i++) await send();
+  for (let i = 0; i < 60; i++) await send();
   expect((await send()).status).toBe(429);
   await db.query("update match_limits set since = now() - interval '61 minutes' where key <> 'match:everyone'");
   expect((await send()).status).toBe(200);
@@ -149,7 +175,7 @@ test("the photo is neither stored nor logged, and the key stays on the server", 
   ]);
   for (const secret of [KEY, "203.0.113.1", PHOTO.toString("base64"), "the pixels"]) expect(seen).not.toContain(secret);
   // The only other table holds the sprites, one row each.
-  expect((await db.query("select * from reference_sprites")).rows).toHaveLength(trainers().length);
+  expect((await db.query("select * from reference_sprites")).rows).toHaveLength(ALL.length);
 });
 
 test("a key pasted in with a line break isn't logged", async () => {
@@ -157,7 +183,7 @@ test("a key pasted in with a line break isn't logged", async () => {
   jar.set(ACCESS_COOKIE, accessToken());
   jev.mockImplementationOnce(async (_, init) => {
     new Headers(init?.headers); // throws, quoting the value, as the real fetch does
-    return answered();
+    return answered(init);
   });
   expect((await send()).status).toBe(502);
   expect(consoleError.mock.calls).toEqual([["match failed:", "TypeError"]]);

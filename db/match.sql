@@ -5,7 +5,8 @@
 -- in the repo. scripts/load-reference-sprites.py fills it.
 create table if not exists reference_sprites (
   id text primary key,
-  png bytea not null
+  png bytea not null,
+  enlarged bytea not null -- 4 times the size, on white, for Jev, which refuses sides under 280 pixels
 );
 
 -- One row per limit: how many were used since its window opened. A visitor is a keyed hash of their

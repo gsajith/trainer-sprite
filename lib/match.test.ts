@@ -1,107 +1,112 @@
 import { expect, test } from "vitest";
-import { type Answers, QUESTIONS, rank, type Trainer, trainers } from "./match";
+import { alike, rank, shortlist, type Sprite, sprites } from "./match";
+import { QUESTIONS, type Traits } from "./questions";
 
-const answers: Answers = {
-  hair: { short: 0.6, long: 0.4 },
-  hat: { none: 0.1, cap: 0.9 },
-  glasses: { yes: 1, no: 0 },
-  beard: { yes: 0, no: 1 },
+const person: Traits = {
+  people: { "1": 1 },
+  hair: { short: 1 },
+  hat: { cap: 1 },
+  hatColour: { red: 1 },
+  glasses: { yes: 1 },
+  beard: { no: 1 },
   build: { average: 1 },
-  pose: { "arm out": 0.45, "hand raised": 0.4, "arms at sides": 0.15 },
-  people: { "1": 0.9, "2": 0.1 },
-  extras: { none: 0.75, "large prop": 0.25 },
+  topColour: { blue: 1 },
+  bottomColour: { grey: 1 },
+  stance: { standing: 1 },
+  leftArm: { raised: 1 },
+  rightArm: { down: 1 },
+  facing: { front: 1 },
+  gloves: { no: 1 },
+  extras: { none: 1 },
 };
-const twin: Trainer["tags"] = {
-  hair: "short",
-  hat: "cap",
-  glasses: "yes",
-  beard: "no",
-  build: "average",
-  pose: "arm out",
+const sprite = (id: string, traits: Partial<Traits> = {}, marks: Partial<Sprite> = {}): Sprite => ({
+  id,
+  traits: { ...person, ...traits },
   people: "1",
   extras: "none",
-};
-// 22 each for hair, hat and pose, 13 each for glasses and beard, 8 for build.
-const twinScore = 22 * 0.6 + 22 * 0.9 + 22 * 0.45 + 13 + 13 + 8;
-const ids = (matches: { id: string }[]) => matches.map(({ id }) => id);
+  character: id,
+  ...marks,
+});
+const ids = (list: { id: string }[]) => list.map(({ id }) => id);
 
-test("the score adds up Jev's probabilities, not only its top labels", () => {
-  const matches = rank(answers, [
-    { id: "bald", tags: { ...twin, hair: "bald" } },
-    { id: "long", tags: { ...twin, hair: "long" } },
-    { id: "short", tags: twin },
-  ]);
-  expect(matches.map(({ id, score }) => [id, score])).toEqual([
-    ["short", expect.closeTo(twinScore)],
-    ["long", expect.closeTo(twinScore - 22 * 0.2)],
-    ["bald", expect.closeTo(twinScore - 22 * 0.6)],
-  ]);
+test("traits are compared by how much their probabilities share", () => {
+  expect(alike(person, sprite("same"))).toBe(100);
+  // Hair counts 14 of 100, and the two share 0.6 of it.
+  expect(alike(person, sprite("a", { hair: { short: 0.6, long: 0.4 } }))).toBeCloseTo(100 - 14 * 0.4);
+  expect(alike({ ...person, hair: { short: 0.5, long: 0.5 } }, sprite("a", { hair: { short: 0.6, long: 0.4 } }))).toBeCloseTo(
+    100 - 14 * 0.1,
+  );
 });
 
-test("the wrong pose costs as much as the wrong hat", () => {
-  const sure: Answers = { ...answers, hat: { cap: 1 }, pose: { "arm out": 1 } };
-  const [hat, pose] = rank(sure, [
-    { id: "hat", tags: { ...twin, hat: "none" } },
-    { id: "pose", tags: { ...twin, pose: "arms folded" } },
-  ]);
-  expect(hat.score).toBeCloseTo(pose.score);
+test("a mirrored pose is the same pose", () => {
+  expect(alike(person, sprite("mirrored", { leftArm: { down: 1 }, rightArm: { raised: 1 } }))).toBe(100);
+  expect(alike(person, sprite("both down", { leftArm: { down: 1 } }))).toBeCloseTo(100 - 6);
 });
 
-test("a photo of one person never gets a sprite of two, even with nothing else to show", () => {
-  const pair = { id: "pair", tags: { ...twin, people: "2" } };
-  expect(ids(rank(answers, [pair, { id: "one", tags: { ...twin, hair: "bald" } }]))).toEqual(["one"]);
-  expect(rank(answers, [pair])).toEqual([]);
+test("what the photo doesn't show doesn't count, but what a sprite lacks does", () => {
+  const portrait: Traits = { ...person, stance: { "not visible": 1 }, bottomColour: { "not visible": 1 } };
+  expect(alike(portrait, sprite("kneeling", { stance: { kneeling: 1 }, bottomColour: { red: 1 } }))).toBe(100);
+  expect(alike(person, sprite("no legs", { stance: { "not visible": 1 } }))).toBeCloseTo(90);
+});
+
+test("Jev's picks set the order, and the traits decide among sprites it hardly considered", () => {
+  const all = [
+    sprite("unlikely", { hair: { bald: 1 } }),
+    sprite("picked", { hair: { bald: 1 }, hat: { none: 1 } }),
+    sprite("alike"),
+    sprite("second", { hat: { none: 1 } }),
+  ];
+  // 0.019 is under the 0.02 where a pick stops meaning anything.
+  const picks = { picked: 0.7, second: 0.2, unlikely: 0.019, alike: 0 };
+  expect(ids(rank(person, picks, all))).toEqual(["picked", "second", "alike", "unlikely"]);
+});
+
+test("one person never gets a sprite of two, however sure Jev is", () => {
+  const pair = sprite("pair", {}, { people: "2" });
+  const all = [pair, sprite("one", { hair: { bald: 1 } })];
+  expect(ids(rank(person, { pair: 1 }, all))).toEqual(["one"]);
+  expect(ids(shortlist(person, all))).toEqual(["one"]);
 });
 
 test.each(["2", "more"])("a photo of %s people gets the sprites of two first", (people) => {
-  const matches = rank({ ...answers, people: { "1": 0.3, [people]: 0.7 } }, [
-    { id: "one", tags: twin },
-    { id: "pair", tags: { ...twin, hair: "bald", people: "2" } },
+  const all = [sprite("one"), sprite("pair", { hair: { bald: 1 } }, { people: "2" })];
+  const photo = { ...person, people: { "1": 0.3, [people]: 0.7 } };
+  expect(ids(rank(photo, { one: 1 }, all))).toEqual(["pair", "one"]);
+  expect(ids(shortlist(photo, all))).toEqual(["pair", "one"]);
+});
+
+test("a large prop counts against a sprite unless the photo has one too", () => {
+  const all = [sprite("guitar", {}, { extras: "large prop" }), sprite("plain", { gloves: { yes: 1 } })];
+  const picks = { guitar: 0.5, plain: 0.3 };
+  expect(rank(person, picks, all)).toMatchObject([
+    { id: "plain", pick: 0.3 },
+    { id: "guitar", pick: 0.25, alike: 80 },
   ]);
-  expect(ids(matches)).toEqual(["pair", "one"]);
+  const withGuitar = { ...person, extras: { "large prop": 1 } };
+  expect(rank(withGuitar, picks, all)).toMatchObject([{ id: "guitar", pick: 0.5, alike: 100 }, { id: "plain" }]);
 });
 
-test("a vehicle or large prop costs 20 points, less the likelier the photo has one too", () => {
-  const [plain, guitar, bike] = rank(answers, [
-    { id: "bike", tags: { ...twin, extras: "vehicle" } },
-    { id: "guitar", tags: { ...twin, extras: "large prop" } },
-    { id: "plain", tags: twin },
-  ]);
-  expect([plain.id, plain.score]).toEqual(["plain", expect.closeTo(twinScore)]);
-  expect([guitar.id, guitar.score]).toEqual(["guitar", expect.closeTo(twinScore - 20 * 0.75)]);
-  expect([bike.id, bike.score]).toEqual(["bike", expect.closeTo(twinScore - 20)]);
+test("only the best pose of a character stays, before the shortlist is cut too", () => {
+  const poses = Array.from({ length: 20 }, (_, i) => sprite(`pose ${i}`, {}, { character: "same" }));
+  const others = Array.from({ length: 16 }, (_, i) => sprite(`other ${i}`, { hair: { bald: 1 } }));
+  expect(ids(rank(person, { "pose 7": 0.6, "pose 3": 0.3 }, poses))).toEqual(["pose 7"]);
+  expect(ids(shortlist(person, [...poses, ...others]))).toEqual(["pose 0", ...ids(others.slice(0, 14))]);
 });
 
-test("reasons name only what both share, and what they have before what they lack", () => {
-  const [match] = rank(answers, [{ id: "a", tags: { ...twin, hair: "long" } }]);
-  // The pose is Jev's best answer at 0.45, and still counts as matched.
-  expect(match.reasons).toEqual(["Cap", "Glasses", "Average build", "Arm out", "No beard"]);
+test("reasons name only what both share, what they have before what they lack", () => {
+  const [match] = rank(person, {}, [sprite("a", { hair: { long: 1 }, topColour: { red: 1 } })]);
+  expect(match.reasons).toEqual(["Cap", "Glasses", "Arm raised", "Arm down", "Grey bottoms", "No beard"]);
 });
 
-test("ties keep the order of the tag table", () => {
-  expect(ids(rank(answers, ["b", "a", "c"].map((id) => ({ id, tags: twin }))))).toEqual(["b", "a", "c"]);
-});
-
-test("reads every trainer from the tag table, and every tag is one Jev can answer", () => {
-  const all = new Map(trainers().map(({ id, tags }) => [id, tags]));
-  expect(all.size).toBe(101);
-  expect(all.get("9.3")).toEqual({
-    hair: "short",
-    hat: "cap",
-    glasses: "no",
-    beard: "no",
-    build: "average",
-    pose: "arms at sides",
-    people: "1",
-    extras: "none",
-  });
-  // Left out for its pose, and left out for being a child, which isn't one.
-  expect(all.get("0.7")?.pose).toBe("crouching, kneeling or sitting");
-  expect(all.get("0.2")).toMatchObject({ build: "child", pose: "action pose or wide stance" });
-  expect([...all].filter(([, { people }]) => people === "2").map(([id]) => id).sort()).toEqual(
-    ["2.0", "8.0", "8.4", "9.1", "9.2"],
-  );
-  for (const [id, tags] of all)
-    for (const trait of ["hair", "hat", "build", "pose", "people", "extras"] as const)
-      expect(Object.keys(QUESTIONS[trait].criteria), `${id} ${trait}`).toContain(tags[trait]);
+test("every sprite has an answer to every question, and the marks by eye", () => {
+  const all = sprites();
+  expect(all).toHaveLength(101);
+  for (const { id, traits } of all)
+    for (const trait of Object.keys(QUESTIONS) as (keyof Traits)[]) {
+      const values = Object.values(traits[trait]);
+      expect(values.reduce((sum, p) => sum + p, 0), `${id} ${trait}`).toBeCloseTo(1, 1);
+    }
+  const marked = (test: (sprite: Sprite) => boolean) => ids(all.filter(test)).sort();
+  expect(marked(({ people }) => people === "2")).toEqual(["2.0", "8.0", "8.4", "9.1", "9.2"]);
+  expect(marked(({ character }) => character === "4.5")).toEqual(["4.5", "4.6", "4.7"]);
 });
