@@ -1,24 +1,33 @@
 {
   "steps": [
     { "name": "background", "label": "Remove the background", "about": "The flat color around the figure becomes clear.", "presets": ["light", "full"] },
-    { "name": "grid", "label": "Snap to the drawn grid", "about": "One pixel for each block the model drew, in the block's own color.", "presets": ["light", "full"] },
-    { "name": "shades", "label": "Read the blocks in 64 shades", "about": "Each block takes one of 64 shades of the picture. In a trainer's face, small marks count for more.", "needs": ["grid"], "presets": ["full"] },
-    { "name": "mirror", "label": "Mirror the grid", "about": "Finds the middle of the figure, puts columns in mirrored pairs and makes both pupils the same.", "kinds": ["overworld"], "needs": ["grid"], "presets": ["full"] },
+    { "name": "size", "label": "Size down", "about": "How the raw picture becomes a small one.", "preset": { "raw": "none", "light": "grid", "full": "grid" },
+      "options": [
+        { "name": "none", "label": "None", "about": "Keeps every pixel of the raw picture." },
+        { "name": "grid", "label": "Snap to the drawn grid", "about": "Finds the blocks the model drew and makes one pixel of each." },
+        { "name": "nearest", "label": "Resize, nearest pixel", "about": "Takes the raw pixel in the middle of each cell." },
+        { "name": "average", "label": "Resize, average color", "about": "Mixes all raw pixels of each cell." },
+        { "name": "common", "label": "Resize, most common color", "about": "Takes the color that fills most of each cell." }
+      ],
+      "inside": { "name": "inside", "label": "Fit inside" },
+      "numbers": [{ "name": "rows", "label": "Rows", "trainer": [16, 76, 200], "overworld": [12, 29, 100] }] },
+    { "name": "shades", "label": "Read in 64 shades", "about": "Cuts the picture to 64 shades. With the drawn grid, small marks in a trainer's face count for more.", "presets": ["full"] },
+    { "name": "mirror", "label": "Mirror the grid", "about": "Finds the middle of the figure, puts columns in mirrored pairs and makes both pupils the same.", "kinds": ["overworld"], "needs": ["size=grid"], "presets": ["full"] },
     { "name": "resize", "label": "Resize to fit", "about": "Drops or repeats whole rows and columns until the height is between these rows.", "presets": ["full"],
       "numbers": [
         { "name": "fewest", "label": "Fewest rows", "trainer": [20, 68, 80], "overworld": [16, 26, 32] },
         { "name": "most", "label": "Most rows", "trainer": [20, 78, 80], "overworld": [16, 31, 32] }
       ] },
     { "name": "heads", "label": "Set the head size", "about": "Makes the figure 1.6 to 2.1 heads high, as the references are.", "kinds": ["overworld"], "needs": ["mirror"], "presets": ["full"] },
-    { "name": "ratio", "label": "Fix the proportions", "about": "Drops or repeats columns until width against height is close to the raw picture's.", "needs": ["grid"], "presets": ["full"] },
+    { "name": "ratio", "label": "Fix the proportions", "about": "Drops or repeats columns until width against height is close to the raw picture's.", "presets": ["full"] },
     { "name": "face", "label": "Repair the face", "about": "Paints even pupils, glasses and a mouth, and evens out small differences between the body's halves.", "kinds": ["overworld"], "needs": ["mirror"], "presets": ["full"] },
-    { "name": "merge", "label": "Merge near-identical colors", "about": "Colors closer than this distance become one.", "needs": ["grid"], "presets": ["light"],
+    { "name": "merge", "label": "Merge near-identical colors", "about": "Colors closer than this distance become one.", "presets": ["light"],
       "numbers": [{ "name": "distance", "label": "Distance", "trainer": [1, 16, 100], "overworld": [1, 16, 100] }] },
-    { "name": "ladder", "label": "Shade ladder", "about": "Moves the shades of each material to fixed steps of brightness.", "needs": ["grid"], "presets": ["full"] },
-    { "name": "skin", "label": "Skin shades", "about": "Moves leftover shades of the face to the references' skin steps.", "needs": ["grid"], "presets": ["full"] },
-    { "name": "limit", "label": "Limit the colors", "about": "Drops the closest colors until this many are left, on the console's color steps.", "needs": ["grid"], "presets": ["full"],
+    { "name": "ladder", "label": "Shade ladder", "about": "Moves the shades of each material to fixed steps of brightness.", "presets": ["full"] },
+    { "name": "skin", "label": "Skin shades", "about": "Moves leftover shades of the face to the references' skin steps.", "presets": ["full"] },
+    { "name": "limit", "label": "Limit the colors", "about": "Drops the closest colors until this many are left, on the console's color steps.", "presets": ["full"],
       "numbers": [{ "name": "colors", "label": "Colors", "trainer": [2, 15, 64], "overworld": [2, 15, 64] }] },
-    { "name": "outline", "label": "Black outline", "about": "Paints every pixel on the outer edge black.", "needs": ["grid"], "presets": ["full"] },
-    { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "needs": ["grid"], "presets": ["full"] }
+    { "name": "outline", "label": "Black outline", "about": "Paints every pixel on the outer edge black.", "presets": ["full"] },
+    { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "presets": ["full"] }
   ]
 }

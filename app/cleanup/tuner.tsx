@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, stepsOf } from "@/lib/cleanup-steps";
+import { hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
 const TALL = 560; // screen pixels the larger of the two figures may take
 const WIDE = 260;
+const CANVAS: Record<Mode, string> = { trainer: "80 x 80", overworld: "32 x 32" };
 const src = (picture: RawPicture) => `/api/cleanup?picture=${encodeURIComponent(picture.id)}`;
 
 /** Pick a raw picture, switch the cleanup's steps, see the sprite. */
@@ -123,36 +124,12 @@ function Switches({ kind, settings, change, picture }: {
         <span aria-live="polite">{now ? "" : "Custom"}</span>
       </div>
       <ol className={styles.steps}>
-        {stepsOf(kind).map((step) => {
-          const needed = missing(step, settings, kind);
-          return (
-            <li key={step.name} data-off={!!needed}>
-              <label>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={!!settings[step.name]}
-                  onChange={(event) => change({ ...settings, [step.name]: event.target.checked })}
-                />
-                {step.label}
-              </label>
-              <p>{needed ? `Does nothing until "${needed.label}" is on.` : step.about}</p>
-              {step.numbers && settings[step.name] && !needed ? (
-                <div className={styles.numbers}>
-                  {step.numbers.map((number) => (
-                    <NumberBox
-                      key={`${kind} ${number.name}`}
-                      label={number.label}
-                      range={number[kind]}
-                      value={settings[number.name] as number}
-                      change={(value) => change({ ...settings, [number.name]: value })}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
+        {stepsOf(kind).map((step) => (
+          <Fragment key={step.name}>
+            <SwitchedStep step={step} kind={kind} settings={settings} change={change} />
+            {step.name === "background" ? <SizeStep kind={kind} settings={settings} change={change} /> : null}
+          </Fragment>
+        ))}
       </ol>
       <button
         type="button"
@@ -161,6 +138,68 @@ function Switches({ kind, settings, change, picture }: {
         {copied === line ? "Copied" : "Copy settings"}
       </button>
     </section>
+  );
+}
+
+type StepProps = { kind: Mode; settings: Settings; change: (settings: Settings) => void };
+
+function SwitchedStep({ step, kind, settings, change }: StepProps & { step: Step }) {
+  const needed = missing(step, settings, kind);
+  const thin = settings.size === "none" && (step.name === "outline" || step.name === "lit");
+  return (
+    <li data-off={!!needed}>
+      <label>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={!!settings[step.name]}
+          onChange={(event) => change({ ...settings, [step.name]: event.target.checked })}
+        />
+        {step.label}
+      </label>
+      <p>{needed ? `Does nothing without "${needed}".` : step.about}{thin ? " At full size that is one raw pixel, too thin to see." : null}</p>
+      {step.numbers && settings[step.name] && !needed ? (
+        <div className={styles.numbers}>
+          {step.numbers.map((number) => (
+            <NumberBox
+              key={`${kind} ${number.name}`}
+              label={number.label}
+              range={number[kind]}
+              value={settings[number.name] as number}
+              change={(value) => change({ ...settings, [number.name]: value })}
+            />
+          ))}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function SizeStep({ kind, settings, change }: StepProps) {
+  const [rows] = SIZE.numbers;
+  return (
+    <li>
+      <label className={styles.size}>
+        {SIZE.label}
+        <select value={settings.size as string} onChange={(event) => change({ ...settings, size: event.target.value })}>
+          {SIZE.options.map(({ name, label }) => (
+            <option key={name} value={name}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <p>{SIZE.options.find(({ name }) => name === settings.size)!.about}</p>
+      {hasTarget(settings) ? (
+        <div className={styles.numbers}>
+          <label>
+            <input type="checkbox" checked={!!settings.inside} onChange={(event) => change({ ...settings, inside: event.target.checked })} />
+            {SIZE.inside.label} {CANVAS[kind]}
+          </label>
+          {settings.inside ? null : (
+            <NumberBox key={kind} label={rows.label} range={rows[kind]} value={settings.rows as number} change={(value) => change({ ...settings, rows: value })} />
+          )}
+        </div>
+      ) : null}
+    </li>
   );
 }
 
@@ -265,7 +304,7 @@ function Compare({ picture, result, busy }: { picture: RawPicture; result: Clean
       </div>
       <dl className={styles.facts}>
         <dt>Size</dt>
-        <dd>{columns} x {rows} pixels{result.fits ? "" : `, too large for ${picture.kind === "trainer" ? "80 x 80" : "32 x 32"}`}</dd>
+        <dd>{columns} x {rows} pixels{result.fits ? "" : `, too large for ${CANVAS[picture.kind]}`}</dd>
         <dt>Colors</dt>
         <dd>{result.colors.toLocaleString("en-US")}</dd>
         <dt>Passes</dt>

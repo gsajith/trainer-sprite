@@ -241,12 +241,12 @@ def snap_freely(rgb, mask):
     return read_blocks(rgb, mask, *free_lines(rgb, mask), rarity=RARITY)
 
 
-def centre(low, high):
+def centre(low, high, rim=0.2):
     """The middle 60% of a block: its rim is blended with its neighbours."""
-    return slice(max(0, int(low + 0.2 * (high - low))), int(np.ceil(high - 0.2 * (high - low))))
+    return slice(max(0, int(low + rim * (high - low))), int(np.ceil(high - rim * (high - low))))
 
 
-def own_colors(rgb, mask, rows, columns):
+def own_colors(rgb, mask, rows, columns, rim=0.2):
     """The model's own color of each block between these lines, clear where the figure covers half of it or less.
 
     That is the mean of the largest group of like pixels in the middle of the block, so a fine
@@ -254,7 +254,7 @@ def own_colors(rgb, mask, rows, columns):
     """
     cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
     for r, c in np.ndindex(cells.shape[:2]):
-        block = centre(*rows[r:r + 2]), centre(*columns[c:c + 2])
+        block = centre(*rows[r:r + 2], rim), centre(*columns[c:c + 2], rim)
         drawn = rgb[block][mask[block]].astype(int)
         if len(drawn) > mask[block].size / 2:
             drawn = drawn[::1 + len(drawn) // ENOUGH]

@@ -16,15 +16,18 @@ test("the presets are found again, and any change to what runs is none of them",
 test("a step waits for the one it needs, and for that one's needs", () => {
   const settings = presetSettings("full", "overworld");
   expect(missing(step("face"), settings, "overworld")).toBeUndefined();
-  expect(missing(step("face"), { ...settings, mirror: false }, "overworld")?.name).toBe("mirror");
-  // The mirror switch is on, but it does nothing without the grid.
-  expect(missing(step("face"), { ...settings, grid: false }, "overworld")?.name).toBe("mirror");
-  expect(inWords({ ...settings, grid: false }, "overworld")).toBe("background, resize fewest=26 most=31");
+  expect(missing(step("face"), { ...settings, mirror: false }, "overworld")).toBe("Mirror the grid");
+  // The mirror switch is on, but it does nothing without the grid. The color steps run on any size.
+  const plain = { ...settings, size: "average" };
+  expect(missing(step("face"), plain, "overworld")).toBe("Mirror the grid");
+  expect(missing(step("mirror"), plain, "overworld")).toBe("Snap to the drawn grid");
+  expect(inWords(plain, "overworld")).toBe("size=average inside, background, shades, resize fewest=26 most=31, ratio, ladder, skin, limit colors=15, outline, lit");
+  expect(inWords({ ...presetSettings("raw", "trainer"), size: "nearest", inside: false }, "trainer")).toBe("size=nearest rows=76");
 });
 
 test("a request may send only a switch for every step and numbers in range", () => {
   const light = presetSettings("light", "trainer");
   expect(readSettings({ ...light, "--out": "/" }, "trainer")).toEqual(light);
-  for (const wrong of [null, "light", {}, { ...light, grid: 1 }, { ...light, distance: 0 }, { ...light, most: 81 }, { ...light, colors: 2.5 }, { ...light, colors: "15" }])
+  for (const wrong of [null, "light", {}, { ...light, outline: 1 }, { ...light, size: "biggest" }, { ...light, inside: "yes" }, { ...light, rows: 5000 }, { ...light, distance: 0 }, { ...light, most: 81 }, { ...light, colors: 2.5 }, { ...light, colors: "15" }])
     expect(readSettings(wrong, "trainer")).toBeNull();
 });

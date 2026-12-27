@@ -10,59 +10,81 @@ export type Step = {
   about: string;
   presets: string[];
   kinds?: Mode[];
+  /** Steps that must be on. "size=grid" is the size step with that choice. */
   needs?: string[];
   numbers?: NumberBox[];
 };
-/** A switch per step and the steps' numbers, by name. */
-export type Settings = Record<string, boolean | number>;
+/** The size step: one of several ways instead of a switch. */
+type SizeStep = { label: string; options: { name: string; label: string; about: string }[]; inside: { label: string }; numbers: [NumberBox]; preset: Record<Preset, string> };
+/** A switch per step, the steps' numbers, the size step's choice, and inside: whether a resize fits the canvas instead of a number of rows. */
+export type Settings = Record<string, boolean | number | string>;
 
 export const PRESETS = { raw: "Raw", light: "Light", full: "Full" };
 export type Preset = keyof typeof PRESETS;
 
 // TypeScript reads a JSON array of numbers as number[], and the lists of names as string[].
-const STEPS = list.steps as unknown as Step[];
+const STEPS = list.steps.filter(({ name }) => name !== "size") as unknown as Step[];
+export const SIZE = list.steps.find(({ name }) => name === "size") as unknown as SizeStep;
 
+/** The steps with a switch. The size step runs right after the background. */
 export const stepsOf = (kind: Mode) => STEPS.filter(({ kinds }) => !kinds || kinds.includes(kind));
+
+/** Whether the size step has a target size: a plain resize, not the grid or none. */
+export const hasTarget = (settings: Settings) => settings.size !== "none" && settings.size !== "grid";
 
 export function presetSettings(preset: Preset, kind: Mode): Settings {
   const steps = stepsOf(kind);
   return Object.fromEntries([
+    ["size", SIZE.preset[preset]],
+    ["inside", true],
+    ["rows", SIZE.numbers[0][kind][1]],
     ...steps.map(({ name, presets }) => [name, presets.includes(preset)]),
     ...steps.flatMap(({ numbers = [] }) => numbers.map((number) => [number.name, number[kind][1]])),
   ]);
 }
 
-/** The first step this one needs that is off, or whose own needs are. */
-export function missing(step: Step, settings: Settings, kind: Mode): Step | undefined {
-  return stepsOf(kind).find((other) => step.needs?.includes(other.name) && (!settings[other.name] || missing(other, settings, kind)));
+/** The label of the first thing this step needs that isn't on, or whose own needs aren't. */
+export function missing(step: Step, settings: Settings, kind: Mode): string | undefined {
+  for (const need of step.needs ?? []) {
+    const [name, value] = need.split("=");
+    if (value) {
+      if (settings[name] !== value) return SIZE.options.find((option) => option.name === value)!.label;
+      continue;
+    }
+    const other = stepsOf(kind).find((one) => one.name === name)!;
+    if (!settings[name] || missing(other, settings, kind)) return other.label;
+  }
 }
 
-/** The switches that do something: on, with what they need on too. */
-const running = (settings: Settings, kind: Mode) => stepsOf(kind).filter((step) => settings[step.name] && !missing(step, settings, kind));
-
 /** The steps that run and their numbers, as one line. Two settings with the same line give the same sprite. */
-export const inWords = (settings: Settings, kind: Mode) =>
-  running(settings, kind)
-    .map(({ name, numbers = [] }) => [name, ...numbers.map((number) => `${number.name}=${settings[number.name]}`)].join(" "))
-    .join(", ") || "no steps";
+export function inWords(settings: Settings, kind: Mode): string {
+  const running = stepsOf(kind)
+    .filter((step) => settings[step.name] && !missing(step, settings, kind))
+    .map(({ name, numbers = [] }) => [name, ...numbers.map((number) => `${number.name}=${settings[number.name]}`)].join(" "));
+  const size = `size=${settings.size}${hasTarget(settings) ? (settings.inside ? " inside" : ` rows=${settings.rows}`) : ""}`;
+  return [size, ...running].join(", ");
+}
 
 export const presetOf = (settings: Settings, kind: Mode) =>
   (Object.keys(PRESETS) as Preset[]).find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
 
-/** What a request sent, when it is a switch for every step and a number in range for every box. */
+/** What a request sent, when it has a value for every step and every number is in range. */
 export function readSettings(sent: unknown, kind: Mode): Settings | null {
   if (typeof sent !== "object" || !sent) return null;
   const given = sent as Record<string, unknown>;
-  const settings: Settings = {};
-  for (const { name, numbers = [] } of stepsOf(kind)) {
-    if (typeof given[name] !== "boolean") return null;
-    settings[name] = given[name];
-    for (const number of numbers) {
-      const value = given[number.name];
-      const [least, , most] = number[kind];
-      if (!Number.isInteger(value) || (value as number) < least || (value as number) > most) return null;
-      settings[number.name] = value as number;
-    }
+  const size = SIZE.options.find(({ name }) => name === given.size)?.name;
+  if (!size || typeof given.inside !== "boolean") return null;
+  const settings: Settings = { size, inside: given.inside };
+  for (const { name } of stepsOf(kind)) {
+    const on = given[name];
+    if (typeof on !== "boolean") return null;
+    settings[name] = on;
+  }
+  for (const number of [...SIZE.numbers, ...stepsOf(kind).flatMap(({ numbers = [] }) => numbers)]) {
+    const value = given[number.name];
+    const [least, , most] = number[kind];
+    if (!Number.isInteger(value) || (value as number) < least || (value as number) > most) return null;
+    settings[number.name] = value as number;
   }
   return settings;
 }

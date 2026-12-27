@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from clean import STEPS, clean, crop, drifting, overworld_figure, preset, trainer_figure, usable
+from clean import STEPS, clean, crop, drifting, overworld_figure, preset, shrink, trainer_figure, usable
 from folders import outside_repo, refuses_repo
 from score import BLACK_SHARE, black_share, matching_pupils, on_ladder, skin_shades
 from shade import INK, edge_sides
@@ -24,7 +24,7 @@ EYES = "eyes"  # marked by eye on a sheet, so never here
 
 def rules(sprite, kind, settings, found):
     """Each rule of score.py: whether the sprite meets it, or None where this can't tell."""
-    small, figure = settings["grid"], crop(sprite)
+    small, figure = settings["size"] != "none", crop(sprite)
     low, high = BLACK_SHARE[kind]
     said = {"height": found["right_height"], "proportions": found["right_ratio"], "15 colors": found["colors"] <= 15,
             "outline": low <= black_share(figure) <= high if small else False, "skin shades": None}
@@ -65,29 +65,38 @@ def self_test():
             raw[40:-40, 40:-40][mask] = figure[mask]
             file = Path(tmp, f"01_model_{kind}_1.png")
             Image.fromarray(raw).save(file)
-            off = {name: False if isinstance(value, bool) else value for name, value in preset("full", kind).items()}
+            off = preset("raw", kind)
 
-            def run(*steps, **numbers):
+            def run(*steps, size="grid", **others):
                 """The sprite with these steps on, and what they need, cut to the figure."""
-                on = set(steps) | {need for step in steps for need in needs[step]}
-                on |= {need for step in on for need in needs[step]}
-                found = make(file, kind, off | dict.fromkeys(on, True) | numbers, Path(tmp, "out"))
+                on = set(steps) | {need for step in steps for need in needs[step] if "=" not in need}
+                found = make(file, kind, off | {"size": size} | dict.fromkeys(on, True) | others, Path(tmp, "out"))
                 assert json.loads(Path(tmp, "out/found.json").read_text()) == json.loads(json.dumps(found))
                 return crop(np.asarray(Image.open(Path(tmp, "out/sprite.png")).convert("RGBA"))), found
 
             colors = lambda sprite: len(np.unique(sprite[sprite[..., 3] > 0], axis=0))
-            untouched, _ = run()
+            untouched, _ = run(size="none")
             assert (untouched[..., :3] == raw).all() and untouched[..., 3].all(), (kind, "no steps, but not the raw picture")
-            cut, _ = run("background")
+            cut, _ = run("background", size="none")
             assert cut.shape[:2] == mask.shape and ((cut[..., 3] > 0) == mask).all(), (kind, "background")
-            whole, _ = run("grid")
+            whole, _ = run()
             assert whole[..., 3].all() and whole.shape[0] > len(cells), (kind, "the grid without the background step")
-            grid, _ = run("background", "grid")
+            grid, _ = run("background")
             # Rows of one plain color leave no line to count.
             assert np.allclose(grid.shape[:2], cells.shape[:2], rtol=0.12), (kind, "grid", grid.shape)
             assert colors(run("background", "shades")[0]) <= 64 < colors(grid), (kind, "shades")
-            for steps in (("background", "resize"), ("background", "grid", "resize")):
-                assert len(run(*steps, fewest=24, most=24)[0]) == 24, (kind, steps)
+            for size in ("none", "grid", "average"):
+                assert len(run("background", "resize", size=size, fewest=24, most=24)[0]) == 24, (kind, size, "resize")
+            side = 80 if kind == "trainer" else 32
+            for size in ("nearest", "average", "common"):
+                small, found = run("background", size=size)
+                assert max(small.shape[:2]) == side and found["fits"] and found["right_ratio"], (kind, size, small.shape)
+                assert run("background", size=size, inside=False, rows=50)[0].shape[0] == 50, (kind, size)
+            # Every color step runs on whatever the size step gives it.
+            steps = [step["name"] for step in STEPS[[step["name"] for step in STEPS].index("merge"):]]
+            for size in ("none", "nearest", "average", "common"):
+                made, found = run("background", "shades", *steps, size=size)
+                assert colors(made) <= 15 and made.shape[:2] == run("background", size=size)[0].shape[:2], (kind, size)
             assert run("background", "ratio")[1]["right_ratio"], (kind, "ratio")
             assert colors(run("background", "merge", distance=30)[0]) < colors(grid), (kind, "merge")
             assert colors(run("background", "limit", colors=6)[0]) <= 6, (kind, "limit")
@@ -112,10 +121,16 @@ def self_test():
                 assert (run("background", "face")[0] != mirrored).any(), "face"
 
             # A step whose need is off is left out, whatever else is on.
-            alone = make(file, kind, off | {"outline": True, "ladder": True, "mirror": True}, Path(tmp, "out"))
+            alone = make(file, kind, off | {"mirror": True, "heads": True, "face": True}, Path(tmp, "out"))
             assert alone["figure"] == [raw.shape[1], raw.shape[0]], alone
-            every = {name: True if isinstance(value, bool) else value for name, value in off.items()}
+            every = {name: True if isinstance(value, bool) else value for name, value in off.items()} | {"size": "grid"}
             assert make(file, kind, every, Path(tmp, "out"))["colors"] <= 15, (kind, "every step")
+
+            # A mark smaller than half a cell tints an average, and leaves the most common color alone.
+            block = np.full((20, 20, 4), 255, np.uint8)
+            block[..., :3] = 200
+            block[8:12, 8:12, :3] = 0
+            assert shrink(block, 1, 1, "average")[0, 0, 0] == 192 and shrink(block, 1, 1, "common")[0, 0, 0] == 200
 
             # The presets are the script's two modes.
             for name, settings in (("light", preset("light", kind)), ("full", None)):

@@ -179,6 +179,17 @@
   margin: 0;
 }
 
+.steps li > .size {
+  flex-wrap: wrap;
+  margin: 0.25rem 0;
+  cursor: default;
+}
+
+.size select {
+  flex: 1;
+  min-width: 0;
+}
+
 .steps p {
   margin: 0 0 0 1.625rem;
   font-size: 0.8125rem;
@@ -202,7 +213,7 @@
   align-items: center;
 }
 
-.numbers input {
+.numbers input[type="number"] {
   width: 4.5rem;
 }
 

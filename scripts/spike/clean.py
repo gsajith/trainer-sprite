@@ -36,11 +36,12 @@ from scipy import ndimage
 from face import CARRIED, find_chin, look, repair
 from folders import outside_repo, refuses_repo
 from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
-from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, read_blocks, reduce, resize, snap, snap_freely, spread, RARITY
+from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, read_blocks, reduce, resize, snap, snap_freely, spread, RARITY, SHADES
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
-MANY = 256  # more colors than this are cut to this many first, or the color steps take minutes
+MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
+TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -65,18 +66,24 @@ STEPS = json.loads(Path(__file__).with_name("steps.json").read_text())["steps"]
 
 
 def preset(name, kind):
-    """The settings of "light" or "full" for this sprite type: a switch per step, and the numbers."""
-    settings = {step["name"]: name in step["presets"] for step in STEPS}
-    for number in (number for step in STEPS for number in step.get("numbers", ())):
-        settings[number["name"]] = number[kind][1]  # least, usual, most
-    return settings
+    """The settings of "raw", "light" or "full" for this sprite type: a value per step, and the numbers."""
+    settings = {}
+    for step in STEPS:
+        settings[step["name"]] = step["preset"][name] if "options" in step else name in step["presets"]
+        settings |= {number["name"]: number[kind][1] for number in step.get("numbers", ())}  # least, usual, most
+    return settings | {"inside": True}
 
 
 def usable(settings, kind):
     """The settings with every step off that isn't for this sprite type or whose needs are off."""
     settings = dict(settings)
+
+    def met(need):
+        name, _, value = need.partition("=")
+        return settings[name] == value if value else settings[name]
+
     for step in STEPS:  # in the order they run, so a need is settled before what needs it
-        if kind not in step.get("kinds", (kind,)) or not all(settings[need] for need in step.get("needs", ())):
+        if kind not in step.get("kinds", (kind,)) or not all(map(met, step.get("needs", ()))):
             settings[step["name"]] = False
     return settings
 
@@ -181,7 +188,7 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
     top, left = ys.min(), xs.min()
     box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
     drawn, lines = np.dstack([rgb[box], mask[box] * np.uint8(255)]), {}
-    if settings["grid"]:
+    if settings["size"] == "grid":
         rows, columns = free_lines(rgb[box], mask[box])
         drawn = (read_blocks(rgb[box], mask[box], rows, columns, rarity=RARITY if kind == "trainer" else 0) if settings["shades"]
                  else own_colors(rgb[box], mask[box], rows, columns))
@@ -190,6 +197,10 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
         rows, columns = (lines[on[0]:on[-1] + 2] for lines, on in zip((rows, columns), used))
         lines = {"rows": (rows + top).tolist(), "columns": (columns + left).tolist()}  # in raw pixels
         drawn = crop(drawn)
+    elif settings["size"] != "none":
+        drawn = shrink(drawn, *target(settings, CANVASES[kind], *drawn.shape[:2]), settings["size"])
+    if settings["shades"] and settings["size"] != "grid":
+        drawn = few_enough(drawn, SHADES)
     canvas, (tall, wide), (height, width) = CANVASES[kind], drawn.shape[:2], mask[box].shape
     rows, widest = tall, math.inf
     if settings["resize"]:
@@ -202,7 +213,7 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
         columns = min(int(np.clip(wide, math.ceil(right * (1 - slack)), max(right * (1 + slack), 1))), widest)
     else:
         columns = max(1, min(round(wide * rows / tall), widest))
-    if settings["grid"]:
+    if settings["size"] != "none":
         small, kept = fit(drawn, rows, columns)
     else:  # hundreds of pixel lines, so every so many are kept
         kept = spread(rows, tall)
@@ -211,13 +222,41 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
                    "ratio_error": round(small.shape[1] / small.shape[0] / (width / height) - 1, 4)}
 
 
+def target(settings, canvas, tall, wide):
+    """Rows and columns of a plain resize, in the raw figure's proportions."""
+    if settings["inside"]:
+        scale = min(canvas.height / tall, canvas.width / wide)
+        return max(1, int(tall * scale + 1e-6)), max(1, int(wide * scale + 1e-6))
+    return settings["rows"], max(1, round(wide * settings["rows"] / tall))
+
+
+def shrink(rgba, rows, columns, how):
+    """The raw figure at this size without looking for its grid. A cell is clear when the figure fills half of it or less."""
+    tall, wide = rgba.shape[:2]
+    if how == "nearest":
+        return rgba[spread(rows, tall)][:, spread(columns, wide)]
+    lines = [np.linspace(0, n, count + 1).round().astype(int) for n, count in ((tall, rows), (wide, columns))]
+    solid = rgba[..., 3] > 0
+    if how == "common":
+        return own_colors(rgba[..., :3], solid, *lines, rim=0)
+
+    def summed(part):
+        return np.add.reduceat(np.add.reduceat(part, lines[0][:-1], axis=0), lines[1][:-1], axis=1)
+
+    filled, out = summed(solid.astype(float)), np.zeros((rows, columns, 4), np.uint8)
+    drawn = filled > summed(np.ones(solid.shape)) / 2
+    out[drawn, :3] = np.round(summed(rgba[..., :3] * solid[..., None].astype(float))[drawn] / filled[drawn][:, None])
+    out[drawn, 3] = 255
+    return out
+
+
 def style(rgba, kind, skin=None, settings=None):
     """The colors and the outline: with the full settings the reference sprites', in at most 15 colors."""
     settings = settings or preset("full", kind)
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
         return rgba
     if settings["merge"]:
-        rgba = merge_near(rgba, settings["distance"])
+        rgba = merge_near(few_enough(rgba, at=TOO_MANY), settings["distance"])
     rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
     face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
@@ -239,13 +278,13 @@ def style(rgba, kind, skin=None, settings=None):
     return fewest_colors(done, settings["colors"])
 
 
-def few_enough(rgba):
-    """At most MANY colors."""
+def few_enough(rgba, colors=MANY, at=None):
+    """At most this many colors, when there are more than that or than at."""
     opaque = rgba[..., 3] > 0
-    if len(np.unique(rgba[opaque][:, :3], axis=0)) <= MANY:
+    if len(np.unique(rgba[opaque][:, :3], axis=0)) <= (at or colors):
         return rgba
     out = rgba.copy()
-    read = Image.fromarray(rgba[opaque][None, :, :3]).quantize(MANY, method=Image.Quantize.MEDIANCUT, kmeans=2, dither=Image.Dither.NONE)
+    read = Image.fromarray(rgba[opaque][None, :, :3]).quantize(colors, method=Image.Quantize.MEDIANCUT, kmeans=2, dither=Image.Dither.NONE)
     out[opaque, :3] = np.asarray(read.convert("RGB"))[0]
     return out
 
@@ -715,8 +754,12 @@ if __name__ == "__main__":
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
     p.add_argument("--light", action="store_true", help="start from the light steps, not the full ones")
+    p.add_argument("--inside", action=argparse.BooleanOptionalAction, help="for --size: the largest that fits the canvas, not --rows")
     for step in STEPS:
-        p.add_argument(f"--{step['name']}", action=argparse.BooleanOptionalAction, help=step["about"].replace("%", "%%"))
+        if "options" in step:
+            p.add_argument(f"--{step['name']}", choices=[option["name"] for option in step["options"]], help=step["about"])
+        else:
+            p.add_argument(f"--{step['name']}", action=argparse.BooleanOptionalAction, help=step["about"].replace("%", "%%"))
         for number in step.get("numbers", ()):
             p.add_argument(f"--{number['name']}", type=int, help=f"for --{step['name']}")
     p.add_argument("--self-test", action="store_true")
