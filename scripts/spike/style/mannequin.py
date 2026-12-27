@@ -146,9 +146,13 @@ def strays(figure):
     return [(int(x), int(y)) for y, x in zip(*np.where((figure[..., 3] > 0) & (alike == 0)))]
 
 
-def heads_high(figure, pick):
-    """Measured on the drawing: the jaw line's lowest row is the row under the chin."""
-    return len(figure) / max(y for _, y in pick["lines"][0])
+def heads_high(kind, figure, pick):
+    """Measured on the drawing: down the middle of the jaw, the first line ends the head."""
+    jaw = pick["lines"][0]
+    low = [x for x, y in jaw if y == max(y for _, y in jaw)]
+    first = len(figure) // 6  # below the outline of the hair
+    is_line = figure[first:, sum(low) // len(low), 0] <= GREYS[kind][3]
+    return len(figure) / (first + is_line.argmax())
 
 
 def problems(kind, sprite, chin, pick, canvas):
@@ -164,8 +168,8 @@ def problems(kind, sprite, chin, pick, canvas):
         found.append("more than one piece")
     if lone := strays(figure):
         found.append(f"stray pixels at {lone}")
-    if abs(heads_high(figure, pick) - len(sprite) / (chin + 1)) > 0.15:
-        found.append(f"{heads_high(figure, pick):.2f} heads high, source is {len(sprite) / (chin + 1):.2f}")
+    if abs(heads_high(kind, figure, pick) - len(sprite) / (chin + 1)) > 0.15:
+        found.append(f"{heads_high(kind, figure, pick):.2f} heads high, source is {len(sprite) / (chin + 1):.2f}")
     if len(runs((figure[-4 if kind == "trainer" else -1:, :, 3] > 0).any(axis=0))) != 2:
         found.append("not two feet")
     if not all(figure[y, x, 3] for x, y in pick["hands"]):
@@ -194,20 +198,25 @@ def sheet(kind, rows):
 
 def self_test():
     """A drawn figure holding a red ball goes through both treatments, then each pass rule is broken."""
-    from selftest import PERSON, SHIRT, draw as drawn
+    from selftest import NECK, PERSON, SHIRT, SKIN, BLACK as INK, draw as drawn
     person = drawn(PERSON)
     person[19, 9] = SHIRT  # a light fleck in the fold, which has to go
+    person[0, person[0, :, 3] > 0] = NECK  # a colored outline on top, black elsewhere
+    person[19, [5, 12]] = INK
     ball = np.pad(person, ((0, 0), (0, 4), (0, 0)))
-    ball[17:20, 18:22] = (200, 50, 50, 255)
+    ball[17:21, 18:22] = ball[[17, 20], 17] = (200, 50, 50, 255)
+    ball[18:20, 17] = SKIN  # where the ball hides the hand's outline
     lines = [[[4, 14], [13, 14]], [[4, 17], [4, 18]], [[13, 17], [13, 18]]]
-    small = {"lines": lines, "erase": [[18, 17, 21, 19]], "blank": [[3, 9, 14, 13]], "hands": [[1, 18], [16, 18]]}
+    small = {"lines": lines, "erase": [[18, 17, 21, 20], [17, 17, 17, 17], [17, 20, 17, 20]],
+             "blank": [[3, 9, 14, 13]], "hands": [[1, 18], [16, 18]]}
     # Three times the size, the same figure fits the trainer canvas.
     grow = lambda points: [[3 * v + 1 for v in p] for p in points]
-    big = {"lines": [grow(line) for line in lines], "erase": [[54, 51, 65, 59]], "blank": [[9, 27, 44, 41]],
-           "hands": grow(small["hands"]), "pupils": [[19, 32], [19, 33], [34, 32], [34, 33]], "mouth": [[26, 38], [27, 38]]}
+    big = {"lines": [grow(line) for line in lines], "erase": [[54, 51, 65, 62], [51, 51, 53, 53], [51, 60, 53, 62]],
+           "blank": [[9, 27, 44, 41]], "hands": grow(small["hands"]), "pupils": [[19, 32], [19, 33], [34, 32], [34, 33]], "mouth": [[26, 38], [27, 38]]}
     for kind, sprite, held, chin, pick in (
             ("overworld", person, ball, 13, small),
             ("trainer", person.repeat(3, 0).repeat(3, 1), ball.repeat(3, 0).repeat(3, 1), 41, big)):
+        held[len(held) // 4, 0] = NECK  # alone among black, so it has to turn black
         light, middle, dark, line, black = GREYS[kind]
         cut = held.shape[1] - sprite.shape[1]
         plain, shaded = (draw(kind, held, chin, pick, how) for how in (False, True))
@@ -216,7 +225,13 @@ def self_test():
         assert (plain[..., 3] == sprite[..., 3]).all(), "the outline moved"
         assert set(np.unique(plain[plain[..., 3] > 0][:, 0])) <= {light, line, black}
         assert set(np.unique(shaded[shaded[..., 3] > 0][:, 0])) == {light, middle, dark, line, black}
+        edge, split = edges(sprite)[1], strokes(sprite.shape[:2], pick["lines"])
+        outline = np.where(sprite[..., :3].max(axis=-1) <= BLACK, black, line)
+        assert (plain[..., 0] == outline)[edge].all(), "the outline changed shade or is missing where the ball was"
         pupils, mouth = marks_of(kind, sprite, chin, pick)
+        face = boxes(sprite.shape[:2], pick["blank"]) & (sprite[..., 3] > 0) & ~edge & ~split
+        face[tuple(np.array(pupils + mouth).T[::-1])] = False
+        assert (shaded[..., 0] == light)[face].all(), "the shaded face isn't blank"
         assert all(shaded[y, x, 0] == black and plain[y, x, 0] == light for x, y in pupils)
         assert all(shaded[y, x, 0] == dark and plain[y, x, 0] == light for x, y in mouth)
         for figure in (plain, shaded):
@@ -254,12 +269,13 @@ def main(examples, out):
             h, w = sprite.shape[:2]
             tiles = [(f"{n} source, {pick['build']}", f"{h / (chin + 1):.2f} heads high, {w}x{h}", on_canvas(kind, sprite))]
             for letter, name in (("A", "plain"), ("B", "shaded")):
-                canvas = on_canvas(kind, draw(kind, sprite, chin, pick, letter == "B"))
+                figure = draw(kind, sprite, chin, pick, letter == "B")
+                canvas = on_canvas(kind, figure)
                 found = problems(kind, sprite, chin, pick, canvas)
                 ok &= not found
                 print(f"{kind} {n}{letter}: {'; '.join(found) or 'ok'}")
                 picture(canvas, 1).save(out / f"{kind}-{n}{letter}.png")
-                tiles.append((f"{n}{letter} {name}", f"{heads_high(sprite, pick):.2f} heads high", canvas))
+                tiles.append((f"{n}{letter} {name}", f"{heads_high(kind, figure, pick):.2f} heads high", canvas))
             rows.append(tiles)
         sheet(kind, rows).save(out / f"options-{kind}.png")
     return ok
