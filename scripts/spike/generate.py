@@ -14,7 +14,7 @@
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
 successful line is skipped, so a stopped run can be started again without paying twice.
 """
-import argparse, base64, io, json, math, os, re, tempfile, threading, time
+import argparse, base64, io, json, math, os, re, struct, tempfile, threading, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -173,10 +173,8 @@ def image_call(model, prompt, photo, sheet):
 def picture_in(data):
     """The returned picture, or None for a reply without one we can read."""
     try:
-        im = Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"])))
-        im.load()
-        return im
-    except (KeyError, IndexError, TypeError, ValueError, OSError):
+        return Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"]))).convert("RGB")
+    except Exception:  # Pillow raises many types on bad files, and this paid call must still be logged
         return None
 
 
@@ -190,14 +188,15 @@ def run_job(job):
         return
     status, data, seconds = image_call(model, prompt, photo, sheet)
     im = picture_in(data)
-    if im:
-        im.save(args.out / "raw" / f"{name}_{model.split('/')[1]}_{kind}_{n}.png")
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
     record({"photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION}",
             "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
             "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
             "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
             "error": "" if im else shape[:600]})
+    # Logged first, so a failed save can't hide what the call cost.
+    if im:
+        im.save(args.out / "raw" / f"{name}_{model.split('/')[1]}_{kind}_{n}.png")
 
 
 def run():
@@ -235,6 +234,9 @@ def self_test():
     buf = io.BytesIO()
     Image.new("RGB", (8, 8)).save(buf, "PNG")
     picture = base64.b64encode(buf.getvalue()).decode()
+    # The same picture with a header that claims 30000x30000, which Pillow refuses to open.
+    size = b"IHDR" + struct.pack(">II", 30000, 30000) + buf.getvalue()[24:29]
+    huge = buf.getvalue()[:12] + size + struct.pack(">I", zlib.crc32(size)) + buf.getvalue()[33:]
     reply = {"cost": "real", "picture": picture}
 
     def post(path, body):
@@ -268,7 +270,8 @@ def self_test():
         # 144 calls would cost $7.68. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
-        for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"}]):
+        for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
+                                 {"picture": base64.b64encode(huge).decode()}]):
             reply.update({"cost": "real", "picture": picture} | bad)
             sent.clear()
             args.out = Path(tmp) / f"big-{i}"

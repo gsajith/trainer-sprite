@@ -24,10 +24,10 @@ The same four photos, two sprite types and two tries, prompts `v2`, 1024x1024. E
 
 | Model | Cost per image | Change from photo only | Passed | Cost per passing sprite | Median seconds |
 | --- | --- | --- | --- | --- | --- |
-| `meta/muse-image-2.0` | $0.0100 | none | 13 of 16 | $0.012 | 6.0 |
-| `bytedance/seedream-5.5` | $0.0360 | +$0.0080 | 16 of 16 | $0.036 | 24.4 |
+| `meta/muse-image-2.0` | $0.0100 | none | 12 of 16 | $0.013 | 6.0 |
+| `bytedance/seedream-5.5` | $0.0360 | +$0.0080 | 14 of 16 | $0.041 | 24.4 |
 | `openai/gpt-image-2.6-flare`, medium quality | $0.0620 | +$0.0097 | 16 of 16 | $0.062 | 6.6 |
 
 Muse charges a flat price per image. GPT Image bills input pictures as tokens, so the sheet explains most of its rise. Seedream's listed price also went up between the two runs, so we can't say the sheet caused its rise.
 
-"Passed" is the rule in issue #32: background removed, height within limits, at most 15 colors, and one whole person facing the viewer. It is not the "usable" rule above, so the two counts don't compare.
+"Passed" is the rule in issue #32: background removed, height within limits, at most 15 colors, and one whole person facing the viewer with both eyes or lenses showing. Three of the six failures are eyes that the cleanup erased. It is not the "usable" rule above, so the two counts don't compare.
