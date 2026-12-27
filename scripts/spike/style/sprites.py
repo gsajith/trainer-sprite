@@ -1,7 +1,8 @@
 """Cut the reference sheets into sprites and find each one's chin.
 
 A sprite is an RGBA array cropped to its figure, so row 0 is the top of the hair or hat. Ids are
-"row.column" of the sprite's cell on its sheet. The chin is the last row of the face.
+"row.column" of the sprite's cell on its sheet. The chin is the last row of the face, as
+../chin.md defines it.
 """
 import json
 from pathlib import Path
