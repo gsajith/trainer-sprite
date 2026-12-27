@@ -1,0 +1,30 @@
+.sprites {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+  gap: 1rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprites a {
+  display: block;
+  width: fit-content;
+}
+
+.sprites a:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+/* Twice its own size, so that each pixel stays square. */
+.sprites img {
+  display: block;
+  width: 160px;
+  height: 160px;
+  image-rendering: pixelated;
+}
+
+.delete {
+  margin-top: 3rem;
+}

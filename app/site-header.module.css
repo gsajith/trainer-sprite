@@ -11,13 +11,6 @@
   font-size: 0.875rem;
 }
 
-.email {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .action {
   display: inline-flex;
   align-items: center;
@@ -29,6 +22,15 @@
   background: none;
   border: 0;
   cursor: pointer;
+}
+
+.email {
+  display: block;
+  min-width: 0;
+  line-height: 2.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action:focus-visible {

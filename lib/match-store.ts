@@ -5,23 +5,42 @@ import { SafeError } from "./safe-error";
 /** Runs one statement and returns its rows. */
 export type Query = (text: string, values: unknown[]) => Promise<Record<string, unknown>[]>;
 
+/** A statement and its values. */
+export type Statement = [text: string, values: unknown[]];
+type Together = (statements: Statement[]) => Promise<unknown>;
+
 export type Limit = { name: string; most: number; hours: number };
 
-// Tests put an in-process database here.
-let query: Query | undefined;
-export function setQuery(q: Query) {
-  query = q;
+let database: { query: Query; together: Together } | undefined;
+
+// Tests put an in-process database here. It has one connection, so a transaction can go through it statement by statement.
+export function setQuery(query: Query) {
+  const together: Together = async (statements) => {
+    await query("begin", []);
+    try {
+      for (const statement of statements) await query(...statement);
+      await query("commit", []);
+    } catch (error) {
+      await query("rollback", []);
+      throw error;
+    }
+  };
+  database = { query, together };
   enlarged = undefined;
 }
 
-/** Runs one statement in the database. */
-export function run(text: string, values: unknown[]) {
-  query ??= (() => {
+function connected() {
+  return (database ??= (() => {
     const sql = neon(process.env.DATABASE_URL!);
-    return (t, v) => sql.query(t, v);
-  })();
-  return query(text, values);
+    return { query: (text, values) => sql.query(text, values), together: (statements) => sql.transaction(statements.map(([text, values]) => sql.query(text, values))) };
+  })());
 }
+
+/** Runs one statement in the database. */
+export const run: Query = (text, values) => connected().query(text, values);
+
+/** Runs statements in one transaction, so either all of them count or none. Each one sees what others saved before it began. */
+export const runTogether: Together = (statements) => connected().together(statements);
 
 /** Uses one of a limit. False, and nothing used, when none are left in the window. */
 export async function take({ name, most, hours }: Limit, who = "everyone"): Promise<boolean> {

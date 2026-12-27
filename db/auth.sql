@@ -54,3 +54,8 @@ create table if not exists verifications (
   "updatedAt" timestamptz not null default now()
 );
 create index if not exists verifications_identifier_idx on verifications (identifier);
+
+-- Whose sprite a run makes: the member who was signed in at its start, null for a guest. An emptied run forgets it.
+-- Without "on delete", the database refuses to delete a member whose runs weren't emptied first (lib/account.ts).
+alter table sprite_runs add column if not exists made_by text references members (id);
+create index if not exists sprite_runs_made_by on sprite_runs (made_by);

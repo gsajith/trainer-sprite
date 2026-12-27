@@ -73,9 +73,9 @@ export function SignOut({ email }: { email: string }) {
   return (
     <>
       <span role="alert">{state === "failed" ? "Signing out didn't work. Try again." : null}</span>
-      <span className={styles.email} title={email}>
+      <Link href="/account" className={`${styles.action} ${styles.email}`} title={email}>
         {email}
-      </span>
+      </Link>
       <button type="button" className={styles.action} disabled={state === "leaving"} onClick={signOut}>
         Sign out
       </button>

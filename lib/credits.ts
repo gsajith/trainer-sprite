@@ -54,12 +54,12 @@ export async function takePackBack(payment: string | Stripe.PaymentIntent | null
   for (const checkout of data) await savePack(checkout, true);
 }
 
-/** Stripe can report a refund before the purchase, or either one again, so the order and the count don't matter. A deleted member, or one from another database, gets nothing. */
+/** Stripe can report a refund before the purchase, or either one again, so the order and the count don't matter. A deleted member, or one from another database, gets nothing. The lock makes it wait for an account that is being deleted, instead of failing on it. */
 async function savePack({ id, client_reference_id, metadata }: Stripe.Checkout.Session, refunded: boolean) {
   if (metadata?.site !== SITE) return;
   await run(
     `insert into credit_purchases as p (checkout_session, member_id, credits, refunded)
-     select $1, id, $3, case when $4::boolean then now() end from members where id = $2
+     select $1, id, $3, case when $4::boolean then now() end from members where id = $2 for key share
      on conflict (checkout_session) do update set refunded = coalesce(p.refunded, excluded.refunded)`,
     [id, client_reference_id, Number(metadata.credits), refunded],
   );
