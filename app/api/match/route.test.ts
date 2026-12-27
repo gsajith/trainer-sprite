@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { unlock } from "@/app/match/actions";
@@ -64,6 +66,7 @@ beforeEach(async () => {
   vi.stubEnv("TYPESAFE_API_KEY", KEY);
   vi.stubEnv("MATCH_ACCESS_CODE", "open-sesame");
   vi.stubEnv("DATABASE_URL", "postgres://unused");
+  vi.stubEnv("SPRITE_FOLDER", "");
   vi.stubGlobal("fetch", jev);
   jev.mockReset().mockImplementation(async (_, init) => answered(init));
   consoleError.mockClear();
@@ -98,6 +101,21 @@ test("Jev answers about the photo alone, then picks from a shortlist without pai
   expect(Object.keys(short.assets)).toHaveLength(16);
   for (const { id } of ALL.filter(({ people }) => people !== "1"))
     expect(short.questions.pick.criteria).not.toHaveProperty([id]);
+});
+
+test("mannequins come along only while the local test flow is on", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "sprites-"));
+  mkdirSync(join(folder, "style/mannequins-all/kept"), { recursive: true });
+  writeFileSync(join(folder, "style/mannequins-all/kept/9.3.png"), "grey");
+  vi.stubEnv("SPRITE_FOLDER", folder);
+  const reply = await (await send()).json();
+  expect(reply.matches[0].mannequin).toBe(`data:image/png;base64,${Buffer.from("grey").toString("base64")}`);
+  expect(reply.testFlow).toMatchObject({ earlier: [], spentToday: 0 });
+
+  vi.stubEnv("NODE_ENV", "production");
+  const live = await (await send()).json();
+  expect(Object.keys(live)).toEqual(["matches"]);
+  expect(live.matches[0]).not.toHaveProperty("mannequin");
 });
 
 test("only kept sprites are picked from, and with none nothing is paid for", async () => {
