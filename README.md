@@ -42,7 +42,9 @@ With `SPRITE_FOLDER` set, the page goes on to generate a sprite from the photo a
 SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
 ```
 
-The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
+The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. Pictures cost at most $2.00 a day. To change that for one day, write the dollars to `generated/calls/2026-01-31/limit.json`, with that day's date. It takes up to 10. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
+
+A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. `scripts/spike/ways.json` lists this and three older ways that start from the matched mannequin, and the page has a switch for them. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
 
 ### Tuning the cleanup, on the dev server only
 
@@ -84,7 +86,8 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 | `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
 | `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
-| `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a model. Use a throwaway sprite folder, because the results are saved like real ones. |
+| `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
+| `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
 

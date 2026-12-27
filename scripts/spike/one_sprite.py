@@ -15,6 +15,7 @@ lands beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line prin
 or the error and what it cost.
 
 Each day has a call log of its own in generated/calls/, so generate.py's spend limit counts per day.
+To raise or lower the limit for one day, write the dollars in that day's folder: generated/calls/2026-01-31/limit.json.
 To stop it from outside, put a file named HOLD in generated/. One run at a time.
 """
 import argparse, base64, fcntl, io, json, re, shutil, sys, tempfile, time
@@ -27,6 +28,7 @@ from folders import outside_repo, refuses_repo
 from PIL import Image
 
 MANNEQUINS = {"trainer": "style/mannequins-all/kept", "overworld": "style/mannequins-v2"}
+HIGHEST_LIMIT = 10  # dollars a limit.json can allow
 
 
 class Stop(Exception):
@@ -43,6 +45,20 @@ def write(path, value):
 def check_hold(a):
     if (a.folder / "generated/HOLD").exists():
         raise Stop("A file named HOLD in the generated folder stops all new pictures.")
+
+
+def limit_for(day):
+    """The most to spend that day. A file that can't be read as an amount stops the run, never the limit."""
+    path = day / "limit.json"
+    if not path.exists():
+        return g.STOP_USD
+    try:
+        said = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        said = ""
+    if not re.fullmatch(r"\d{1,3}(\.\d{1,2})?", said, re.ASCII) or float(said) > HIGHEST_LIMIT:
+        raise Stop(f"limit.json in today's call folder must hold dollars from 0 to {HIGHEST_LIMIT}, like 4 or 2.50.")
+    return float(said)
 
 
 def draw(a, day):
@@ -82,6 +98,23 @@ def draw(a, day):
     return g.calls[-1]
 
 
+def finish(home, result):
+    """Cleans a saved raw picture and completes its details."""
+    stamp = result["id"]
+    raw = home / f"{stamp}-raw.png"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            _, checks = clean(raw, result["mode"], Path(tmp))
+            shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
+        result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
+            f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
+            "That is outside the cleanup's limits.")
+    except Exception as e:  # any picture the model returns, however odd
+        result["problem"] = f"The cleanup failed: {type(e).__name__}."
+    write(home / f"{stamp}.json", result)
+    return {"id": stamp}
+
+
 def make(a):
     generated = a.folder / "generated"
     home, now = generated / a.photo, datetime.now()
@@ -97,6 +130,10 @@ def make(a):
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
         before = g.spent()
+        try:
+            g.STOP_USD = limit_for(day)
+        except Stop as stop:
+            return {"error": str(stop), "cost": 0}
         # The page counts the most this run could cost until it ends in a known way, not when it is
         # killed, interrupted or crashes.
         write(day / "spent.json", before + g.MOST_PER_TRAITS_CALL + g.most_for(a.model))
@@ -120,17 +157,7 @@ def make(a):
             prices = generated / "calls" / "prices.json"
             known = json.loads(prices.read_text()) if prices.exists() else {}
             write(prices, known | {f"{a.type} {a.model}": cost})
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                _, checks = clean(raw, a.type, Path(tmp))
-                shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
-            result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
-                f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
-                "That is outside the cleanup's limits.")
-        except Exception as e:  # any picture the model returns, however odd
-            result["problem"] = f"The cleanup failed: {type(e).__name__}."
-        write(home / f"{stamp}.json", result)
-        return {"id": stamp}
+        return finish(home, result)
 
 
 def fake(picture, cost="0.0741"):
@@ -216,8 +243,22 @@ def self_test():
         # Nothing is sent past the day's limit, with a HOLD file, or while another run is going.
         sent.clear()
         limit, g.STOP_USD = g.STOP_USD, g.spent() + 0.01
-        assert "limit" in make(a)["error"]
+        assert "limit" in make(a)["error"] and not sent
         g.STOP_USD = limit
+        # That day's own limit counts instead, until the file is gone.
+        (day / "limit.json").write_text(f"{g.spent():.2f}")
+        assert "limit" in make(a)["error"] and not sent
+        for odd in ("nan", "inf", "-1", "1_0", "1e1", "$5", "", "11"):
+            (day / "limit.json").write_text(odd)
+            assert "limit.json" in make(a)["error"] and not sent, odd
+        (day / "limit.json").write_text("4", encoding="utf-16")
+        assert "limit.json" in make(a)["error"] and not sent
+        (day / "limit.json").write_text(f"{g.spent() + 1:.2f}\n")
+        gateway(fake(buf.getvalue()))
+        assert "id" in make(a) and len(sent) == 1
+        (day / "limit.json").unlink()
+        g.STOP_USD = limit
+        sent.clear()
         (folder / "generated/HOLD").touch()
         assert "HOLD" in make(a)["error"]
         (folder / "generated/HOLD").unlink()

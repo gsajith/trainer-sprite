@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
-import { type GenerateReply, MODELS, MODES, type Mode, type Model, OVERWORLD_MANNEQUIN } from "@/lib/generate-api";
+import { type AnyModel, type Choice, DEFAULT_WAY, type GenerateReply, LOCAL, MODELS, MODES, type Mode, OVERWORLD_MANNEQUIN, type Way, WAYS } from "@/lib/generate-api";
 import { cached, generate, fromElsewhere, mannequinPicture, money, onThisComputer } from "@/lib/generator";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
 import { pictureFormat, readUpTo } from "@/lib/upload";
@@ -19,10 +19,13 @@ export async function POST(request: Request) {
   const asked = new URL(request.url).searchParams;
   const mode = asked.get("mode") ?? "";
   const model = asked.get("model") ?? "";
-  if (!Object.hasOwn(MODES, mode) || !Object.hasOwn(MODELS, model)) return refuse(400, "No such mode or model.");
-  const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (asked.get("mannequin") ?? "");
+  if (!Object.hasOwn(MODES, mode) || !(Object.hasOwn(MODELS, model) || (model === LOCAL && mode === "trainer"))) return refuse(400, "No such mode or model.");
+  const way = asked.get("way") ?? DEFAULT_WAY;
+  if (!Object.hasOwn(WAYS, way)) return refuse(400, "No such way.");
+  const ownStart = model === LOCAL ? WAYS[way as Way].start : null;
+  const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (ownStart ?? asked.get("mannequin") ?? "");
   if ((mode === "trainer" && mannequin.startsWith("overworld")) || !(await mannequinPicture(mannequin))) return refuse(400, "That mannequin isn't in the sprite folder.");
-  const choice = { mode: mode as Mode, model: model as Model, mannequin };
+  const choice: Choice = { mode: mode as Mode, model: model as AnyModel, mannequin, ...(model === LOCAL && { way: way as Way }) };
 
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo || pictureFormat(photo) !== "jpeg") return refuse(415, "That photo can't be used.");
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
     return "error" in made ? reply(502, { ...made, spentToday: now.spentToday }) : reply(200, { result: made, cached: false, ...now });
   } catch (error) {
     console.error("generate failed:", error instanceof Error ? error.name : "unknown");
+    if (model === LOCAL) return reply(502, { error: "The local model's script stopped before it finished.", cost: 0, ...(await money()) });
     // The script marks the most a run can cost before it starts, so today's total covers this one.
     return reply(502, { error: "The script stopped before it finished. Today's total counts the most it could have cost.", cost: null, ...(await money()) });
   }
