@@ -23,14 +23,16 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 vercel env run -e development -- npm run dev
 ```
 
-It runs two matchers side by side until one is chosen: C has Jev pick from every sprite, D from a shortlist. Both match by the number of people, then build, then pose, and ignore clothes. They compare Jev's answers about the photo with its answers about each sprite's pose in `lib/sprite-poses.json`. After changing the pose questions in `lib/questions.ts`, write that file again with `vercel env run -e development -- node scripts/tag-sprites.ts`, which costs about half a cent.
+It matches by the number of people, then build, then pose, and ignores clothes. It compares Jev's answers about the photo with its answers about each sprite's pose in `lib/sprite-poses.json`. After changing the pose questions in `lib/questions.ts`, write that file again with `vercel env run -e development -- node scripts/tag-sprites.ts`, which costs about half a cent.
 
 The reference sprites aren't ours to publish, so they live in the database and never in this repo. Load them once per database, from the examples folder that holds `trainer-all/`:
 
 ```sh
 vercel env run -e development -- npm run migrate
-vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-reference-sprites.py "<examples folder>"
+vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-reference-sprites.py "<examples folder>" "<kept list>"
 ```
+
+The kept list is a text file with one sprite number per line, and the matcher picks from those only. To pick from all of them, load again without the list. A running server keeps the sprites it has read, so restart it, or redeploy, after a load.
 
 ## Test
 

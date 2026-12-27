@@ -40,9 +40,9 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
 
 let enlarged: Promise<Map<string, string>> | undefined;
 
-/** Every sprite as Jev sees it, by id. Read once per server: they change only when they are loaded again. */
+/** Every kept sprite as Jev sees it, by id. Read once per server, so a new load shows once it restarts. */
 export function enlargedSprites(): Promise<Map<string, string>> {
-  enlarged ??= run("select id, encode(enlarged, 'base64') as png from reference_sprites", []).then(byId);
+  enlarged ??= run("select id, encode(enlarged, 'base64') as png from reference_sprites where kept", []).then(byId);
   // An error, or a database not loaded yet, mustn't stick.
   enlarged.then(({ size }) => size || (enlarged = undefined)).catch(() => (enlarged = undefined));
   return enlarged;

@@ -6,6 +6,7 @@
 create table if not exists reference_sprites (
   id text primary key,
   png bytea not null,
+  kept boolean not null, -- the matcher picks from these only
   enlarged bytea not null -- 4 times the size, on white, for Jev, which refuses sides under 280 pixels
 );
 

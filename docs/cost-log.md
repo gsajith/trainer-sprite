@@ -148,3 +148,11 @@ C and D are A and B with only the six pose and build questions, and a pick quest
 | --- | --- | --- | --- | --- |
 | C, pose only, pick from all | $0.00059 | $0.00118 | 0.3 to 0.6 | 6 of 6 |
 | D, pose only, shortlist, then pick | $0.00021 | $0.00043 | 0.3 to 0.8 | 6 of 6 |
+
+The Match tab runs D, picking from a kept list of 51 sprites. It now puts the sprites of the photo's own build first. The same 14 photos, the six made from sprites and two of children, one run each:
+
+| Version | Cost per photo now | From 2027-01-01 | Input tokens | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- | --- |
+| D, 51 kept sprites | $0.00021 | $0.00043 | 9,567 to 12,007 | 0.3 to 0.7 | 4 of 4 |
+
+The sources of the other two photos aren't on the kept list. Both photos of children got only child sprites.

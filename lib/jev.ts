@@ -16,7 +16,7 @@ export async function askJev(
   pictures: Record<string, Picture>,
   state: Record<string, string>,
   questions: Record<string, object>,
-): Promise<{ answers: Record<string, Likely>; dollars: number }> {
+): Promise<Record<string, Likely>> {
   const response = await fetch("https://api.typesafe.ai/v1/systemone", {
     method: "POST",
     headers: {
@@ -36,15 +36,6 @@ export async function askJev(
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new JevError(response.status);
-  const { answers, usage } = (await response.json()) as {
-    answers: Record<string, { probabilities: Likely }>;
-    usage: { input_tokens: number };
-  };
-  return {
-    answers: Object.fromEntries(Object.entries(answers).map(([name, { probabilities }]) => [name, probabilities])),
-    dollars: usage.input_tokens * pricePerToken(new Date()),
-  };
+  const { answers } = (await response.json()) as { answers: Record<string, { probabilities: Likely }> };
+  return Object.fromEntries(Object.entries(answers).map(([name, { probabilities }]) => [name, probabilities]));
 }
-
-/** Listed at half price until the end of 2026. Output is free. */
-const pricePerToken = (now: Date) => (now < new Date("2027-01-01T00:00:00Z") ? 0.021 : 0.042) / 1e6;

@@ -90,37 +90,6 @@
   margin: 0;
 }
 
-.versions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin: 0 0 1.25rem;
-  padding: 0;
-  border: 0;
-}
-
-.versions legend {
-  padding: 0;
-  font-weight: 600;
-}
-
-.versions label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  min-height: 2.75rem;
-}
-
-.results h2 {
-  margin: 2rem 0 0;
-  font-size: 1.125rem;
-}
-
-.cost {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
 .matches {
   display: grid;
   gap: 1rem;
@@ -176,18 +145,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* Wider than the page's text column, and still in the middle of the window. */
-@media (min-width: 52rem) {
-  .sideBySide {
-    --width: min(62rem, 100vw - 3rem);
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
-    width: var(--width);
-    margin-inline: calc(50% - var(--width) / 2);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

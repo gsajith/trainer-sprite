@@ -39,14 +39,13 @@ const asked = () => jev.mock.calls.map(([, init]) => JSON.parse(String(init?.bod
 const answered = (init: RequestInit | undefined, person = "9.3", pick = person) => {
   const { questions } = JSON.parse(String(init?.body)) as Asked;
   const choice = (probabilities: object) => ({ type: "choice", probabilities });
-  const about = Object.entries(like(person)).filter(([part]) => part in questions);
-  const answers = Object.fromEntries(about.map(([part, likely]) => [part, choice(likely)]));
-  if (questions.pick) answers.pick = choice({ [pick]: 1 });
+  const about = Object.entries(like(person)).map(([part, likely]) => [part, choice(likely)]);
+  const answers = questions.pick ? { pick: choice({ [pick]: 1 }) } : Object.fromEntries(about);
   return Response.json({ answers, usage: { input_tokens: 10_000, output_tokens: 20 } });
 };
 
-const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1", version = "d") =>
-  POST(new Request(`http://site/api/match?version=${version}`, { method: "POST", body, headers: { "x-forwarded-for": from } }));
+const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1") =>
+  POST(new Request("http://site/api/match", { method: "POST", body, headers: { "x-forwarded-for": from } }));
 
 const guess = (code: string) => {
   const form = new FormData();
@@ -57,7 +56,8 @@ const guess = (code: string) => {
 beforeEach(async () => {
   await db.exec(`drop table if exists reference_sprites, match_limits; ${readFileSync("db/match.sql", "utf8")}`);
   await db.query(
-    "insert into reference_sprites select id, convert_to(id, 'UTF8'), convert_to('big ' || id, 'UTF8') from unnest($1::text[]) as id",
+    `insert into reference_sprites (id, png, enlarged, kept)
+     select id, convert_to(id, 'UTF8'), convert_to('big ' || id, 'UTF8'), true from unnest($1::text[]) as id`,
     [ALL.map(({ id }) => id)],
   );
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
@@ -74,34 +74,23 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-test.each([
-  ["c", 1, 0.00021],
-  ["d", 2, 0.00042],
-])("version %s returns three sprites with reasons, and what %i call(s) cost", async (version, calls, dollars) => {
-  vi.useFakeTimers({ now: new Date("2026-12-28"), toFake: ["Date"] });
-  const response = await send(undefined, undefined, version);
-  vi.useRealTimers();
+test("returns three sprites with reasons", async () => {
+  const response = await send();
   expect(response.status).toBe(200);
-  const reply = await response.json();
-  expect(reply.matches).toHaveLength(3);
-  expect(reply.matches[0]).toEqual({
+  const { matches } = await response.json();
+  expect(matches).toHaveLength(3);
+  expect(matches[0]).toEqual({
     id: "9.3",
     pick: 100,
     alike: 100,
     reasons: ["Average build", "Arm out", "Hand on hip", "Standing", "Facing forward"],
     sprite: `data:image/png;base64,${Buffer.from("9.3").toString("base64")}`,
   });
-  expect(reply.dollars).toBeCloseTo(dollars, 8);
-  expect(jev).toHaveBeenCalledTimes(calls);
 });
 
-test("version C shows Jev every sprite at once, and version D only a shortlist without pairs", async () => {
-  await send(undefined, undefined, "c");
-  await send(undefined, undefined, "d");
-  const [all, about, short] = asked();
-  expect(Object.keys(all.questions)).toEqual([...Object.keys(QUESTIONS), "pick"]);
-  expect(Object.keys(all.questions.pick.criteria!)).toHaveLength(ALL.length);
-  expect(Object.keys(all.assets)).toHaveLength(ALL.length + 1);
+test("Jev answers about the photo alone, then picks from a shortlist without pairs", async () => {
+  await send();
+  const [about, short] = asked();
   expect(Object.keys(about.questions)).toEqual(Object.keys(QUESTIONS));
   expect(Object.keys(about.assets)).toHaveLength(1);
   expect(Object.keys(short.questions)).toEqual(["pick"]);
@@ -109,6 +98,20 @@ test("version C shows Jev every sprite at once, and version D only a shortlist w
   expect(Object.keys(short.assets)).toHaveLength(16);
   for (const { id } of ALL.filter(({ people }) => people !== "1"))
     expect(short.questions.pick.criteria).not.toHaveProperty([id]);
+});
+
+test("only kept sprites are picked from, and with none nothing is paid for", async () => {
+  const kept = ["9.3", "2.2", "0.0", "4.0"];
+  await db.query("update reference_sprites set kept = id = any($1)", [kept]);
+  await send();
+  expect(Object.keys(asked()[1].questions.pick.criteria!).sort()).toEqual([...kept].sort());
+
+  await db.query("update reference_sprites set kept = false");
+  setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows); // a new server
+  jev.mockClear();
+  expect((await send()).status).toBe(502);
+  expect(jev).not.toHaveBeenCalled();
+  expect(consoleError.mock.calls).toEqual([["match failed:", "the database has no kept sprites"]]);
 });
 
 test("without access nothing is read, counted or paid for", async () => {
@@ -135,15 +138,15 @@ test("refuses files that are too large or not a photo, before paying", async () 
 });
 
 test("requests at the same moment can't pass a visitor's limit, and others still can match", async () => {
-  const statuses = await Promise.all(Array.from({ length: 65 }, () => send().then(({ status }) => status)));
-  expect(statuses.filter((status) => status === 200)).toHaveLength(60);
+  const statuses = await Promise.all(Array.from({ length: 25 }, () => send().then(({ status }) => status)));
+  expect(statuses.filter((status) => status === 200)).toHaveLength(20);
   expect(statuses.filter((status) => status === 429)).toHaveLength(5);
-  expect(jev).toHaveBeenCalledTimes(120);
+  expect(jev).toHaveBeenCalledTimes(40);
   expect((await send(undefined, "203.0.113.2")).status).toBe(200);
 });
 
 test("addresses in one IPv6 network share a limit", async () => {
-  for (let i = 1; i <= 60; i++) await send(undefined, `2001:db8:0:1::${i}`);
+  for (let i = 1; i <= 20; i++) await send(undefined, `2001:db8:0:1::${i}`);
   expect((await send(undefined, "2001:0db8::1:9:9:9:9")).status).toBe(429);
   expect((await send(undefined, "2001:db8:0:2::1")).status).toBe(200);
 });
@@ -155,7 +158,7 @@ test("everyone together has a daily limit", async () => {
 });
 
 test("a limit starts over once its window has passed", async () => {
-  for (let i = 0; i < 60; i++) await send();
+  for (let i = 0; i < 20; i++) await send();
   expect((await send()).status).toBe(429);
   await db.query("update match_limits set since = now() - interval '61 minutes' where key <> 'match:everyone'");
   expect((await send()).status).toBe(200);
