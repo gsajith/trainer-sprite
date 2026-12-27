@@ -26,15 +26,17 @@ type State =
   | { step: "asked"; versions: Version[]; outcomes: Partial<Record<Version, Outcome>> };
 
 const CHOICES: { label: string; versions: Version[] }[] = [
-  { label: VERSIONS.a, versions: ["a"] },
-  { label: VERSIONS.b, versions: ["b"] },
-  { label: "Both", versions: ["a", "b"] },
+  { label: VERSIONS.a.name, versions: ["a"] },
+  { label: VERSIONS.b.name, versions: ["b"] },
+  { label: VERSIONS.c.name, versions: ["c"] },
+  { label: VERSIONS.d.name, versions: ["d"] },
+  { label: "All four", versions: ["a", "b", "c", "d"] },
 ];
 
 export function Matcher() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [state, setState] = useState<State>({ step: "ready" });
-  const [choice, setChoice] = useState(CHOICES[2]);
+  const [choice, setChoice] = useState(CHOICES[4]);
   const looking = state.step === "asked" && state.versions.some((version) => !state.outcomes[version]);
 
   useEffect(() => {
@@ -108,7 +110,7 @@ export function Matcher() {
       {state.step === "asked" ? (
         <div className={state.versions.length > 1 ? styles.sideBySide : undefined} aria-live="polite" aria-busy={looking}>
           {state.versions.map((version) => (
-            <Results key={version} title={VERSIONS[version]} outcome={state.outcomes[version]} />
+            <Results key={version} version={version} outcome={state.outcomes[version]} />
           ))}
         </div>
       ) : null}
@@ -116,10 +118,11 @@ export function Matcher() {
   );
 }
 
-function Results({ title, outcome }: { title: string; outcome: Outcome | undefined }) {
+function Results({ version, outcome }: { version: Version; outcome: Outcome | undefined }) {
+  const { name, alike: label } = VERSIONS[version];
   return (
     <section className={styles.results}>
-      <h2>{title}</h2>
+      <h2>{name}</h2>
       {!outcome ? (
         <>
           <p className={styles.cost}>Looking</p>
@@ -145,7 +148,7 @@ function Results({ title, outcome }: { title: string; outcome: Outcome | undefin
                 </div>
                 <div>
                   <p className={styles.score}>
-                    {pick}% picked, {alike}% alike
+                    {pick}% picked, <span>{alike}% {label}</span>
                   </p>
                   <ul className={styles.reasons}>
                     {reasons.map((reason) => (

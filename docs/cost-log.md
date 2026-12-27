@@ -141,3 +141,10 @@ Both ask Jev 15 questions about the photo and show it the sprites themselves, en
 | B, shortlist, then pick | $0.00022 | $0.00045 | 10,449 to 11,371 | 0.3 to 0.6 | 6 of 6 |
 
 The rule, set before the run, was first on 5 of 6. Asking the same 15 questions about all 101 sprites cost $0.0046, once.
+
+C and D are A and B with only the six pose and build questions, and a pick question that says to ignore clothes, hair and accessories. Fourteen photos and the same six, one run each. There was no rule to pass.
+
+| Version | Cost per photo now | From 2027-01-01 | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- |
+| C, pose only, pick from all | $0.00059 | $0.00118 | 0.3 to 0.6 | 6 of 6 |
+| D, pose only, shortlist, then pick | $0.00021 | $0.00043 | 0.3 to 0.8 | 6 of 6 |

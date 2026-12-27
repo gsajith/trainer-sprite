@@ -29,7 +29,7 @@ const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 const ALL = sprites();
 const like = (id: string) => ALL.find((sprite) => sprite.id === id)!.traits;
 
-type Asked = { assets: object; questions: Record<string, { criteria?: object }> };
+type Asked = { assets: object; questions: Record<string, { instructions?: string; criteria?: object }> };
 const asked = () => jev.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Asked);
 
 /** Jev, looking at a person exactly like one sprite and sure about which to pick. */
@@ -74,6 +74,8 @@ afterEach(() => vi.unstubAllEnvs());
 test.each([
   ["a", 1, 0.00021],
   ["b", 2, 0.00042],
+  ["c", 1, 0.00021],
+  ["d", 2, 0.00042],
 ])("version %s returns three sprites with reasons, and what %i call(s) cost", async (version, calls, dollars) => {
   vi.useFakeTimers({ now: new Date("2026-12-28"), toFake: ["Date"] });
   const response = await send(undefined, undefined, version);
@@ -87,7 +89,7 @@ test.each([
     alike: 100,
     sprite: `data:image/png;base64,${Buffer.from("9.3").toString("base64")}`,
   });
-  expect(reply.matches[0].reasons).toContain("Cap");
+  expect(reply.matches[0].reasons).toContain("Arm out");
   expect(reply.dollars).toBeCloseTo(dollars, 8);
   expect(jev).toHaveBeenCalledTimes(calls);
 });
@@ -104,6 +106,18 @@ test("version A shows Jev every sprite, and version B only a shortlist without p
   expect(Object.keys(short.assets)).toHaveLength(16);
   for (const { id } of ALL.filter(({ people }) => people !== "1"))
     expect(short.questions.pick.criteria).not.toHaveProperty([id]);
+});
+
+test("versions C and D ask about pose and build only", async () => {
+  await send(undefined, undefined, "c");
+  await send(undefined, undefined, "d");
+  const [all, traits, short] = asked();
+  const pose = ["build", "facing", "leftArm", "people", "rightArm", "stance"];
+  expect(Object.keys(all.questions).sort()).toEqual([...pose, "pick"].sort());
+  expect(Object.keys(traits.questions).sort()).toEqual(pose);
+  expect(Object.keys(all.questions.pick.criteria!)).toHaveLength(ALL.length);
+  expect(Object.keys(short.questions.pick.criteria!)).toHaveLength(15);
+  for (const { questions } of [all, short]) expect(questions.pick.instructions).toMatch(/Ignore clothes, hair and accessories/);
 });
 
 test("without access nothing is read, counted or paid for", async () => {

@@ -128,9 +128,15 @@ export const QUESTIONS = {
 
 export type Trait = keyof typeof QUESTIONS;
 
+const { people, build, stance, leftArm, rightArm, facing } = QUESTIONS;
+/** The ones a bare mannequin could answer. Hair, clothes and accessories are left out. */
+export const POSE_QUESTIONS = { people, build, stance, leftArm, rightArm, facing };
+
 /** How likely each value is, from 0 to 1. */
 export type Likely = Record<string, number>;
 export type Traits = Record<Trait, Likely>;
+/** The answers about a photo. Some versions ask only the pose questions. */
+export type PhotoTraits = Pick<Traits, keyof typeof POSE_QUESTIONS> & Partial<Traits>;
 
 type JevAnswer = { type: "noul"; noul: number } | { type: "choice"; probabilities: Likely };
 

@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess, isSetUp, visitorKey } from "@/lib/access";
 import { JevError } from "@/lib/jev";
-import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply } from "@/lib/match-api";
+import { isVersion, MAX_UPLOAD_BYTES, type MatchError, type MatchReply } from "@/lib/match-api";
 import { shownSprites, take } from "@/lib/match-store";
 import { MATCHERS } from "@/lib/matchers";
 import { SafeError } from "@/lib/safe-error";
 
+// Each version run on a photo uses one, so this is 15 photos through all four.
 const PER_VISITOR = { name: "match", most: 60, hours: 1 };
 // The access code is easy to share, so this caps what everyone together can spend.
 const IN_TOTAL = { name: "match", most: 500, hours: 24 };
@@ -17,7 +18,8 @@ export async function POST(request: Request) {
   if (!isSetUp()) return fail(503, "unavailable");
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
 
-  const version = new URL(request.url).searchParams.get("version") === "b" ? "b" : "a";
+  const asked = new URL(request.url).searchParams.get("version");
+  const version = isVersion(asked) ? asked : "a";
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo) return fail(413, "too-large");
   const format = pictureFormat(photo);

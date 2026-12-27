@@ -168,6 +168,10 @@
   font-weight: 600;
 }
 
+.score span {
+  white-space: nowrap;
+}
+
 .reasons {
   margin: 0;
   padding: 0;
@@ -183,6 +187,13 @@
     gap: 1.5rem;
     width: var(--width);
     margin-inline: calc(50% - var(--width) / 2);
+  }
+}
+
+@media (min-width: 88rem) {
+  .sideBySide {
+    --width: min(92rem, 100vw - 3rem);
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 

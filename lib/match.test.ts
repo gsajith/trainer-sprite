@@ -93,6 +93,21 @@ test("only the best pose of a character stays, before the shortlist is cut too",
   expect(ids(shortlist(person, [...poses, ...others]))).toEqual(["pose 0", ...ids(others.slice(0, 14))]);
 });
 
+test("a photo asked only about its pose is matched on pose alone", () => {
+  const { people, build, stance, leftArm, rightArm, facing } = person;
+  const pose = { people, build, stance, leftArm, rightArm, facing };
+  const dressedApart = sprite("dressed apart", { hair: { bald: 1 }, topColour: { red: 1 } }, { extras: "large prop" });
+  // Stance counts 10 of the 30 points that pose and build have.
+  const kneeling = sprite("kneeling", { stance: { kneeling: 1 } });
+  const pair = sprite("pair", {}, { people: "2" });
+  const matches = rank(pose, { "dressed apart": 0.5, kneeling: 0.4, pair: 0.1 }, [kneeling, pair, dressedApart]);
+  expect(matches).toMatchObject([
+    { id: "dressed apart", pick: 0.5, alike: 100 },
+    { id: "kneeling", pick: 0.4, alike: expect.closeTo((100 * 20) / 30) },
+  ]);
+  expect(matches[0].reasons).toEqual(["Arm raised", "Arm down", "Standing", "Facing forward"]);
+});
+
 test("reasons name only what both share, what they have before what they lack", () => {
   const [match] = rank(person, {}, [sprite("a", { hair: { long: 1 }, topColour: { red: 1 } })]);
   expect(match.reasons).toEqual(["Cap", "Glasses", "Arm raised", "Arm down", "Grey bottoms", "No beard"]);
