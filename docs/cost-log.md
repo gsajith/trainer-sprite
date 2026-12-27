@@ -117,3 +117,42 @@ The same photos, tries and pair sheets as the sections above, with a grey manneq
 | `bytedance/seedream-5.5` | overworld | $0.0360, $0.0440 | 1 of 8, 6 of 8 | $0.059 | 29.9 |
 
 "Passed" is the same rule per sprite type as above. Both columns were cleaned with the cleanup of commit `ae742f6`, which repairs pupils, so the counts without the mannequin can differ from the sections above.
+
+## 2026-12-27: matching a photo to a reference trainer
+
+One call to TypeSafe's Jev (`jev-1.16.0`) per photo, with six questions about the person. Six photos of 1024x1536, each made from a known reference sprite. Costs are the input tokens Jev reported times its listed price. Output tokens are free.
+
+| Price | Cost per photo | Input tokens | Median seconds |
+| --- | --- | --- | --- |
+| $0.021 per million, until 2026-12-31 | $0.00011 | 5,031 | 0.5 |
+| $0.042 per million, from 2027-01-01 | $0.00021 | 5,031 | 0.5 |
+
+The source sprite was in the top 3 for 5 of 6 photos: places 3, 1, 1, 2, 1 and 10. The rule, set before the run, was 4 of 6. The first and fourth photos each tied with one other sprite. If both ties had gone the other way, 4 would still pass.
+
+A second run the same day, with two more questions (how many people, and any large object) and a higher weight for pose, used 5,212 input tokens per photo: $0.00011 now, $0.00022 from January 1. Places 3, 5, 1, 1, 1 and 3, so 5 of 6 again. The first and fourth photos each tied with one other sprite, and 4 would still pass if both ties had gone the other way. None of ten photos of one person got a sprite of two people.
+
+## 2026-12-27: two ways to pick a reference trainer
+
+Both ask Jev 15 questions about the photo and show it the sprites themselves, enlarged 4 times. A sends all 101 sprites in one call. B uses the answers to choose 15 sprites, then sends those in a second call. The same six photos and four photos of strangers, one run each.
+
+| Version | Cost per photo now | From 2027-01-01 | Input tokens | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- | --- |
+| A, pick from all | $0.00061 | $0.00121 | 28,798 to 29,218 | 0.3 to 0.5 | 6 of 6 |
+| B, shortlist, then pick | $0.00022 | $0.00045 | 10,449 to 11,371 | 0.3 to 0.6 | 6 of 6 |
+
+The rule, set before the run, was first on 5 of 6. Asking the same 15 questions about all 101 sprites cost $0.0046, once.
+
+C and D are A and B with only the six pose and build questions, and a pick question that says to ignore clothes, hair and accessories. Fourteen photos and the same six, one run each. There was no rule to pass.
+
+| Version | Cost per photo now | From 2027-01-01 | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- |
+| C, pose only, pick from all | $0.00059 | $0.00118 | 0.3 to 0.6 | 6 of 6 |
+| D, pose only, shortlist, then pick | $0.00021 | $0.00043 | 0.3 to 0.8 | 6 of 6 |
+
+The Match tab runs D, picking from a kept list of 51 sprites. It now puts the sprites of the photo's own build first. The same 14 photos, the six made from sprites and two of children, one run each:
+
+| Version | Cost per photo now | From 2027-01-01 | Input tokens | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- | --- |
+| D, 51 kept sprites | $0.00021 | $0.00043 | 9,567 to 12,007 | 0.3 to 0.7 | 4 of 4 |
+
+The sources of the other two photos aren't on the kept list. Both photos of children got only child sprites.

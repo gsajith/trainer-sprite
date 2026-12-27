@@ -1,17 +1,21 @@
 {
- "about": "Hand marks on the reference sheets. Ids are row.column of the sprite's cell. A chin is the last row of the face, counted from the top of the figure.",
+ "about": "Hand marks on the reference sheets. Ids are row.column of the sprite's cell. A chin is the last row of the face, counted from the top of the figure. An extra is a vehicle, or a prop bigger than the person's torso.",
  "default_tags": {
   "hair": "short",
   "hat": "none",
   "build": "average",
   "glasses": "no",
   "beard": "no",
-  "pose": "arms at sides"
+  "pose": "arms at sides",
+  "people": "1",
+  "extras": "none"
  },
  "trainer": {
   "standing": ["0.0", "0.1", "1.0", "1.1", "1.3", "1.4", "2.1", "2.2", "2.3", "2.6", "2.7", "3.3", "3.6", "4.1",
       "4.2", "4.5", "5.0", "5.4", "5.7", "6.0", "6.1", "6.4", "6.6", "6.7", "7.1", "7.5", "8.1", "8.3", "8.7", "9.0",
       "9.3", "9.4", "9.7", "10.0", "10.1", "10.2", "10.5", "11.0", "11.2", "11.3", "11.4", "12.1"],
+  "same_character": [["0.0", "12.3"], ["0.1", "12.4"], ["4.5", "4.6", "4.7"], ["5.0", "5.1", "5.2"],
+      ["5.4", "5.5", "5.6"], ["8.4", "9.5"]],
   "left_out": {
    "child": ["0.2", "0.4", "0.5", "1.6", "1.7"],
    "more than one figure": ["2.0", "8.4", "9.1", "9.2"],
@@ -54,7 +58,7 @@
     "helmet or hood": ["0.7", "3.2", "5.3", "6.2", "10.2"]
    },
    "build": {
-    "broad": ["0.7", "2.3", "2.6", "4.2", "8.0", "9.7", "10.4", "11.3", "11.6"],
+    "broad": ["0.7", "2.3", "2.6", "4.2", "8.0", "8.4", "9.5", "9.7", "10.4", "10.7", "11.3", "11.6"],
     "child": ["0.2", "0.4", "0.5", "1.6", "1.7", "2.0"]
    },
    "glasses": {
@@ -71,6 +75,13 @@
       "10.0", "10.1", "11.3", "11.4"],
     "one leg raised": ["8.7"],
     "arms at sides": ["9.3", "10.5"]
+   },
+   "people": {
+    "2": ["2.0", "8.0", "8.4", "9.1", "9.2"]
+   },
+   "extras": {
+    "vehicle": ["8.4", "9.5", "11.7", "12.0"],
+    "large prop": ["1.5", "3.4", "3.5", "3.6", "8.6", "9.2"]
    }
   }
  },
@@ -138,7 +149,9 @@
    },
    "pose": {
     "holding something": ["20.11", "20.24", "28.16", "61.12"]
-   }
+   },
+   "people": {},
+   "extras": {}
   }
  }
 }

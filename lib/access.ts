@@ -1,0 +1,37 @@
+// The Match tab is private: its reference sprites aren't ours to publish.
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export const ACCESS_COOKIE = "match-access";
+
+/** False while the tab lacks any of its settings. */
+export const isSetUp = () =>
+  !!process.env.MATCH_ACCESS_CODE && !!process.env.TYPESAFE_API_KEY && !!process.env.DATABASE_URL;
+
+// The access code is short enough to guess, so it can't be the key for a hash. The API key can: it
+// is long and random, and a hash doesn't give it away.
+const keyed = (purpose: string, text: string) =>
+  createHmac("sha256", process.env.TYPESAFE_API_KEY!).update(`${purpose}:${text}`).digest();
+
+export const isAccessCode = (code: string) =>
+  timingSafeEqual(keyed("code", code), keyed("code", process.env.MATCH_ACCESS_CODE!));
+
+/** What the cookie holds. Unlike the code it can't be guessed, and a new code makes it stop working. */
+export const accessToken = () => keyed("cookie", process.env.MATCH_ACCESS_CODE!).toString("hex");
+
+export function hasAccess(token: string | undefined): boolean {
+  return isSetUp() && !!token && timingSafeEqual(keyed("token", token), keyed("token", accessToken()));
+}
+
+/** A keyed hash of the visitor's address. IPv6 counts by its /64, which one visitor usually has whole. */
+export function visitorKey(headers: Headers): string {
+  // Vercel sets this header itself, so a visitor can't choose it.
+  const ip = headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  return keyed("visitor", network(ip)).toString("hex");
+}
+
+function network(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.split("::").map((part) => part.split(":").filter(Boolean));
+  const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
+  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");
+}
