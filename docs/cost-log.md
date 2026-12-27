@@ -55,3 +55,38 @@ The same four photos and two tries, trainer sprites only, prompt `trainer.v4`, 1
 | `openai/gpt-image-2.6-flare`, medium quality | $0.0655 | 4 of 8 | $0.131 | 8.1 |
 
 "Passed" is every trainer rule of issue #38: 3.4 to 4.4 heads high, 70 to 84 drawn rows, no symbol or logo, and the issue #32 rules. With the sprites-only sheet and prompt `v3`, neither model passed any.
+
+## 2026-12-27: overworld sprites with photo and sprite pairs
+
+The same four photos and two tries, overworld sprites only, prompt `overworld.v4`, 1024x1024: 16 images. The example sheet held six pairs. Total spend: $0.82.
+
+| Model | Cost per image | Passed | Cost per passing sprite | Median seconds |
+| --- | --- | --- | --- | --- |
+| `bytedance/seedream-5.5` | $0.0360 | 0 of 8 | none passed | 32.0 |
+| `openai/gpt-image-2.6-flare`, medium quality | $0.0666 | 1 of 8 | $0.533 | 7.8 |
+
+"Passed" is every overworld rule of issue #39: 1.6 to 2.1 heads high, 26 to 33 drawn rows, body symmetry of 90% or more, two matching pupils, no symbol or logo, and the issue #32 rules. Most misses are the drawn grid and pupils that the cleanup broke. With the sprites-only sheet and prompt `v3`, neither model passed any.
+
+## 2026-12-27: four more models with photo and sprite pairs
+
+The same photos, tries, prompts and pair sheets as the two sections above, so the model is the only difference. Total spend: $2.34 for 43 images.
+
+Trainer sprites:
+
+| Model | Cost per image | Passed | Cost per passing sprite | Median seconds |
+| --- | --- | --- | --- | --- |
+| `openai/gpt-image-2.6-sunburst`, medium quality | $0.0655 | 5 of 8 | $0.105 | 16.6 |
+| `minimax/minimax-h3-image` | $0.0419 | 3 of 8 | $0.112 | 23.9 |
+| `klingai/kling-image-4.0` | $0.0690 | 0 of 8 | none passed | 56.2 |
+| `bfl/flux-3.1-image` | $0.0225 | 0 of 2 | none passed | 6.0 |
+
+FLUX returned the photo almost unchanged twice. Its third call got one combined picture, the pairs on top in blocks of 7 pixels and the photo below at the same width, and still kept real proportions, so it stopped there. Kling and FLUX billed more than their listed $0.063 and $0.015.
+
+Overworld sprites, for the two models worth continuing:
+
+| Model | Cost per image | Passed | Cost per passing sprite | Median seconds |
+| --- | --- | --- | --- | --- |
+| `openai/gpt-image-2.6-sunburst`, medium quality | $0.0666 | 1 of 8 | $0.533 | 16.7 |
+| `minimax/minimax-h3-image` | $0.0415 | 1 of 8 | $0.332 | 22.6 |
+
+"Passed" is the same rule per sprite type as above. The overworld counts rest on one sprite each, and MiniMax's is a close call on the drawn grid.

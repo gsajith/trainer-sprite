@@ -7,10 +7,10 @@
   uv run sheets.py --run DIR --cleaned NAME --examples DIR --models a,b
       writes DIR/sheets/<type>.png, a row per photo and model: raw 1, cleaned 1, raw 2, cleaned 2
   uv run sheets.py --run DIR --cleaned NAME --pairs DIR --earlier OLD --models a,b
-      writes DIR/sheets/trainer.png: the photo and sprite pairs on top, then a row per photo with,
-      for each model and try, the raw figure of the earlier run in OLD, then raw and cleaned in DIR
+      writes DIR/sheets/<type>.png for the types DIR has: the photo and sprite pairs in --pairs/<type>
+      on top, then a row per photo with, for each model and try, the raw figure of the earlier run in OLD, then raw and cleaned in DIR
   uv run sheets.py --run DIR --grid trainer --models a,b [--earlier OLD]
-      writes DIR/sheets/raw-grid.png: the full pictures, a row per photo, two tries per model. A
+      writes DIR/sheets/raw-grid-trainer.png: the full pictures, a row per photo, two tries per model. A
       model with no pictures in DIR is taken from OLD. Needs nothing but raw/
   uv run sheets.py --run DIR --cleaned NAME --before OLD --models a,b
       writes DIR/NAME/compare/<photo>-<type>.png: raw figure, sprite in OLD, sprite in NAME, all
@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw, ImageFont
 GAP, HEAD = 12, 30
 # Example sheet, the side of one sprite, and how many screen pixels one drawn pixel gets.
 EXAMPLES = {"trainer": ("trainer/trainer-sheet-80.png", 80, 4), "overworld": ("overworld/overworld-sheet-32.png", 32, 8)}
+NUMBERS = {"trainer": ["02", "04", "06"], "overworld": ["01", "02", "03", "04", "05", "06"]}  # the pairs each call got
 GREY = (128, 128, 128)
 
 
@@ -64,7 +65,7 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
     file, side, zoom = EXAMPLES[kind]
     font, small = ImageFont.load_default(18), ImageFont.load_default(14)
     lines = []
-    for photo in sorted({key[0] for key in results}):
+    for photo in sorted({key[0] for key in results if key[2] == kind}):
         for model in models:
             tiles = []
             for n in "12":
@@ -80,7 +81,7 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                     tiles.append((tile, labels(kind, row, step)))
             lines.append((f"photo {photo}  {model}", tiles))
     # Raw figures differ in width, so each column is as wide as its widest tile.
-    widths = [max([300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
+    widths = [max([400 if c == 0 else 300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
     tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
     head = 3 * HEAD
     top = HEAD + side * zoom + HEAD + GAP
@@ -109,12 +110,12 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
     return im
 
 
-def pairs_sheet(models, run, cleaned, earlier, pairs, numbers, results, boxes):
+def pairs_sheet(kind, models, run, cleaned, earlier, pairs, numbers, results, boxes):
     """results and boxes hold the earlier run's first, then this run's."""
-    kind, side, zoom = "trainer", 80, EXAMPLES["trainer"][2]
+    _, side, zoom = EXAMPLES[kind]
     font, small = ImageFont.load_default(18), ImageFont.load_default(14)
     lines = []
-    for photo in sorted({key[0] for key in results[1]}):
+    for photo in sorted({key[0] for key in results[1] if key[2] == kind}):
         tiles = []
         for model in models:
             for n in "12":
@@ -129,7 +130,8 @@ def pairs_sheet(models, run, cleaned, earlier, pairs, numbers, results, boxes):
                         where, box = (earlier, boxes[0]) if row is old else (run, boxes[1])
                         tiles.append((raw_tile(where, stem, row, box[stem]["raw_box"], zoom), (f"{name.split('.')[1]} raw {n}", *labels(kind, row, step))))
         lines.append((photo, tiles))
-    widths = [max([240] + [tiles[c][0].width for _, tiles in lines if tiles[c][0]]) for c in range(len(lines[0][1]))]
+    # The labels of a cleaned sprite, every third column, are the longest.
+    widths = [max([360 if c % 3 == 2 else 240] + [tiles[c][0].width for _, tiles in lines if tiles[c][0]]) for c in range(len(lines[0][1]))]
     head, cell, top = 3 * HEAD, side * zoom, 2 * HEAD + side * zoom + GAP
     tall = [max(tile.height for tile, _ in tiles if tile) for _, tiles in lines]
     im = Image.new("RGB", (GAP + sum(widths) + len(widths) * GAP, top + HEAD + sum(tall) + len(tall) * (head + GAP)), GREY)
@@ -181,6 +183,11 @@ def raw_grid(kind, models, folders):
     return im
 
 
+def drawn(kind, models, *runs):
+    """The models that every one of these runs has results for."""
+    return [m for m in models if all(any(key[1:3] == (m, kind) for key in results) for results in runs)]
+
+
 def read_run(run, cleaned):
     with (run / "results.csv").open() as f:
         results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
@@ -218,8 +225,8 @@ if __name__ == "__main__":
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--examples", type=Path)
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
-    p.add_argument("--pairs", type=Path, help="folder with the photo and sprite pairs")
-    p.add_argument("--numbers", type=lambda v: v.split(","), default=["02", "04", "06"], help="pairs that were sent")
+    p.add_argument("--pairs", type=Path, help="folder with the photo and sprite pairs of each type")
+    p.add_argument("--numbers", type=lambda v: v.split(","), help="pairs that were sent, all six or trainer 02,04,06 if left out")
     p.add_argument("--earlier", type=Path, help="folder of the run to compare raw figures with, or to fill the grid from")
     p.add_argument("--grid", choices=list(EXAMPLES))
     p.add_argument("--models", type=lambda v: v.split(","), required=True)
@@ -231,7 +238,7 @@ if __name__ == "__main__":
     if args.grid:
         out = args.run / "sheets"
         folders = [d / "raw" for d in (args.run, args.earlier) if d]
-        pages["raw-grid"] = raw_grid(args.grid, args.models, folders)
+        pages[f"raw-grid-{args.grid}"] = raw_grid(args.grid, args.models, folders)
     elif args.before:
         out, checks = cleaned / "compare", json.loads((cleaned / "checks.json").read_text())
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):
@@ -239,14 +246,16 @@ if __name__ == "__main__":
     elif args.pairs:
         out = args.run / "sheets"
         results, boxes = zip(read_run(args.earlier, "cleaned"), read_run(args.run, args.cleaned))
-        pages["trainer"] = pairs_sheet(args.models, args.run, cleaned, args.earlier, args.pairs, args.numbers, results, boxes)
+        for kind in sorted({key[2] for key in results[1]}):
+            pages[kind] = pairs_sheet(kind, drawn(kind, args.models, *results), args.run, cleaned, args.earlier, args.pairs / kind,
+                                      args.numbers or NUMBERS[kind], results, boxes)
     else:
         out = args.run / "sheets"
         results, checks = read_run(args.run, args.cleaned)
         with (args.run / "heads.csv").open() as f:
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
-        for kind in EXAMPLES:
-            pages[kind] = sheet(kind, args.models, args.run, cleaned, args.examples, results, heads, checks)
+        for kind in sorted({key[2] for key in results}):
+            pages[kind] = sheet(kind, drawn(kind, args.models, results), args.run, cleaned, args.examples, results, heads, checks)
     out.mkdir(exist_ok=True)
     for name, page in pages.items():
         page.save(out / f"{name}.png")
