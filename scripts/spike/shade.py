@@ -4,6 +4,7 @@
   settle_skin(cells, kind, skin)  the same for shades of the head the ladder left out
   outline(cells, kind)            black edge pixels, and a darker shade of the fill where the light falls
   face_skin(cells)                the skin color of a face that wasn't found by its eyes
+  face_box(cells)                 where that face is
   skin_colors(cells, face)        the skin color of a head and the shades that touch it
 
 The steps and the shares come from the reference sheets, measured in issue #42 by style/measure.py.
@@ -11,13 +12,14 @@ The steps and the shares come from the reference sheets, measured in issue #42 b
 import numpy as np
 from scipy import ndimage
 
-from snap import skin_like
+from snap import face_weight, skin_like
 
 COLORS = 16  # most colors of a sprite that passes, without the clear pixels
 SKIN = {"trainer": (1, 0.78, 0.62), "overworld": (1, 0.74, 0.38)}  # shades of the references' skin
 HEAD = {"trainer": 0.36, "overworld": 0.6}  # rows that hold the largest heads, of all rows
 CLOTH = {"trainer": 0.73, "overworld": 0.70}  # how light each shade of hair or cloth is against the one above
 NO_SKIN = 0.75  # against the darkest step: anything darker is hair, a hat, a lens or a line
+SAME_SKIN = 40  # RGB distance from the skin color within which a cell is skin
 BLACK = 45  # no channel above this: the outline, which is no shade of anything
 INK = (16, 16, 24)
 RIM = (48, 48, 56)  # the lit edge of black cloth and hair on the references
@@ -119,6 +121,24 @@ def face_skin(cells):
     return colors[group[np.argmax(share >= 0.3)]]
 
 
+def face_box(cells):
+    """Rows and columns of a trainer's face, with a margin: where a face usually is, cut to where its skin is.
+
+    Glasses can stick out beside the skin, so the sides get a cell more. Without skin, or with too little for a
+    face, it is the whole of the usual place.
+    """
+    tall, wide = cells.shape[:2]
+    usual = face_weight(cells[..., 3] > 0) > 1
+    skin = face_skin(cells)
+    if skin is not None:
+        near = usual & (cells[..., 3] > 0) & (np.linalg.norm(cells[..., :3] - skin, axis=2) < SAME_SKIN)
+        ys, xs = np.where(near)
+        if len(ys) and np.ptp(ys) >= 0.1 * tall and np.ptp(xs) >= 0.07 * tall:
+            return slice(max(0, int(ys.min()) - 1), min(tall, int(ys.max()) + 2)), slice(max(0, int(xs.min()) - 2), min(wide, int(xs.max()) + 3))
+    ys, xs = np.where(usual)
+    return slice(int(ys.min()), int(ys.max()) + 1), slice(int(xs.min()), int(xs.max()) + 1)
+
+
 def skin_colors(cells, face):
     """The skin colors of a head: the commonest one where face is true, and the shades that go with it.
 
@@ -152,7 +172,7 @@ def settle_skin(cells, kind, skin):
     """Shades of the head that go with its skin but are on none of its steps, moved to the nearest."""
     steps, cells = np.array(SKIN[kind]), cells.copy()
     head = cells[:int(HEAD[kind] * len(cells))]
-    face = np.linalg.norm(head[..., :3] - skin, axis=-1) < 40
+    face = np.linalg.norm(head[..., :3] - skin, axis=-1) < SAME_SKIN
     face[:int(0.55 * len(head))] = False
     for color in skin_colors(head, face) if face.any() else ():
         light = np.mean(color) / skin.mean()

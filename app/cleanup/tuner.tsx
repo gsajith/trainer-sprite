@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { type Favourites, filledIn, hasTarget, inWords, missing, PRESET_NAMES, presetOf, PRESETS, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
+import { type Favourites, filledIn, hasTarget, inWords, missing, PRESET_NAMES, presetOf, PRESETS, presetSettings, type Settings, SIZE, sizesOf, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
@@ -201,7 +201,7 @@ function SizeStep({ kind, settings, change }: StepProps) {
       <label className={styles.size}>
         {SIZE.label}
         <select value={settings.size as string} onChange={(event) => change({ ...settings, size: event.target.value })}>
-          {SIZE.options.map(({ name, label }) => (
+          {sizesOf(kind).map(({ name, label }) => (
             <option key={name} value={name}>{label}</option>
           ))}
         </select>
