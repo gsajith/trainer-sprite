@@ -36,7 +36,7 @@ Credits count only while the server's Stripe key is of the kind that sold them. 
 
 ## People who share an address
 
-Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The page therefore says that the free sprite on this connection is used, not that the visitor used it. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
+Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The page tells the others "You've already used your free sprite" too, because it can't tell them apart. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
 
 The other way round, somebody with many addresses gets a free sprite on each. An IPv6 customer often has 256 networks of size /64 or more. Only the daily cap stops that, and whoever does it can use up the day's free sprites for everyone.
 

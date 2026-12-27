@@ -19,9 +19,9 @@ const MESSAGES: Record<SpriteError, string> = {
   unavailable: "Sprites aren't available yet.",
   "too-large": "That photo is too large to send. Choose a smaller one.",
   "not-a-photo": NOT_A_PHOTO,
-  "free-used": "The free sprite on this connection is already used.",
-  "too-many": "Our server is overloaded right now, please try again later.",
-  "too-many-failed": "Too many of your drawings failed today. You keep your credits. Try again tomorrow.",
+  "free-used": "You've already used your free sprite.",
+  "too-many": "Our server is overloaded right now. Please try again later or buy credits to use the premium server.",
+  "too-many-failed": "Too many of your drawings failed today, please try again tomorrow.",
 };
 
 type State =
