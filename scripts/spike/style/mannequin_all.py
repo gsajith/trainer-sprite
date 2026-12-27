@@ -45,16 +45,15 @@ ZOOM, COLUMNS, ROWS = 4, 4, 6
 
 
 def tidy(sprite):
-    """The largest connected piece, cropped, with pinholes closed: a net would otherwise be all outline."""
+    """The largest connected piece, cropped, with one-pixel holes closed: a net would otherwise be all outline."""
     labels, _ = ndimage.label(sprite[..., 3] > 0, np.ones((3, 3)))
     solid = labels == np.bincount(labels[labels > 0]).argmax()
     out = np.where(solid[..., None], sprite, 0)
     holes, n = ndimage.label(~np.pad(solid, 1))
     for i in range(1, n + 1):
         hole = (holes == i)[1:-1, 1:-1]
-        if hole.sum() <= 4 and i != holes[0, 0]:
-            around = ndimage.binary_dilation(hole) & solid
-            out[hole] = out[around][0]
+        if hole.sum() == 1:
+            out[hole] = out[ndimage.binary_dilation(hole) & solid][0]
     rows, cols = np.where(solid)
     return out[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
 
@@ -156,7 +155,7 @@ def self_test():
     assert clean.shape == (tall + 4, wide + 9, 4), clean.shape
     assert (clean[:12, wide + 1:wide + 7, 3] > 0).all(), "a pinhole is still open"
     ring = np.full((9, 9, 4), 255, np.uint8)
-    ring[3:6, 3:6] = 0
+    ring[4, 4:6] = 0
     assert (tidy(ring) == ring).all(), "closed a gap that is part of the shape"
 
     pick = {"erase": [], "lines": [jaw(26, chin)]}
