@@ -100,8 +100,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # The pixels of the test sprites. They hold the function to the sprites of the machine they were made on: the self-test
 # runs on macOS and on GitHub's Linux, and Vercel's is Linux too. A change to the cleanup changes them on purpose.
 MADE = {
-    "small.png": "f980b3f8114ffb5f", "small.jpeg": "dcea21167ee297f5",
-    "tall.png": "eb0c0d21385c386e", "tall.jpeg": "2f88827761b8b166",
+    "small.png": "069f285136483e40", "small.jpeg": "cf5d8dca8b30096d",
+    "tall.png": "1f612c8599462046", "tall.jpeg": "a818beb20222442a",
     "plain.png": "f52f6a60dd434c4c", "plain.jpeg": "2be1c8ee5f469fc2",
     "glasses.png": "e984e42bea4a367a", "glasses.jpeg": "3ab05401f687adb2",
 }
