@@ -1,3 +1,17 @@
+/* Registered, so that they can move: the scale of a pair's sprite, */
+@property --size {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 2;
+}
+
+/* and how large the pair is, next to its size in the row. */
+@property --grown {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 .page {
   container-type: inline-size;
   display: grid;
@@ -18,7 +32,7 @@
   --mini: var(--mini-s);
   --yours: var(--yours-s);
   --title: min(var(--title-s), 11.5cqi);
-  --row: calc(max(var(--photo), var(--yours) * 80px) + var(--drop));
+  --row: calc(max(var(--photo), var(--mini) * 80px) + var(--drop));
 }
 
 .header {
@@ -44,6 +58,21 @@
   text-align: center;
 }
 
+/* The row comes to the middle of the screen, or as near as the buttons below it allow. */
+[data-done="true"] .words {
+  --tall: calc(var(--row) * var(--yours) / var(--mini));
+  min-height: max(0px, min(50dvh - 5rem - var(--tall) / 2, 100dvh - var(--tall) - 15.5rem));
+}
+
+/* Still there for a screen reader. */
+[data-done="true"][data-headline="gone"] .words h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .words h1 {
   margin: 0;
   font-size: var(--title);
@@ -65,20 +94,21 @@
   justify-content: center;
   gap: var(--gap);
   min-width: 0;
-  min-height: var(--row);
+  min-height: calc(var(--row) * var(--grown));
   overflow: clip;
-  background: linear-gradient(to top, var(--floor) var(--drop), transparent 0);
+  background: linear-gradient(to top, var(--floor) calc(var(--drop) * var(--grown)), transparent 0);
+}
+
+[data-done="true"] .row {
+  --grown: calc(var(--yours) / var(--mini));
 }
 
 /* Two pairs fill the width, so the photos shrink until they fit. */
-[data-row="beside"] .row {
+[data-row="beside"] :is(.words, .row) {
   --peek: calc(var(--mini) * 40px * (1 - var(--overlap)));
   --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
 }
 
-.row > * {
-  transition: transform 0.5s cubic-bezier(0.3, 0, 0.1, 1);
-}
 
 [data-beside="true"] .row > * {
   transform: translateX(calc((var(--photo) * var(--shape) + var(--peek) + var(--gap)) / 2));
@@ -110,8 +140,11 @@
 /* A sprite's figure takes about 40 of its 80 columns, so its box hangs over by 20 on each side. */
 .pair {
   --size: var(--mini);
-  --sprite: calc(var(--size) * 80px);
-  --figure: calc(var(--size) * 40px);
+  /* A whole number all through a move. It goes up as the photo arrives, so the sprite never covers a face on the way. */
+  --whole: round(down, var(--size) + 0.1, 1);
+  --sprite: calc(var(--whole) * 80px);
+  --figure: calc(var(--whole) * 40px);
+  --grown: 1;
   display: flex;
   flex: none;
   align-items: flex-end;
@@ -124,15 +157,30 @@
 
 [data-done="true"] .you {
   --size: var(--yours);
+  --grown: calc(var(--yours) / var(--mini));
+}
+
+[data-done="true"][data-shrink="true"] .people .pair {
+  --size: 1;
+  --grown: calc(1 / var(--mini));
+}
+
+/* They stay on the floor, whose edge follows the pair in the middle. */
+[data-done="true"] .people {
+  padding-bottom: calc(var(--drop) * var(--yours) / var(--mini));
+}
+
+[data-done="true"] .people .pair {
+  margin-bottom: calc(var(--drop) * var(--grown) * -1);
 }
 
 .photo {
   flex: none;
   box-sizing: border-box;
-  height: var(--photo);
-  min-width: calc(var(--photo) * 0.6);
-  max-width: calc(var(--photo) * var(--shape));
-  margin-bottom: var(--drop);
+  height: calc(var(--photo) * var(--grown));
+  min-width: calc(var(--photo) * var(--grown) * 0.6);
+  max-width: calc(var(--photo) * var(--grown) * var(--shape));
+  margin-bottom: calc(var(--drop) * var(--grown));
   overflow: hidden;
   background: color-mix(in srgb, var(--ink) 25%, var(--wall));
   border-radius: var(--corner);
@@ -145,7 +193,6 @@
   translate: -50%;
   margin-left: 50%;
 }
-
 
 .frame {
   background: none;
@@ -194,12 +241,21 @@
   margin: 0;
 }
 
-.people .pair {
-  transition: opacity 0.4s;
-}
-
 [data-done="true"] .people .pair {
   opacity: var(--fade);
+}
+
+/* From waiting to done, all of it as one move, once the blocks have become the sprite. */
+.words,
+.row,
+.row > *,
+.pair {
+  transition: var(--move) var(--moves);
+  transition-property: min-height, padding, margin, transform, opacity, --size, --grown;
+}
+
+[data-done="true"] :is(.words, .row, .row > *, .pair) {
+  transition-delay: var(--reveal);
 }
 
 .floor {
@@ -230,8 +286,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .words,
+  .row,
   .row > *,
-  .people .pair {
+  .pair {
     transition: none;
   }
 }
@@ -241,7 +299,7 @@
     transform: none;
   }
 
-  .page .row {
+  .page :is(.words, .row) {
     --photo: var(--photo-w);
   }
 
@@ -263,6 +321,15 @@
   .words {
     min-height: max(var(--title) + 3.5rem, 100dvh - var(--row) - 19rem);
   }
+}
+
+/* After the rules for wide screens, which stop the row from moving aside. */
+.page[data-done="true"] .row > .people {
+  transform: translateX(var(--out));
+}
+
+.page[data-done="true"] .row > .people[data-left="true"] {
+  transform: translateX(calc(var(--out) * -1));
 }
 
 /* One filled button per screen. What else there is to do is outlined or a line of text. */

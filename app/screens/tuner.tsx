@@ -34,8 +34,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "photoWide", name: "Photo height, desktop", min: 140, max: 440, step: 4, unit: "px" },
       { key: "mini", name: "Sprite, phone", min: 1, max: 4, unit: "x" },
       { key: "miniWide", name: "Sprite, desktop", min: 1, max: 5, unit: "x" },
-      { key: "yours", name: "Yours when done, phone", min: 1, max: 5, unit: "x" },
-      { key: "yoursWide", name: "Yours when done, desktop", min: 1, max: 6, unit: "x" },
       { key: "side", name: "Sprite stands", options: { right: "right", left: "left" } },
       { key: "overlap", name: "Sprite over the photo", min: 0, max: 100, step: 5, unit: "%" },
       { key: "drop", name: "Sprite in front by", min: 0, max: 60, unit: "px" },
@@ -60,6 +58,13 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   {
     name: "Done",
     rows: [
+      { key: "yours", name: "Yours grows to, phone", min: 1, max: 5, unit: "x" },
+      { key: "yoursWide", name: "Yours grows to, desktop", min: 1, max: 6, unit: "x" },
+      { key: "move", name: "The move takes", min: 0, max: 3000, step: 50, unit: "ms" },
+      { key: "moves", name: "It moves", options: { smoothly: "eased", "in steps": "stepped" } },
+      { key: "out", name: "The others go out by", min: 0, max: 50, unit: "% of the width" },
+      { key: "shrink", name: "The others shrink", flag: true },
+      { key: "headline", name: "Headline", options: { "moves up": "up", "is gone": "gone" } },
       { key: "fade", name: "The others fade by", min: 0, max: 100, step: 5, unit: "%" },
       { key: "primary", name: "Main button", options: { Download: "download", "Make another": "another" } },
     ],

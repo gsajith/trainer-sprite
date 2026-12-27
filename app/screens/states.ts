@@ -42,9 +42,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "waiting", name: "Waiting", ...WAITING, photo: true },
       { id: "waiting-reload", name: "Waiting, after a reload", ...WAITING },
       { id: "waiting-earlier", name: "Waiting for an earlier one", ...WAITING, text: "You started this one earlier, so it comes first" },
-      { id: "done", name: "Done", ...DONE, photo: true, primary: DOWNLOAD, also: [SMALL, { label: "Draw again", to: "waiting" }, { label: "New photo", to: "pick" }] },
+      { id: "done", name: "Done", ...DONE, photo: true, primary: DOWNLOAD, also: [SMALL, { label: "New photo", to: "pick" }] },
       { id: "done-reload", name: "Done, after a reload", ...DONE, primary: DOWNLOAD, also: [SMALL, { label: "New photo", to: "pick" }] },
-      { id: "done-before", name: "Done, same photo again", ...DONE, title: "You made this one already", photo: true, primary: DOWNLOAD, also: [SMALL, { label: "Draw again", to: "waiting" }, { label: "New photo", to: "pick" }] },
+      { id: "done-before", name: "Done, same photo again", ...DONE, title: "You made this one already", photo: true, primary: DOWNLOAD, also: [SMALL, { label: "New photo", to: "pick" }] },
     ],
   },
   {
