@@ -445,7 +445,7 @@ def clean(path, kind, out, settings=None):
 
 def off(settings, found):
     """Whether this sprite isn't as its steps should have made it. The height goes by their own limits, which Full has too."""
-    return (not found["fits"] or settings["resize"] and not settings["fewest"] <= found["figure"][1] <= settings["most"]
+    return (not found["fits"] or settings["resize"] and not settings["fewest"] <= found["figure"][1] <= max(settings["fewest"], settings["most"])
             or settings["ratio"] and not found["right_ratio"])
 
 
@@ -851,6 +851,8 @@ def self_test():
         full, standard = (preset(name, "trainer") for name in ("full", "standard"))
         checks = clean(path, "trainer", Path(folder), full)[1]
         assert checks["figure"][1] < 76 and not off(full, checks) and off(standard, checks), checks["figure"]
+        # Fewest wins over a lower most, here as in the resize.
+        assert not off(full | {"fewest": 80}, clean(path, "trainer", Path(folder), full | {"fewest": 80})[1])
         assert off(full, checks | {"figure": [30, 67]}) and off(full, checks | {"right_ratio": False}) and off(full, checks | {"fits": False})
     print("ok")
 
