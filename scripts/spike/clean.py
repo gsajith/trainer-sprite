@@ -58,6 +58,7 @@ GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model dr
 NEAR_GREY, DULL = 0.16, (4, 18)
 FACE_LARGER = 1.1  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
+LIGHTNESS = 0.9  # what a step in lightness counts against one in hue when colors are chosen together: shades of a thing may go first
 
 
 class NoFigure(ValueError):
@@ -319,7 +320,7 @@ def style(rgba, kind, skin=None, settings=None, kept=...):
     settings = settings or preset("full", kind)
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
         return rgba[kept]
-    early = settings["limit"] and settings["early"]
+    early, together = settings["limit"] and settings["early"], settings["together"]
     drawn = few_enough(rgba) if early else rgba
     rgba = drawn[kept]
 
@@ -357,13 +358,13 @@ def style(rgba, kind, skin=None, settings=None, kept=...):
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
         if early:  # by the pixels of the whole drawing, or the lines that go could tip the choice between two close shades
-            done = fewest_colors(drawn, colors, face_weight(drawn[..., 3] > 0) > 1, drawn_skin, settings["greys"])[kept]
+            done = fewest_colors(drawn, colors, face_weight(drawn[..., 3] > 0) > 1, drawn_skin, settings["greys"], together)[kept]
             done = lined(shaded(merged(done)))
         else:  # dropping colors moves pixels to shades beside them, so the skin is settled once more
-            done = settled(lined(settled(fewest_colors(rgba, colors, face, greys=settings["greys"]))))
+            done = settled(lined(settled(fewest_colors(rgba, colors, face, greys=settings["greys"], together=together))))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
             break
-    return lit(fewest_colors(done, settings["colors"], face, greys=settings["greys"]))
+    return lit(fewest_colors(done, settings["colors"], face, greys=settings["greys"], together=together))
 
 
 def few_enough(rgba, colors=MANY, at=None):
@@ -382,21 +383,38 @@ def right_height(rgba, canvas):
     return fewest <= len(rgba) <= most
 
 
-def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False):
+def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False, together=False):
     """At most this many colors, each channel on the console's 5-bit steps, alpha on or off.
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
     outlast one of many near-equal shades of cloth. The color closest to skin, when given, always stays.
     With greys, a color with hardly a tint gets one step for all three channels, so black cloth turns neither navy nor brown.
+    With together, the colors that stay are chosen as a set (closest_set) and not by dropping one after the other.
     """
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
     if face is not None:  # glasses and eyes are few pixels, but they are what a face is known by
         counts = counts + FACE_COLORS * np.bincount(index.reshape(-1), face[opaque], len(palette))
-    palette, weight, target = palette.astype(float), counts ** 0.25, np.arange(len(palette))
-    if skin is not None:
-        weight[np.linalg.norm(palette - skin, axis=1).argmin()] = 1e9
+    palette, target = palette.astype(float), np.arange(len(palette))
+    stays = None if skin is None else np.linalg.norm(palette - skin, axis=1).argmin()
+    if len(palette) > colors:
+        target = (closest_set if together else merged_pairs)(palette, counts, colors, stays)
+    five = np.round(palette * 31 / 255).astype(int)
+    if greys:
+        dull = np.ptp(palette, axis=1) <= np.clip(NEAR_GREY * palette.max(axis=1), *DULL)
+        five[dull] = np.round(palette[dull].mean(axis=1, keepdims=True) * 31 / 255).astype(int)
+    out = np.zeros_like(rgba)
+    out[opaque, :3] = (five * 255 // 31)[target[index.reshape(-1)]]
+    out[opaque, 3] = 255
+    return out
+
+
+def merged_pairs(palette, counts, colors, stays=None):
+    """For each color the one it becomes, when one of the two closest goes until this many are left."""
+    weight, target = counts ** 0.25, np.arange(len(palette))
+    if stays is not None:
+        weight[stays] = 1e9
     alive = list(range(len(palette)))
     # A red lens is close to brown skin in color, but it is another thing.
     other = np.array([[1 if same_material(a, b) else 3 for a in palette] for b in palette])
@@ -409,14 +427,42 @@ def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False):
         weight[keep] += weight[gone]
         target[target == gone] = keep
         alive.remove(gone)
-    five = np.round(palette * 31 / 255).astype(int)
-    if greys:
-        dull = np.ptp(palette, axis=1) <= np.clip(NEAR_GREY * palette.max(axis=1), *DULL)
-        five[dull] = np.round(palette[dull].mean(axis=1, keepdims=True) * 31 / 255).astype(int)
-    out = np.zeros_like(rgba)
-    out[opaque, :3] = (five * 255 // 31)[target[index.reshape(-1)]]
-    out[opaque, 3] = 255
-    return out
+    return target
+
+
+def closest_set(palette, counts, colors, stays=None):
+    """For each color the one it becomes, among the colors that as a set leave the figure closest to its own.
+
+    A small thing in a color of its own keeps it, where dropping one color after the other never takes an early step back.
+    """
+    spots = lab(palette) * (LIGHTNESS, 1, 1)
+    # What it costs to draw each color (row) in each other (column).
+    cost = np.linalg.norm(spots[:, None] - spots[None], axis=2) ** 1.5 * (counts ** 0.6)[:, None]
+    chosen = [] if stays is None else [int(stays)]
+    while len(chosen) < colors:  # first, one at a time, the color that helps most
+        total = np.minimum(cost[:, chosen].min(axis=1, initial=np.inf)[:, None], cost).sum(axis=0)
+        total[chosen] = np.inf
+        chosen.append(int(total.argmin()))
+    least = cost[:, chosen].min(axis=1).sum()
+    while True:  # then the best swap of a chosen color for another, until none helps
+        swaps = []
+        for i in range(len(chosen)):
+            if chosen[i] != stays:
+                total = np.minimum(cost[:, chosen[:i] + chosen[i + 1:]].min(axis=1, initial=np.inf)[:, None], cost).sum(axis=0)
+                swaps.append((total.min(), i, int(total.argmin())))
+        best, i, other = min(swaps, default=(np.inf, 0, 0))
+        if best >= least - 1e-6:
+            return np.array(chosen)[cost[:, chosen].argmin(axis=1)]
+        least, chosen[i] = best, other
+
+
+def lab(colors):
+    """RGB colors in CIE Lab, where a distance is about how different two colors look."""
+    light = colors / 255
+    light = np.where(light > 0.04045, ((light + 0.055) / 1.055) ** 2.4, light / 12.92)
+    xyz = light @ np.array([[0.4124, 0.2126, 0.0193], [0.3576, 0.7152, 0.1192], [0.1805, 0.0722, 0.9505]]) / (0.9505, 1, 1.089)
+    x, y, z = np.moveaxis(np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116), -1, 0)
+    return np.stack([116 * y - 16, 500 * (x - y), 200 * (y - z)], axis=-1)
 
 
 def place(rgba, width, height, feet_row, middle=None):
@@ -776,16 +822,17 @@ def style_test():
     # Never more than 15 colors, with the outline's own, whichever way round.
     many = np.random.default_rng(4).integers(50, 256, (78, 30, 4), np.uint8)
     many[..., 3] = 255
-    for early in (False, True):
-        done = style(many, "trainer", skin, preset("full", "trainer") | {"early": early, "merge": True})
-        assert len(np.unique(done.reshape(-1, 4), axis=0)) <= 15, early
+    for early, together in ((False, False), (True, False), (False, True), (True, True)):
+        done = style(many, "trainer", skin, preset("full", "trainer") | {"early": early, "together": together, "merge": True})
+        assert len(np.unique(done.reshape(-1, 4), axis=0)) <= 15, (early, together)
 
     # The limit runs first on hair and skin of nearly one color. The hair has more pixels, and the skin still stays.
     cells = np.full((78, 30, 4), 255, np.uint8)
     cells[..., :3], cells[8:22, 9:21, :3] = (190, 134, 68), (226, 160, 96)
     cells[30:, ::2, :3], cells[30:, 1::2, :3] = (60, 90, 150), (250, 250, 250)
-    settings = preset("standard", "trainer") | {"early": True, "colors": 3, "outline": False}
-    assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), "the skin went to the hair"
+    for together in (False, True):
+        settings = preset("standard", "trainer") | {"together": together, "colors": 3, "outline": False}
+        assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), (together, "the skin went to the hair")
 
     # Of two close blues the one with more pixels stays, counted on the drawing, though the shrink takes more of its rows.
     cells = np.full((90, 30, 4), 255, np.uint8)
@@ -795,6 +842,21 @@ def style_test():
     settings = preset("raw", "trainer") | {"size": "grid", "limit": True, "early": True, "colors": 3}
     for how, blue in ((dict(rgba=cells, kept=kept), (60, 90, 150)), (dict(rgba=cells[kept]), (75, 105, 165))):
         assert near(style(kind="trainer", settings=settings, **how)[[45, 75], 15], blue, 8).all(), "the shrink chose the color"
+
+    # Few pixels of red sandals and light denim below a blue top. Chosen together, all three keep their colors, and so does the skin.
+    # Merging pair by pair takes the sandals to the hair and the denim to the blue.
+    sandals, denim, blue, skin = (148, 41, 65), (82, 131, 164), (57, 90, 148), (246, 164, 115)
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3], cells[8:24, 9:21, :3] = (156, 82, 49), skin
+    foot = 78
+    for color, rows in ((sandals, 2), (denim, 3), (blue, 3), ((156, 180, 205), 3), ((0, 0, 0), 9), ((57, 57, 57), 3), ((41, 24, 16), 7)):
+        cells[foot - rows:foot, :, :3] = color
+        foot -= rows
+    for together in (False, True):
+        settings = preset("raw", "trainer") | {"size": "grid", "limit": True, "colors": 7, "early": True, "together": together}
+        done = style(cells, "trainer", None, settings)
+        stays = [near(done[(cells[..., :3] == color).all(axis=2)], color, 12).all() for color in (sandals, denim, blue, skin)]
+        assert stays == [together, together, True, True], (together, stays)
 
     # A suit a little bluer than grey goes to a grey step with the switch, and to a navy one without.
     # Cream stays cream, and dark brown hair, whose channels differ little because it is dark, stays brown.
@@ -986,6 +1048,11 @@ def self_test():
     cloth[..., :3] = np.array([(45 + y % 20 * 9, 65 + y % 20 * 9, 178 + y % 20 * 3) for y in range(60)])[:, None]
     cloth[5, 10:13, :3] = WHITE
     assert near(fewest_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
+
+    # Of black, a little grey and white, grey is the best single color. For two, black and white are, so the grey goes again.
+    three = np.full((60, 30, 4), 255, np.uint8)
+    three[:28, :, :3], three[28:32, :, :3] = 0, 120
+    assert (fewest_colors(three, 2, together=True)[[5, 55], 5, :3] == [[0] * 3, [255] * 3]).all(), "a color chosen early stayed"
 
     # canvas, rows and columns of the figure, height passes
     for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (75, 40), False),

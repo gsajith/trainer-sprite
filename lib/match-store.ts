@@ -35,10 +35,12 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
      returning used`,
     [`${name}:${who}`, most, hours],
   );
-  // No window is longer than a day, so an older row counts for nothing and its hash needn't be kept.
-  await run("delete from match_limits where since < now() - interval '1 day'", []);
+  await deleteOldLimits();
   return rows.length > 0;
 }
+
+/** No window is longer than a day, so an older row counts for nothing and its hash needn't be kept. */
+export const deleteOldLimits = () => run("delete from match_limits where since < now() - interval '1 day'", []);
 
 /** Undoes one take, for when what it was taken for failed. */
 export async function giveBack({ name }: Limit, who = "everyone"): Promise<void> {

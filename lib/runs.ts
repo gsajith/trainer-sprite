@@ -1,5 +1,5 @@
 // One drawing from its start to its sprite or the reason there is none, in Postgres (sprite_runs in db/match.sql).
-import { run as sql } from "./match-store";
+import { deleteOldLimits, run as sql } from "./match-store";
 import { SafeError } from "./safe-error";
 import { FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
 import { type Made, MOST_SPRITE_COST } from "./sprite-generator";
@@ -31,14 +31,15 @@ function dailyCap(): number {
 }
 
 /**
- * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses. Returns how
- * many runs it emptied. The daily job calls it, and every start, in case the job fails unseen.
+ * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses, those in the
+ * limits table too. Returns how many runs it emptied. The daily job calls it, and every start, in case the job fails unseen.
  */
 export async function deleteExpired(): Promise<number> {
   // What such a drawing cost is unknown, so its reservation stays counted.
   await sql(`update sprite_runs r set problem = 'failed', ${FREE_SLOT_AFTER_FAILURE} where ${DEAD}`, []);
-  // A day early, because the job runs once a day and the hash has to go within 90.
-  await sql("update sprite_runs set free_for = null, free_slot = null where free_for is not null and started < now() - interval '89 days'", []);
+  await deleteOldLimits();
+  // The hash has to go within 90 days, so this leaves room for a job that runs late or fails a few times.
+  await sql("update sprite_runs set free_for = null, free_slot = null where free_for is not null and started < now() - interval '85 days'", []);
   return (await sql(`update sprite_runs set ${EMPTIED} where visitor is not null and not (${LIVE}) returning id`, [])).length;
 }
 

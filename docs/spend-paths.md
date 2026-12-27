@@ -6,13 +6,13 @@ Every way a request from outside can cost money, what bounds it and what it can 
 
 - **The AI gateway** draws the raw image, in `api/draw.py`: a trait list and one picture, about $0.075 together. `AI_GATEWAY_TOKEN` holds the key. Without it the deployed site draws nothing.
 - **TypeSafe's Jev** answers questions about a photo, in `lib/jev.ts`: at most $0.00025 a call.
-- **Resend** sends mail. Its free plan has a daily quota and no cost per message.
+- **Resend** sends mail. Its free plan has no cost per message, but sends 100 a day. Sign-in and support mail share them.
 
 All keys are read on the server only.
 
 ## What bounds a free sprite
 
-- **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 89 days after the start, and then the address gets another. Deleting a sprite doesn't give it back.
+- **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite doesn't give it back.
 - **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites.
 - **One running drawing per browser.** A second start gets the first one.
 - **The same photo is free.** The browser that sent it gets its saved sprite back.
@@ -23,7 +23,7 @@ The free sprite and the reservation are each taken in one SQL statement before t
 
 ### People who share an address
 
-Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 89 days are over. The page therefore says that the free sprite on this connection is used, not that the visitor used it. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
+Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The page therefore says that the free sprite on this connection is used, not that the visitor used it. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
 
 The other way round, somebody with many addresses gets a free sprite on each. An IPv6 customer often has 256 networks of size /64 or more. Only the daily cap stops that, and whoever does it can use up the day's free sprites for everyone.
 
@@ -36,9 +36,10 @@ The other way round, somebody with many addresses gets a free sprite on each. An
 | `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105 |
 | `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |
 | `POST /api/support-mail` | One email | Resend's signature, once per message, 20 in 24 hours | One email |
+| `POST /api/auth/sign-in/magic-link` | One email | No access code. 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |
 | `POST /api/generate` | One gateway run | Only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
 
-Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
+Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
 
 The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
 

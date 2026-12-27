@@ -304,9 +304,9 @@ test("the free sprite stays used once its sprite is deleted or expired, until th
   const { run } = await draw(undefined, HOME);
   await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
   expect((await post(undefined, HOME)).status).toBe(403);
-  await db.query("update sprite_runs set started = now() - interval '88 days'");
+  await db.query("update sprite_runs set started = now() - interval '84 days'");
   expect((await post(undefined, HOME)).status).toBe(403);
-  await db.query("update sprite_runs set started = now() - interval '90 days'");
+  await db.query("update sprite_runs set started = now() - interval '86 days'");
   expect((await post(undefined, HOME)).status).toBe(202);
 });
 
