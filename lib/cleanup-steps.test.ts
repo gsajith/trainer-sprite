@@ -15,7 +15,7 @@ test("the presets are found again, and any change to what runs is none of them",
 
 test("the standard cleanup is the approved mix for a trainer, and the full one for overworld", () => {
   const standard = presetSettings("standard", "trainer");
-  expect(inWords(standard, "trainer")).toBe("size=common inside, background, shades, resize fewest=68 most=80, ratio, merge distance=16, ladder, skin, limit colors=15, outline");
+  expect(inWords(standard, "trainer")).toBe("size=nearest inside, background, shades, resize fewest=68 most=80, ratio, merge distance=16, ladder, skin, limit colors=16, outline");
   expect(readSettings(standard, "trainer")).toEqual(standard);
   expect(presetOf(standard, "trainer")).toBe("standard");
   expect(presetOf(presetSettings("standard", "overworld"), "overworld")).toBe("full");

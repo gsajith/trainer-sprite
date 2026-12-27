@@ -1,6 +1,6 @@
 {
   "standard": {
-    "trainer": { "size": "common", "inside": true, "background": true, "shades": true, "resize": true, "fewest": 68, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 15, "outline": true }
+    "trainer": { "size": "nearest", "inside": true, "background": true, "shades": true, "resize": true, "fewest": 68, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true }
   },
   "steps": [
     { "name": "background", "label": "Remove the background", "about": "The flat color around the figure becomes clear.", "presets": ["light", "full"] },

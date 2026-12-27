@@ -13,6 +13,7 @@ from scipy import ndimage
 
 from snap import skin_like
 
+COLORS = {"trainer": 16, "overworld": 15}  # most colors of a sprite that passes, without the clear pixels
 SKIN = {"trainer": (1, 0.78, 0.62), "overworld": (1, 0.74, 0.38)}  # shades of the references' skin
 HEAD = {"trainer": 0.36, "overworld": 0.6}  # rows that hold the largest heads, of all rows
 CLOTH = {"trainer": 0.73, "overworld": 0.70}  # how light each shade of hair or cloth is against the one above

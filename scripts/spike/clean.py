@@ -22,7 +22,7 @@
 Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
-A standard trainer is resized to the canvas by the most common color of each cell. Any other figure is
+A standard trainer is resized to the canvas by the middle pixel of each cell. Any other figure is
 read on the grid the model drew it on, then loses whole rows and columns. A trainer
 keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
@@ -261,7 +261,7 @@ def shrink(rgba, rows, columns, how):
 
 
 def style(rgba, kind, skin=None, settings=None):
-    """The colors and the outline: with the full settings the reference sprites', in at most 15 colors."""
+    """The colors and the outline: with the full settings the reference sprites', in at most the colors of the limit step."""
     settings = settings or preset("full", kind)
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
         return rgba
@@ -308,7 +308,7 @@ def right_height(rgba, canvas):
 
 
 def fewest_colors(rgba, colors=15, face=None):
-    """At most 15 colors, each channel on the console's 5-bit steps, alpha on or off.
+    """At most this many colors, each channel on the console's 5-bit steps, alpha on or off.
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
@@ -396,7 +396,7 @@ def clean(path, kind, out, settings=None):
     # The feet go on their row, or lower when a figure needs the last rows of the canvas.
     sprite = place(fig, canvas.width, canvas.height, max(canvas.feet, tall - 1), middle) if fits else fig
     file, colors = out / f"{path.stem}.png", len(np.unique(fig[fig[..., 3] > 0], axis=0))
-    if settings["limit"] and colors <= 15:
+    if settings["limit"] and colors <= 15:  # 4 bits have room for 15 and the transparent one
         save_indexed(sprite, file)
     else:
         Image.fromarray(sprite).save(file)

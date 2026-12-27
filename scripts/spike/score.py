@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from folders import outside_repo, refuses_repo
-from shade import BLACK, NO_SKIN, SKIN, edge_sides, hue_and_strength
+from shade import BLACK, COLORS, NO_SKIN, SKIN, edge_sides, hue_and_strength
 from sheets import EXAMPLES, GAP, GREY, HEAD, MOST_BYTES, grid, raw_tile, size, sprite_tile
 from snap import DARK
 
@@ -90,7 +90,7 @@ def score(canvas, kind, checks, raw_heads, eyes):
     row = {"skin_shades": " ".join(map(str, shades)), "black_share": round(share, 3), "colors": colors,
            "ratio_error": checks["ratio_error"], "raw_heads": raw_heads, "heads": round(tall / head, 2),
            "right_skin": on_ladder(shades, kind), "right_outline": BLACK_SHARE[kind][0] <= share <= BLACK_SHARE[kind][1],
-           "right_colors": colors <= 15, "right_ratio": abs(checks["ratio_error"]) <= RATIO}
+           "right_colors": colors <= COLORS[kind], "right_ratio": abs(checks["ratio_error"]) <= RATIO}
     if kind == "trainer":
         return row | {"right_heads": abs(tall / head - raw_heads) <= HEADS, "right_eyes": eyes}
     found = checks["eyes"]

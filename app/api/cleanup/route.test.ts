@@ -8,7 +8,8 @@ import { favourites } from "@/lib/cleanup";
 import { presetSettings } from "@/lib/cleanup-steps";
 import { GET, POST, PUT } from "./route";
 
-vi.mock("next/server", () => ({ connection: async () => {} }));
+let host = "localhost:3000";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host }) }));
 
 // Stands in for uv and the script: notes how it was called and saves a result as the script would.
 const UV = `#!${process.execPath}
@@ -23,13 +24,13 @@ writeFileSync(at("out") + "/found.json", JSON.stringify({ figure: [30, 70] }));
 
 let folder: string;
 const runs = () => (readdirSync(folder).includes("runs.jsonl") ? readFileSync(join(folder, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
-const list = async () => (await (await GET(new Request("http://site/api/cleanup"))).json()) as RawPicture[];
-const see = (id: string) => GET(new Request(`http://site/api/cleanup?picture=${encodeURIComponent(id)}`));
-const clean = (picture: unknown, settings: unknown = presetSettings("light", "trainer"), origin = "http://site") =>
-  POST(new Request("http://site/api/cleanup", { method: "POST", body: JSON.stringify({ picture, settings }), headers: { host: "site", origin } }));
+const list = async () => (await (await GET(new Request("http://site/api/cleanup", { headers: { host } }))).json()) as RawPicture[];
+const see = (id: string) => GET(new Request(`http://site/api/cleanup?picture=${encodeURIComponent(id)}`, { headers: { host } }));
+const clean = (picture: unknown, settings: unknown = presetSettings("light", "trainer"), origin = `http://${host}`) =>
+  POST(new Request("http://site/api/cleanup", { method: "POST", body: JSON.stringify({ picture, settings }), headers: { host, origin } }));
 
-const save = (kind: unknown, settings: unknown, origin = "http://site") =>
-  PUT(new Request("http://site/api/cleanup", { method: "PUT", body: JSON.stringify({ kind, settings }), headers: { host: "site", origin } }));
+const save = (kind: unknown, settings: unknown, origin = `http://${host}`) =>
+  PUT(new Request("http://site/api/cleanup", { method: "PUT", body: JSON.stringify({ kind, settings }), headers: { host, origin } }));
 
 function generate(id: string, time: string) {
   mkdirSync(join(folder, "generated/abc"), { recursive: true });
@@ -38,6 +39,7 @@ function generate(id: string, time: string) {
 }
 
 beforeEach(() => {
+  host = "localhost:3000";
   folder = mkdtempSync(join(tmpdir(), "sprites-"));
   for (const at of ["bin", "generated/calls", "model-test-1/raw", "private"]) mkdirSync(join(folder, at), { recursive: true });
   writeFileSync(join(folder, "bin/uv"), UV, { mode: 0o755 });
@@ -63,7 +65,7 @@ test("the page and the route don't exist in production, or without the sprite fo
   for (const [name, value] of [["NODE_ENV", "production"], ["SPRITE_FOLDER", ""]]) {
     vi.stubEnv(name, value);
     await expect(page()).rejects.toThrow("404");
-    expect((await GET(new Request("http://site/api/cleanup"))).status).toBe(404);
+    expect((await GET(new Request("http://site/api/cleanup", { headers: { host } }))).status).toBe(404);
     expect((await clean("generated/abc/20261227-040000-000001-raw")).status).toBe(404);
     expect((await save("trainer", presetSettings("light", "trainer"))).status).toBe(404);
     vi.stubEnv("NODE_ENV", "test");
@@ -121,4 +123,17 @@ test("a saved favourite replaces that sprite type's last one, and nothing else i
   expect(await favourites()).toEqual({ trainer: mix, overworld: presetSettings("full", "overworld") });
   writeFileSync(join(folder, "cleanup-favourite-trainer.json"), "{");
   expect((await favourites()).trainer).toBeUndefined();
+});
+
+test("another site that points its name at this computer gets nothing", async () => {
+  const id = "generated/abc/20261227-040000-000001-raw";
+  for (host of ["evil.example:3000", "localhost.evil.example", "evil.example#localhost", ""]) {
+    await expect(CleanupPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("404");
+    expect((await GET(new Request("http://site/api/cleanup", { headers: { host } }))).status).toBe(404);
+    expect((await see(id)).status).toBe(404);
+    expect((await clean(id)).status).toBe(404);
+    expect((await save("trainer", presetSettings("light", "trainer"))).status).toBe(404);
+  }
+  expect(runs()).toEqual([]);
+  for (host of ["127.0.0.1:3000", "[::1]:3000", "dolphin.localhost:3000"]) expect((await see(id)).status).toBe(200);
 });

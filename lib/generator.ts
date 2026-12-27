@@ -11,6 +11,17 @@ import { type Choice, type Expected, type Generated, type Mode, type Model, MODE
 /** Undefined means the test flow doesn't exist. Production has neither the variable nor this branch. */
 export const spriteFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPRITE_FOLDER || undefined);
 
+const HERE = /^(([\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+
+/**
+ * Whether what only the local dev server has exists for this request. Another site can point its own name at
+ * this computer, and its pages then pass the origin check, so the request has to use this computer's name.
+ */
+export const onThisComputer = (headers: Headers) => !!spriteFolder() && HERE.test(headers.get("host") ?? "");
+
+/** Whether another page sent it. Browsers say where a request comes from when it may change something. */
+export const fromElsewhere = (headers: Headers) => URL.parse(headers.get("origin") ?? "")?.host !== headers.get("host");
+
 const inFolder = (...parts: string[]) => path.join(/* turbopackIgnore: true */ spriteFolder()!, ...parts);
 const photoFolder = (photo: Buffer) =>
   inFolder("generated", createHash("sha256").update(photo).digest("hex").slice(0, 16));

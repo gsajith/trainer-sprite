@@ -17,7 +17,7 @@ from PIL import Image
 from clean import STEPS, clean, crop, drifting, overworld_figure, preset, shrink, trainer_figure, usable
 from folders import outside_repo, refuses_repo
 from score import BLACK_SHARE, black_share, matching_pupils, on_ladder, skin_shades
-from shade import INK, LIT, beside, edge_sides
+from shade import COLORS, INK, LIT, beside, edge_sides
 
 EYES = "eyes"  # marked by eye on a sheet, so never here
 
@@ -26,7 +26,7 @@ def rules(sprite, kind, settings, found):
     """Each rule of score.py: whether the sprite meets it, or None where this can't tell."""
     small, figure = settings["size"] != "none", crop(sprite)
     low, high = BLACK_SHARE[kind]
-    said = {"height": found["right_height"], "proportions": found["right_ratio"], "15 colors": found["colors"] <= 15,
+    said = {"height": found["right_height"], "proportions": found["right_ratio"], f"{COLORS[kind]} colors": found["colors"] <= COLORS[kind],
             "outline": low <= black_share(figure) <= high if small else False, "skin shades": None}
     if kind == "trainer":
         return said | {"heads high": None, EYES: None}  # these start from a chin marked by eye
@@ -141,7 +141,8 @@ def self_test():
 
             # The standard cleanup is what the script does unasked. A tall trainer fills the canvas.
             found = make(file, kind, preset("standard", kind), Path(tmp, "out"))
-            assert found["fits"] and found["colors"] <= 15 and found["right_height"] and found["right_ratio"], (kind, "standard", found)
+            assert found["fits"] and found["colors"] <= COLORS[kind] and found["right_height"] and found["right_ratio"], (kind, "standard", found)
+            assert found["rules"][f"{preset('standard', kind)['colors']} colors"], (kind, "the limit isn't the rule's", found)
             assert kind == "overworld" or found["figure"][1] == 80, found
 
             # The presets are the script's modes.
