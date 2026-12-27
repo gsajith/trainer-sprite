@@ -300,12 +300,20 @@ def run_job(job):
 def first_bill(jobs):
     """One model's jobs, one at a time, until one has a known price. A refused or lost call has none.
 
-    After UNPRICED calls that count against the limit without one, the plan is priced at what we hold.
+    After UNPRICED calls in this run that count against the limit without one, the plan is priced at
+    what we hold.
 
     Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
     """
+    def charged(model):
+        return sum(charge(c) > 0 for c in calls if c["model"] == model)
+
+    before = charged(jobs[0][0]) if jobs else 0  # calls of an earlier run, which may have been an outage
     for i, job in enumerate(jobs):
-        if billed(job[0]) or sum(charge(c) > 0 for c in calls if c["model"] == job[0]) >= UNPRICED:
+        if billed(job[0]):
+            return jobs[i:]
+        if charged(job[0]) - before >= UNPRICED:
+            print(f"NO PRICE for {job[0]} after {UNPRICED} calls, so its plan is priced at ${most_for(job[0])} a call", flush=True)
             return jobs[i:]
         run_job(job)
     return []
@@ -547,6 +555,14 @@ def self_test():
             stops("PLAN OVER THE LIMIT")
             assert drawn_by() == {muse: 2}, (status, drawn_by())
         del reply["no price"]
+        # Three calls lost in an earlier run don't count as looking for a price in this one.
+        args.out = Path(tmp) / "outage"
+        args.out.mkdir()
+        lost = {"photo": "01", "type": "trainer", "model": muse, "status": 500, "cost_usd": None, "most": 0.02}
+        (args.out / "calls.jsonl").write_text("".join(json.dumps(lost | {"id": n, "try": n}) + "\n" for n in (1, 2, 3)))
+        sent.clear()
+        stops("PLAN OVER THE LIMIT")
+        assert drawn_by() == {muse: 1}, drawn_by()
         # When no call ever gets a price, the plan is checked at what we hold: 96 calls at 0.05 are too many.
         args.model, args.out, args.tries, reply["cost"] = ["bytedance/seedream-5.5"], Path(tmp) / "unpriced", 12, "0"
         sent.clear()
