@@ -62,12 +62,13 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("the page lists this member's finished sprites of the last 30 days, newest first, and nobody else's", async () => {
   const [old, first, second] = [await draw("ada"), await draw("ada"), await draw("ada", true)];
-  await db.query("update sprite_runs set started = now() - interval '31 days' where id = $1", [old]);
-  await db.query("update sprite_runs set started = now() - interval '29 days' where id = $1", [first]);
   await draw("bob");
   await draw(); // a guest's
   await start("ada"); // still running
   await endRun(await start("ada"), { problem: "refused", cost: 0 }, "unused");
+  // Last, because a start empties what is past its time, and the page mustn't count on that.
+  await db.query("update sprite_runs set started = now() - interval '31 days' where id = $1", [old]);
+  await db.query("update sprite_runs set started = now() - interval '29 days' where id = $1", [first]);
   const html = await page();
   expect([...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([`/sprite/${second}`, `/sprite/${first}`]);
   expect(html).toContain(`src="data:image/png;base64,${btoa("small")}"`);
