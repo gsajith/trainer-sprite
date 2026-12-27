@@ -1,7 +1,6 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { ACCESS_COOKIE, accessToken, isAccessCode, isSetUp, visitorKey } from "@/lib/access";
 import { take } from "@/lib/match-store";
 
@@ -10,9 +9,9 @@ import { take } from "@/lib/match-store";
 const PER_VISITOR = { name: "unlock", most: 10, hours: 24 };
 const IN_TOTAL = { name: "unlock", most: 100, hours: 24 };
 
-/** Returns what went wrong, or reloads the page unlocked. */
+/** Returns what went wrong, or null once the page is unlocked. */
 export async function unlock(_: string | null, form: FormData): Promise<string | null> {
-  if (!isSetUp()) return "Match isn't set up on this server.";
+  if (!isSetUp()) return "This isn't set up on this server.";
   try {
     // Every try counts, before it is checked, so guesses sent all at once are counted too.
     const allowed = (await take(PER_VISITOR, visitorKey(await headers()))) && (await take(IN_TOTAL));
@@ -28,5 +27,5 @@ export async function unlock(_: string | null, form: FormData): Promise<string |
     sameSite: "strict",
     maxAge: 60 * 60 * 24 * 30,
   });
-  redirect("/match");
+  return null; // the new cookie makes Next.js render the page the form is on again
 }

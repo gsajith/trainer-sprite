@@ -197,3 +197,19 @@ The photo is most of a call, so a second call after the match saves only 12%. Th
 Expected answers for five of the photos were written by eye before the run. Jev agreed on 114 of 125. Asked again in the call after the match, it changed at least one answer on 7 of the 14 photos, 10 answers of 350.
 
 The photo's own heads-high is unreliable. It could be measured on 1 of the 14 photos, 6.9 against 6.8 by hand, because the others cut off the feet, aren't standing or were judged as taken from below. In the call after the match it was 3 of 14. Jev rounds the sides of a box to two decimals, so that 6.9 can be anything from 6.0 to 8.0. On another photo the boxes give 6.5 against 7.6 by hand, and only a close answer about the camera (0.52 to 0.48) kept it out.
+
+## 2026-12-27: the site's own path from photo to sprite
+
+One photo through the generator of the home page: Jev, `api/draw.py` and `api/finish.py`, with the functions running on a Mac.
+
+| Step | Cost | Seconds |
+| --- | --- | --- |
+| Jev, two calls | $0.0002, reported as $0.0005 | 0.4 |
+| trait list, `google/gemini-3.1-flash-lite` | $0.0006 | 1.3 |
+| picture, `openai/gpt-image-2.6-sunburst` | $0.0738 | 19.9 |
+| finish step | $0 | 1.0 |
+| everything | $0.0745, reported as $0.0748 | 23.2 |
+
+The generator reports a flat $0.0005 for Jev, which is its price from 2027-01-01 rounded up.
+
+Jev can now also answer that a photo has no person in it. On 14 photos and 3 pictures without anyone, one run each, it counted all 17 right, and the new answer didn't change the count on any of the 14. That cost $0.0010 for 17 calls.

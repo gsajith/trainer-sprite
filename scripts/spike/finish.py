@@ -240,11 +240,12 @@ def server_test(pictures):
 
 
 def pins_test():
-    """The scripts that make sprites use the function's library versions."""
+    """The scripts that make sprites use the library versions of the site's functions."""
     wanted = {line.strip() for line in (ROOT / "requirements.txt").read_text().splitlines() if line.strip() and line[0] != "#"}
-    for name in ("clean", "one_cleanup", "one_sprite", "finish"):
+    calls = {line for line in wanted if line.startswith("requests==")}
+    for name in ("clean", "one_cleanup", "finish", "one_sprite", "draw"):
         header = re.search(r"^# dependencies = (\[.*\])$", Path(__file__).with_name(f"{name}.py").read_text(), re.M)
-        missing = wanted - set(json.loads(header[1]))
+        missing = wanted - set(json.loads(header[1])) - (set() if name in ("one_sprite", "draw") else calls)
         assert not missing, f"{name}.py: its header lacks {sorted(missing)} of requirements.txt"
 
 

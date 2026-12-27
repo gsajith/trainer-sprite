@@ -48,7 +48,7 @@ export const QUESTIONS = {
   people: {
     type: "choice",
     instructions: "How many people are in the picture?",
-    criteria: { "1": "One person", "2": "Two people", more: "Three people or more" },
+    criteria: { "0": "No person", "1": "One person", "2": "Two people", more: "Three people or more" },
   },
   build: {
     type: "choice",

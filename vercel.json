@@ -3,6 +3,7 @@
   "framework": "nextjs",
   "buildCommand": "npm run migrate && npm run build",
   "functions": {
+    "api/draw.py": { "maxDuration": 200, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" },
     "api/finish.py": { "maxDuration": 60, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" }
   },
   "git": { "deploymentEnabled": { "main": true, "**": false } }

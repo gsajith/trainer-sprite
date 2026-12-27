@@ -1,0 +1,43 @@
+.picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 0.75rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 2px dashed GrayText;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.picker:hover {
+  border-color: currentColor;
+}
+
+/* Out of sight, but still there for the keyboard and screen readers. */
+.file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.picker:has(:focus-visible) {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+.picker:has(:disabled) {
+  cursor: default;
+}
+
+.photo {
+  max-width: 100%;
+  max-height: 20rem;
+  border-radius: 0.5rem;
+}
+
+.choose {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
