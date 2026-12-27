@@ -156,3 +156,17 @@ The Match tab runs D, picking from a kept list of 51 sprites. It now puts the sp
 | D, 51 kept sprites | $0.00021 | $0.00043 | 9,567 to 12,007 | 0.3 to 0.7 | 4 of 4 |
 
 The sources of the other two photos aren't on the kept list. Both photos of children got only child sprites.
+
+## 2026-12-27: reading a photo's traits for the prompt
+
+One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about framing, clothes, hair and light. It is meant to replace the trait list from `google/gemini-3.1-flash-lite`. Fourteen photos with the longest side at 1152 pixels, one run each. The whole test cost $0.004.
+
+| Call | Mean cost per photo now | Dearest photo | From 2027-01-01 | Input tokens | Median seconds |
+| --- | --- | --- | --- | --- | --- |
+| All 27 questions | $0.00012 | $0.00014 | $0.00023 | 5,231 to 6,491 | 0.15 |
+| 21 questions, after the match has run | $0.00010 | $0.00012 | $0.00021 | 4,482 to 5,742 | 0.14 |
+| 21 questions added to the match's first call | $0.00004 | $0.00004 | $0.00008 | 1,945 more | not run |
+
+The photo is most of a call, so a second call after the match saves only 12%. The last row is the first call minus the match's six questions alone, measured on the same photos.
+
+Expected answers for five of the photos were written by eye before the run. Jev agreed on 114 of 125. Heads-high could be measured on 1 of the 14 photos, because the others cut off the feet, aren't standing or were judged as taken from below.
