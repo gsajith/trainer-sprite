@@ -31,15 +31,16 @@ IMAGE_MODELS = {
     "bytedance/seedream-5.5": 0.05,
     "openai/gpt-image-2.6-flare": 0.17,
     "openai/gpt-image-2.6-sunburst": 0.17,
-    "klingai/kling-image-4.0": 0.10,
-    "bfl/flux-3.1-image": 0.05,
     "minimax/minimax-h3-image": 0.10,
+    "meta/muse-image-2.0": 0.02,
+    "microsoft/mai-image-2.7": 0.10,
+    "spacexai/grok-imagine-image-2.0": 0.10,
 }
 MOST_PER_TRAITS_CALL = 0.005
 PROMPT_VERSION = {"trainer": "v4", "overworld": "v4"}
 TRAITS_VERSION = "v2"
 SIZE = "1024x1024"
-STOP_USD = 3.00
+STOP_USD = 2.80
 PARALLEL = 4  # calls at once per model
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
@@ -47,21 +48,23 @@ PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("0
 PAIR_CELL = {"trainer": (48, 80), "overworld": (16, 32)}
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
 # How many times each model's example sprites are enlarged. GPT Image takes 1,536 patches of 32 pixels
-# before it shrinks a picture, and its token count shows these sheets arrive whole. The others don't
-# report enough to tell, so they get a sheet with blocks near the asked size.
+# before it shrinks a picture, and Muse about 10,000 of 16. Their token counts show these sheets arrive
+# whole. The others don't report enough to tell, so they get a sheet with blocks near the asked size.
 SCALE = {
     ("trainer", "bytedance/seedream-5.5"): 12,
     ("trainer", "openai/gpt-image-2.6-flare"): 7,
     ("trainer", "openai/gpt-image-2.6-sunburst"): 7,
-    ("trainer", "klingai/kling-image-4.0"): 12,
-    ("trainer", "bfl/flux-3.1-image"): 12,
     ("trainer", "minimax/minimax-h3-image"): 12,
+    ("trainer", "meta/muse-image-2.0"): 8,
+    ("trainer", "microsoft/mai-image-2.7"): 12,
+    ("trainer", "spacexai/grok-imagine-image-2.0"): 12,
     ("overworld", "bytedance/seedream-5.5"): 22,
     ("overworld", "openai/gpt-image-2.6-flare"): 13,
     ("overworld", "openai/gpt-image-2.6-sunburst"): 13,
-    ("overworld", "klingai/kling-image-4.0"): 22,
-    ("overworld", "bfl/flux-3.1-image"): 22,
     ("overworld", "minimax/minimax-h3-image"): 22,
+    ("overworld", "meta/muse-image-2.0"): 16,
+    ("overworld", "microsoft/mai-image-2.7"): 22,
+    ("overworld", "spacexai/grok-imagine-image-2.0"): 22,
 }
 MAGENTA, GREEN = (255, 0, 255), (0, 255, 0)
 HERE = Path(__file__).parent
@@ -79,7 +82,8 @@ def most_for(model):
 def charge(call):
     if call["cost_usd"] is not None:
         return call["cost_usd"]
-    refused = isinstance(call["status"], int) and 400 <= call["status"] < 500
+    # A 408 or 499 is a timeout, so the model may have drawn the picture.
+    refused = isinstance(call["status"], int) and 400 <= call["status"] < 500 and call["status"] not in (408, 499)
     # Lines from before the held amount was logged have no "most".
     return 0 if refused else call.get("most", most_for(call["model"]))
 
@@ -359,9 +363,9 @@ def self_test():
             assert times == BLOCK[kind] or f"image 2 each sprite pixel is a {times} by {times} block" in text
             drawn.append((kind, b["model"], times))
         assert sorted(drawn) == sorted([(*k, times) for k, times in SCALE.items()] * 4), drawn
-        assert len(sent) == 52
+        assert len(sent) == 60
         run()
-        assert len(sent) == 52, "paid twice for a call that worked"
+        assert len(sent) == 60, "paid twice for a call that worked"
 
         # A model named twice is still paid for once.
         sent.clear()
@@ -399,14 +403,14 @@ def self_test():
         traits["pink_or_purple_clothing"] = True
         args.out, args.type, args.only_photo = Path(tmp) / "green", "trainer", "01"
         run()
-        assert len(sent) == 7 and all("pure green" in b["prompt"] for b in sent[1:])
+        assert len(sent) == 8 and all("pure green" in b["prompt"] for b in sent[1:])
         for b in sent[1:]:
             sheet = Image.open(io.BytesIO(base64.b64decode(b["images"][1]["image_url"].split(",")[1])))
             assert sheet.getpixel((sheet.width - 1, 0)) == GREEN
         traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
         STOP_USD = limit
 
-        # 288 calls would cost $31. The limit holds whatever the gateway says they cost, and when
+        # 336 calls would cost $34. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
         for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
@@ -418,6 +422,10 @@ def self_test():
             run()
             bill = sum(most_for(b["model"]) for b in sent)
             assert STOP_USD - 0.2 < round(bill, 6) <= STOP_USD, (bad, bill)
+        # A refused call is free, but one that timed out may not be.
+        lost_call = {"cost_usd": None, "model": "meta/muse-image-2.0", "most": 0.02}
+        assert [charge(lost_call | {"status": s}) for s in (400, 429, 408, 499, 500, 0)] == [0, 0, 0.02, 0.02, 0.02, 0.02]
+
         # Trait calls stop at the limit too.
         sent.clear()
         args.out = Path(tmp) / "spent"

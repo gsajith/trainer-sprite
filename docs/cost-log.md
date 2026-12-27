@@ -90,3 +90,17 @@ Overworld sprites, for the two models worth continuing:
 | `minimax/minimax-h3-image` | $0.0415 | 1 of 8 | $0.332 | 22.6 |
 
 "Passed" is the same rule per sprite type as above. The overworld counts rest on one sprite each, and MiniMax's is a close call on the drawn grid.
+
+## 2026-12-27: three more models with photo and sprite pairs
+
+The same photos, tries, prompts and pair sheets as the sections above, so the model is the only difference. Total spend: $2.72 for 48 images. No image passed every rule, so there is no cost per passing sprite.
+
+| Model | Cost per trainer image | Cost per overworld image | Passed, trainer and overworld | Median seconds, trainer and overworld |
+| --- | --- | --- | --- | --- |
+| `meta/muse-image-2.0` | $0.0100 | $0.0100 | 0 of 8, 0 of 8 | 6.8, 7.0 |
+| `microsoft/mai-image-2.7` | $0.0795 | $0.0809 | 0 of 8, 0 of 8 | 25.4, 25.1 |
+| `spacexai/grok-imagine-image-2.0` | $0.0800 | $0.0800 | 0 of 8, 0 of 8 | 23.9, 24.5 |
+
+The catalog lists MAI-Image and Grok as text only, but both take the photo and the pairs sheet in one call. Grok's listed price is $0.06, and with two input pictures it billed $0.08.
+
+"Passed" is the same rule per sprite type as above. Most misses are the drawn grid: only 2 of the 48 images have the right number of rows.
