@@ -15,7 +15,7 @@ createServer((_, res) => res.end("ok")).listen(Number(process.argv[process.argv.
 `;
 
 let dir: string;
-let servers: { exited: Promise<number | null>; stop: () => Promise<number | null> }[];
+let servers: { exited: Promise<number | null>; stop: (signal?: NodeJS.Signals) => Promise<number | null> }[];
 
 beforeEach(() => {
   servers = [];
@@ -35,8 +35,8 @@ function dev() {
   const exited = new Promise<number | null>((done) => child.on("exit", done));
   const server = {
     exited,
-    stop: () => {
-      child.kill();
+    stop: (signal?: NodeJS.Signals) => {
+      child.kill(signal);
       return exited;
     },
   };
@@ -47,12 +47,13 @@ function dev() {
 const devUrl = () => readFileSync(join(dir, ".dev-url"), "utf8").trim();
 const running = () => vi.waitFor(devUrl, { timeout: 5000 });
 
-test("the address in .dev-url answers, and goes when the server stops", async () => {
+// Ctrl+C, a plain kill, and a closed terminal.
+test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("the address in .dev-url answers, and goes on %s", async (signal) => {
   const server = dev();
   const response = await fetch(await running());
   expect(await response.text()).toBe("ok");
 
-  await server.stop();
+  await server.stop(signal);
   expect(existsSync(join(dir, ".dev-url"))).toBe(false);
 });
 

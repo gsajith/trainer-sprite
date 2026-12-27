@@ -22,7 +22,7 @@ next.on("exit", (code) => {
   if (wroteUrl) rmSync(".dev-url", { force: true });
   process.exit(code ?? 0);
 });
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => next.kill(signal));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => next.kill(signal));
 // Removing the worktree stops its server too. Orca's archive script finds servers with lsof, which
 // doesn't list Next.js's on Linux.
 setInterval(() => existsSync("package.json") || next.kill(), 1000);
