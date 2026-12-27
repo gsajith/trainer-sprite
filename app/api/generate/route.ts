@@ -22,7 +22,8 @@ export async function POST(request: Request) {
   if (!Object.hasOwn(MODES, mode) || !(Object.hasOwn(MODELS, model) || (model === LOCAL && mode === "trainer"))) return refuse(400, "No such mode or model.");
   const way = asked.get("way") ?? DEFAULT_WAY;
   if (!Object.hasOwn(WAYS, way)) return refuse(400, "No such way.");
-  const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (asked.get("mannequin") ?? "");
+  const ownStart = model === LOCAL ? WAYS[way as Way].start : null;
+  const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (ownStart ?? asked.get("mannequin") ?? "");
   if ((mode === "trainer" && mannequin.startsWith("overworld")) || !(await mannequinPicture(mannequin))) return refuse(400, "That mannequin isn't in the sprite folder.");
   const choice: Choice = { mode: mode as Mode, model: model as AnyModel, mannequin, ...(model === LOCAL && { way: way as Way }) };
 

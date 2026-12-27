@@ -52,7 +52,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "sprites-"));
   for (const at of ["bin", "style/mannequins-all/kept", "style/mannequins-v2", "generated/calls"]) mkdirSync(join(folder, at), { recursive: true });
   writeFileSync(join(folder, "bin/uv"), UV, { mode: 0o755 });
-  for (const id of ["2.1", "2.2", "6.6"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
+  for (const id of ["2.1", "2.2", "4.5", "6.6"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1A.png"), "grey 1A");
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1B.png"), "grey 1B");
   vi.stubEnv("PATH", `${join(folder, "bin")}:${process.env.PATH}`);
@@ -122,7 +122,7 @@ test("an overworld sprite always uses its own mannequin", async () => {
 });
 
 test("the local model has its own cache and costs nothing", async () => {
-  const LOCAL = { ...SUNBURST, model: "local" };
+  const LOCAL = { ...SUNBURST, model: "local", way: "I" };
   const hosted = (await (await send()).json()).result;
   const { result, cached } = await (await send(LOCAL)).json();
   expect(cached).toBe(false);
@@ -143,8 +143,7 @@ test("the local model has its own cache and costs nothing", async () => {
 
 test("each way of using the photo has its own cache", async () => {
   const LOCAL = { ...SUNBURST, model: "local" };
-  const first = (await (await send(LOCAL)).json()).result; // a page from before the ways names none
-  expect(first.way).toBe("I");
+  const first = (await (await send({ ...LOCAL, way: "I" })).json()).result;
   expect((await (await send({ ...LOCAL, way: "I" })).json()).result.id).toBe(first.id);
   const other = (await (await send({ ...LOCAL, way: "E" })).json()).result;
   expect(other).toMatchObject({ way: "E", mannequin: "2.1" });
@@ -154,8 +153,17 @@ test("each way of using the photo has its own cache", async () => {
   expect((await send({ ...LOCAL, way: "toString" })).status).toBe(400);
 });
 
+test("the default way starts from the plain mannequin, whatever the match", async () => {
+  const LOCAL = { ...SUNBURST, model: "local" };
+  const first = (await (await send(LOCAL)).json()).result; // a page from before the ways names none
+  expect(first).toMatchObject({ way: "J", mannequin: "4.5" });
+  expect((await (await send({ ...LOCAL, mannequin: "2.2", way: "J" })).json()).result.id).toBe(first.id);
+  // The hosted model keeps the matched one, even when the page sends a way along.
+  expect((await (await send({ ...SUNBURST, way: "J" })).json()).result.mannequin).toBe("2.1");
+});
+
 test("the page hears why the local model drew nothing", async () => {
-  const response = await send({ ...SUNBURST, model: "local", mannequin: "2.2" });
+  const response = await send({ ...SUNBURST, model: "local", mannequin: "2.2", way: "I" });
   expect(response.status).toBe(502);
   expect(await response.json()).toMatchObject({ error: "The PC can't draw right now.", cost: 0, busy: true });
 });

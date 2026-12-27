@@ -16,10 +16,13 @@ export const LOCAL = "local";
 export type AnyModel = Model | typeof LOCAL;
 export const nameOf = (model: AnyModel) => (model === LOCAL ? "Local model" : MODELS[model]);
 
-/** How the photo reaches the local model. The letters are those of the strips it was picked from. */
+/**
+ * How the photo reaches the local model, and what the drawing starts from: the mannequin named in start, or
+ * the matched one. The letters are those of the strips it was picked from.
+ */
 export { WAYS };
 export type Way = keyof typeof WAYS;
-export const DEFAULT_WAY: Way = "I";
+export const DEFAULT_WAY: Way = "J";
 
 /** The locked model of each mode. */
 export const DEFAULT_MODEL: Record<Mode, Model> = {

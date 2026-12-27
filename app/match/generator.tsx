@@ -140,8 +140,8 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                 <h3>{nameOf(side.model)}</h3>
                 {side.model === LOCAL ? (
                   <fieldset className={styles.choices} disabled={busy}>
-                    <legend>What the photo adapter sees, and its strength</legend>
-                    {ways.map(([name, { sees, adapter_strength }]) => (
+                    <legend>What the photo adapter sees, its strength, and the starting mannequin</legend>
+                    {ways.map(([name, { sees, adapter_strength, start }]) => (
                       <label key={name}>
                         <input
                           type="radio"
@@ -152,7 +152,7 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                             draw(LOCAL, false, 0, name);
                           }}
                         />
-                        {name}: {sees}, {adapter_strength}
+                        {name}: {sees}, {adapter_strength}, {start ? "plain" : "matched"}
                       </label>
                     ))}
                   </fieldset>

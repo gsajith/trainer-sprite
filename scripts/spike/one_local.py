@@ -16,8 +16,9 @@ It keeps no copy of the photo. It exits 0 with the picture written. Otherwise it
 answer and 4 when it is busy with something else. The page tries again by itself after a 4. DIR and the results are those of
 one_sprite.py, which reads the trait list from the photo, so that one runs first.
 
-The picture starts from the grey mannequin, and a photo adapter on the model looks at the photo. ways.json says how:
-at the whole photo or at the person cut out of it (cut_out.swift, macOS only), and how strongly.
+The picture starts from the grey mannequin given, and a photo adapter on the model looks at the photo. ways.json says how:
+at the whole photo or at the person cut out of it (cut_out.swift, macOS only), how strongly, and how much of the
+mannequin is drawn over (redraw, 1 for all of it). The page's route picks the mannequin: the way's own start, or the match.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
@@ -33,7 +34,7 @@ from PIL import Image
 SIDE = 768  # the model was trained on sprite pixels of 8 by 8
 LONGEST = 300  # seconds a picture may take, loading the model included
 STOPPING = 10  # seconds the command then gets to tell the other computer to stop
-SETTINGS = {"size": SIDE, "steps": 28, "guidance": 7, "style_strength": 1.0, "redraw": 0.85}
+SETTINGS = {"size": SIDE, "steps": 28, "guidance": 7, "style_strength": 1.0}
 WAYS = json.loads((g.HERE / "ways.json").read_text())
 OFF, BUSY = 3, 4
 AVOID = ("photo, realistic, 3d, blurry, cropped, cut off feet, close-up, portrait, two people, text, watermark, "
@@ -94,7 +95,7 @@ def draw(a, home, raw, seed):
         raise Stop("This photo has no trait list yet. The hosted model's run reads it, so generate that one first.")
     way = WAYS[a.way]
     job = SETTINGS | {"prompt": words(json.loads((home / "traits.json").read_text())), "negative": AVOID,
-                      "seed": seed, "adapter_strength": way["adapter_strength"]}
+                      "seed": seed, "adapter_strength": way["adapter_strength"], "redraw": way["redraw"]}
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "job.json").write_text(json.dumps(job))
@@ -212,20 +213,22 @@ def self_test():
         assert (home / f"{said['id']}-raw.png").exists() and Image.open(home / f"{said['id']}-sprite.png").size == (80, 80)
         job = json.loads((folder / "job.json").read_text())
         assert job["prompt"] == "pixel art, 1 person, full body, standing, black, short hair, red coat, simple white background"
-        assert saved["way"] == "E" and job["adapter_strength"] == 0.55 and job["seed"] == saved["seed"]
+        assert saved["way"] == "E" and (job["adapter_strength"], job["redraw"]) == (0.55, 0.85) and job["seed"] == saved["seed"]
         assert Image.open(folder / "start.png").getpixel((SIDE // 2, SIDE // 2)) == (128, 128, 128)
         assert Image.open(folder / "seen.png").getpixel((SIDE // 2, SIDE // 2)) == (128, 128, 128)
 
         # The adapter sees the person only, as large as fits. macOS cuts, so here a stand-in does.
         global cut_out
-        real, a.way = cut_out, "I"
+        real, a.way = cut_out, "J"
 
         def cut_out(photo, person):
             picture = Image.new("RGBA", (30, 40), (0, 0, 0, 0))
             picture.paste("red", (10, 10, 20, 30))
             picture.save(person)
 
-        assert "id" in make(a) and json.loads((folder / "job.json").read_text())["adapter_strength"] == 0.8
+        assert "id" in make(a)
+        job = json.loads((folder / "job.json").read_text())
+        assert (job["adapter_strength"], job["redraw"]) == (0.8, 0.97)
         look = Image.open(folder / "seen.png")
         assert look.getpixel((SIDE // 2, SIDE // 2))[1:] == (0, 0) and look.getpixel((SIDE // 2 - 8, SIDE // 2)) == (255, 255, 255)
 

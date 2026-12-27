@@ -180,6 +180,8 @@ The same 14 photos, each with its matched mannequin, one try each. The local mod
 
 The hosted cost includes the photo's trait list. The local cost leaves out electricity. Judged by eye, all 14 hosted sprites could be used. Of the local ones, 4 came close to the photo, 8 could be recognised but had a clear fault, and 2 were broken.
 
+The local model then got a plain standing mannequin as its start for every photo, with nearly all of it drawn over (0.97, not 0.85). On a rule written beforehand, 8 of the 14 pass and 7 did before. The pose now follows the photo. Two sprites of photos that end above the feet run off the bottom of the picture. A picture in a batch takes 9.5 seconds instead of 7.2.
+
 ## 2026-12-27: reading a photo's traits for the prompt
 
 One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about framing, clothes, hair and light. It is meant to replace the trait list from `google/gemini-3.1-flash-lite`. Fourteen photos with the longest side at 1152 pixels, one run each. The whole test cost $0.004.
