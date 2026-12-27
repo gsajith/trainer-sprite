@@ -14,7 +14,7 @@ those of score.py, plus the height limits. --marks has the heads high read by ey
 (columns photo, model, type, try, raw_heads) and --eyes says by eye whether both eyes are still there
 (columns picture, eyes). A picture without a mark has that rule left out.
 
-A grid is found when 90% of the raw figure looks like its cells drawn back over it, and the blocks are
+A grid is found when 90% of the figure's raw pixels look like the cells drawn back over them, and the blocks are
 as large as the raw picture's own color changes say. Neither uses the code that placed the grid.
 """
 import argparse, csv, json
@@ -29,17 +29,24 @@ from score import RULES, marked, score
 from sheets import GAP, GREY, HEAD
 
 ALIKE = 40  # most a raw pixel may differ from its cell on a channel; also the least that is a hard change
+BACKGROUND = 90  # most a background pixel differs from the picture's border on a channel
 REDRAWN = 0.9  # share of the figure that must look like its cells
 SIZE_OFF = 0.1  # how far the two block sizes may be apart
 LABEL_WIDE = 430
 
 
-def redrawn(raw, cells, rows, columns):
-    """Share of the figure's raw pixels that look like the cell drawn over them."""
-    big = cells.repeat(np.diff(rows), axis=0).repeat(np.diff(columns), axis=1)
-    part = raw[rows[0]:rows[-1], columns[0]:columns[-1]].astype(int)
-    figure = big[..., 3] > 0
-    return float((np.abs(part - big[..., :3]).max(axis=2) <= ALIKE)[figure].mean())
+def redrawn(raw, cells, rows, columns, box):
+    """Share of the figure's raw pixels in this box that look like the cell drawn over them. One under no cell doesn't."""
+    border = np.concatenate([raw[:8].reshape(-1, 3), raw[-8:].reshape(-1, 3), raw[:, :8].reshape(-1, 3), raw[:, -8:].reshape(-1, 3)])
+    figure = np.abs(raw.astype(int) - np.median(border, axis=0)).max(axis=2) > BACKGROUND
+    big, drawn = np.zeros(raw.shape, int), np.zeros(figure.shape, bool)
+    part = np.s_[rows[0]:rows[-1], columns[0]:columns[-1]]
+    cells = cells.repeat(np.diff(rows), axis=0).repeat(np.diff(columns), axis=1)
+    big[part], drawn[part] = cells[..., :3], cells[..., 3] > 0
+    alike = drawn & (np.abs(raw - big).max(axis=2) <= ALIKE)
+    left, top, right, bottom = box
+    inside = np.s_[top:bottom, left:right]
+    return float(alike[inside][figure[inside]].mean())
 
 
 def change_distance(figure):
@@ -64,7 +71,7 @@ def measure(raw, sprite, checks, raw_heads=None, eyes=""):
     tall, wide = cells.shape[:2]
     rows, columns = np.array(checks["rows"]), np.array(checks["columns"])
     left, top, right, bottom = checks["raw_box"]
-    share, block = redrawn(raw, cells, rows, columns), (bottom - top) / tall
+    share, block = redrawn(raw, cells, rows, columns, checks["raw_box"]), (bottom - top) / tall
     changes = change_distance(raw[top:bottom, left:right])
     ratio_error = round(wide / tall / ((right - left) / (bottom - top)) - 1, 4)
     found = score(sprite, "trainer", {"rows_kept": list(range(tall)), "drawn": [wide, tall], "ratio_error": ratio_error},
@@ -80,7 +87,7 @@ def measure(raw, sprite, checks, raw_heads=None, eyes=""):
 
 def label(row):
     rules = ("height", *RULES["trainer"])
-    size = f"{row['columns']}x{row['rows']} px, {row["color_count"]} colors" + ("" if row["fits"] else ", TOO LARGE for 80x80")
+    size = f"{row['columns']}x{row['rows']} px, {row['color_count']} colors" + ("" if row["fits"] else ", TOO LARGE for 80x80")
     said = [("grid found" if row["grid"] else "NO CLEAN GRID") + f" ({row['redrawn']:.1%} redrawn, block {row['block']:.1f}, changes {row['change_distance']:.1f})"]
     for name, wanted in (("passes", True), ("misses", False), ("not marked", "")):
         if which := [rule for rule in rules if row[rule] is wanted or row[rule] == wanted == ""]:
@@ -126,7 +133,10 @@ def self_test():
     def counted(raw, cells, rows, columns):
         sprite = np.zeros((80, 80, 4), np.uint8)
         sprite[78 - len(cells):78, 10:10 + cells.shape[1]] = cells
-        checks = {"rows": rows, "columns": columns, "raw_box": [0, 0, raw.shape[1], raw.shape[0]], "fits": True, "colors": 4}
+        # On a background, as the raw pictures are.
+        box = [20, 20, 20 + raw.shape[1], 20 + raw.shape[0]]
+        raw = np.stack([np.pad(raw[..., i], 20, constant_values=v) for i, v in enumerate((255, 0, 255))], axis=2)
+        checks = {"rows": [y + 20 for y in rows], "columns": [x + 20 for x in columns], "raw_box": box, "fits": True, "colors": 4}
         return measure(raw, sprite, checks, 4.0, True)
 
     raw = cells[..., :3].repeat(12, 0).repeat(12, 1)
@@ -143,6 +153,10 @@ def self_test():
     # Lines half a block off have the right size, so the redraw has to catch them.
     off = counted(raw, cells[:-1, :-1], [y + 6 for y in rows[:-1]], [x + 6 for x in columns[:-1]])
     assert abs(off["change_distance"] / off["block"] - 1) <= SIZE_OFF and not off["grid"], off
+    # A part of the figure that got no cells counts against the grid.
+    lost = cells.copy()
+    lost[10:20, 4:20, 3] = 0
+    assert counted(raw, lost, rows, columns)["redrawn"] < REDRAWN
     # Half the figure drawn in blocks a third as large.
     mixed = raw.copy()
     mixed[:240] = rng.choice([(20, 20, 30), (240, 190, 140)], (60, 72)).repeat(4, 0).repeat(4, 1)

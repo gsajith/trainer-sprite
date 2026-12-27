@@ -235,7 +235,7 @@ def save_indexed(rgba, path):
 
 
 def merge_near(rgba):
-    """Each color becomes the most common one within NEAR_IDENTICAL of it, itself included."""
+    """From the most common color down, each stays or becomes the closest one kept within NEAR_IDENTICAL of it."""
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
     kept, target = [], np.zeros(len(palette), int)
