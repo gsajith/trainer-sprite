@@ -6,6 +6,9 @@
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
       writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
+  uv run clean.py --raw DIR --out DIR --light [--models a,b]
+      trainers only: the background goes, each drawn block becomes one pixel, and nothing else changes.
+      A figure that doesn't fit the canvas is saved at its own size and named, with exit code 1
   uv run clean.py --self-test
       checks the steps on synthetic figures
 
@@ -30,10 +33,11 @@ from scipy import ndimage
 from face import CARRIED, find_chin, look, repair
 from folders import outside_repo, refuses_repo
 from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
-from snap import DARK, Eyes, face_weight, fit, reduce, resize, snap, snap_freely
+from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, reduce, resize, snap, snap_freely
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+NEAR_IDENTICAL = 16  # RGB distance within which the light mode takes two colors for one
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -230,6 +234,49 @@ def save_indexed(rgba, path):
     return len(palette)
 
 
+def merge_near(rgba):
+    """From the most common color down, each stays or becomes the closest one kept within NEAR_IDENTICAL of it."""
+    opaque = rgba[..., 3] > 0
+    palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
+    kept, target = [], np.zeros(len(palette), int)
+    for i in np.argsort(-counts, kind="stable"):
+        apart = [np.linalg.norm(palette[i].astype(float) - palette[k]) for k in kept]
+        if not kept or min(apart) > NEAR_IDENTICAL:
+            kept.append(i)
+            target[i] = i
+        else:
+            target[i] = kept[int(np.argmin(apart))]
+    out = rgba.copy()
+    out[opaque, :3] = palette[target[index.reshape(-1)]]
+    return out
+
+
+def light(path, out):
+    """The raw trainer at one pixel per drawn block, in the model's colors. Returns its name and what was found."""
+    rgb = np.asarray(Image.open(path).convert("RGB"))
+    mask, _key, _flat, others = key_background(rgb)
+    ys, xs = np.where(mask)
+    left, top = int(xs.min()), int(ys.min())
+    box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
+    rows, columns = free_lines(rgb[box], mask[box])
+    cells, canvas = own_colors(rgb[box], mask[box], rows, columns), CANVASES["trainer"]
+    # The outermost lines can leave a row or a column with too little of the figure in it.
+    solid = cells[..., 3] > 0
+    used = [np.flatnonzero(solid.any(axis=axis)) for axis in (1, 0)]
+    rows, columns = (lines[on[0]:on[-1] + 2] for lines, on in zip((rows, columns), used))
+    figure = merge_near(crop(cells))
+    tall, wide = figure.shape[:2]
+    fits = tall <= canvas.height and wide <= canvas.width
+    # The feet go on their row, or lower when a figure needs the last two rows of the canvas.
+    sprite = place(figure, canvas.width, canvas.height, max(canvas.feet, tall - 1)) if fits else figure
+    Image.fromarray(sprite).save(out / f"{path.stem}.png")
+    return path.stem, {
+        "raw_box": [left, top, int(xs.max()) + 1, int(ys.max()) + 1], "extra_regions": others,
+        "figure": [wide, tall], "fits": fits, "colors": len(np.unique(figure[figure[..., 3] > 0], axis=0)),
+        "rows": (rows + top).tolist(), "columns": (columns + left).tolist(),  # the grid lines, in raw pixels
+    }
+
+
 def clean(path, kind, out):
     rgb = np.asarray(Image.open(path).convert("RGB"))
     mask, key, flat, others = key_background(rgb)
@@ -339,6 +386,41 @@ def trainer_test():
     cells, solid = (part[::2] for part in trainer_figure(60))
     small, kept = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
     assert len(small) == canvas.limits[0] and set(kept) == set(range(30)), kept
+
+
+def light_test():
+    """A light sprite is the drawn cells, in their own colors and at their own size."""
+    rng = np.random.default_rng(6)
+    colors = np.array([(20, 20, 30), (220, 60, 50), (70, 110, 200), (240, 190, 140)])
+    with TemporaryDirectory() as folder:
+        for tall, saved, feet in ((70, (80, 80), 77), (80, (80, 80), 79), (90, (90, 24), 89)):
+            cells = colors[rng.integers(0, 4, (tall, 24))].astype(np.uint8)
+            raw = np.full((tall * 11 + 90, 24 * 11 + 90, 3), (255, 0, 255), np.uint8)
+            figure = drifting(cells, 11, rng, False)
+            raw[40:40 + figure.shape[0], 50:50 + figure.shape[1]] = figure
+            path = Path(folder, f"01_model_trainer_{tall}.png")
+            Image.fromarray(raw).save(path)
+            out = Path(folder, "out")
+            out.mkdir(exist_ok=True)
+            _, found = light(path, out)
+            assert json.loads(json.dumps(found)) == found, found
+            sprite = np.asarray(Image.open(out / path.name))
+            assert found["figure"] == [24, tall] and found["fits"] == (tall <= 80) and found["colors"] == 4, found
+            assert sprite.shape[:2] == saved and np.flatnonzero(sprite[..., 3].any(axis=1))[-1] == feet, (tall, sprite.shape)
+            assert set(np.unique(sprite[..., 3])) <= {0, 255}
+            assert near(crop(sprite), cells.astype(int), 6).all(), (tall, "a cell changed its color")
+            assert len(found["rows"]) == tall + 1 and len(found["columns"]) == 25, found
+
+    # A thin mark or a blended rim doesn't tint its block.
+    block = np.full((10, 10, 3), SKIN, np.uint8)
+    block[4:6] = BLACK
+    assert (own_colors(block, np.ones((10, 10), bool), [0, 10], [0, 10])[0, 0, :3] == SKIN).all()
+
+    # Noise around one color becomes that color. Two shades the model drew apart stay apart.
+    row = np.full((1, 6, 4), 255, np.uint8)
+    row[0, :, :3] = SKIN, SKIN, (230, 184, 138), (214, 160, 120), (214, 160, 120), BLACK
+    merged = merge_near(row)[0, :, :3]
+    assert (merged[:3] == SKIN).all() and (merged[3:] == row[0, 3:, :3]).all(), merged
 
 
 def style_test():
@@ -547,6 +629,7 @@ def self_test():
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
     trainer_test()
+    light_test()
     style_test()
     face_test()
     overworld_test()
@@ -570,6 +653,7 @@ if __name__ == "__main__":
     p.add_argument("--raw", type=Path)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
+    p.add_argument("--light", action="store_true", help="change as little as possible, trainers only")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
@@ -581,8 +665,18 @@ if __name__ == "__main__":
         if not files or models - found:
             p.error(f"no pictures in {args.raw} for: {', '.join(sorted(models - found)) or 'any model'}")
         files = [f for f in files if f.stem.split("_")[1] in models]
-        args.out.mkdir(parents=True, exist_ok=True)
         kinds = [f.stem.split("_")[-2] for f in files]
+        if args.light and set(kinds) != {"trainer"}:
+            p.error("--light is for trainers only")
+        args.out.mkdir(parents=True, exist_ok=True)
+        if args.light:
+            with ProcessPoolExecutor() as pool:
+                results = dict(pool.map(light, files, [args.out] * len(files)))
+            (args.out / "checks.json").write_text(json.dumps(results, indent=1))
+            for stem, c in results.items():
+                print(stem, c["figure"], c["colors"], "colors")
+            wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}" for stem, c in results.items() if not c["fits"]]
+            raise SystemExit("\n".join(["Larger than the canvas, saved at their own size:", *wrong]) if wrong else 0)
         with ProcessPoolExecutor() as pool:
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
         (args.out / "checks.json").write_text(json.dumps(results, indent=1))
