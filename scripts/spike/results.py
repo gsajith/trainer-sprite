@@ -38,7 +38,7 @@ yes, no or unsure. Unsure counts as the bad answer, and the tables list it by na
   pose_copied yes when a trainer holds one arm out forward like the mannequin and the person in the
               photo doesn't. Empty for overworld sprites. Counted, but no rule depends on it
 """
-import argparse, contextlib, csv, io, json, math, random, tempfile
+import argparse, contextlib, csv, io, json, math, random, shutil, tempfile
 from pathlib import Path
 from statistics import median
 
@@ -112,6 +112,7 @@ def blind(run, cleaned):
     checks = json.loads((cleaned / "checks.json").read_text())
     if out.exists():
         raise SystemExit(f"{out} exists. Move it away first: a new shuffle would not match its verdicts.")
+    outside_repo(out)  # --cleaned can lead out of --run
     (out / "zoom").mkdir(parents=True)
     key, font, small = {}, ImageFont.load_default(24), ImageFont.load_default(13)
     for kind, side in KINDS.items():
@@ -443,6 +444,13 @@ def self_test():
         Image.new("RGB", (300, 840), "magenta").save(run / "raw/01_m_overworld_1.png")
         Image.fromarray(sprite).save(run / "cleaned/01_m_overworld_1.png")
         (run / "cleaned/checks.json").write_text(json.dumps({"01_m_overworld_1": good}))
+        (run / "repo/.git").mkdir(parents=True)
+        shutil.copytree(run / "cleaned", run / "repo/sprites")
+        try:
+            blind(run, run / "repo/sprites")
+            raise AssertionError("wrote blind sheets inside a repo")
+        except argparse.ArgumentTypeError:
+            assert not (run / "repo/sprites/blind").exists()
         blind(run, run / "cleaned")
         assert [f.name for f in (run / "cleaned/blind/zoom").iterdir()] == ["O01.png"]
         page, cell = Image.open(run / "cleaned/blind/zoom/O01.png"), CELL["overworld"]

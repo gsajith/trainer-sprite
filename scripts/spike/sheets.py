@@ -275,6 +275,14 @@ def compare(photo, kind, models, run, old, new, checks):
     return im
 
 
+def save(out, pages):
+    outside_repo(out)  # --cleaned can lead out of --run
+    out.mkdir(exist_ok=True)
+    for name, page in pages.items():
+        page.save(out / f"{name}.png")
+        print(out / f"{name}.png")
+
+
 def self_test():
     refuses_repo(p, "--run")
 
@@ -320,6 +328,12 @@ def self_test():
 
     red, blue, green, magenta, yellow = (255, 0, 0), (0, 0, 255), (0, 128, 0), (255, 0, 255), (200, 200, 0)
     with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "repo/.git").mkdir(parents=True)
+        try:
+            save(Path(tmp) / "repo/sheets", {})
+            raise AssertionError("made a sheets folder inside a repo")
+        except argparse.ArgumentTypeError:
+            pass
         new, old = Path(tmp) / "new", Path(tmp) / "old"
         runs = {new: "second", old: "cleaned"}
         make(old, "a", "trainer", blue)
@@ -440,7 +454,4 @@ if __name__ == "__main__":
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
         for kind in sorted({key[2] for key in results}):
             pages[kind] = sheet(kind, drawn(kind, args.models, results), args.run, cleaned, args.examples, results, heads, checks)
-    out.mkdir(exist_ok=True)
-    for name, page in pages.items():
-        page.save(out / f"{name}.png")
-        print(out / f"{name}.png")
+    save(out, pages)

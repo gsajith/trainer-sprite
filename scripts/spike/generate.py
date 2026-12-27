@@ -52,6 +52,7 @@ TRAITS_VERSION = "v3"
 SIZE = "1024x1024"
 STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
+UNPRICED = 3  # calls to try for a model's price
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
@@ -299,10 +300,12 @@ def run_job(job):
 def first_bill(jobs):
     """One model's jobs, one at a time, until one has a known price. A refused or lost call has none.
 
+    After UNPRICED calls that count against the limit without one, the plan is priced at what we hold.
+
     Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
     """
     for i, job in enumerate(jobs):
-        if billed(job[0]):
+        if billed(job[0]) or sum(charge(c) > 0 for c in calls if c["model"] == job[0]) >= UNPRICED:
             return jobs[i:]
         run_job(job)
     return []
@@ -322,6 +325,7 @@ def check_plan(jobs):
 
 def run():
     (args.out / "raw").mkdir(parents=True, exist_ok=True)
+    outside_repo(args.out / "raw")  # it may be a link
     calls[:] = read_log("calls.jsonl")
     finished = {c.get("id") for c in calls}
     calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
@@ -543,6 +547,24 @@ def self_test():
             stops("PLAN OVER THE LIMIT")
             assert drawn_by() == {muse: 2}, (status, drawn_by())
         del reply["no price"]
+        # When no call ever gets a price, the plan is checked at what we hold: 96 calls at 0.05 are too many.
+        args.model, args.out, args.tries, reply["cost"] = ["bytedance/seedream-5.5"], Path(tmp) / "unpriced", 12, "0"
+        sent.clear()
+        stops("PLAN OVER THE LIMIT")
+        assert sum(drawn_by().values()) == UNPRICED, drawn_by()
+        args.model, args.tries, reply["cost"] = [muse], 1, "real"
+
+        # A run folder whose raw/ leads into a repo is refused before anything is paid.
+        (Path(tmp) / "repo/.git").mkdir(parents=True)
+        args.out = Path(tmp) / "linked"
+        args.out.mkdir()
+        (args.out / "raw").symlink_to(Path(tmp) / "repo")
+        sent.clear()
+        try:
+            run()
+            raise AssertionError("raw/ inside a repo was accepted")
+        except argparse.ArgumentTypeError:
+            assert not sent
 
         # A first call that is billed but draws nothing isn't sent again in the same run.
         args.out, reply["picture"] = Path(tmp) / "unreadable", "AAAA"
