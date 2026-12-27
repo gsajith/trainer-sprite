@@ -1,5 +1,5 @@
 .page {
-  max-width: 96rem;
+  max-width: 140rem;
   padding: 1rem 1.5rem;
 }
 
@@ -10,8 +10,8 @@
 
 .tool {
   display: grid;
-  grid-template-columns: 17rem minmax(0, 1fr) 21rem;
-  gap: 1.5rem;
+  grid-template-columns: 14rem minmax(0, 1fr) 20rem;
+  gap: 1rem;
   align-items: start;
 }
 
@@ -99,26 +99,41 @@
   overflow-wrap: anywhere;
 }
 
-.pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
+.columns {
+  display: grid;
   align-items: end;
-  justify-content: center;
-  min-height: 34rem;
+  min-height: 24rem;
   padding: 1rem;
   color: #fff;
   background: #757575;
   border-radius: 0.5rem;
 }
 
-.pair[data-busy="true"] {
+.columns figure {
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+}
+
+.columns figure[data-busy="true"] {
   opacity: 0.6;
 }
 
-.pair figure {
-  margin: 0;
-  text-align: center;
+.columns figcaption {
+  display: grid;
+  margin-top: 0.5rem;
+}
+
+.true {
+  width: max-content;
+  padding: 0.5rem;
+  background: #757575;
+  border-radius: 0.375rem;
+}
+
+.result h2 {
+  margin: 1rem 0 0;
+  font-size: 1rem;
 }
 
 .crop {
@@ -149,6 +164,7 @@
 
 .presets {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
 }
@@ -225,10 +241,6 @@
   margin: 0;
 }
 
-.waiting {
-  text-align: center;
-}
-
 @media (max-width: 70rem) {
   .tool {
     grid-template-columns: 17rem minmax(0, 1fr);
@@ -254,9 +266,5 @@
 
   .runs {
     max-height: 18rem;
-  }
-
-  .pair {
-    min-height: 0;
   }
 }

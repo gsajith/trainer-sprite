@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import CleanupPage from "@/app/cleanup/page";
 import type { RawPicture } from "@/lib/cleanup-api";
-import { presetSettings } from "@/lib/cleanup-steps";
-import { GET, POST } from "./route";
+import { favourites } from "@/lib/cleanup";
+import { FAVOURITE, presetSettings } from "@/lib/cleanup-steps";
+import { GET, POST, PUT } from "./route";
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
@@ -26,6 +27,9 @@ const list = async () => (await (await GET(new Request("http://site/api/cleanup"
 const see = (id: string) => GET(new Request(`http://site/api/cleanup?picture=${encodeURIComponent(id)}`));
 const clean = (picture: unknown, settings: unknown = presetSettings("light", "trainer"), origin = "http://site") =>
   POST(new Request("http://site/api/cleanup", { method: "POST", body: JSON.stringify({ picture, settings }), headers: { host: "site", origin } }));
+
+const save = (kind: unknown, settings: unknown, origin = "http://site") =>
+  PUT(new Request("http://site/api/cleanup", { method: "PUT", body: JSON.stringify({ kind, settings }), headers: { host: "site", origin } }));
 
 function generate(id: string, time: string) {
   mkdirSync(join(folder, "generated/abc"), { recursive: true });
@@ -61,6 +65,7 @@ test("the page and the route don't exist in production, or without the sprite fo
     await expect(page()).rejects.toThrow("404");
     expect((await GET(new Request("http://site/api/cleanup"))).status).toBe(404);
     expect((await clean("generated/abc/20261227-040000-000001-raw")).status).toBe(404);
+    expect((await save("trainer", presetSettings("light", "trainer"))).status).toBe(404);
     vi.stubEnv("NODE_ENV", "test");
   }
   expect(runs()).toEqual([]);
@@ -102,4 +107,18 @@ test("refuses other sites and settings out of range, and says when the script fa
   expect(runs()).toEqual([]);
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect((await clean("model-test-1/raw/01_broken_trainer_1")).status).toBe(500);
+});
+
+test("a saved favourite replaces that sprite type's last one, and nothing else is saved", async () => {
+  const mix = { ...presetSettings("light", "trainer"), colors: 12, limit: true };
+  expect(await favourites()).toEqual(FAVOURITE);
+  expect((await save("trainer", mix, "http://elsewhere")).status).toBe(403);
+  expect((await save("../trainer", mix)).status).toBe(400);
+  expect((await save("trainer", { ...mix, colors: 5000 })).status).toBe(400);
+  expect(await favourites()).toEqual(FAVOURITE);
+  expect((await save("trainer", mix)).status).toBe(200);
+  expect((await save("overworld", presetSettings("full", "overworld"))).status).toBe(200);
+  expect(await favourites()).toEqual({ trainer: mix, overworld: presetSettings("full", "overworld") });
+  writeFileSync(join(folder, "cleanup-favourite-trainer.json"), "{");
+  expect((await favourites()).trainer).toEqual(FAVOURITE.trainer);
 });

@@ -2,17 +2,17 @@
 // (issue 74). It works in the folder SPRITE_FOLDER names, outside this repo, and calls no model.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Cleaned, RawPicture } from "./cleanup-api";
-import { inWords, type Settings } from "./cleanup-steps";
+import { FAVOURITE, type Favourites, inWords, readSettings, type Settings } from "./cleanup-steps";
 import { type Mode, MODES } from "./generate-api";
 import { spriteFolder } from "./generator";
 
 const inFolder = (...parts: string[]) => path.join(/* turbopackIgnore: true */ spriteFolder()!, ...parts);
 const names = (folder: string) => readdir(folder).catch(() => [] as string[]);
-const isMode = (kind: string): kind is Mode => Object.hasOwn(MODES, kind);
+export const isMode = (kind: string): kind is Mode => Object.hasOwn(MODES, kind);
 
 const OWN_RUNS = "Match page";
 const RUNS = /^(model-test-.+|issue-46-cleanup)$/;
@@ -61,6 +61,20 @@ async function testRun(run: string): Promise<Dated[]> {
 export const findPicture = async (id: string) => (await rawPictures()).find((picture) => picture.id === id);
 
 export const rawFile = (picture: RawPicture) => inFolder(`${picture.id}.png`);
+
+const favouriteFile = (kind: Mode) => inFolder(`cleanup-favourite-${kind}.json`);
+
+export const saveFavourite = (kind: Mode, settings: Settings) => writeFile(favouriteFile(kind), JSON.stringify(settings));
+
+/** The saved favourite of each sprite type, or the first one when none is saved or the file can't be used. */
+export async function favourites(): Promise<Favourites> {
+  const found = { ...FAVOURITE };
+  for (const kind of Object.keys(MODES) as Mode[]) {
+    const saved = await readFile(favouriteFile(kind), "utf8").then((text) => readSettings(JSON.parse(text), kind)).catch(() => "none");
+    if (typeof saved !== "string") found[kind] = saved;
+  }
+  return found;
+}
 
 const SCRIPTS = path.join(process.cwd(), "scripts/spike");
 

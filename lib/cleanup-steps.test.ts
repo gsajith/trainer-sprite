@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
+import { FAVOURITE, filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
 
 const step = (name: string) => stepsOf("overworld").find((one) => one.name === name)!;
 
@@ -11,6 +11,11 @@ test("the presets are found again, and any change to what runs is none of them",
   expect(presetOf({ ...full, colors: 12 }, "trainer")).toBeUndefined();
   // The merge step is off in full, so its number changes nothing.
   expect(presetOf({ ...full, distance: 40 }, "trainer")).toBe("full");
+});
+
+test("the first favourite is the mix that was copied from the page", () => {
+  expect(inWords(FAVOURITE.trainer!, "trainer")).toBe("size=common inside, background, merge distance=16, ladder, skin, limit colors=16, outline");
+  expect(readSettings(FAVOURITE.trainer, "trainer")).toEqual(FAVOURITE.trainer);
 });
 
 test("a step waits for the one it needs, and for that one's needs", () => {

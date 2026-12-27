@@ -1,18 +1,19 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { filledIn, hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
+import { type Favourites, filledIn, hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
-const TALL = 560; // screen pixels the larger of the two figures may take
-const WIDE = 260;
+const TALL = 640; // screen pixels the largest figure may take
+const GAP = 12;
+const NARROW = 560; // below this many pixels the four columns wrap two by two
 const CANVAS: Record<Mode, string> = { trainer: "80 x 80", overworld: "32 x 32" };
 const src = (picture: RawPicture) => `/api/cleanup?picture=${encodeURIComponent(picture.id)}`;
 
 /** Pick a raw picture, switch the cleanup's steps, see the sprite. */
-export function Tuner({ start, asked }: { start: RawPicture[]; asked?: string }) {
+export function Tuner({ start, favourites, asked }: { start: RawPicture[]; favourites: Favourites; asked?: string }) {
   const [pictures, setPictures] = useState(start);
   // The Match page links with a result's id, which is the last part of the picture's.
   const [chosen, setChosen] = useState(() => start.find(({ id }) => asked && id.endsWith(`/${asked}-raw`)) ?? start[0]);
@@ -30,8 +31,8 @@ export function Tuner({ start, asked }: { start: RawPicture[]; asked?: string })
   return (
     <div className={styles.tool}>
       <Picker pictures={pictures} chosen={chosen} choose={setChosen} refreshed={setPictures} />
-      <Result picture={chosen} settings={settings} />
-      <Switches kind={kind} settings={settings} change={change} picture={chosen} />
+      <Results picture={chosen} settings={settings} />
+      <Switches kind={kind} settings={settings} change={change} picture={chosen} favourites={favourites} />
     </div>
   );
 }
@@ -103,14 +104,25 @@ function Picker({ pictures, chosen, choose, refreshed }: {
   );
 }
 
-function Switches({ kind, settings, change, picture }: {
+function Switches({ kind, settings, change, picture, favourites }: {
   kind: Mode;
   settings: Settings;
   change: (settings: Settings) => void;
   picture: RawPicture;
+  favourites: Favourites;
 }) {
   const [copied, setCopied] = useState("");
+  const [saved, setSaved] = useState(favourites);
+  const [error, setError] = useState("");
+  const favourite = saved[kind];
+  const isFavourite = !!favourite && inWords(favourite, kind) === inWords(settings, kind);
   const now = presetOf(settings, kind);
+
+  async function save() {
+    const reply = await fetch("/api/cleanup", { method: "PUT", body: JSON.stringify({ kind, settings }) }).catch(() => null);
+    setError(reply?.ok ? "" : "The favourite wasn't saved.");
+    if (reply?.ok) setSaved((before) => ({ ...before, [kind]: settings }));
+  }
   const line = `${picture.id} (${kind}): ${inWords(settings, kind)}`;
 
   return (
@@ -121,7 +133,10 @@ function Switches({ kind, settings, change, picture }: {
             {name}
           </button>
         ))}
-        <span aria-live="polite">{now ? "" : "Custom"}</span>
+        {favourite ? (
+          <button type="button" aria-pressed={isFavourite} onClick={() => change(favourite)}>Favourite</button>
+        ) : null}
+        <span aria-live="polite">{now || isFavourite ? "" : "Custom"}</span>
       </div>
       <ol className={styles.steps}>
         {stepsOf(kind).map((step) => (
@@ -131,12 +146,16 @@ function Switches({ kind, settings, change, picture }: {
           </Fragment>
         ))}
       </ol>
-      <button
-        type="button"
-        onClick={() => navigator.clipboard.writeText(line).then(() => setCopied(line), () => setCopied(""))}
-      >
-        {copied === line ? "Copied" : "Copy settings"}
-      </button>
+      <div className={styles.presets}>
+        <button type="button" disabled={isFavourite} onClick={save}>{isFavourite ? "Saved as favourite" : "Save as favourite"}</button>
+        <button
+          type="button"
+          onClick={() => navigator.clipboard.writeText(line).then(() => setCopied(line), () => setCopied(""))}
+        >
+          {copied === line ? "Copied" : "Copy settings"}
+        </button>
+      </div>
+      <p role="alert" className={styles.error}>{error}</p>
     </section>
   );
 }
@@ -233,82 +252,130 @@ function NumberBox({ label, range: [least, , most], value, change }: {
   );
 }
 
-function Result({ picture, settings }: { picture: RawPicture; settings: Settings }) {
-  const [made, setMade] = useState<{ asked: string; picture: RawPicture; result?: Cleaned; error?: string }>();
+type Made = { result?: Cleaned; error?: string; busy: boolean };
+
+/** One mix on one picture, from the server's cache when it was made before. Without settings it does nothing. */
+function useCleaned(picture: RawPicture, settings: Settings | null): Made {
+  const [made, setMade] = useState<{ asked: string; picture: string; result?: Cleaned; error?: string }>();
   // The same steps in words give the same sprite, so a switch that does nothing runs nothing.
-  const asked = `${picture.id}: ${inWords(settings, picture.kind)}`;
-  const body = useMemo(() => JSON.stringify({ picture: picture.id, settings }), [picture, settings]);
-  const busy = made?.asked !== asked;
+  const asked = settings && `${picture.id}: ${inWords(settings, picture.kind)}`;
+  const body = JSON.stringify({ picture: picture.id, settings });
+  const busy = !!asked && made?.asked !== asked;
 
   useEffect(() => {
     if (!busy) return;
     const stop = new AbortController();
     const timer = setTimeout(async () => {
+      const keep = (found: { result?: Cleaned; error?: string }) => setMade({ asked, picture: picture.id, ...found });
       try {
         const response = await fetch("/api/cleanup", { method: "POST", body, signal: stop.signal });
         const reply = (await response.json()) as Cleaned | { error: string };
-        setMade("error" in reply ? { asked, picture, error: reply.error } : { asked, picture, result: reply });
+        keep("error" in reply ? reply : { result: reply });
       } catch {
-        if (!stop.signal.aborted) setMade({ asked, picture, error: "No answer from the dev server." });
+        if (!stop.signal.aborted) keep({ error: "No answer from the dev server." });
       }
     }, 120);
     return () => {
       clearTimeout(timer);
       stop.abort();
     };
-  }, [asked, body, busy, picture]);
+  }, [asked, body, busy, picture.id]);
 
-  const result = made?.picture.id === picture.id ? made.result : undefined;
+  // The last sprite of this picture stays up while the next one is made.
+  return { busy, result: made?.picture === picture.id ? made.result : undefined, error: busy ? undefined : made?.error };
+}
+
+/** The raw figure, the two fixed presets and the chosen mix, side by side at one scale. */
+function Results({ picture, settings }: { picture: RawPicture; settings: Settings }) {
+  const { kind } = picture;
+  const preset = presetOf(settings, kind);
+  // Only the background goes, so the size and the colors are the figure's.
+  const raw = useCleaned(picture, { ...presetSettings("raw", kind), background: true });
+  const light = useCleaned(picture, presetSettings("light", kind));
+  const full = useCleaned(picture, presetSettings("full", kind));
+  const own = useCleaned(picture, preset === "light" || preset === "full" ? null : settings);
+  const custom = preset === "light" ? light : preset === "full" ? full : own;
+
+  const [width, setWidth] = useState(0);
+  const measure = useCallback((panel: HTMLDivElement | null) => {
+    if (!panel) return;
+    const watch = new ResizeObserver(([{ contentRect }]) => setWidth(contentRect.width));
+    watch.observe(panel);
+    return () => watch.disconnect();
+  }, []);
+  const across = width < NARROW ? 2 : 4;
+
+  const box = light.result?.raw_box;
+  // One drawn block of the raw figure is as large on the screen as one pixel of a sprite.
+  const block = light.result && box ? (box[3] - box[1]) / light.result.drawn[1] : 1;
+  const whole: Crop | undefined = box && { left: box[0], top: box[1], width: box[2] - box[0], height: box[3] - box[1] };
+  // With the background left in, the sprite is the whole picture, so it is cut to where the figure is.
+  const cut = custom.result && whole && !settings.background ? scaled(whole, custom.result.figure[0] / (custom.result.raw_box[2] - custom.result.raw_box[0])) : undefined;
+  // At full size a sprite's pixel is a raw one.
+  const ownBlock = settings.size === "none" ? block : 1;
+  const sizes = [
+    whole && [whole.width / block, whole.height / block],
+    light.result?.figure,
+    full.result?.figure,
+    (cut ? [cut.width, cut.height] : custom.result?.figure)?.map((side) => side / ownBlock),
+  ].filter((size) => size !== undefined);
+  const wide = (width - (across - 1) * GAP) / across;
+  const fit = Math.min(...sizes.map(([columns, rows]) => Math.min(wide / columns, TALL / rows)));
+  const zoom = fit >= 1 ? Math.floor(fit) : fit;
+  const ready = whole && width > 0;
+
   return (
-    <section className={styles.result} aria-label="Result" aria-busy={busy}>
-      <p role="alert" className={styles.error}>{busy ? "" : made?.error}</p>
-      {result ? <Compare picture={picture} result={result} busy={busy} /> : busy ? <p className={styles.waiting}>Cleaning</p> : null}
+    <section className={styles.result} aria-label="Result" aria-busy={raw.busy || light.busy || full.busy || custom.busy}>
+      <div ref={measure} className={styles.columns} style={{ gap: GAP, gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}>
+        <Column name="Raw" made={{ ...raw, error: raw.error ?? light.error }}>
+          {ready ? <RawFigure picture={picture} box={whole} scale={zoom / block} /> : null}
+        </Column>
+        <Column name="Light" made={light}>
+          {ready && light.result ? <Figure result={light.result} zoom={zoom} label="Light" /> : null}
+        </Column>
+        <Column name="Full" made={full}>
+          {ready && full.result ? <Figure result={full.result} zoom={zoom} label="Full" /> : null}
+        </Column>
+        <Column name="Custom" made={custom}>
+          {ready && custom.result ? <Figure result={custom.result} zoom={zoom / ownBlock} crop={cut} label="Custom" /> : null}
+        </Column>
+      </div>
+      {custom.result ? <Facts kind={kind} result={custom.result} small={settings.size !== "none"} /> : null}
     </section>
   );
 }
 
-function Compare({ picture, result, busy }: { picture: RawPicture; result: Cleaned; busy: boolean }) {
-  const [columns, rows] = result.figure;
-  const [left, top, right, bottom] = result.raw_box;
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  // One drawn block of the raw figure is as large on the screen as one pixel of the sprite.
-  const block = (bottom - top) / result.drawn[1];
-  const [rawColumns, rawRows] = [(right - left) / block, (bottom - top) / block];
-  const fit = Math.min(TALL / Math.max(rows, rawRows), WIDE / Math.max(columns, rawColumns));
-  const zoom = fit >= 1 ? Math.floor(fit) : fit;
-  const scale = zoom / block;
-  const pass = Object.entries(result.rules);
-  const list = (wanted: boolean | null) => pass.filter(([, met]) => met === wanted).map(([rule]) => rule).join(", ");
+function Column({ name, made: { result, error, busy }, children }: { name: string; made: Made; children: React.ReactNode }) {
+  return (
+    <figure data-busy={busy}>
+      {children}
+      <figcaption>
+        <strong>{name}</strong>
+        {error ? <span role="alert">{error}</span> : null}
+        {result ? (
+          <>
+            <span>{result.figure[0]} x {result.figure[1]}</span>
+            <span>{result.colors.toLocaleString("en-US")} colors</span>
+          </>
+        ) : busy ? <span>Cleaning</span> : null}
+      </figcaption>
+    </figure>
+  );
+}
 
+/** How the chosen mix does on the rules. */
+function Facts({ kind, result, small }: { kind: Mode; result: Cleaned; small: boolean }) {
+  const rules = Object.entries(result.rules);
+  const list = (wanted: boolean | null) => rules.filter(([, met]) => met === wanted).map(([rule]) => rule).join(", ");
   return (
     <>
-      <div className={styles.pair} data-busy={busy}>
-        <figure>
-          <div className={styles.crop} style={{ width: rawColumns * zoom, height: rawRows * zoom }}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a local file, on the dev server only */}
-            <img
-              src={src(picture)}
-              alt="Raw figure"
-              onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => setSize({ width, height })}
-              style={{ width: size.width * scale || undefined, left: -left * scale, top: -top * scale }}
-            />
-          </div>
-          <figcaption>Raw</figcaption>
-        </figure>
-        <figure>
-          <Figure result={result} zoom={zoom} label="Cleaned figure" />
-          <figcaption>Cleaned</figcaption>
-        </figure>
-        <figure>
-          <Figure result={result} zoom={1} label="Cleaned figure at true size" />
-          <figcaption>True size</figcaption>
-        </figure>
-      </div>
+      <h2>Custom</h2>
       <dl className={styles.facts}>
-        <dt>Size</dt>
-        <dd>{columns} x {rows} pixels{result.fits ? "" : `, too large for ${CANVAS[picture.kind]}`}</dd>
-        <dt>Colors</dt>
-        <dd>{result.colors.toLocaleString("en-US")}</dd>
+        <dt>True size</dt>
+        <dd>
+          {small ? <div className={styles.true}><Figure result={result} zoom={1} label="Custom at true size" /></div> : null}
+          {result.fits ? null : `Too large for ${CANVAS[kind]}`}
+        </dd>
         <dt>Passes</dt>
         <dd>{list(true) || "none"}</dd>
         <dt>Misses</dt>
@@ -320,8 +387,22 @@ function Compare({ picture, result, busy }: { picture: RawPicture; result: Clean
   );
 }
 
-/** The figure cut out of its canvas, feet at the bottom. */
-function Figure({ result, zoom, label }: { result: Cleaned; zoom: number; label: string }) {
+type Crop = { left: number; top: number; width: number; height: number };
+const scaled = ({ left, top, width, height }: Crop, by: number): Crop => ({ left: left * by, top: top * by, width: width * by, height: height * by });
+
+function RawFigure({ picture, box, scale }: { picture: RawPicture; box: Crop; scale: number }) {
+  const [natural, setNatural] = useState(0);
+  const { left, top, width, height } = scaled(box, scale);
+  return (
+    <div className={styles.crop} style={{ width, height }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a local file, on the dev server only */}
+      <img src={src(picture)} alt="Raw" onLoad={(event) => setNatural(event.currentTarget.naturalWidth)} style={{ width: natural * scale || undefined, left: -left, top: -top }} />
+    </div>
+  );
+}
+
+/** The figure cut out of its canvas, or a part of it. */
+function Figure({ result, zoom, crop, label }: { result: Cleaned; zoom: number; crop?: Crop; label: string }) {
   const [columns, rows] = result.figure;
   const [at, setAt] = useState({ width: 0, left: 0, top: 0 });
   function place(image: HTMLImageElement) {
@@ -341,13 +422,13 @@ function Figure({ result, zoom, label }: { result: Cleaned; zoom: number; label:
     setAt({ width, left, top });
   }
   return (
-    <div className={styles.crop} style={{ width: columns * zoom, height: rows * zoom }}>
+    <div className={styles.crop} style={{ width: (crop?.width ?? columns) * zoom, height: (crop?.height ?? rows) * zoom }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
       <img
         src={result.sprite}
         alt={label}
         onLoad={(event) => place(event.currentTarget)}
-        style={{ width: at.width * zoom || undefined, left: -at.left * zoom, top: -at.top * zoom }}
+        style={{ width: at.width * zoom || undefined, left: -(at.left + (crop?.left ?? 0)) * zoom, top: -(at.top + (crop?.top ?? 0)) * zoom }}
       />
     </div>
   );

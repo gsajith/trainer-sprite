@@ -139,6 +139,11 @@ def self_test():
             block[8:12, 8:12, :3] = 0
             assert shrink(block, 1, 1, "average")[0, 0, 0] == 192 and shrink(block, 1, 1, "common")[0, 0, 0] == 200
 
+            # The favourite mix the page starts with.
+            if favourite := json.loads(Path(__file__).with_name("steps.json").read_text())["favourite"].get(kind):
+                found = make(file, kind, off | favourite, Path(tmp, "out"))
+                assert found["figure"][1] == side and found["fits"] and found["colors"] <= favourite["colors"], (kind, "favourite", found)
+
             # The presets are the script's two modes.
             for name, settings in (("light", preset("light", kind)), ("full", None)):
                 there = Path(tmp, f"{kind}-{name}")

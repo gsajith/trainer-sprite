@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { rawPictures } from "@/lib/cleanup";
+import { favourites, rawPictures } from "@/lib/cleanup";
 import { spriteFolder } from "@/lib/generator";
 import styles from "./cleanup.module.css";
 import { Tuner } from "./tuner";
@@ -16,7 +16,7 @@ export default async function CleanupPage({ searchParams }: { searchParams: Prom
   return (
     <main className={styles.page}>
       <h1>Cleanup</h1>
-      <Tuner start={await rawPictures()} asked={picture} />
+      <Tuner start={await rawPictures()} favourites={await favourites()} asked={picture} />
     </main>
   );
 }

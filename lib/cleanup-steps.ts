@@ -71,6 +71,10 @@ export const presetOf = (settings: Settings, kind: Mode) =>
 /** With the Raw preset's value for whatever is missing: a page opened before a step was added doesn't have it. */
 export const filledIn = <T>(settings: Record<string, T>, kind: Mode) => ({ ...presetSettings("raw", kind), ...settings });
 
+/** The favourite mix per sprite type, until another is saved. Overworld has none yet. */
+export const FAVOURITE: Favourites = { trainer: filledIn(list.favourite.trainer, "trainer") };
+export type Favourites = Partial<Record<Mode, Settings>>;
+
 const UNKNOWN = "The page and the cleanup don't have the same steps. Reload the page.";
 
 /** What a request sent, or what is wrong with it. */

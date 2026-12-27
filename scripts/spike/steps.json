@@ -1,4 +1,7 @@
 {
+  "favourite": {
+    "trainer": { "size": "common", "inside": true, "background": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true }
+  },
   "steps": [
     { "name": "background", "label": "Remove the background", "about": "The flat color around the figure becomes clear.", "presets": ["light", "full"] },
     { "name": "size", "label": "Size down", "about": "How the raw picture becomes a small one.", "preset": { "raw": "none", "light": "grid", "full": "grid" },
