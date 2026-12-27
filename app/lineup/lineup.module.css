@@ -35,6 +35,9 @@
   --away: var(--away-s);
   --title: min(var(--title-s), 11.5cqi);
   --row: calc(max(var(--photo), var(--mini) * 80px) + var(--drop));
+  /* The height that a tall screen keeps free: beside the row, and for the buttons under the finished pair. */
+  --rest: 22rem;
+  --foot: 8.25rem;
 }
 
 .header {
@@ -55,17 +58,17 @@
   align-content: center;
   gap: 0.375rem;
   /* Room for two lines and a text, so the row stays put from state to state. A tall screen has more. */
-  min-height: max(var(--title) * 2 + 3.25rem, 100dvh - var(--row) - 22rem);
+  min-height: round(max(var(--title) * 2 + 3.25rem, 100dvh - var(--row) - var(--rest)), 1px);
   padding: 0.25rem 1.25rem 1.25rem;
   text-align: center;
 }
 
-/* Headline, pair and buttons are one block in the middle of the screen, 8.25rem of it for the buttons. */
+/* Headline, pair and buttons are one block in the middle of the screen. */
 [data-done="true"] .words {
   --tall: calc(var(--row) * var(--yours) / var(--mini));
   --head: calc(var(--title) + var(--under));
   align-content: end;
-  min-height: max(0px, (100dvh + var(--head) - var(--tall) - 8.25rem) / 2 - 3.75rem - var(--under));
+  min-height: round(max(0px, (100dvh + var(--head) - var(--tall) - var(--foot)) / 2 - 3.75rem - var(--under)), 1px);
   padding-bottom: var(--under);
 }
 
@@ -117,7 +120,6 @@
   --peek: calc(var(--mini) * 40px * (1 - var(--overlap)));
   --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
 }
-
 
 [data-beside="true"] .row > * {
   transform: translateX(calc((var(--photo) * var(--shape) + var(--peek) + var(--gap)) / 2));
@@ -197,7 +199,11 @@
 }
 
 /* Always its full height. A wide photo loses its sides, and a very narrow one gets plain sides. */
-.photo > img {
+.print {
+  display: contents;
+}
+
+.print > img {
   display: block;
   height: 100%;
   translate: -50%;
@@ -261,7 +267,7 @@
 .row > *,
 .pair {
   transition: var(--move) var(--moves);
-  transition-property: min-height, padding, margin, transform, opacity, --size, --grown;
+  transition-property: min-height, padding, margin, transform, opacity, filter, --size, --grown;
 }
 
 [data-done="true"] :is(.words, .row, .row > *, .pair) {
@@ -324,6 +330,7 @@
     --others-size: var(--others-w);
     --away: var(--away-w);
     --title: var(--title-w);
+    --rest: 19rem;
   }
 
   .header {
@@ -331,7 +338,7 @@
   }
 
   .words {
-    min-height: max(var(--title) + 3.5rem, 100dvh - var(--row) - 19rem);
+    min-height: round(max(var(--title) + 3.5rem, 100dvh - var(--row) - var(--rest)), 1px);
   }
 }
 
@@ -419,4 +426,19 @@
   background: var(--wall);
   border: 2px solid var(--ink);
   border-radius: 0.875rem;
+}
+
+.privacy summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  margin: 0 auto;
+  line-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  list-style: none;
+  cursor: pointer;
+}
+
+.privacy summary::-webkit-details-marker {
+  display: none;
 }

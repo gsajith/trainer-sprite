@@ -3,20 +3,20 @@
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { COLORS, type Colors, LOOK, textPairs } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
-import { Lineup } from "../lineup/lineup";
-import lineup from "../lineup/lineup.module.css";
-import pixelStyles from "../lineup/pixel/pixel.module.css";
-import { PixelLineup } from "../lineup/pixel/pixel-lineup";
-import { type Action, GROUPS, SCREENS } from "./states";
+import { PALETTES, type PaletteName } from "@/lib/pixel";
+import { classes, Lineup } from "../lineup/lineup";
+import { Card } from "../lineup/pixel/card";
+import { type Action, DOWNLOAD, GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the font until branding picks one. */
-const VIEW = { style: "plain" as "plain" | "pixel", pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
+const VIEW = { style: "pixel" as "pixel" | "plain", pixelFont: "Jersey 20", pixelColors: "new" as PaletteName, privacy: "short" as "short" | "full", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = Exclude<keyof Values, "colors">;
 
-type Row = { key: Key; name: string } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
+/** `only` is the look that a control belongs to, when the other one has no use for it. */
+type Row = { key: Key; name: string; only?: "plain" | "pixel" } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
 const SECTIONS: { name: string; rows: Row[] }[] = [
   {
     name: "Row",
@@ -40,8 +40,8 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "sticker", name: "Sticker edge", flag: true },
       { key: "stickerWidth", name: "Sticker edge width", min: 1, max: 3, unit: " art px" },
       { key: "stickerShadow", name: "Shadow under the sticker", flag: true },
-      { key: "shape", name: "Photo, at its widest", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
-      { key: "corner", name: "Photo corners", min: 0, max: 40, unit: "px" },
+      { key: "shape", only: "plain", name: "Photo, at its widest", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
+      { key: "corner", only: "plain", name: "Photo corners", min: 0, max: 40, unit: "px" },
     ],
   },
   {
@@ -77,19 +77,18 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
-    name: "Type",
+    name: "Colors, type and words",
     rows: [
-      { key: "font", name: "Font", options: { Bricolage: "Bricolage", Figtree: "Figtree", System: "System" } },
-      { key: "pixelFont", name: "Font, pixel look", options: { Pixelify: "Pixelify", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
+      { key: "pixelColors", only: "pixel", name: "Colors", options: { new: "new", first: "first" } },
+      { key: "font", only: "plain", name: "Font", options: { Bricolage: "Bricolage", Figtree: "Figtree", System: "System" } },
+      { key: "pixelFont", only: "pixel", name: "Font", options: { "Jersey 20": "Jersey 20", Pixelify: "Pixelify", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
       { key: "title", name: "Headline, phone", min: 24, max: 64, unit: "px" },
       { key: "titleWide", name: "Headline, desktop", min: 32, max: 120, unit: "px" },
+      { key: "privacy", name: "Photo text", options: { short: "short", full: "full" } },
     ],
   },
 ];
 const PARTS = { wall: "Wall", floor: "Floor", ink: "Text", action: "Button", actionInk: "Button text" };
-
-/** The states that have a pixel version so far. */
-const PIXEL = ["empty", "done"];
 
 const darkQuery = "(prefers-color-scheme: dark)";
 const onSystem = (change: () => void) => {
@@ -143,7 +142,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
 
   // The open controls take a third of a phone, so the row moves into what is left.
   useEffect(() => {
-    if (open) view.current?.querySelector(`.${lineup.row}`)?.scrollIntoView({ block: "center" });
+    if (open) view.current?.querySelector("[data-row] [data-left]")?.scrollIntoView({ block: "center" });
   }, [open]);
 
   function show(next: string) {
@@ -183,54 +182,51 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
       </button>
     ) : null;
   const colors = values.colors;
-  const pixel = values.style === "pixel" && PIXEL.includes(screen.id);
-  const pixelButton = (action: Action, className: string) => (
-    <button key={action.label} type="button" className={className} onClick={() => press(action)}>
-      <span className={pixelStyles.choice}>
-        <span className={pixelStyles.arrow} />
-        {action.label}
-      </span>
-    </button>
-  );
-  const privacy = "Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn't store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can't show it.";
+  const pixel = values.style === "pixel" ? { colors: PALETTES[values.pixelColors][dark ? "night" : "day"], night: dark, font: fonts[values.pixelFont], em: values.pixelFont === "Jersey 20" ? 34 : 1 } : undefined;
+  const css = classes(pixel);
+  const facts = "Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn't store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can't show it.";
 
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <main ref={view} className={styles.view} hidden={!ready}>
         <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px`, "--font": fonts[values.font] } as CSSProperties}>
-          {pixel && primary ? (
-            <PixelLineup look={values} font={fonts[values.pixelFont]} night={dark} pairs={pairs} sprite={screen.sprite ? you.sprite : undefined} title={screen.title} onFrame={() => press(primary)}>
-              {pixelButton(screen.sprite ? { ...primary, label: "Download card" } : primary, pixelStyles.primary)}
-              {also ? <div className={pixelStyles.also}>{also.map((action) => pixelButton(action, pixelStyles.quiet))}</div> : null}
-              {screen.privacy ? <p className={pixelStyles.privacy}>{privacy}</p> : null}
-            </PixelLineup>
-          ) : (
           <Lineup
             key={`${scheme}${JSON.stringify(colors)}`}
             look={values}
+            pixel={pixel}
             pairs={pairs}
             you={{ photo: screen.photo ? (own ?? you.photo) : undefined, sprite: screen.sprite ? you.sprite : undefined, busy: screen.busy }}
-            account={screen.account ? button({ label: screen.account, to: screen.account === "Sign in" ? "member" : "pack" }, lineup.quiet) : null}
+            account={screen.account ? button({ label: screen.account, to: screen.account === "Sign in" ? "member" : "pack" }, css("quiet")) : null}
             title={screen.title}
             text={screen.text}
             problem={screen.problem}
             onFrame={primary?.to === "pick" ? () => press(primary) : undefined}
           >
             {screen.code ? (
-              <form className={lineup.code} onSubmit={(event) => (event.preventDefault(), show("empty"))}>
+              <form className={css("code")} onSubmit={(event) => (event.preventDefault(), show("empty"))}>
                 <label htmlFor="code">Access code</label>
                 <input id="code" type="password" autoComplete="off" />
-                <button className={lineup.primary}>Open</button>
+                <button className={css("primary")}>Open</button>
               </form>
             ) : null}
-            {button(swap ? second : primary, lineup.primary)}
-            {button(swap ? primary : second, lineup.second)}
-            {also ? <div className={lineup.also}>{also.map((action) => button(action, lineup.quiet))}</div> : null}
-            {screen.privacy ? (
-              <p className={lineup.privacy}>{privacy}</p>
+            {pixel && primary === DOWNLOAD ? (
+              <Card sprite={you.sprite} look={values} colors={pixel.colors} font={pixel.font} number="No. 000128" made="27 Dec 2026" button="Download card" />
+            ) : (
+              button(swap ? second : primary, css("primary"))
+            )}
+            {button(swap && !pixel ? primary : second, css("second"))}
+            {also ? <div className={css("also")}>{also.map((action) => button(action, css("quiet")))}</div> : null}
+            {screen.privacy && values.privacy === "full" ? <p className={css("privacy")}>{facts}</p> : null}
+            {screen.privacy && values.privacy === "short" ? (
+              <div className={css("privacy")}>
+                Your photo goes to TypeSafe, Google and OpenAI to be drawn. We don&apos;t store it. Your sprite is kept for 30 days.
+                <details>
+                  <summary>How photos are handled</summary>
+                  {facts}
+                </details>
+              </div>
             ) : null}
           </Lineup>
-          )}
         </div>
       </main>
       <input
@@ -281,14 +277,13 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                   {copied ? "Copied" : "Copy link"}
                 </button>
               </div>
-              <Choice name="Look" value={values.style} options={{ plain: "plain", pixel: "pixel" }} onChange={(style) => change({ style } as Partial<Values>)} />
-              {values.style === "pixel" && !pixel ? <p className={styles.ratio}>The pixel look has Empty and Done so far, so this is the plain one.</p> : null}
+              <Choice name="Look" value={values.style} options={{ pixel: "pixel", plain: "plain" }} onChange={(style) => change({ style } as Partial<Values>)} />
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               {SECTIONS.map((section) => (
                 <details key={section.name} open={section.name === "Photo and sprite"}>
                   <summary>{section.name}</summary>
-                  {section.rows.map((row) => {
+                  {section.rows.filter(({ only }) => !only || only === values.style).map((row) => {
                     const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);
                     const changed = values[row.key] !== START[row.key];
                     if ("options" in row) return <Choice key={row.key} name={row.name} changed={changed} value={values[row.key]} options={row.options} onChange={set} />;
@@ -303,6 +298,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                   })}
                 </details>
               ))}
+              {pixel ? null : (
               <details>
                 <summary>Colors, {scheme}</summary>
                 <Choice
@@ -327,6 +323,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                   </p>
                 ))}
               </details>
+              )}
             </div>
           ) : null}
         </aside>

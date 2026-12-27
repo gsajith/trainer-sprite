@@ -44,7 +44,7 @@ export const LOOK = {
   drop: 22,
   /** A white border around every sprite, 1 to 3 of its pixels wide. */
   sticker: false,
-  stickerWidth: 2,
+  stickerWidth: 1,
   stickerShadow: false,
   title: 44,
   titleWide: 68,

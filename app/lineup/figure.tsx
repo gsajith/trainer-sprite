@@ -35,10 +35,11 @@ type Props = {
   /** Its colors fill the blocks. Gone after a reload, because the site never stores it. */
   photo?: string;
   look: Look;
+  edgeColor?: string;
 };
 
 /** The place of the visitor's sprite: a flat figure, then blocks that move while it is drawn, then the sprite. */
-export function Figure({ sprite, busy = false, photo, look }: Props) {
+export function Figure({ sprite, busy = false, photo, look, edgeColor }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const waited = useRef(false);
   const [shown, setShown] = useState<string>();
@@ -88,7 +89,7 @@ export function Figure({ sprite, busy = false, photo, look }: Props) {
   if (sprite && shown === sprite)
     return (
       <>
-        <Edge sprite={sprite} look={look} />
+        <Edge sprite={sprite} look={look} color={edgeColor} />
         {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
         <img src={sprite} alt="Your trainer sprite" width={SIZE} height={SIZE} />
       </>
@@ -96,7 +97,7 @@ export function Figure({ sprite, busy = false, photo, look }: Props) {
   return <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden="true" />;
 }
 
-const load = (url: string) =>
+export const load = (url: string) =>
   new Promise<HTMLImageElement | null>((resolve) => {
     const picture = new Image();
     picture.onload = () => resolve(picture);

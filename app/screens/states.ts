@@ -22,8 +22,8 @@ export type Screen = {
 
 const PICK: Action = { label: "Choose a photo", to: "pick" };
 const OTHER: Action = { label: "Choose another photo", to: "pick" };
-const DOWNLOAD: Action = { label: "Download", to: "sprite" };
-const SMALL: Action = { label: "80 x 80", to: "sprite" };
+export const DOWNLOAD: Action = { label: "Download", to: "sprite" };
+const SMALL: Action = { label: "Just the sprite", to: "sprite" };
 const TODAY = "Today's site";
 const CREDITS = "With credits";
 const PROBLEMS = "Problems";
