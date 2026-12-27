@@ -1,6 +1,6 @@
 {
   "standard": {
-    "trainer": { "size": "grid", "background": true, "shades": true, "resize": true, "fewest": 76, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true },
+    "trainer": { "size": "bent", "background": true, "shades": true, "resize": true, "fewest": 76, "most": 80, "whole": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "beige": true, "limit": true, "colors": 16, "early": true, "greys": true, "outline": true },
     "overworld": { "size": "grid", "background": true, "shades": true, "mirror": true, "resize": true, "fewest": 26, "most": 32, "heads": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true, "lit": true, "darker": 51 }
   },
   "steps": [
@@ -9,6 +9,7 @@
       "options": [
         { "name": "none", "label": "None", "about": "Keeps every pixel of the raw picture." },
         { "name": "grid", "label": "Snap to the drawn grid", "about": "Finds the blocks the model drew and makes one pixel of each." },
+        { "name": "bent", "label": "Snap to bent grid lines", "about": "Makes one pixel of each drawn block, along lines that move by up to half a block to follow the drawing. A chin or an eye off the grid stays whole.", "kinds": ["trainer"] },
         { "name": "nearest", "label": "Resize, nearest pixel", "about": "Takes the raw pixel in the middle of each cell." },
         { "name": "average", "label": "Resize, average color", "about": "Mixes all raw pixels of each cell." },
         { "name": "common", "label": "Resize, most common color", "about": "Takes the color that fills most of each cell." }
@@ -22,6 +23,7 @@
         { "name": "fewest", "label": "Fewest rows", "trainer": [20, 68, 80], "overworld": [16, 26, 32] },
         { "name": "most", "label": "Most rows", "trainer": [20, 78, 80], "overworld": [16, 31, 32] }
       ] },
+    { "name": "whole", "label": "Keep the face whole", "about": "When the figure loses rows or columns, none of them go through the face. A figure drawn in over 1.2 times the rows first loses lines everywhere.", "kinds": ["trainer"], "needs": ["size=grid|bent", "resize"], "presets": [] },
     { "name": "heads", "label": "Set the head size", "about": "Makes the figure 1.6 to 2.1 heads high, as the references are.", "kinds": ["overworld"], "needs": ["mirror"], "presets": ["full"] },
     { "name": "ratio", "label": "Fix the proportions", "about": "Drops or repeats columns until width against height is close to the raw picture's.", "presets": ["full"] },
     { "name": "face", "label": "Repair the face", "about": "Paints even pupils, glasses and a mouth, and evens out small differences between the body's halves.", "kinds": ["overworld"], "needs": ["mirror"], "presets": ["full"] },
@@ -29,8 +31,11 @@
       "numbers": [{ "name": "distance", "label": "Distance", "trainer": [1, 16, 100], "overworld": [1, 16, 100] }] },
     { "name": "ladder", "label": "Shade ladder", "about": "Moves the shades of each material to fixed steps of brightness.", "presets": ["full"] },
     { "name": "skin", "label": "Skin shades", "about": "Moves leftover shades of the face to the references' skin steps.", "presets": ["full"] },
+    { "name": "beige", "label": "Keep beige cloth beige", "about": "Colors much paler than the face are cloth, so they get no skin shade.", "kinds": ["trainer"], "presets": [] },
     { "name": "limit", "label": "Limit the colors", "about": "Drops the closest colors until this many are left, on the console's color steps.", "presets": ["full"],
       "numbers": [{ "name": "colors", "label": "Colors", "trainer": [2, 15, 64], "overworld": [2, 15, 64] }] },
+    { "name": "early", "label": "Limit the colors first", "about": "Runs the limit before the merge, the ladder and the skin shades, always keeps the face's skin color, and runs once more at the end to keep the count.", "kinds": ["trainer"], "needs": ["limit"], "presets": [] },
+    { "name": "greys", "label": "Keep greys grey", "about": "Near-grey colors go to a grey of the console's color steps, so a black suit turns neither navy nor brown.", "kinds": ["trainer"], "needs": ["limit"], "presets": [] },
     { "name": "outline", "label": "Black outline", "about": "Paints every pixel on the outer edge black.", "presets": ["full"] },
     { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. It uses a shade the sprite has, or makes one this much darker. Made shades count toward the color limit. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "presets": ["full"],
       "numbers": [{ "name": "darker", "label": "Darker by, %", "trainer": [5, 44, 90], "overworld": [5, 51, 90] }] }

@@ -6,6 +6,7 @@
   reduce(...)          the same without a face to go by
   snap_freely(rgb, mask)      one color per drawn block of a pose that isn't mirrored
   free_lines, own_colors      the lines of such a pose, and each block in the model's own color
+  bend(rgb, mask, rows, columns)  those lines, following the drawing block by block
   fit(cells, rows, columns)   that pose at another size, its face least changed
 
 Models draw blocks of nearly one size, but the grid drifts by a few pixels across the picture. So
@@ -28,6 +29,9 @@ LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
 FACE = 5.0  # how much more a cell of the face counts when lines go
 RARITY = 0.3  # 0 is a plain majority vote; higher keeps more small marks, and more noise
+PULL = 1.0  # cost of a bent line far from its straight place, which is what makes it leave only for a real edge
+BESIDE = 3.0  # cost of a bent line far from where it runs through the next blocks
+SPACED = 1.5  # cost of bent lines closer together or further apart than the straight ones
 DARK = 90  # brightest a pupil may be, 0 to 255
 
 
@@ -235,6 +239,64 @@ def free_lines(rgb, mask):
     return lines
 
 
+def bend(rgb, mask, rows, columns):
+    """The straight lines moved by up to half a block, onto the edges the model drew.
+
+    Models draw a chin or an eye off the lines of the rest of the figure. So each row line gets a place
+    for every column of blocks, and each column line one for every row: two arrays of (block, line).
+    """
+    figure = np.where(mask[..., None], rgb, EMPTY).astype(float)
+    bent = []
+    for axis, own, across in ((0, rows, columns), (1, columns, rows)):
+        change = np.abs(np.diff(figure, axis=axis)).max(axis=2)
+        change = np.where(change > 18, np.minimum(change, 90), 0) / 90
+        strength = np.zeros(mask.shape)
+        strength[(np.s_[1:],) if axis == 0 else np.s_[:, 1:]] = change
+        strength = 2 * ndimage.gaussian_filter1d(strength, 0.8, axis=axis)
+        bent.append(bent_lines(strength if axis == 0 else strength.T, np.round(own).astype(int), np.round(across).astype(int)))
+    return bent
+
+
+def bent_lines(strength, own, across, passes=5):
+    """The place of each line in own for each block between the lines across. strength is that of the edge at each pixel."""
+    size, count = np.median(np.diff(own)), len(own)
+    half = round(size / 2)
+    moves = np.arange(-half, half + 1)
+    padded = np.pad(strength, ((half, half + 2), (0, 0)))
+    bands = [padded[:, max(0, a):max(1, a + 1, b)].mean(axis=1) for a, b in zip(across[:-1], across[1:])]
+    # The gain of each move of each line of each band, without its neighbours.
+    alone = np.array([band[(own[:, None] + moves + half).clip(0, len(band) - 1)] for band in bands]) - PULL * (moves / size) ** 2
+    gaps = (np.diff(own)[:, None, None] + moves[:, None] - moves) / size  # line, its move, the move of the one before
+    uneven = SPACED * (gaps - 1) ** 2 + 1000 * (gaps < 0.45)
+
+    def best(gain):
+        """The moves of one band's lines, first to last, that gain the most together."""
+        total, back = gain[0], np.zeros((count, len(moves)), int)
+        for i in range(1, count):
+            reached = total - uneven[i - 1]
+            back[i] = reached.argmax(axis=1)
+            total = reached.max(axis=1) + gain[i]
+        at, found = total.argmax(), np.zeros(count, int)
+        for i in range(count - 1, -1, -1):
+            found[i], at = moves[at], back[i, at]
+        return found
+
+    placed = np.array([best(gain) for gain in alone])
+    for _ in range(passes - 1):  # each band again, now that the ones beside it have a place
+        for i, gain in enumerate(alone):
+            near = np.mean([placed[j] for j in (i - 1, i + 1) if 0 <= j < len(alone)] or [placed[i]], axis=0)
+            placed[i] = best(gain - BESIDE * ((moves - near[:, None]) / size) ** 2)
+    return own + placed
+
+
+def per_block(rows, columns):
+    """The lines as bend gives them. Straight ones run through every block at the same place."""
+    rows, columns = np.asarray(rows), np.asarray(columns)
+    if rows.ndim == 2:
+        return rows, columns
+    return np.tile(rows, (len(columns) - 1, 1)), np.tile(columns, (len(rows) - 1, 1))
+
+
 def snap_freely(rgb, mask):
     """The figure at one cell per drawn block, for a pose that isn't mirrored."""
     return read_blocks(rgb, mask, *free_lines(rgb, mask), rarity=RARITY)
@@ -242,19 +304,20 @@ def snap_freely(rgb, mask):
 
 def centre(low, high, rim=0.2):
     """The middle 60% of a block: its rim is blended with its neighbours."""
-    return slice(max(0, int(low + rim * (high - low))), int(np.ceil(high - rim * (high - low))))
+    return slice(max(0, int(low + rim * (high - low))), max(0, int(np.ceil(high - rim * (high - low)))))
 
 
 def own_colors(rgb, mask, rows, columns, rim=0.2, enough=None):
     """The model's own color of each block between these lines, clear where the figure covers half of it or less.
 
     That is the mean of the largest group of like pixels in the middle of the block, so a fine
-    mark or a blended rim doesn't tint it. With enough, only about that many pixels of a block are read:
+    mark or a blended rim doesn't tint it. The lines may be bent. With enough, only about that many pixels of a block are read:
     quicker on large blocks, but another group can then be the largest.
     """
-    cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
+    rows, columns = per_block(rows, columns)
+    cells = np.zeros((len(columns), len(rows), 4), np.uint8)
     for r, c in np.ndindex(cells.shape[:2]):
-        block = centre(*rows[r:r + 2], rim), centre(*columns[c:c + 2], rim)
+        block = centre(*rows[c, r:r + 2], rim), centre(*columns[r, c:c + 2], rim)
         drawn = rgb[block][mask[block]].astype(int)
         if len(drawn) > mask[block].size / 2:
             if enough:
@@ -277,7 +340,7 @@ def face_weight(solid):
 def read_blocks(rgb, mask, rows, columns, rarity=0.0):
     """One color per block between these lines, clear where the figure covers less than half of it.
 
-    An iris or a moustache drawn finer than the blocks covers less of one than the skin around it. In a
+    The lines may be bent. An iris or a moustache drawn finer than the blocks covers less of one than the skin around it. In a
     trainer's face, rarity above 0 weighs each shade's votes against how common it is in the blocks nearby.
     """
     read = Image.fromarray(rgb[mask][None]).quantize(SHADES, method=Image.Quantize.MEDIANCUT, kmeans=2,
@@ -286,13 +349,12 @@ def read_blocks(rgb, mask, rows, columns, rarity=0.0):
     shade = np.full(mask.shape, len(palette))
     shade[mask] = np.asarray(read)[0]
     alike = np.exp(-((palette[:, None] - palette[None]) ** 2).sum(axis=2) / ALIKE ** 2)
-    shape = len(rows) - 1, len(columns) - 1
+    rows, columns = per_block(rows, columns)
+    shape = len(columns), len(rows)
     votes, solid = np.zeros((*shape, len(palette))), np.zeros(shape, bool)
     for r, c in np.ndindex(solid.shape):
         # The middle of the block: its rim is blended with its neighbours.
-        (top, bottom), (left, right) = ((a + 0.2 * (b - a), b - 0.2 * (b - a))
-                                        for a, b in (rows[r:r + 2], columns[c:c + 2]))
-        block = shade[int(top):int(np.ceil(bottom)), max(0, int(left)):max(0, int(np.ceil(right)))]
+        block = shade[centre(*rows[c, r:r + 2]), centre(*columns[r, c:c + 2])]
         drawn = block[block < len(palette)]
         solid[r, c] = len(drawn) > block.size / 2
         votes[r, c] = np.bincount(drawn, minlength=len(palette))
@@ -443,20 +505,30 @@ def reduce(sprite, rows, wide):
     return Sprite(np.concatenate([left[:, ::-1], right], axis=1), half_wide)
 
 
-def fit(cells, rows, columns):
+def fit(cells, rows, columns, whole=None):
     """The cells at this many rows and columns, and which rows they are. Lines go, or are repeated, where it shows least.
 
-    The face counts most: eyes and glasses are a few cells, and a sleeve is many.
+    The face counts most: eyes and glasses are a few cells, and a sleeve is many. With whole, the rows and
+    columns of a face, none of those go.
     """
     weight = face_weight(cells[..., 3] > 0)
-    kept = choose(lost(cells, weight), rows)
+    face = whole or (None, None)
+    kept = choose(lost(cells, weight), rows, face[0])
     cells, weight = cells[kept], weight[kept]
-    return cells[:, choose(lost(cells.transpose(1, 0, 2), weight.T), columns)], kept
+    return cells[:, choose(lost(cells.transpose(1, 0, 2), weight.T), columns, face[1])], kept
 
 
-def choose(apart, count):
-    """Which lines to keep for count lines, or to repeat: one in each even stretch, most like the next."""
+def choose(apart, count, whole=None):
+    """Which lines to keep for count lines, or to repeat: one in each even stretch, most like the next.
+
+    With whole, a slice, all of its lines stay as long as the others are enough to lose.
+    """
     n = len(apart)
+    if whole and count < n:
+        others = np.setdiff1d(np.arange(1, n - 1), np.arange(n)[whole])  # the first and the last hold the outline
+        if n - count <= len(others):
+            after = np.diagonal(apart, 1)
+            return np.delete(np.arange(n), [part[after[part].argmin()] for part in np.array_split(others, n - count)])
     if count <= n:
         return np.arange(n) if count == n else group(apart, count)
     if count > 2 * n:  # more repeats than lines
