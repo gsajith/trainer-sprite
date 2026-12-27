@@ -10,7 +10,7 @@ import { pictureFormat } from "./upload";
 export async function checkedPhoto(file: Buffer): Promise<Buffer | null> {
   if (pictureFormat(file) !== "jpeg") return null;
   try {
-    const photo = sharp(file, { limitInputPixels: LONGEST ** 2 });
+    const photo = sharp(file);
     const { width, height } = await photo.metadata();
     if (Math.max(width, height) > LONGEST) return null;
     return await photo.jpeg({ quality: 92 }).toBuffer();
