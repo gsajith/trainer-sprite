@@ -1,5 +1,5 @@
 // One call to TypeSafe's Jev classifier. Server only: it reads the key.
-import { type Likely, toLikely } from "./questions";
+import type { Likely } from "./questions";
 import { SafeError } from "./safe-error";
 
 /** Carries the status only, never Jev's reply. */
@@ -11,7 +11,7 @@ export class JevError extends SafeError {
 
 export type Picture = { format: "jpeg" | "png"; base64: string };
 
-/** Asks about pictures. Anywhere in the state or a question, a picture's name stands for the picture. */
+/** Asks multiple choice questions about pictures. Anywhere in the state or a question, a picture's name stands for the picture. */
 export async function askJev(
   pictures: Record<string, Picture>,
   state: Record<string, string>,
@@ -37,11 +37,11 @@ export async function askJev(
   });
   if (!response.ok) throw new JevError(response.status);
   const { answers, usage } = (await response.json()) as {
-    answers: Record<string, Parameters<typeof toLikely>[0]>;
+    answers: Record<string, { probabilities: Likely }>;
     usage: { input_tokens: number };
   };
   return {
-    answers: Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, toLikely(answer)])),
+    answers: Object.fromEntries(Object.entries(answers).map(([name, { probabilities }]) => [name, probabilities])),
     dollars: usage.input_tokens * pricePerToken(new Date()),
   };
 }

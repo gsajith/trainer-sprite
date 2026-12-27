@@ -1,6 +1,6 @@
 // The classifier takes sides of 280 to 1568 pixels.
-// Pictures cost by the pixel, and
-// version A has to fit the photo and every sprite in 32,000 tokens, so it gets less than the most.
+// Pictures cost by the pixel, and version C has to fit the photo and every sprite in 32,000 tokens,
+// so the photo gets less than the most.
 const LONGEST = 1152;
 const SHORTEST = 280;
 

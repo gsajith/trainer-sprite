@@ -6,7 +6,7 @@ import { shownSprites, take } from "@/lib/match-store";
 import { MATCHERS } from "@/lib/matchers";
 import { SafeError } from "@/lib/safe-error";
 
-// Each version run on a photo uses one, so this is 15 photos through all four.
+// Each version run on a photo uses one, so this is 30 photos through both.
 const PER_VISITOR = { name: "match", most: 60, hours: 1 };
 // The access code is easy to share, so this caps what everyone together can spend.
 const IN_TOTAL = { name: "match", most: 500, hours: 24 };
@@ -19,14 +19,14 @@ export async function POST(request: Request) {
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
 
   const asked = new URL(request.url).searchParams.get("version");
-  const version = isVersion(asked) ? asked : "a";
+  const version = isVersion(asked) ? asked : "d";
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo) return fail(413, "too-large");
   const format = pictureFormat(photo);
   if (!format) return fail(415, "not-a-photo");
 
   try {
-    // Counted before the paid call, never after (ADR 0003).
+    // Counted before the paid calls, never after (ADR 0003).
     const allowed = (await take(PER_VISITOR, visitorKey(request.headers))) && (await take(IN_TOTAL));
     if (!allowed) return fail(429, "too-many");
 

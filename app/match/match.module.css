@@ -190,13 +190,6 @@
   }
 }
 
-@media (min-width: 88rem) {
-  .sideBySide {
-    --width: min(92rem, 100vw - 3rem);
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .waiting {
     animation: none;

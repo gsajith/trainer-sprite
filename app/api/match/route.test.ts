@@ -6,7 +6,7 @@ import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
 import { setQuery } from "@/lib/match-store";
 import { sprites } from "@/lib/match";
-import { QUESTIONS } from "@/lib/questions";
+import { type Answers, QUESTIONS } from "@/lib/questions";
 import { POST } from "./route";
 
 const jar = new Map<string, string>();
@@ -27,22 +27,25 @@ const jev = vi.fn<typeof fetch>();
 const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
 const ALL = sprites();
-const like = (id: string) => ALL.find((sprite) => sprite.id === id)!.traits;
+const like = (id: string): Answers => {
+  const { people, build, pose } = ALL.find((sprite) => sprite.id === id)!;
+  return { people: { [people]: 1 }, build: { [build]: 1 }, ...pose };
+};
 
-type Asked = { assets: object; questions: Record<string, { instructions?: string; criteria?: object }> };
+type Asked = { assets: object; questions: Record<string, { criteria?: object }> };
 const asked = () => jev.mock.calls.map(([, init]) => JSON.parse(String(init?.body)) as Asked);
 
 /** Jev, looking at a person exactly like one sprite and sure about which to pick. */
 const answered = (init: RequestInit | undefined, person = "9.3", pick = person) => {
   const { questions } = JSON.parse(String(init?.body)) as Asked;
   const choice = (probabilities: object) => ({ type: "choice", probabilities });
-  const traits = Object.keys(QUESTIONS).filter((trait) => trait in questions);
-  const answers = Object.fromEntries(traits.map((trait) => [trait, choice(like(person)[trait as keyof typeof QUESTIONS])]));
+  const about = Object.entries(like(person)).filter(([part]) => part in questions);
+  const answers = Object.fromEntries(about.map(([part, likely]) => [part, choice(likely)]));
   if (questions.pick) answers.pick = choice({ [pick]: 1 });
   return Response.json({ answers, usage: { input_tokens: 10_000, output_tokens: 20 } });
 };
 
-const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1", version = "a") =>
+const send = (body: BodyInit = new Uint8Array(PHOTO), from = "203.0.113.1", version = "d") =>
   POST(new Request(`http://site/api/match?version=${version}`, { method: "POST", body, headers: { "x-forwarded-for": from } }));
 
 const guess = (code: string) => {
@@ -72,8 +75,6 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 test.each([
-  ["a", 1, 0.00021],
-  ["b", 2, 0.00042],
   ["c", 1, 0.00021],
   ["d", 2, 0.00042],
 ])("version %s returns three sprites with reasons, and what %i call(s) cost", async (version, calls, dollars) => {
@@ -83,41 +84,31 @@ test.each([
   expect(response.status).toBe(200);
   const reply = await response.json();
   expect(reply.matches).toHaveLength(3);
-  expect(reply.matches[0]).toMatchObject({
+  expect(reply.matches[0]).toEqual({
     id: "9.3",
     pick: 100,
     alike: 100,
+    reasons: ["Average build", "Arm out", "Hand on hip", "Standing", "Facing forward"],
     sprite: `data:image/png;base64,${Buffer.from("9.3").toString("base64")}`,
   });
-  expect(reply.matches[0].reasons).toContain("Arm out");
   expect(reply.dollars).toBeCloseTo(dollars, 8);
   expect(jev).toHaveBeenCalledTimes(calls);
 });
 
-test("version A shows Jev every sprite, and version B only a shortlist without pairs", async () => {
-  await send();
-  await send(undefined, undefined, "b");
-  const [all, traits, short] = asked();
+test("version C shows Jev every sprite at once, and version D only a shortlist without pairs", async () => {
+  await send(undefined, undefined, "c");
+  await send(undefined, undefined, "d");
+  const [all, about, short] = asked();
+  expect(Object.keys(all.questions)).toEqual([...Object.keys(QUESTIONS), "pick"]);
   expect(Object.keys(all.questions.pick.criteria!)).toHaveLength(ALL.length);
   expect(Object.keys(all.assets)).toHaveLength(ALL.length + 1);
-  expect(traits.questions).not.toHaveProperty("pick");
-  expect(Object.keys(traits.assets)).toHaveLength(1);
+  expect(Object.keys(about.questions)).toEqual(Object.keys(QUESTIONS));
+  expect(Object.keys(about.assets)).toHaveLength(1);
+  expect(Object.keys(short.questions)).toEqual(["pick"]);
   expect(Object.keys(short.questions.pick.criteria!)).toHaveLength(15);
   expect(Object.keys(short.assets)).toHaveLength(16);
   for (const { id } of ALL.filter(({ people }) => people !== "1"))
     expect(short.questions.pick.criteria).not.toHaveProperty([id]);
-});
-
-test("versions C and D ask about pose and build only", async () => {
-  await send(undefined, undefined, "c");
-  await send(undefined, undefined, "d");
-  const [all, traits, short] = asked();
-  const pose = ["build", "facing", "leftArm", "people", "rightArm", "stance"];
-  expect(Object.keys(all.questions).sort()).toEqual([...pose, "pick"].sort());
-  expect(Object.keys(traits.questions).sort()).toEqual(pose);
-  expect(Object.keys(all.questions.pick.criteria!)).toHaveLength(ALL.length);
-  expect(Object.keys(short.questions.pick.criteria!)).toHaveLength(15);
-  for (const { questions } of [all, short]) expect(questions.pick.instructions).toMatch(/Ignore clothes, hair and accessories/);
 });
 
 test("without access nothing is read, counted or paid for", async () => {
@@ -147,7 +138,7 @@ test("requests at the same moment can't pass a visitor's limit, and others still
   const statuses = await Promise.all(Array.from({ length: 65 }, () => send().then(({ status }) => status)));
   expect(statuses.filter((status) => status === 200)).toHaveLength(60);
   expect(statuses.filter((status) => status === 429)).toHaveLength(5);
-  expect(jev).toHaveBeenCalledTimes(60);
+  expect(jev).toHaveBeenCalledTimes(120);
   expect((await send(undefined, "203.0.113.2")).status).toBe(200);
 });
 

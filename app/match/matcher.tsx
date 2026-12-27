@@ -26,17 +26,15 @@ type State =
   | { step: "asked"; versions: Version[]; outcomes: Partial<Record<Version, Outcome>> };
 
 const CHOICES: { label: string; versions: Version[] }[] = [
-  { label: VERSIONS.a.name, versions: ["a"] },
-  { label: VERSIONS.b.name, versions: ["b"] },
-  { label: VERSIONS.c.name, versions: ["c"] },
-  { label: VERSIONS.d.name, versions: ["d"] },
-  { label: "All four", versions: ["a", "b", "c", "d"] },
+  { label: VERSIONS.c, versions: ["c"] },
+  { label: VERSIONS.d, versions: ["d"] },
+  { label: "Both", versions: ["c", "d"] },
 ];
 
 export function Matcher() {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [state, setState] = useState<State>({ step: "ready" });
-  const [choice, setChoice] = useState(CHOICES[4]);
+  const [choice, setChoice] = useState(CHOICES[2]);
   const looking = state.step === "asked" && state.versions.some((version) => !state.outcomes[version]);
 
   useEffect(() => {
@@ -119,10 +117,9 @@ export function Matcher() {
 }
 
 function Results({ version, outcome }: { version: Version; outcome: Outcome | undefined }) {
-  const { name, alike: label } = VERSIONS[version];
   return (
     <section className={styles.results}>
-      <h2>{name}</h2>
+      <h2>{VERSIONS[version]}</h2>
       {!outcome ? (
         <>
           <p className={styles.cost}>Looking</p>
@@ -148,7 +145,7 @@ function Results({ version, outcome }: { version: Version; outcome: Outcome | un
                 </div>
                 <div>
                   <p className={styles.score}>
-                    {pick}% picked, <span>{alike}% {label}</span>
+                    {pick}% picked, <span>{alike}% alike in pose</span>
                   </p>
                   <ul className={styles.reasons}>
                     {reasons.map((reason) => (
