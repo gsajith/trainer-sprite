@@ -24,6 +24,7 @@ const sprite = (id: string, traits: Partial<Traits> = {}, marks: Partial<Sprite>
   traits: { ...person, ...traits },
   people: "1",
   extras: "none",
+  build: "average",
   character: id,
   ...marks,
 });
@@ -97,15 +98,55 @@ test("a photo asked only about its pose is matched on pose alone", () => {
   const { people, build, stance, leftArm, rightArm, facing } = person;
   const pose = { people, build, stance, leftArm, rightArm, facing };
   const dressedApart = sprite("dressed apart", { hair: { bald: 1 }, topColour: { red: 1 } }, { extras: "large prop" });
-  // Stance counts 10 of the 30 points that pose and build have.
+  // Stance counts 10 of the 24 points that pose has.
   const kneeling = sprite("kneeling", { stance: { kneeling: 1 } });
   const pair = sprite("pair", {}, { people: "2" });
   const matches = rank(pose, { "dressed apart": 0.5, kneeling: 0.4, pair: 0.1 }, [kneeling, pair, dressedApart]);
   expect(matches).toMatchObject([
     { id: "dressed apart", pick: 0.5, alike: 100 },
-    { id: "kneeling", pick: 0.4, alike: expect.closeTo((100 * 20) / 30) },
+    { id: "kneeling", pick: 0.4, alike: expect.closeTo((100 * 14) / 24) },
   ]);
-  expect(matches[0].reasons).toEqual(["Arm raised", "Arm down", "Standing", "Facing forward"]);
+  expect(matches[0].reasons).toEqual(["Average build", "Arm raised", "Arm down", "Standing", "Facing forward"]);
+});
+
+const poseOf = ({ people, build, stance, leftArm, rightArm, facing }: Traits) => ({ people, build, stance, leftArm, rightArm, facing });
+const builds = [
+  sprite("average"),
+  sprite("broad", {}, { build: "broad" }),
+  sprite("child", { stance: { kneeling: 1 } }, { build: "child" }),
+  sprite("child in pose", {}, { build: "child" }),
+];
+
+test.each([
+  ["child", ["child in pose", "child", "average", "broad"]],
+  ["average", ["average", "broad", "child in pose", "child"]],
+  ["broad", ["broad", "average", "child in pose", "child"]],
+])("matched on pose, a photo of a %s build gets that build first, then the next closest", (build, order) => {
+  const photo = poseOf({ ...person, build: { [build]: 0.6, other: 0.4 } });
+  expect(ids(rank(photo, {}, builds))).toEqual(order);
+  expect(ids(shortlist(photo, builds))).toEqual(order);
+  // The build is a rule, so it isn't in the score too.
+  expect(rank(photo, {}, builds)[0].alike).toBe(100);
+});
+
+test("Jev's picks order the sprites of one build, and can't lift another build over them", () => {
+  const matches = rank(poseOf({ ...person, build: { child: 1 } }), { average: 0.9, child: 0.1 }, builds);
+  expect(ids(matches)).toEqual(["child", "child in pose", "average", "broad"]);
+  expect(matches.map(({ reasons }) => reasons[0])).toEqual([
+    "Child",
+    "Child",
+    "Average build, the next closest",
+    "Broad build, the next closest",
+  ]);
+});
+
+test("the number of people still comes before build", () => {
+  const all = [sprite("one"), sprite("pair", {}, { people: "2", build: "broad" })];
+  expect(ids(rank(poseOf({ ...person, people: { "2": 1 } }), {}, all))).toEqual(["pair", "one"]);
+});
+
+test("matched on the whole look, build doesn't come first", () => {
+  expect(rank({ ...person, build: { child: 1 } }, { broad: 0.9 }, builds)[0].id).toBe("broad");
 });
 
 test("reasons name only what both share, what they have before what they lack", () => {
@@ -123,5 +164,7 @@ test("every sprite has an answer to every question, and the marks by eye", () =>
     }
   const marked = (test: (sprite: Sprite) => boolean) => ids(all.filter(test)).sort();
   expect(marked(({ people }) => people === "2")).toEqual(["2.0", "8.0", "8.4", "9.1", "9.2"]);
+  expect(marked(({ build }) => build === "child")).toEqual(["0.2", "0.4", "0.5", "1.6", "1.7", "2.0"]);
+  expect(marked(({ build }) => build === "broad")).toHaveLength(12);
   expect(marked(({ character }) => character === "4.5")).toEqual(["4.5", "4.6", "4.7"]);
 });

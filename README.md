@@ -23,7 +23,7 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 vercel env run -e development -- npm run dev
 ```
 
-It runs four matchers side by side until one is chosen. A and B go by the whole look, C and D by pose and build alone. All compare Jev's answers about the photo with its answers about each sprite in `lib/sprite-traits.json`. After changing `lib/questions.ts`, write that file again with `vercel env run -e development -- node scripts/tag-sprites.ts`, which costs about half a cent.
+It runs four matchers side by side until one is chosen. A and B go by the whole look, C and D by build first and then pose. All compare Jev's answers about the photo with its answers about each sprite in `lib/sprite-traits.json`. After changing `lib/questions.ts`, write that file again with `vercel env run -e development -- node scripts/tag-sprites.ts`, which costs about half a cent.
 
 The reference sprites aren't ours to publish, so they live in the database and never in this repo. Load them once per database, from the examples folder that holds `trainer-all/`:
 
