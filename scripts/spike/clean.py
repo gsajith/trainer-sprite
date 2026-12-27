@@ -9,12 +9,13 @@
   uv run clean.py --self-test
       checks the steps on synthetic figures
 
-Order matters: key, make the figure small, repair the face, then cut colors. Nothing interpolates,
-because every blended pixel would become a color of its own.
+Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
+Nothing interpolates, because every blended pixel would become a color of its own.
 
-A trainer gets one uniform grid laid over the figure and a shade per cell. An overworld figure is
-read on the grid the model drew it on, then loses whole rows and mirrored pairs of columns, with
-the head and the body at the reference sprites' proportions. snap.py and face.py hold those steps.
+Every figure is read on the grid the model drew it on, then loses whole rows and columns. A trainer
+keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
+pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
+face.py hold those steps, and shade.py the shades and the outline.
 """
 import argparse, json, math
 from concurrent.futures import ProcessPoolExecutor
@@ -26,16 +27,13 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from face import CARRIED, find_chin, look, outline, repair
-from snap import DARK, Eyes, reduce, resize, snap
+from face import CARRIED, find_chin, look, repair
+from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
+from snap import DARK, Eyes, face_weight, fit, reduce, resize, snap, snap_freely
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
-SHADES = 64  # shades the raw figure is read in before cells vote
-ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
-RARITY = 0.5  # 0 is a plain majority vote; higher keeps more small marks, and more noise
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
-STARTS = (0, 0.25, 0.5, 0.75)  # how far into its first cell the figure may start
-EDGE = 2  # pixels next to the background, blended with its color
+FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
 class Canvas(NamedTuple):
@@ -90,55 +88,6 @@ def crop(rgba):
     return rgba[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 
 
-def shrink(rgb, mask, fit):
-    """The figure on square cells of one size, so it keeps its proportions. One shade per cell.
-
-    The grid may start part of a cell off the figure's corner. Of the positions that keep the
-    proportions, the one that lines up best with the picture's small marks is used.
-    """
-    ys, xs = np.where(mask)
-    box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    rgb, mask = rgb[box], mask[box]
-    height, width = mask.shape
-    size = max(height / fit[1], width / fit[0])
-
-    read = Image.fromarray(rgb[mask][None]).quantize(SHADES, method=Image.Quantize.MEDIANCUT, kmeans=2,
-                                                     dither=Image.Dither.NONE)
-    palette = np.array(read.getpalette()).reshape(-1, 3)
-    shade = np.asarray(read)[0]
-    alike = np.exp(-((palette[:, None] - palette[None]) ** 2).sum(axis=2) / ALIKE ** 2)
-    inner = ndimage.binary_erosion(np.pad(mask, 1), iterations=EDGE)[1:-1, 1:-1][mask]
-    votes = np.where(inner, 1, 0.01)
-
-    grids = [lay_grid(mask, shade, votes, palette, alike, size, y, x) for y in STARTS for x in STARTS]
-    grids = [(fig, detail) for fig, detail in grids if fig.shape[0] <= fit[1] and fig.shape[1] <= fit[0]]
-    closest = min(abs(ratio_error(fig, mask)) for fig, _ in grids)
-    return max((g for g in grids if abs(ratio_error(g[0], mask)) <= max(closest, MAX_RATIO_ERROR / 2)),
-               key=lambda g: g[1])[0]
-
-
-def lay_grid(mask, shade, votes, palette, alike, size, start_y, start_x):
-    """One sprite from cells of the given size, and how well its cells line up with small marks."""
-    rows, cols = ((np.arange(n) / size + start).astype(int) for n, start in zip(mask.shape, (start_y, start_x)))
-    h, w, n = rows[-1] + 1, cols[-1] + 1, len(palette)
-    cell = (rows[:, None] * w + cols)[mask]
-    votes = np.bincount(cell * n + shade, votes, h * w * n).reshape(h, w, n)
-
-    # An eye covers less of its cell than the skin around it, so a plain majority loses it. Each
-    # shade's votes, shared with shades like it, are weighed against how common it is nearby.
-    nearby = ndimage.uniform_filter(votes, (5, 5, 1), mode="constant")
-    share = (nearby @ alike) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
-    share = np.maximum(share, 0.02)
-    votes = (votes @ alike) * (votes > 0)
-    best = (votes / share ** RARITY).argmax(axis=2)
-
-    solid = np.bincount(cell, minlength=h * w).reshape(h, w) > 0.5 * size * size
-    out = np.zeros((h, w, 4), np.uint8)
-    out[solid, :3] = palette[best[solid]]
-    out[solid, 3] = 255
-    return crop(out), np.take_along_axis(votes / share, best[..., None], 2)[solid].sum()
-
-
 def in_range(rows, head):
     """Whether a figure of this many rows with a head of this many needs no resize."""
     return HEADS_HIGH[0] <= round(rows / head, 1) <= HEADS_HIGH[1]
@@ -182,11 +131,44 @@ def overworld(rgb, mask):
     else:  # columns go in pairs, so a row more or less can fit the proportions better
         near_fit = (canvas.fit[1], canvas.fit[1] - 1, canvas.fit[1] + 1)
         error, head, small = min(map(at, near_fit), key=lambda made: abs(made[0]))
-    return repair(*small, face) if chin else small[0], {
+    return repair(*small, face) if chin else small[0], face and face.skin.astype(float), {
         "drawn": [drawn.cells.shape[1], tall], "chin": chin and round(chin / tall, 4), "head": head,
         "resized": bool(chin) and not keeps_head, "eyes": small[1]._asdict() if chin else None,
         "ratio_error": round(error, 4),
     }
+
+
+def trainer(rgb, mask):
+    """The figure at one cell per drawn block, smaller or larger only when it doesn't fit."""
+    ys, xs = np.where(mask)
+    box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    drawn, canvas = crop(snap_freely(rgb[box], mask[box])), CANVASES["trainer"]
+    (tall, wide), (height, width) = drawn.shape[:2], mask[box].shape
+    rows = int(np.clip(tall, canvas.limits[0], canvas.feet + 1))
+    rows = min(rows, int(canvas.fit[0] * height / width))
+    # Drawn blocks aren't quite square. A column is worth more than the last percent of the proportions.
+    right = rows * width / height
+    slack = 0.8 * MAX_RATIO_ERROR
+    columns = min(int(np.clip(wide, math.ceil(right * (1 - slack)), max(right * (1 + slack), 1))), canvas.fit[0])
+    small, kept = fit(drawn, rows, columns)
+    return small, {"drawn": [wide, tall], "rows_kept": kept.tolist(),
+                   "ratio_error": round(small.shape[1] / small.shape[0] / (width / height) - 1, 4)}
+
+
+def style(rgba, kind, skin=None):
+    """The reference sprites' shades and outline, in at most 15 colors."""
+    skin = face_skin(rgba) if skin is None else skin
+    face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
+
+    def settled(cells):
+        return cells if skin is None else settle_skin(cells, kind, skin)
+
+    shaded = settled(ladder(rgba, kind, skin, face))
+    for colors in range(15, 0, -1):  # the outline may bring two colors of its own
+        # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
+        done = settled(outline(settled(fewest_colors(shaded, colors, face)), kind))
+        if len(np.unique(done[done[..., 3] > 0], axis=0)) <= 15:
+            return fewest_colors(done)
 
 
 def right_height(rgba, canvas):
@@ -194,31 +176,28 @@ def right_height(rgba, canvas):
     return fewest <= len(rgba) <= most
 
 
-def ratio_error(rgba, mask):
-    """How far the sprite's width / height is from the raw figure's, as a share of it."""
-    ys, xs = np.where(mask)
-    raw = (np.ptp(xs) + 1) / (np.ptp(ys) + 1)
-    return float(rgba.shape[1] / rgba.shape[0] / raw - 1)  # json takes no numpy numbers
-
-
-def reduce_colors(rgba, colors=15):
+def fewest_colors(rgba, colors=15, face=None):
     """At most 15 colors, each channel on the console's 5-bit steps, alpha on or off.
 
-    Merges the two closest colors until few enough are left. A color weighs the fourth root of its
-    pixel count, so a few eye whites outlast one of many near-equal shades of cloth.
+    Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
+    is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
+    outlast one of many near-equal shades of cloth.
     """
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
+    if face is not None:  # glasses and eyes are few pixels, but they are what a face is known by
+        counts = counts + FACE_COLORS * np.bincount(index.reshape(-1), face[opaque], len(palette))
     palette, weight, target = palette.astype(float), counts ** 0.25, np.arange(len(palette))
     alive = list(range(len(palette)))
+    # A red lens is close to brown skin in color, but it is another thing.
+    other = np.array([[1 if same_material(a, b) else 3 for a in palette] for b in palette])
     while len(alive) > colors:
         p, w = palette[alive], weight[alive]
         cost = ((p[:, None] - p[None]) ** 2).sum(axis=2) * (w[:, None] * w / (w[:, None] + w))
+        cost *= other[np.ix_(alive, alive)]
         np.fill_diagonal(cost, np.inf)
-        keep, gone = (alive[i] for i in np.unravel_index(cost.argmin(), cost.shape))
-        total = weight[keep] + weight[gone]
-        palette[keep] = (palette[keep] * weight[keep] + palette[gone] * weight[gone]) / total
-        weight[keep] = total
+        keep, gone = sorted((alive[i] for i in np.unravel_index(cost.argmin(), cost.shape)), key=lambda i: -weight[i])
+        weight[keep] += weight[gone]
         target[target == gone] = keep
         alive.remove(gone)
     five = np.round(palette * 31 / 255).astype(int)
@@ -255,11 +234,10 @@ def clean(path, kind, out):
     mask, key, flat, others = key_background(rgb)
     canvas = CANVASES[kind]
     if kind == "overworld":
-        (fig, middle), found = overworld(rgb, mask)
+        (fig, middle), skin, found = overworld(rgb, mask)
     else:
-        fig, middle = shrink(rgb, mask, canvas.fit), None
-        found = {"ratio_error": round(ratio_error(fig, mask), 4)}
-    sprite = place(reduce_colors(fig), canvas.width, canvas.height, canvas.feet, middle)
+        (fig, found), middle, skin = trainer(rgb, mask), None, None
+    sprite = place(style(fig, kind, skin), canvas.width, canvas.height, canvas.feet, middle)
     rows, cols = (np.where(mask.any(axis=axis))[0] for axis in (1, 0))
     return path.stem, {
         "raw_colors": len(np.unique(rgb.reshape(-1, 3), axis=0)),
@@ -277,20 +255,21 @@ def clean(path, kind, out):
 SKIN, WHITE, BLACK, HAIR = (235, 180, 140), (250, 250, 250), (20, 20, 25), (90, 55, 35)
 
 
-def test_figure(cell, wide=30, tall=80):
-    """A person drawn on a grid of its own, finer than the sprite's: eyes, moustache, many blues."""
-    grid = np.zeros((tall, wide, 3), np.uint8)
-    grid[:] = HAIR
-    mid = wide // 2
-    grid[6:24, mid - 8:mid + 8] = SKIN
+def trainer_figure(tall, wide=30):
+    """A person of tall by wide cells: eyes, moustache, many close blues, a bag held out on one side, and the mask."""
+    cells, solid = np.zeros((tall, wide + 6, 3), np.uint8), np.zeros((tall, wide + 6), bool)
+    cells[:, :wide], solid[:, :wide] = HAIR, True
+    mid, head = wide // 2, round(0.28 * tall)
+    cells[4:head, mid - 8:mid + 8] = SKIN
     for x in (mid - 6, mid + 3):
-        grid[11:14, x:x + 3] = WHITE
-        grid[11:14, x + 1] = BLACK
-    grid[18:20, mid - 3:mid + 3] = BLACK
-    for y in range(24, tall):  # a run of close blues that competes for the 15 colors
-        grid[y, :] = (100 + y % 12 * 9, 140 + y % 9 * 8, 190 + y % 7 * 8)
-    rows, cols = (np.arange(int(n * cell)) * n // int(n * cell) for n in (tall, wide))
-    return grid[rows][:, cols]
+        cells[head - 13:head - 10, x:x + 3] = WHITE
+        cells[head - 13:head - 10, x + 1] = BLACK
+    cells[head - 6:head - 4, mid - 3:mid + 3] = BLACK
+    for y in range(head, tall):  # a run of close blues that competes for the 15 colors
+        cells[y, :wide] = np.array((60, 90, 150)) + y % 3 * 35 + y % 7 * 3
+    cells[40:52, wide:] = (220, 60, 50)
+    solid[40:52, wide:] = True
+    return cells, solid
 
 
 def overworld_figure(tall, chin, eye_rows=2, mouth=True, bag=False, glasses=False, stripes=False):
@@ -323,14 +302,130 @@ def overworld_figure(tall, chin, eye_rows=2, mouth=True, bag=False, glasses=Fals
     return figure, solid
 
 
-def drifting(cells, size, rng):
+def drifting(cells, size, rng, mirrored=True):
     """The cells drawn as a model draws them: a grid that wanders by 4 pixels, and noise."""
     counts = [np.diff(np.round(np.arange(n + 1) * size + 4 * np.sin(np.arange(n + 1) / 4))).astype(int)
               for n in cells.shape[:2]]
-    half = counts[1][10:20]  # the drift is mirrored about the centre line, as the drawing is
-    counts[1][:20] = np.append(half[::-1], half)
+    if mirrored:
+        half = counts[1][10:20]  # the drift is mirrored about the centre line, as the drawing is
+        counts[1][:20] = np.append(half[::-1], half)
     big = cells.repeat(counts[0], 0).repeat(counts[1], 1)
     return big if big.ndim == 2 else np.clip(big + rng.integers(-5, 6, big.shape), 0, 255).astype(np.uint8)
+
+
+def trainer_test():
+    rng = np.random.default_rng(3)
+    canvas = CANVASES["trainer"]
+    for tall, size in ((78, 11), (72, 13), (86, 9.5), (100, 9), (60, 14)):
+        cells, solid = trainer_figure(tall)
+        rgb, mask = drifting(cells, size, rng, False), drifting(solid, size, rng, False)
+        small, found = trainer(rgb, mask)
+        case = tall, size, found["drawn"], small.shape
+        drawn = found["drawn"][1]  # rows of one plain color leave no line to count
+        assert abs(drawn / tall - 1) < 0.05, (case, "drawn cells miscounted")
+        assert len(small) == np.clip(drawn, canvas.limits[0], 78) == len(found["rows_kept"]), case
+        assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR and right_height(small, canvas), (case, found)
+        done, mid = style(small, "trainer"), round(small.shape[1] * 15 / 36)
+        eyes = [ndimage.label(near(side, BLACK, 30) & (ndimage.uniform_filter(near(side, WHITE).astype(float), 3) > 0))[1]
+                for side in (done[4:18, mid - 9:mid], done[4:18, mid:mid + 9])]
+        assert min(eyes) >= 1, (case, "an eye lost", eyes)
+        assert near(done[10:24, mid - 4:mid + 4], BLACK, 30).sum() >= 4, (case, "moustache lost")
+        assert len(np.unique(done[done[..., 3] > 0], axis=0)) <= 15, case
+        # The bag stays on its side, and nothing is mirrored over.
+        red = near(done, (220, 60, 50), 90) & (done[..., 1] < 100)
+        assert red[:, mid:].sum() > 20 and not red[:, :mid].any(), (case, "bag lost or mirrored")
+
+
+def style_test():
+    """Shades on the ladder with their hue, the dark neck kept, an outline per type, and 15 colors."""
+    def figure(kind):
+        cells = np.zeros((78, 30, 4) if kind == "trainer" else (30, 20, 4), np.uint8)
+        cells[:] = (*HAIR, 255)
+        return cells
+
+    skin = np.array(SKIN, float)
+    for kind, steps in SKIN_STEPS.items():
+        cells = figure(kind)
+        tall, wide = cells.shape[:2]
+        head, mid, reach = round(tall * (0.27 if kind == "trainer" else 0.54)), wide // 2, 6
+        cells[head // 3:head, mid - reach:mid + reach, :3] = SKIN
+        # The in-between shades a model adds, and a dark neck.
+        for up, step in enumerate((steps[1] + 0.07, steps[2] - 0.06, steps[2]), 1):
+            cells[head - up, mid - reach:mid + reach, :3] = skin * step
+        cells[head:, :, :3] = (70, 100, 190)
+        lower = head + (20 if kind == "trainer" else 4)  # below where a trainer's face can be
+        cells[lower:lower + 4, 2:-2, :3] = (62, 90, 172)  # one blue too many
+        done = style(cells, kind, skin)
+        face = done[head // 3:head, mid - reach:mid + reach, :3].reshape(-1, 3)
+        light = {tuple(color.tolist()): color.mean() / skin.mean() for color in np.unique(face, axis=0)}
+        off = {c: round(v, 2) for c, v in light.items() if min(abs(v - step) for step in steps) > 0.05}
+        assert not off, (kind, "skin off its steps", off)
+        if kind == "overworld":
+            assert any(abs(v - steps[-1]) < 0.05 for v in light.values()), "the dark neck shade is gone"
+        blues = np.unique(done[head + 2:-2, 3:-3, :3].reshape(-1, 3), axis=0)
+        assert len(blues) == 1, (kind, "close shades of one cloth stay apart", blues)
+
+        dark = done[..., :3].max(axis=2) <= 45
+        assert dark[:, -1].all() and dark[-1].all(), (kind, "no black on the shaded sides")
+        assert not dark[head + 2:-1, 0].any() if kind == "trainer" else dark[head + 2:-1, 0].all(), (kind, "left side")
+        assert not dark[0, 1:-1].any(), (kind, "black on top")
+
+    # A shadow redder than the skin keeps its hue on its step.
+    cells = figure("trainer")
+    skin = np.array((255, 200, 145), float)
+    cells[7:21, 9:21, :3] = skin
+    cells[18:20, 9:21, :3] = (215, 125, 80)
+    cells[21:, :, :3] = (70, 100, 190)
+    red, green, _ = style(cells, "trainer", skin)[18, 15, :3].astype(int)
+    assert red - green > 80, ("the shadow took the hue of the skin", red, green)
+
+    # Never more than 15 colors, with the outline's own.
+    many = np.random.default_rng(4).integers(50, 256, (78, 30, 4), np.uint8)
+    many[..., 3] = 255
+    assert len(np.unique(style(many, "trainer", skin).reshape(-1, 4), axis=0)) <= 15
+
+
+def face_test():
+    """What sets a trainer's face apart, at each step that could lose it."""
+    # Rows with eyes stay, though a row of the hair beside the face changes more pixels.
+    cells = np.full((90, 40, 4), 255, np.uint8)
+    cells[..., :3] = SKIN
+    eyes = np.arange(11, 32, 3)
+    cells[eyes, 17:23, :3] = BLACK
+    cells[eyes + 1, :7, :3] = cells[eyes + 1, 33:, :3] = BLACK
+    kept = fit(cells, 78, 40)[1]
+    assert np.isin(eyes, kept).all(), ("eye rows lost", np.setdiff1d(eyes, kept))
+
+    # A moustache drawn thinner than a block is still read.
+    figure, solid = trainer_figure(78)
+    head = round(0.28 * 78)
+    figure[head - 6:head - 4, 12:18] = SKIN
+    rgb, mask = figure.repeat(12, 0).repeat(12, 1), solid.repeat(12, 0).repeat(12, 1)
+    rgb[(head - 5) * 12 + 4:(head - 5) * 12 + 7, 12 * 12:18 * 12] = BLACK
+    read = snap_freely(rgb, mask)
+    assert near(read[head - 8:head - 2, 11:19], BLACK, 30).sum() >= 5, "a thin moustache lost"
+
+    # Two close shades of a lens are no cloth, so the ladder leaves them alone.
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3] = SKIN
+    cells[30:, :, :3] = (70, 100, 190)
+    lens = (100, 60, 48), (87, 52, 42)
+    cells[14:16, 9:14, :3], cells[14:16, 11:12, :3] = lens
+    face = face_weight(cells[..., 3] > 0) > 1
+    done = ladder(cells, "trainer", np.array(SKIN, float), face)
+    assert (done[14, 9, :3] == lens[0]).all() and (done[14, 11, :3] == lens[1]).all(), done[14, 9:12]
+
+    # Glasses of a few pixels outlast shades of cloth when colors go.
+    cells[14:16, 11:12, :3] = (60, 30, 25)
+    cells[40:, :, :3] = np.array([(20 + 3 * y, 40 + 3 * y, 120 + 3 * y) for y in range(38)])[:, None]
+    done = fewest_colors(cells, 8, face)
+    assert (done[14, 9] != done[14, 11]).any(), "the shades of a lens merged before those of cloth"
+
+    # A red lens and brown skin merge after shades of one cloth that are further apart.
+    four = np.full((1, 4, 4), 255, np.uint8)
+    four[0, :, :3] = (150, 82, 50), (125, 25, 30), (60, 90, 150), (100, 141, 219)
+    done = fewest_colors(four, 3)[0]
+    assert (done[0] != done[1]).any() and (done[2] == done[3]).all(), done
 
 
 def overworld_test():
@@ -339,7 +434,7 @@ def overworld_test():
 
     def made(tall, chin, size=14, **parts):
         figure, solid = overworld_figure(tall, chin, **parts)
-        sprite, found = overworld(drifting(figure, size, rng), drifting(solid, size, rng))
+        sprite, _skin, found = overworld(drifting(figure, size, rng), drifting(solid, size, rng))
         cells, middle = sprite
         return (figure, solid), cells, int(middle), found
 
@@ -386,12 +481,6 @@ def overworld_test():
         _, cells, middle, found = made(tall, chin, 16)
         assert not found["resized"] and found["head"] == chin and len(cells) == tall, found
 
-    # Light cloth at the edge gets a dark outline, and nothing inside changes.
-    cloth = np.full((6, 6, 4), 255, np.uint8)
-    lined = outline(cloth, np.array(SKIN, float))
-    assert (lined[[0, -1], :, :3] < DARK).all() and (lined[:, [0, -1], :3] < DARK).all(), "a light edge"
-    assert (lined[1:-1, 1:-1] == 255).all(), "the outline is wider than one pixel"
-
     # In range already: every drawn cell stays one cell, and one-row eyes stay one row.
     for eye_rows in (1, 2):
         (figure, solid), cells, middle, found = made(29, 16, 20, eye_rows=eye_rows)
@@ -406,7 +495,7 @@ def overworld_test():
     figure, solid = overworld_figure(44, 17)
     figure[:17][(figure[:17] == SKIN).all(axis=2) | (figure[:17] == (150, 90, 70)).all(axis=2)] = HAIR
     figure[8:13, 4:16] = HAIR
-    (cells, middle), found = overworld(drifting(figure, 14, rng), drifting(solid, 14, rng))
+    (cells, middle), _skin, found = overworld(drifting(figure, 14, rng), drifting(solid, 14, rng))
     assert found["chin"] is None and not found["resized"] and len(cells) in (28, 29, 30), found
     left, right = halves(cells, int(middle))
     assert (left[..., 3] == right[..., 3]).all()
@@ -418,7 +507,6 @@ def near(px, color, by=40):
 
 def self_test():
     rng = np.random.default_rng(1)
-    trainer, small = CANVASES["trainer"], CANVASES["overworld"]
 
     def raw(figure, background):
         h, w = figure.shape[:2]
@@ -426,79 +514,35 @@ def self_test():
         big[40:40 + h, 50:50 + w] = figure
         return np.clip(big.astype(int) + rng.integers(-6, 7, big.shape), 0, 255).astype(np.uint8)
 
-    for cell in (8.0, 9.3, 11.7):
-        for background in ((255, 0, 255), (225, 90, 30)):
-            figure = test_figure(cell)
-            if background != (255, 0, 255):  # a patch in the background's own color, like skin on orange
-                figure[-200:-150, 60:110] = background
-            big = raw(figure, background)
-            mask = key_background(big)[0]
-            fig = shrink(big, mask, trainer.fit)
-            assert fig.shape[0] in (75, 76) and abs(ratio_error(fig, mask)) < 0.03, fig.shape
-            assert fig[1:-1, 1:-1, 3].all(), "a hole in the figure"
-            done = reduce_colors(fig)
-            assert len(np.unique(done[done[..., 3] > 0], axis=0)) <= 15
-            half = done.shape[1] // 2
-            eyes = [near(side, WHITE) for side in (done[:22, :half], done[:22, half:])]
-            assert all(e.sum() >= 3 for e in eyes), "eye whites lost"
-            widths = [np.ptp(np.where(e)[1]) + 1 for e in eyes]
-            assert abs(widths[0] - widths[1]) <= 1, widths
-            assert near(done[15:21, half - 4:half + 4], BLACK).sum() >= 4, "moustache lost"
-
-    # An overworld figure drawn at twice the sprite's detail keeps two separate pupils.
-    face = np.full((58, 36, 3), HAIR, np.uint8)
-    face[14:30, 6:30] = SKIN
-    face[20:24, 11:13] = face[20:24, 23:25] = BLACK
-    big = raw(face.repeat(15, 0).repeat(15, 1), (255, 0, 255))
-    fig = shrink(big, key_background(big)[0], small.fit)
-    assert ndimage.label(near(fig[8:14, 4:14], BLACK))[1] == 2, "a pupil lost"
-
-    # Dark lenses drawn finer than the sprite keep a highlight of one drawn pixel each.
-    face = test_figure(1, 40, 104)
-    for x in (13, 23):
-        face[10:15, x:x + 6] = BLACK
-        face[12, x + 2] = WHITE
-    big = raw(face.repeat(9, 0).repeat(9, 1), (255, 0, 255))
-    done = reduce_colors(shrink(big, key_background(big)[0], trainer.fit))
-    assert ndimage.label(near(done[6:13], WHITE, 80))[1] == 2, "a highlight lost"
+    # A patch in the background's own color stays on the figure, unless it is the key that was asked for.
+    for background, inside in (((255, 0, 255), False), ((225, 90, 30), True)):
+        figure = np.full((900, 330, 3), HAIR, np.uint8)
+        figure[700:750, 60:110] = background
+        mask = key_background(raw(figure, background))[0]
+        assert mask[770, 135] == inside and mask[300, 200] and not mask[10, 10], background
+    # Where the key blends into the outline, its tint goes.
+    ringed = np.full((916, 316, 3), (110, 10, 110), np.uint8)
+    ringed[2:-2, 2:-2] = BLACK
+    assert key_background(raw(ringed, (255, 0, 255)))[0].sum() == 912 * 312, "tinted edge kept"
 
     # A few eye whites outlast many shades of blue cloth.
     cloth = np.full((60, 30, 4), 255, np.uint8)
     cloth[..., :3] = np.array([(45 + y % 20 * 9, 65 + y % 20 * 9, 178 + y % 20 * 3) for y in range(60)])[:, None]
     cloth[5, 10:13, :3] = WHITE
-    assert near(reduce_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
+    assert near(fewest_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
 
-    # Where the background blends into the outline, its tint goes. Any other blend hardly votes.
-    for background, blend in (((255, 0, 255), (110, 10, 110)), ((225, 90, 30), (120, 55, 28))):
-        ringed = np.full((916, 316, 3), blend, np.uint8)
-        ringed[EDGE:-EDGE, EDGE:-EDGE] = BLACK
-        big = raw(ringed, background)
-        mask = key_background(big)[0]
-        assert background[2] < 255 or mask.sum() == (916 - 2 * EDGE) * (316 - 2 * EDGE), "tinted edge kept"
-        fig = shrink(big, mask, trainer.fit)
-        assert near(fig, BLACK, 20)[fig[..., 3] > 0].all(), "background color at the edge"
-
-    # One column of a narrow figure is most of the allowed error, so the grid has to mind the width.
-    for width in range(270, 420, 10):
-        rgb = rng.integers(0, 256, (29, width // 10, 3), np.uint8).repeat(30, 0).repeat(10, 1)
-        mask = np.ones(rgb.shape[:2], bool)
-        assert abs(ratio_error(shrink(rgb, mask, small.fit), mask)) <= MAX_RATIO_ERROR, width
-
-    # canvas, raw height and width in pixels, fitted height and width, height passes
-    for canvas, drawn, fitted, passes in [
-        (trainer, (912, 456), (76, 38), True), (trainer, (500, 250), (76, 38), True),
-        (trainer, (800, 900), (69, 78), True), (trainer, (700, 900), (61, 78), False),
-        (small, (870, 540), (29, 18), True), (small, (600, 800), (23, 30), False),
-    ]:
-        rgb = np.full((*drawn, 3), SKIN, np.uint8)
-        fig = shrink(rgb, np.ones(drawn, bool), canvas.fit)
-        # The grid can start inside a cell, which adds or drops a row.
-        assert fig.shape[1] == fitted[1] and abs(fig.shape[0] - fitted[0]) <= 1, (drawn, fig.shape)
-        assert right_height(fig, canvas) == passes, drawn
-        placed = place(reduce_colors(fig), canvas.width, canvas.height, canvas.feet)
+    # canvas, rows and columns of the figure, height passes
+    for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (67, 40), False),
+                                 (CANVASES["overworld"], (29, 18), True), (CANVASES["overworld"], (23, 30), False)):
+        fig = np.full((*size, 4), 255, np.uint8)
+        assert right_height(fig, canvas) == passes, size
+        placed = place(fig, canvas.width, canvas.height, canvas.feet)
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
+    trainer_test()
+    style_test()
+    face_test()
     overworld_test()
 
     # A picture of each kind goes all the way, and what is found out about it can be written down.
