@@ -39,7 +39,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "drop", name: "Sprite in front by", min: 0, max: 60, unit: "px" },
       { key: "sticker", name: "Sticker edge", flag: true },
       { key: "stickerWidth", name: "Sticker edge width", min: 1, max: 3, unit: " art px" },
-      { key: "stickerShadow", name: "Shadow under the sticker", flag: true },
+      { key: "shadow", name: "Shadow under sprite", flag: true },
       { key: "shape", only: "plain", name: "Photo, at its widest", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
       { key: "corner", only: "plain", name: "Photo corners", min: 0, max: 40, unit: "px" },
     ],

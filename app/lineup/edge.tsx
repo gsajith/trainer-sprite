@@ -7,24 +7,26 @@ import styles from "./edge.module.css";
 
 const SIZE = 80;
 
-/** A white border behind a sprite, like a cut-out sticker. Its parent sets `--art`, the size of one of the sprite's pixels. */
-export function Edge({ sprite, look: { sticker, stickerWidth: width, stickerShadow }, color = "#ffffff" }: { sprite: string; look: Look; color?: string }) {
+/** What lies behind a sprite: a border like a cut-out sticker's, a hard shadow, or both. Its parent sets `--art`, the size of one of the sprite's pixels. */
+export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = "#ffffff" }: { sprite: string; look: Look; color?: string }) {
   const [edge, setEdge] = useState<{ url: string; width: number }>();
 
   useEffect(() => {
     if (!sticker) return;
     let gone = false;
     const picture = new Image();
-    picture.onload = () => !gone && setEdge({ url: outline(picture, width, color).toDataURL(), width });
+    picture.onload = () => !gone && setEdge({ url: outline(picture, stickerWidth, color).toDataURL(), width: stickerWidth });
     picture.src = sprite;
     return () => {
       gone = true;
     };
-  }, [sprite, sticker, width, color]);
+  }, [sprite, sticker, stickerWidth, color]);
 
-  if (!sticker || !edge) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- a data URL
-  return <img src={edge.url} alt="" className={styles.edge} data-shadow={stickerShadow} style={{ "--edge": edge.width } as CSSProperties} />;
+  // Without a border, a second copy of the sprite casts the shadow.
+  const behind = sticker ? edge : shadow ? { url: sprite, width: 0 } : undefined;
+  if (!behind) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- a data URL, or the sprite itself
+  return <img src={behind.url} alt="" className={styles.edge} data-shadow={shadow} style={{ "--edge": behind.width } as CSSProperties} />;
 }
 
 /** The sprite's shape in one color, `width` pixels larger on every side. */

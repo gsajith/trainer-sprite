@@ -70,7 +70,9 @@ function draw(context: CanvasRenderingContext2D, sprite: HTMLImageElement, look:
   panel(c.sky, 4, 4, 88, 88);
   box(c.leaf, 4, 74, 88, 17);
   box(c.leaf, 5, 91, 86, 1);
-  if (look.sticker) context.drawImage(outline(sprite, look.stickerWidth, c.line === c.text ? c.cloud : c.text), 8 - look.stickerWidth, 6 - look.stickerWidth);
+  const width = look.sticker ? look.stickerWidth : 0;
+  if (look.shadow) context.drawImage(outline(sprite, width, "rgb(0 0 0 / 0.4)"), 9 - width, 8 - width);
+  if (look.sticker) context.drawImage(outline(sprite, width, c.line === c.text ? c.cloud : c.text), 8 - width, 6 - width);
   context.drawImage(sprite, 8, 6, 80, 80);
   // Half a drawn pixel for one of the font's, whose em is 34 of them.
   context.font = `17px ${font}`;
