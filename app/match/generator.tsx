@@ -217,7 +217,7 @@ function Progress({ side }: { side: Side }) {
   if (side.state === "waiting") return <p>Starts when the hosted model is done.</p>;
   return (
     <p className={`${styles.pending} ${styles.waiting}`}>
-      Drawing. {side.model === LOCAL ? "The first one takes longer, while the model loads." : "This takes 10 to 35 seconds."}
+      Drawing. {side.model === LOCAL ? "This takes about a minute." : "This takes 10 to 35 seconds."}
     </p>
   );
 }
