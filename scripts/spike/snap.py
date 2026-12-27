@@ -5,6 +5,7 @@
   resize(...)          head and body at their own number of rows, columns in mirrored pairs
   reduce(...)          the same without a face to go by
   snap_freely(rgb, mask)      one color per drawn block of a pose that isn't mirrored
+  free_lines, own_colors      the lines of such a pose, and each block in the model's own color
   fit(cells, rows, columns)   that pose at another size, its face least changed
 
 Models draw blocks of nearly one size, but the grid drifts by a few pixels across the picture. So
@@ -21,6 +22,7 @@ from scipy import ndimage
 SIZES = np.arange(5, 45, 0.1)  # block sizes to try, in pixels
 SHADES = 64  # shades the raw figure is read in
 ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
+LIKE = 12  # most two pixels of one drawn color differ on a channel
 EMPTY = (255, 0, 255)
 LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
@@ -218,8 +220,8 @@ def snap(rgb, mask):
     return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
 
 
-def snap_freely(rgb, mask):
-    """The figure at one cell per drawn block, for a pose that isn't mirrored."""
+def free_lines(rgb, mask):
+    """The row and column lines of a pose that isn't mirrored."""
     size, lines = block_size(rgb, mask), []
     for axis in (0, 1):
         line, step = edges(rgb, mask, axis), size
@@ -227,7 +229,33 @@ def snap_freely(rgb, mask):
             placed, _score = place_lines(line, step, range(int(0.45 * step) + 1))
             step = (step + np.median(np.diff(placed))) / 2
         lines.append(placed)
-    return read_blocks(rgb, mask, *lines, rarity=RARITY)
+    return lines
+
+
+def snap_freely(rgb, mask):
+    """The figure at one cell per drawn block, for a pose that isn't mirrored."""
+    return read_blocks(rgb, mask, *free_lines(rgb, mask), rarity=RARITY)
+
+
+def centre(low, high):
+    """The middle 60% of a block: its rim is blended with its neighbours."""
+    return slice(max(0, int(low + 0.2 * (high - low))), int(np.ceil(high - 0.2 * (high - low))))
+
+
+def own_colors(rgb, mask, rows, columns):
+    """The model's own color of each block between these lines, clear where the figure covers half of it or less.
+
+    That is the mean of the largest group of like pixels in the middle of the block, so a fine
+    mark or a blended rim doesn't tint it.
+    """
+    cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
+    for r, c in np.ndindex(cells.shape[:2]):
+        block = centre(*rows[r:r + 2]), centre(*columns[c:c + 2])
+        drawn = rgb[block][mask[block]].astype(int)
+        if len(drawn) > mask[block].size / 2:
+            like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
+            cells[r, c] = (*np.round(drawn[like[like.sum(axis=1).argmax()]].mean(axis=0)), 255)
+    return cells
 
 
 def face_weight(solid):

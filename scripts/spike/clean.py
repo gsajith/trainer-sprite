@@ -6,6 +6,9 @@
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
       writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
+  uv run clean.py --raw DIR --out DIR --light [--models a,b]
+      trainers only: the background goes, each drawn block becomes one pixel, and nothing else changes.
+      A figure that doesn't fit the canvas is saved at its own size and named, with exit code 1
   uv run clean.py --self-test
       checks the steps on synthetic figures
 
@@ -30,10 +33,11 @@ from scipy import ndimage
 from face import CARRIED, find_chin, look, repair
 from folders import outside_repo, refuses_repo
 from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
-from snap import DARK, Eyes, face_weight, fit, reduce, resize, snap, snap_freely
+from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, reduce, resize, snap, snap_freely
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+NEAR_IDENTICAL = 16  # RGB distance within which the light mode takes two colors for one
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -228,6 +232,49 @@ def save_indexed(rgba, path):
     im.putpalette([0, 0, 0, *palette.flatten().tolist()])
     im.save(path, transparency=0, bits=4)
     return len(palette)
+
+
+def merge_near(rgba):
+    """Each color becomes the most common one within NEAR_IDENTICAL of it, itself included."""
+    opaque = rgba[..., 3] > 0
+    palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
+    kept, target = [], np.zeros(len(palette), int)
+    for i in np.argsort(-counts, kind="stable"):
+        apart = [np.linalg.norm(palette[i].astype(float) - palette[k]) for k in kept]
+        if not kept or min(apart) > NEAR_IDENTICAL:
+            kept.append(i)
+            target[i] = i
+        else:
+            target[i] = kept[int(np.argmin(apart))]
+    out = rgba.copy()
+    out[opaque, :3] = palette[target[index.reshape(-1)]]
+    return out
+
+
+def light(path, out):
+    """The raw trainer at one pixel per drawn block, in the model's colors. Returns its name and what was found."""
+    rgb = np.asarray(Image.open(path).convert("RGB"))
+    mask, _key, _flat, others = key_background(rgb)
+    ys, xs = np.where(mask)
+    left, top = int(xs.min()), int(ys.min())
+    box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
+    rows, columns = free_lines(rgb[box], mask[box])
+    cells, canvas = own_colors(rgb[box], mask[box], rows, columns), CANVASES["trainer"]
+    # The outermost lines can leave a row or a column with too little of the figure in it.
+    solid = cells[..., 3] > 0
+    used = [np.flatnonzero(solid.any(axis=axis)) for axis in (1, 0)]
+    rows, columns = (lines[on[0]:on[-1] + 2] for lines, on in zip((rows, columns), used))
+    figure = merge_near(crop(cells))
+    tall, wide = figure.shape[:2]
+    fits = tall <= canvas.height and wide <= canvas.width
+    # The feet go on their row, or lower when a figure needs the last two rows of the canvas.
+    sprite = place(figure, canvas.width, canvas.height, max(canvas.feet, tall - 1)) if fits else figure
+    Image.fromarray(sprite).save(out / f"{path.stem}.png")
+    return path.stem, {
+        "raw_box": [left, top, int(xs.max()) + 1, int(ys.max()) + 1], "extra_regions": others,
+        "figure": [wide, tall], "fits": fits, "colors": len(np.unique(figure[figure[..., 3] > 0], axis=0)),
+        "rows": (rows + top).tolist(), "columns": (columns + left).tolist(),  # the grid lines, in raw pixels
+    }
 
 
 def clean(path, kind, out):
@@ -570,6 +617,7 @@ if __name__ == "__main__":
     p.add_argument("--raw", type=Path)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
+    p.add_argument("--light", action="store_true", help="change as little as possible, trainers only")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
@@ -581,8 +629,18 @@ if __name__ == "__main__":
         if not files or models - found:
             p.error(f"no pictures in {args.raw} for: {', '.join(sorted(models - found)) or 'any model'}")
         files = [f for f in files if f.stem.split("_")[1] in models]
-        args.out.mkdir(parents=True, exist_ok=True)
         kinds = [f.stem.split("_")[-2] for f in files]
+        if args.light and set(kinds) != {"trainer"}:
+            p.error("--light is for trainers only")
+        args.out.mkdir(parents=True, exist_ok=True)
+        if args.light:
+            with ProcessPoolExecutor() as pool:
+                results = dict(pool.map(light, files, [args.out] * len(files)))
+            (args.out / "checks.json").write_text(json.dumps(results, indent=1))
+            for stem, c in results.items():
+                print(stem, c["figure"], c["colors"], "colors")
+            wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}" for stem, c in results.items() if not c["fits"]]
+            raise SystemExit("\n".join(["Larger than the canvas, saved at their own size:", *wrong]) if wrong else 0)
         with ProcessPoolExecutor() as pool:
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
         (args.out / "checks.json").write_text(json.dumps(results, indent=1))
