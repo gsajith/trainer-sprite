@@ -6,7 +6,7 @@ import { deleteAccount } from "./actions";
 import { warning } from "./warning";
 
 export function DeleteAccount({ email, credits }: { email: string; credits: number }) {
-  const [error, remove, pending] = useActionState(deleteAccount.bind(null, credits), null);
+  const [error, remove, pending] = useActionState(deleteAccount.bind(null, email, credits), null);
   return (
     <>
       {/* Not a form, which a press before this script has loaded would send without asking. */}

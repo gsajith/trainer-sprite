@@ -88,7 +88,7 @@ test("a guest is sent to sign in, and can't delete anything", async () => {
   signedIn = null;
   const before = await everything();
   expect(await goneTo(page())).toBe("redirect to /sign-in?next=/account");
-  expect(await goneTo(deleteAccount(10))).toBe("redirect to /sign-in?next=/account");
+  expect(await goneTo(deleteAccount(ADA.email, 10))).toBe("redirect to /sign-in?next=/account");
   expect(await everything()).toEqual(before);
 });
 
@@ -99,7 +99,7 @@ test("deleting leaves nothing of the member but bare runs, and everybody else's 
   const runs = [await draw("ada"), await draw("ada", true), await start("ada", true)];
   await endRun(await start("ada"), { problem: "refused", cost: 0 }, "unused");
 
-  expect(await goneTo(deleteAccount(8))).toBe("redirect to /account/deleted");
+  expect(await goneTo(deleteAccount(ADA.email, 8))).toBe("redirect to /account/deleted");
 
   const left = await everything();
   const [theirs, bare] = [left.sprite_runs.filter(({ visitor }) => visitor), left.sprite_runs.filter(({ visitor }) => !visitor)];
@@ -117,7 +117,7 @@ test("deleting leaves nothing of the member but bare runs, and everybody else's 
 
 test("a drawing that ends after its account was deleted keeps its cost and no picture", async () => {
   const [made, failed] = [await start("ada"), await start("ada")];
-  await deleteAccount(10).catch(() => {});
+  await deleteAccount(ADA.email, 10).catch(() => {});
   await endRun(made, PICTURE, "a fingerprint");
   await endRun(failed, { problem: "refused", cost: 0.01 }, "unused");
   const rows = await query("select problem, cost, visitor, sprite, scaled, fingerprint from sprite_runs where id = any($1) order by cost", [[made, failed]]);
@@ -126,9 +126,16 @@ test("a drawing that ends after its account was deleted keeps its cost and no pi
   expect(await query("select usd::float from free_spend", [])).toEqual([{ usd: 0.08 }]);
 });
 
+test("nobody is deleted by a page that names another account than the one signed in now", async () => {
+  signedIn = { id: "bob", email: "bob@example.com" };
+  const before = await everything();
+  expect(await goneTo(deleteAccount(ADA.email, 10))).toBe("redirect to /account");
+  expect(await everything()).toEqual(before);
+});
+
 test("nothing is deleted when there are more credits than the confirmation named", async () => {
   const before = await everything();
-  for (const named of [9, NaN, undefined as unknown as number]) expect(await deleteAccount(named)).toBe("You have more credits than this page showed. Check the number and try again.");
+  for (const named of [9, NaN, undefined as unknown as number]) expect(await deleteAccount(ADA.email, named)).toBe("You have more credits than this page showed. Check the number and try again.");
   expect(await everything()).toEqual(before);
 });
 
@@ -139,7 +146,7 @@ test("when the database fails halfway nothing is deleted, and the log doesn't qu
     if (text.startsWith("delete from members")) throw new Error(`lost while deleting ${ADA.email}`);
     return query(text, values);
   });
-  expect(await deleteAccount(10)).toBe("That didn't work. Try again.");
+  expect(await deleteAccount(ADA.email, 10)).toBe("That didn't work. Try again.");
   expect(await everything()).toEqual(before);
   expect(consoleError.mock.calls).toEqual([["account not deleted: no answer from the database"]]);
   expect(signOut).not.toHaveBeenCalled();
