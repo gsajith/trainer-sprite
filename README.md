@@ -33,6 +33,8 @@ A finished sprite has its own page at `/sprite/<run id>`, which search engines a
 SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 ```
 
+On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
+
 With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
@@ -94,9 +96,13 @@ With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the fol
 
 Raw pictures, sprites and marks stay outside the repo, so these take folders and files as arguments. Run each with `uv run --managed-python`.
 
-- `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites.
+A folder named `hard/` beside a folder of raw pictures holds drawings that once showed a fault the test trainers don't show. `compare_settings.py`, `same_as_main.py`, `size_sheet.py` and `count_marks.py` read it too when `--raw` names the folder beside it. `clean.py` doesn't, so `size_sheet.py --beside` names those drawings and leaves them out. To add one, copy the raw picture in as `<photo>_<model>_trainer_<try>.png` and give the photo a few words in `scripts/spike/pictures.json`.
+
+- `scripts/spike/compare_settings.py --raw DIR --a= --b=--no-together --out DIR` cleans every picture with two sets of `clean.py` switches and writes sheets with the raw picture, A and B, each with its face enlarged. The most changed come first and the identical ones last. `--a` and `--b` also take folders of sprites, so it can show main beside your branch. `--out` has to be new or empty, here and in `same_as_main.py`.
+- `scripts/spike/lost_colors.py --before DIR --after DIR` lists, for each sprite, the colors that many pixels lost, what they are now and where on the figure, and counts the eye whites that turned duller. The sheet shows the same lines. Its list goes in the first message about a change.
+- `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites, and `--jobs 3` to run three cleanups at once, which helps little unless other work keeps the computer busy.
 - `scripts/spike/lost_tint.py --before DIR --after DIR` lists the sprites where more than 40 pixels turn from a color into grey or black. For a color fix, the list goes in the approval message.
-- `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has.
+- `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has, and `scripts/spike/marks.md` what is ok for eyes, glasses and mouths. With `--raw DIR` it names the pictures without a mark.
 
 The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`. `bash scripts/self-tests.sh scripts/spike` runs every script's self-test, parses each file on the oldest Python its header allows and fails a constant assigned twice.
 
@@ -162,7 +168,15 @@ npm test
 npm run build
 ```
 
-GitHub runs all four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
+`npm test` has one database connection, so it can't show that an index or a lock holds when requests come at the same moment. This does, with 20 connections to the dev database that `.env.local` names, in a schema of its own that it removes again. It takes 10 seconds and GitHub doesn't run it:
+
+```sh
+npm run at-once
+```
+
+A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
+
+GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
 ## Deploy
 
