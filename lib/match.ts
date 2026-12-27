@@ -17,7 +17,8 @@ export type Sprite = {
 
 export type Match = { id: string; pick: number; alike: number; reasons: string[] };
 
-// All fixed before the check photos were run, and not tuned on them (issue #54).
+// The numbers were fixed before the check photos were run, and not tuned on them (issue #54). The order
+// of builds came later, after a photo of a toddler matched adults.
 /** How much each part of a pose counts. Each arm counts on its own. */
 const WEIGHTS = { arm: 6, stance: 10, facing: 2 };
 /** Sprites of the photo's own build come first, then the others in this order. */
