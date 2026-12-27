@@ -71,11 +71,17 @@ calls = []
 held = {}  # dollars held back for calls in flight
 
 
+def most_for(model):
+    """The most one call could cost. A model no longer listed counts as the dearest one."""
+    return MOST_PER_TRAITS_CALL if model == VISION_MODEL else IMAGE_MODELS.get(model, max(IMAGE_MODELS.values()))
+
+
 def charge(call):
     if call["cost_usd"] is not None:
         return call["cost_usd"]
     refused = isinstance(call["status"], int) and 400 <= call["status"] < 500
-    return 0 if refused else IMAGE_MODELS.get(call["model"], MOST_PER_TRAITS_CALL)
+    # Lines from before the held amount was logged have no "most".
+    return 0 if refused else call.get("most", most_for(call["model"]))
 
 
 def spent():
@@ -90,7 +96,7 @@ def hold(key, again=False):
     """Set aside the most this call could cost and return an id for it. None means don't call:
     it could pass the limit, is already running, or has worked before (unless again is set).
     """
-    most = IMAGE_MODELS.get(key[2], MOST_PER_TRAITS_CALL)
+    most = most_for(key[2])
     with lock:
         if key in held or not again and any(key_of(c) == key and c["status"] == 200 for c in calls):
             return None
@@ -98,7 +104,7 @@ def hold(key, again=False):
             print("SPEND LIMIT, not calling", *key, flush=True)
             return None
         held[key] = most
-        call = {"id": uuid.uuid4().hex, **dict(zip(("photo", "type", "model", "try"), key))}
+        call = {"id": uuid.uuid4().hex, **dict(zip(("photo", "type", "model", "try"), key)), "most": most}
         with (args.out / "started.jsonl").open("a") as f:
             f.write(json.dumps(call) + "\n")
         return call["id"]
@@ -111,8 +117,8 @@ def read_log(name):
 
 def record(row):
     with lock:
+        row["most"] = held.pop(key_of(row))
         calls.append(row)
-        held.pop(key_of(row), None)
         with (args.out / "calls.jsonl").open("a") as f:
             f.write(json.dumps(row) + "\n")
         print(f"{row['photo']} {row['type']:9} {row['model']:28} try {row['try']} "
@@ -309,7 +315,7 @@ def self_test():
     def post(path, body):
         sent.append(body)
         time.sleep(0.01)
-        cost = IMAGE_MODELS.get(body["model"], MOST_PER_TRAITS_CALL)
+        cost = most_for(body["model"])
         data = {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}}
         if path == "/chat/completions":
             return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
@@ -370,6 +376,11 @@ def self_test():
         run()
         assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 11 * 0.05, 3), (len(sent), spent())
         args.model = None
+        # A killed call counts what was held for it then, whatever the prices above say now.
+        started = json.loads((args.out / "started.jsonl").read_text().splitlines()[-1])
+        killed = {"model": "gone/model", "status": 0, "cost_usd": None}
+        assert started["most"] == calls[-1]["most"] == 0.05
+        assert charge(killed | {"most": 0.3}) == 0.3 and charge(killed) == max(IMAGE_MODELS.values())
 
         # A missing example costs nothing.
         sent.clear()
@@ -405,7 +416,7 @@ def self_test():
             args.out = Path(tmp) / f"big-{i}"
             run()
             run()
-            bill = sum(IMAGE_MODELS.get(b["model"], MOST_PER_TRAITS_CALL) for b in sent)
+            bill = sum(most_for(b["model"]) for b in sent)
             assert STOP_USD - 0.2 < round(bill, 6) <= STOP_USD, (bad, bill)
         # Trait calls stop at the limit too.
         sent.clear()
