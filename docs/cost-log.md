@@ -170,7 +170,7 @@ The trainer cost includes the photo's trait list, $0.0005, which is paid once pe
 
 ## 2026-12-27: the hosted trainer model beside the local one
 
-The same 14 photos, each with its matched mannequin, one try each. The local model runs on a PC's graphics card in the same house, looks at the person cut out of the photo (strength 0.8) and starts from the mannequin.
+The same 14 photos, each with its matched mannequin, one try each. The local model runs on a PC with a graphics card, looks at the person cut out of the photo (strength 0.8) and starts from the mannequin.
 
 | Model | Cost per picture | Seconds per picture |
 | --- | --- | --- |
