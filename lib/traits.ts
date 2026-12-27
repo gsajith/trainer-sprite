@@ -1,6 +1,7 @@
 // Reads what a sprite needs to know about a photo, in one call to Jev, and words it for the image
 // model. The photo leads on appearance and the words lead on structure: build, pose and framing are
 // stated, while hair and clothes are only flagged, because no list covers how they can be arranged.
+import { type FigureSize, figureSize } from "./figure-size";
 import { type Box, callJev, type Picture } from "./jev";
 import type { Answers, Likely } from "./questions";
 import { ALL_QUESTIONS, PERSON, TRAIT_QUESTIONS } from "./trait-questions";
@@ -12,16 +13,25 @@ type Choices = { [Name in Exclude<keyof Questions, Boxes>]: keyof Questions[Name
 export type Traits = Record<Boxes, Box> & {
   /** The most likely answer to each multiple choice question. */
   chosen: Choices;
+  /** How large to draw the figure. */
+  target: FigureSize;
 };
 
 const PHOTO = "picture-photo";
 
 const top = (likely: Likely) => Object.keys(likely).reduce((best, value) => (likely[value] > likely[best] ? value : best));
 
-/** Pass the match's answers about the same photo when it has run, and they aren't asked for again. */
-export async function readTraits(photo: Picture, match?: Answers): Promise<Traits> {
+/** What the match found out about the same photo, when it has run. */
+type Matched = {
+  /** Its answers, so they aren't asked for again. */
+  answers?: Answers;
+  /** The number of the mannequin it chose, which sets the figure's size. */
+  mannequin?: string;
+};
+
+export async function readTraits(photo: Picture, match: Matched = {}): Promise<Traits> {
   // The match doesn't say whom to look at, so its answers only count when there is one person.
-  const known = match && top(match.people) === "1" ? match : undefined;
+  const known = match.answers && top(match.answers.people) === "1" ? match.answers : undefined;
   const answers = await callJev(
     { [PHOTO]: photo },
     { photo: PHOTO, person: PERSON },
@@ -32,15 +42,22 @@ export async function readTraits(photo: Picture, match?: Answers): Promise<Trait
     ...Object.entries(known ?? {}).map(([name, likely]) => [name, top(likely)]),
     ...Object.entries(choices).map(([name, { probabilities }]) => [name, top(probabilities)]),
   ]) as Choices;
-  return { chosen, headBox: headBox.box, bodyBox: bodyBox.box };
+  return { chosen, headBox: headBox.box, bodyBox: bodyBox.box, target: figureSize(chosen.build, match.mannequin) };
 }
 
-/** The person's height in heads, or null when the photo can't show it. */
+// Jev gives the sides of a box to two decimals, so a height can be this far off.
+const ROUNDING = 0.01;
+
+/** The height of the person in the photo, in heads, or null when the photo can't show it. The sprite's own is `target`. */
 export function headsHigh({ chosen, headBox, bodyBox }: Traits): number | null {
   const measurable =
     chosen.stance === "standing" && chosen.lowest === "feet" && chosen.headTop === "inside" && chosen.camera === "level";
+  if (!measurable) return null;
+  const head = headBox.bottom - headBox.top;
   // From the top of the head, not of the body's box, which a raised hand can pass.
-  return measurable ? (bodyBox.bottom - headBox.top) / (headBox.bottom - headBox.top) : null;
+  const heads = (bodyBox.bottom - headBox.top) / head;
+  // Nobody is outside 3 to 10. In a small head, rounding alone can move the result by more than a head.
+  return heads >= 3 && heads <= 10 && (heads + 1) * ROUNDING <= head ? heads : null;
 }
 
 /** What the picture has to keep. For the cleanup too, so it doesn't merge or erase it. */
@@ -138,7 +155,7 @@ export function promptLines(traits: Traits): string[] {
   const hair = HAIR[chosen.hairLength];
   return [
     BUILDS[build(traits)],
-    heads && `The person in the photo is ${heads.toFixed(1)} heads tall, from the top of the hair or hat to the soles.`,
+    heads && `The person in the photo is about ${Math.round(heads)} heads tall, from the top of the hair or hat to the soles.`,
     STANCES[chosen.stance],
     arm("left", ARMS[chosen.leftArm]),
     arm("right", ARMS[chosen.rightArm]),

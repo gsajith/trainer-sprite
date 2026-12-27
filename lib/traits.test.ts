@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { figureSize } from "./figure-size";
 import type { Box } from "./jev";
 import type { Answers } from "./questions";
 import { ALL_QUESTIONS, TRAIT_QUESTIONS } from "./trait-questions";
@@ -37,6 +38,7 @@ const plain: Traits = {
   },
   headBox: box(0.2, 0.3),
   bodyBox: box(0.2, 0.8),
+  target: { rows: 75, headsHigh: 4.06 },
 };
 const person = (chosen: Partial<Traits["chosen"]>): Traits => ({ ...plain, chosen: { ...plain.chosen, ...chosen } });
 
@@ -77,7 +79,7 @@ test("one call reads every trait, about one person", async () => {
 });
 
 test("the match's answers are used and not asked for again", async () => {
-  const { chosen } = await readTraits(PHOTO, match("1"));
+  const { chosen } = await readTraits(PHOTO, { answers: match("1") });
   expect(Object.keys(asked().questions)).toEqual(Object.keys(TRAIT_QUESTIONS));
   expect(chosen).toEqual({
     ...plain.chosen,
@@ -90,7 +92,7 @@ test("the match's answers are used and not asked for again", async () => {
 });
 
 test("with more people in the photo the match may have described another one, so all is asked", async () => {
-  expect(await readTraits(PHOTO, match("2"))).toEqual(plain);
+  expect(await readTraits(PHOTO, { answers: match("2") })).toEqual(plain);
   expect(Object.keys(asked().questions)).toEqual(Object.keys(ALL_QUESTIONS));
 });
 
@@ -110,10 +112,29 @@ test.each<Partial<Traits["chosen"]>>([
   expect(promptLines(person(chosen)).join()).not.toMatch(/heads tall/);
 });
 
+test("heads high isn't measured from a head too small or a body no person has", () => {
+  // A head of 0.05 can be 0.04 or 0.06, which would make this person 6.3 to 9.5 heads tall.
+  expect(headsHigh({ ...plain, headBox: box(0.2, 0.25), bodyBox: box(0.2, 0.58) })).toBeNull();
+  expect(headsHigh({ ...plain, headBox: box(0.2, 0.28), bodyBox: box(0.2, 0.75) })).toBeCloseTo(6.875);
+  expect(headsHigh({ ...plain, headBox: box(0.2, 0.2) })).toBeNull();
+  expect(headsHigh({ ...plain, headBox: box(0.2, 0.5) })).toBeNull();
+});
+
+test("the figure gets the size of the matched mannequin, so a child is drawn shorter", async () => {
+  expect((await readTraits(PHOTO, { mannequin: "6.7" })).target).toEqual({ rows: 78, headsHigh: 4.33 });
+  expect((await readTraits(PHOTO, { mannequin: "1.7" })).target).toEqual({ rows: 42, headsHigh: 2.33 });
+});
+
+test("with no mannequin the build decides the size", () => {
+  expect(figureSize("child")).toEqual({ rows: 52, headsHigh: 3.06 });
+  expect(figureSize("average", "not a kept one")).toEqual(plain.target);
+  expect(figureSize("broad")).toEqual({ rows: 78, headsHigh: 3.55 });
+});
+
 test("structure is stated, silhouette is rough, and a plain person needs no appearance lines", () => {
   expect(promptLines(plain)).toEqual([
     "The person has a slim build.",
-    "The person in the photo is 6.0 heads tall, from the top of the hair or hat to the soles.",
+    "The person in the photo is about 6 heads tall, from the top of the hair or hat to the soles.",
     "The person stands upright.",
     "The arm on the left side of the picture hangs down beside the body.",
     "The arm on the right side of the picture has its hand on the hip or in a pocket.",

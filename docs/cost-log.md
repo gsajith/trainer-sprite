@@ -169,4 +169,6 @@ One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about f
 
 The photo is most of a call, so a second call after the match saves only 12%. The last row is the first call minus the match's six questions alone, measured on the same photos.
 
-Expected answers for five of the photos were written by eye before the run. Jev agreed on 114 of 125. Heads-high could be measured on 1 of the 14 photos, because the others cut off the feet, aren't standing or were judged as taken from below.
+Expected answers for five of the photos were written by eye before the run. Jev agreed on 114 of 125. Asked again in the call after the match, it changed at least one answer on 7 of the 14 photos, 10 answers of 350.
+
+The photo's own heads-high is unreliable. It could be measured on 1 of the 14 photos, 6.9 against 6.8 by hand, because the others cut off the feet, aren't standing or were judged as taken from below. In the call after the match it was 3 of 14. Jev rounds the sides of a box to two decimals, so that 6.9 can be anything from 6.0 to 8.0. On another photo the boxes give 6.5 against 7.6 by hand, and only a close answer about the camera (0.52 to 0.48) kept it out.
