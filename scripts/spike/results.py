@@ -12,6 +12,9 @@
       counts per rule, how many heads high the figures are and the cost per model
   uv run results.py --run DIR --cleaned NAME --before OLD
       also prints the same counts beside those of the earlier run in OLD, from its results.csv
+  uv run results.py --run DIR --cleaned NAME --beside OLD --beside OLDER --models a,b
+      puts the models of earlier runs in the same tables, from their results.csv, in the order of
+      --models. Names are without the maker. A model in several runs is taken from the first one
   uv run results.py --self-test
 
 DIR holds calls.jsonl, raw/ and heads.csv. NAME is the folder in it that clean.py wrote.
@@ -28,9 +31,9 @@ verdicts.csv has one row per picture. The VERDICTS and ADDED columns and raw_pup
   finer       yes when parts of the figure use smaller blocks than the outline
   tones       most tones in one color region, empty when they can't be counted
 """
-import argparse, csv, json, math, random
+import argparse, contextlib, csv, io, json, math, random, tempfile
 from pathlib import Path
-from statistics import mean, median
+from statistics import median
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -193,7 +196,26 @@ def join(calls, checks, key, verdicts, sprite):
     return sorted(rows, key=lambda r: (r["type"], r["photo"], r["model"], r["try"]))
 
 
-def tables(rows, chins, calls):
+def read_results(path):
+    """The rows of an earlier results.csv, with the types join() gives them."""
+    with path.open() as f:
+        rows = [{k: {"True": True, "False": False}.get(v, v) for k, v in r.items() if v != ""} for r in csv.DictReader(f)]
+    for r in rows:
+        r |= {k: float(r[k]) for k in ("raw_heads", "heads", "cost_usd", "seconds") if k in r}
+        r |= {k: int(r[k]) for k in ("drawn_rows", "status") if k in r and r[k].isdigit()}
+    return rows
+
+
+def add_runs(rows, runs):
+    """rows and those of earlier runs. A model's sprites of one type all come from the first run that has any."""
+    for run in runs:
+        have = {(r["type"], r["model"]) for r in rows}
+        rows = rows + [r for r in read_results(run / "results.csv") if (r["type"], r["model"]) not in have]
+    return rows
+
+
+def tables(rows, chins, calls, models=None):
+    models = models or sorted({r["model"].split("/")[1] for r in rows})
     for kind in KINDS:
         mine = [r for r in rows if r["type"] == kind]
         if not mine:
@@ -201,15 +223,20 @@ def tables(rows, chins, calls):
         shown = [k for k in NAMES if any(k in r for r in mine)]
         examples = [1 / v for figure, v in chins.items() if figure.startswith(kind)]
         print(f"\n{kind.capitalize()}. Example sprites: {min(examples):.1f} to {max(examples):.1f} heads high, median {median(examples):.1f}.\n")
-        print("| Model | " + " | ".join(NAMES[k] for k in shown) + " | Median heads, raw and cleaned | Drawn rows | Cost per image | Median seconds |")
-        print("|---" * (len(shown) + 5) + "|")
-        for m in sorted({r["model"] for r in mine}):
-            own = [r for r in mine if r["model"] == m]
+        print("| Model | " + " | ".join(NAMES[k] for k in shown) + " | Median heads, raw and cleaned | Drawn rows | Cost per image | Median seconds | Cost per passing sprite |")
+        print("|---" * (len(shown) + 6) + "|")
+        for m in models:
+            own = [r for r in mine if r["model"].split("/")[1] == m]
             drawn = [r for r in own if r["status"] == 200]
+            if not drawn:
+                print(f"| {m} |" + (" no picture |" if own else " no results |") + " |" * (len(shown) + 4))
+                continue
+            cost, passed = sum(r.get("cost_usd") or 0 for r in own), sum(r["passes"] for r in own)
             print(f"| {m} | " + " | ".join(f"{sum(bool(r.get(k)) for r in own)} of {len(own)}" for k in shown)
                   + f" | {median(r['raw_heads'] for r in drawn):.1f}, {median(r['heads'] for r in drawn):.1f}"
                   + f" | {min(r['drawn_rows'] for r in drawn)} to {max(r['drawn_rows'] for r in drawn)}"
-                  + f" | ${mean(r['cost_usd'] or 0 for r in own):.4f} | {median(r['seconds'] for r in own):.1f} |")
+                  + f" | ${cost / len(own):.4f} | {median(r['seconds'] for r in own):.1f}"
+                  + f" | {f'${cost / passed:.3f}' if passed else 'none passed'} |")
     total = sum(c["cost_usd"] or 0 for c in calls)
     probes = [c["cost_usd"] or 0 for c in calls if c["type"] == "probe"]
     print(f"\nTotal measured: ${total:.4f}, of which {len(probes)} probes ${sum(probes):.4f}")
@@ -271,6 +298,29 @@ def self_test():
     assert "| No symbol or logo | not judged | 1 of 2 |" in table and "| Median heads, raw | 2 | 2 |" in table, table
     assert against(new, []) == []
 
+    # An earlier run read back from its file counts the same as when it was measured. A failed call
+    # still counts in the cost and in the number tried.
+    ran = [result(), result(no_symbol="no"), result(status="no-image")]
+    with tempfile.TemporaryDirectory() as tmp:
+        with (file := Path(tmp) / "results.csv").open("w", newline="") as f:
+            table = csv.DictWriter(f, list(dict.fromkeys(k for r in ran for k in r)))
+            table.writeheader()
+            table.writerows(ran)
+        read = read_results(file)
+        assert add_runs([], [file.parent, file.parent]) == read, "a model in two runs was counted twice"
+        other = [r | {"type": "trainer"} for r in ran]
+        assert add_runs(other, [file.parent]) == other + read
+    printed = []
+    for rows in (ran, read):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            tables(rows + [r | {"model": "b/n", "passes": False} for r in rows], {"overworld-01": 0.5}, [], ["n", "gone", "m"])
+        printed.append(out.getvalue())
+    assert printed[0] == printed[1], printed
+    lines = [line for line in printed[0].splitlines() if line.startswith("|")][2:]
+    assert [line.split(" ")[1] for line in lines] == ["n", "gone", "m"] and "no results" in lines[1], lines
+    assert "| 1 of 3 | 2.0, 2.0 | 28 to 28 | $0.0100 | 1.0 | $0.030 |" in lines[2] and lines[0].endswith("| none passed |"), lines
+    assert len({line.count("|") for line in printed[0].splitlines() if line.startswith("|")}) == 1, "a row has too few cells"
+
     # Heads high: 28 rows with the chin 14 down is 2.0; 10 down is 2.8; 18 down is 1.56, shown as 1.6.
     assert result()["heads"] == 2 and result()["raw_heads"] == 2
     assert not result(chin_row="12")["passes"] and result(chin_row="20")["right_heads"] and not result(chin_row="21")["right_heads"]
@@ -325,6 +375,8 @@ if __name__ == "__main__":
     p.add_argument("--run", type=Path)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--before", type=Path, help="folder of an earlier run to compare with")
+    p.add_argument("--beside", type=Path, action="append", default=[], help="folder of an earlier run to add to the tables")
+    p.add_argument("--models", type=lambda v: v.split(","), help="models to show, all if left out")
     p.add_argument("--blind", action="store_true")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
@@ -346,7 +398,7 @@ if __name__ == "__main__":
             table.writeheader()
             table.writerows(rows)
         with (args.run / "heads.csv").open() as f:
-            tables(rows, {r["figure"]: float(r["chin"]) for r in csv.DictReader(f)}, calls)
+            tables(add_runs(rows, args.beside), {r["figure"]: float(r["chin"]) for r in csv.DictReader(f)}, calls, args.models)
         if args.before:
             with (args.before / "results.csv").open() as f:
                 print(*against(rows, list(csv.DictReader(f))), sep="\n")
