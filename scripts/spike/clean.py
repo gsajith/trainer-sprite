@@ -350,9 +350,13 @@ if __name__ == "__main__":
     if args.self_test:
         self_test()
     else:
+        files = sorted(args.raw.glob("*.png"))
+        found = {f.stem.split("_")[1] for f in files}
+        models = set(args.models or found)
+        if not files or models - found:
+            p.error(f"no pictures in {args.raw} for: {', '.join(sorted(models - found)) or 'any model'}")
+        files = [f for f in files if f.stem.split("_")[1] in models]
         args.out.mkdir(parents=True, exist_ok=True)
-        files = [f for f in sorted(args.raw.glob("*.png"))
-                 if not args.models or f.stem.split("_")[1] in args.models]
         kinds = [f.stem.split("_")[-2] for f in files]
         with ProcessPoolExecutor() as pool:
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
