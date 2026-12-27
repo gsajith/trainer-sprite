@@ -1,17 +1,19 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pillow", "numpy"]
+# dependencies = ["pillow", "numpy", "scipy"]
 # ///
 """Judge the sprites without model names, then build the results table.
 
   uv run results.py --run DIR --cleaned NAME --blind
       writes DIR/NAME/blind/<type>-<page>.png, each raw figure beside its sprite in shuffled order,
-      with rulers, key.json and an empty verdicts.csv. Fill in the verdicts before opening key.json.
+      with rulers, key.json and an empty verdicts.csv. blind/zoom/<id>.png has each sprite larger, with
+      every row and column numbered. Fill in the verdicts before opening key.json.
   uv run results.py --run DIR --cleaned NAME
       joins calls.jsonl, checks.json and the verdicts into DIR/results.csv and prints the pass
       counts per rule, how many heads high the figures are and the cost per model
   uv run results.py --run DIR --cleaned NAME --before OLD
-      also prints the same counts beside those of the earlier run in OLD, from its results.csv
+      also prints the same counts beside those of the earlier run in OLD, from its results.csv, and
+      the difference, unless the choice of block estimate alone could make it
   uv run results.py --run DIR --cleaned NAME --beside OLD --beside OLDER --models a,b
       puts the models of earlier runs in the same tables, from their results.csv, in the order of
       --models. Names are without the maker. A model in several runs is taken from the first one
@@ -22,23 +24,29 @@ DIR holds calls.jsonl, raw/ and heads.csv. NAME is the folder in it that clean.p
 heads.csv has the example sprites: figure (trainer-01 and so on) and chin, the lower edge of the
 face as a share of the figure's height. The head starts at the top of the hair or hat.
 
-verdicts.csv has one row per picture. The VERDICTS and ADDED columns and raw_pupils take yes or no. The rest:
+verdicts.csv has one row per picture. The VERDICTS and ADDED columns, raw_pupils and pose_copied take
+yes, no or unsure. Unsure counts as the bad answer, and the tables list it by name. The rest:
   raw_chin    the chin in the raw figure, in percent of its height
   chin_row    first row of the cleaned sprite below the face
   left_pupil, right_pupil, item
               boxes in the cleaned sprite, "column row width height", empty when there is none
-  block       size in pixels of one drawn block in the raw picture, read from the outline
+  block       size in pixels of one drawn block in the raw picture, seen by eye. Only needed for the
+              pictures blocks.py lists. The size counted is the outline's own size within 10% of it,
+              so marking a picture twice gives the same rows. If the outline has none there, block counts
   finer       yes when parts of the figure use smaller blocks than the outline
   tones       most tones in one color region, empty when they can't be counted
   pose_copied yes when a trainer holds one arm out forward like the mannequin and the person in the
               photo doesn't. Empty for overworld sprites. Counted, but no rule depends on it
 """
-import argparse, contextlib, csv, io, json, math, random, tempfile
+import argparse, contextlib, csv, io, json, math, random, shutil, tempfile
 from pathlib import Path
 from statistics import median
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+from blocks import best, largest, picture_gaps
+from folders import outside_repo, refuses_repo
 
 # chin_row is one row below the chin that chin.md defines.
 KINDS = {"trainer": 80, "overworld": 32}
@@ -59,6 +67,11 @@ NAMES = {"right_raw_heads": "Heads high, raw", "right_heads": "Heads high, clean
          "pose_copied": "Pose copied"}
 TILE, GAP, HEAD, ACROSS = 640, 60, 34, 2  # 640 is 8 times 80 and 20 times 32
 GREY = (128, 128, 128)
+CELL = {"trainer": 18, "overworld": 45}  # screen pixels per sprite pixel in the numbered zoom
+EDGE = 24  # room for its numbers
+NEAR = 0.1  # how far a size may be from the block marked by eye
+# The columns that hold what a rule says with the other block estimate.
+OTHER = {"right_grid": "other_grid", "passes": "other_passes"}
 
 
 def rulers(pen, x, y, percent, scale, font):
@@ -76,12 +89,31 @@ def rulers(pen, x, y, percent, scale, font):
             pen.text((x - 26, y + n * scale), str(n), fill="white", font=font)
 
 
+def zoom(sprite, cell):
+    """The sprite with a line between all pixels, stronger every fifth, and each row and column numbered."""
+    size = sprite.width * cell
+    im = Image.new("RGB", (size + 2 * EDGE, size + 2 * EDGE), GREY)
+    big = sprite.resize((size, size), Image.Resampling.NEAREST)
+    im.paste(big, (EDGE, EDGE), big)
+    pen, font = ImageDraw.Draw(im), ImageFont.load_default(11)
+    for n in range(sprite.width + 1):
+        at, color = EDGE + n * cell, (255, 255, 0) if n % 5 == 0 else (100, 100, 100)
+        pen.line((at, EDGE, at, EDGE + size), fill=color)
+        pen.line((EDGE, at, EDGE + size, at), fill=color)
+        if n < sprite.width:
+            for side in (EDGE // 2, EDGE * 3 // 2 + size):
+                pen.text((at + cell // 2, side), str(n), fill="white", font=font, anchor="mm")
+                pen.text((side, at + cell // 2), str(n), fill="white", font=font, anchor="mm")
+    return im
+
+
 def blind(run, cleaned):
     out = cleaned / "blind"
     checks = json.loads((cleaned / "checks.json").read_text())
     if out.exists():
         raise SystemExit(f"{out} exists. Move it away first: a new shuffle would not match its verdicts.")
-    out.mkdir()
+    outside_repo(out)  # --cleaned can lead out of --run
+    (out / "zoom").mkdir(parents=True)
     key, font, small = {}, ImageFont.load_default(24), ImageFont.load_default(13)
     for kind, side in KINDS.items():
         stems = sorted(f.stem for f in cleaned.glob(f"*_{kind}_*.png"))
@@ -99,7 +131,9 @@ def blind(run, cleaned):
                 scale = TILE / max(raw.size)
                 im.paste(raw.resize((round(raw.width * scale), round(raw.height * scale)), Image.Resampling.LANCZOS), (x, y))
                 rulers(pen, x, y, raw.height * scale / 100, TILE // side, small)
-                sprite = Image.open(cleaned / f"{stem}.png").convert("RGBA").resize((TILE, TILE), Image.Resampling.NEAREST)
+                sprite = Image.open(cleaned / f"{stem}.png").convert("RGBA")
+                zoom(sprite, CELL[kind]).save(out / "zoom" / f"{code}.png")
+                sprite = sprite.resize((TILE, TILE), Image.Resampling.NEAREST)
                 im.paste(sprite, (x + TILE + GAP, y), sprite)
             im.save(out / f"{kind}-{page // (2 * ACROSS) + 1}.png")
     (out / "key.json").write_text(json.dumps(key, indent=1))
@@ -150,16 +184,32 @@ def within(value, limits):
     return limits[0] <= round(value, 1) <= limits[1]
 
 
-def measure(kind, check, verdict, sprite):
+def block_size(sizes, mark):
+    """The estimate's size near the mark, or the one it takes when nothing is marked. None when it has neither."""
+    if not mark:
+        return largest(sizes) if sizes else None
+    close = [size for size, _ in sizes if abs(size / mark - 1) <= NEAR]
+    return min(close, key=lambda size: abs(size - mark)) if close else None
+
+
+def measure(kind, check, verdict, sprite, sizes):
     """The rules of issue #34, from the marks and the cleaned sprite."""
     figure, chin = sprite[..., 3] > 0, int(verdict["chin_row"])
     top, bottom = np.flatnonzero(figure.any(axis=1))[[0, -1]]
     raw_heads, heads = 100 / float(verdict["raw_chin"]), (bottom + 1 - top) / (chin - top)
     left, top_row, right, bottom_row = check["raw_box"]
-    drawn = round((bottom_row - top_row) / float(verdict["block"]))
+    # Every picture is counted by its outline. The whole figure only shows how much that choice decides.
+    mark = float(verdict["block"] or 0)
+    outline, figure_size = (block_size(s, mark) for s in sizes)
+    block = outline or mark
+    if not block:
+        raise SystemExit(f"the outline of {verdict['id']} has no steps to measure: mark its block by eye")
+    drawn, other = (round((bottom_row - top_row) / size) for size in (block, figure_size or block))
     row = {"raw_heads": round(raw_heads, 2), "right_raw_heads": within(raw_heads, HEADS[kind]),
            "heads": round(heads, 2), "right_heads": within(heads, HEADS[kind]),
+           "block": round(block, 2), "block_from": "outline" if outline else "mark",
            "drawn_rows": drawn, "right_grid": within(drawn, DRAWN[kind]),
+           "other_rows": other, "other_grid": within(other, DRAWN[kind]),
            "finer": verdict["finer"], "tones": verdict["tones"]}
     if kind == "overworld":
         item = boxes(verdict["item"])
@@ -174,7 +224,11 @@ def measure(kind, check, verdict, sprite):
     return row
 
 
-def join(calls, checks, key, verdicts, sprite):
+def passing(row):
+    return row["status"] == 200 and all(row[k] for k in RULES[row["type"]] if k in row or k not in ADDED)
+
+
+def join(calls, checks, key, verdicts, sprite, sizes):
     """One row per image call. A call that returned no picture counts as a failed sprite."""
     judged = {key[v["id"]]: v for v in verdicts}
     rows = []
@@ -186,19 +240,21 @@ def join(calls, checks, key, verdicts, sprite):
         if c["status"] == 200:
             check, verdict = checks[stem], judged[stem]
             judged_by_eye = VERDICTS + [k for k in ADDED if k in verdict]
-            if any(verdict[k] not in ("yes", "no") for k in judged_by_eye):
+            if any(verdict[k] not in ("yes", "no", "unsure") for k in judged_by_eye):
                 raise SystemExit(f"verdict missing for {verdict['id']}")
             row |= {"ratio_error": check["ratio_error"], "width": check["figure"][0], "rows": check["figure"][1],
                     "colors": check["colors"], "right_height": check["right_height"],
                     "right_ratio": check["right_ratio"], "right_colors": check["colors"] <= 15,
                     **{k: verdict[k] == "yes" for k in judged_by_eye},
-                    **measure(c["type"], check, verdict, sprite(stem)), "note": verdict["note"]}
+                    **measure(c["type"], check, verdict, sprite(stem), sizes(stem)), "note": verdict["note"]}
             if c["type"] == "trainer" and "pose_copied" in verdict:  # not in a verdicts.csv from before issue #53
-                if verdict["pose_copied"] not in ("yes", "no"):
+                if verdict["pose_copied"] not in ("yes", "no", "unsure"):
                     raise SystemExit(f"pose_copied missing for {verdict['id']}")
-                row["pose_copied"] = verdict["pose_copied"] == "yes"
+                row["pose_copied"] = verdict["pose_copied"] != "no"
+            row["unsure"] = " ".join(k for k, v in verdict.items() if v == "unsure")
             row["basic"] = all(row[k] for k in BASIC)
-        row["passes"] = c["status"] == 200 and all(row[k] for k in RULES[c["type"]] if k in row or k not in ADDED)
+            row["other_passes"] = passing(row | {"right_grid": row["other_grid"]})
+        row["passes"] = passing(row)
         rows.append(row)
     return sorted(rows, key=lambda r: (r["type"], r["photo"], r["model"], r["try"]))
 
@@ -219,6 +275,32 @@ def add_runs(rows, runs):
         have = {(r["type"], r["model"]) for r in rows}
         rows = rows + [r for r in read_results(run / "results.csv") if (r["type"], r["model"]) not in have]
     return rows
+
+
+def flips(rows, rule):
+    """How many sprites pass or fail this rule only by the choice of block estimate."""
+    return sum(str(r[rule]) != str(r[OTHER[rule]]) for r in rows if r.get(OTHER[rule]) not in (None, ""))
+
+
+def one_estimate(rows):
+    """Some sprite was measured before there were two estimates, so its flips aren't known."""
+    return any(str(r["status"]) == "200" and r.get("other_grid") in (None, "") for r in rows)
+
+
+def notes(rows, models):
+    """What to know before comparing the counts in a table."""
+    own = {m: [r for r in rows if r["model"].split("/")[1] == m] for m in models}
+    lines = [f"Pass or fail only by the choice of block estimate: {flips(rows, 'right_grid')} of {len(rows)} on the drawn grid, "
+             f"{flips(rows, 'passes')} on all rules. Per model, grid and all rules: "
+             + ", ".join(f"{m} " + ("not known" if one_estimate(o) else f"{flips(o, 'right_grid')} and {flips(o, 'passes')}")
+                         for m, o in own.items() if o)
+             + ". Two models whose counts are no further apart than their numbers here added up do not differ."]
+    name = "{photo}_{0}_{type}_{try}".format
+    for title, field, says in (("Unsure, counted against the sprite", "unsure", lambda r: ": " + r["unsure"].replace(" ", ", ")),
+                               ("Block marked by eye, because the outline has no size near it", "block_from", lambda r: "")):
+        named = [name(r["model"].split("/")[1], **r) + says(r) for r in rows if r.get(field) not in (None, "", "outline")]
+        lines += [f"{title}: {'; '.join(named)}"] if named else []
+    return lines
 
 
 def tables(rows, chins, calls, models=None):
@@ -244,16 +326,31 @@ def tables(rows, chins, calls, models=None):
                   + f" | {min(r['drawn_rows'] for r in drawn)} to {max(r['drawn_rows'] for r in drawn)}"
                   + f" | ${cost / len(own):.4f} | {median(r['seconds'] for r in own):.1f}"
                   + f" | {f'${cost / passed:.3f}' if passed else 'none passed'} |")
+        print("", *notes([r for r in mine if r["model"].split("/")[1] in models], models), sep="\n")
     total = sum(c["cost_usd"] or 0 for c in calls)
     probes = [c["cost_usd"] or 0 for c in calls if c["type"] == "probe"]
     print(f"\nTotal measured: ${total:.4f}, of which {len(probes)} probes ${sum(probes):.4f}")
 
 
 def against(rows, before):
-    """Each model's counts beside those of an earlier run, whose rows come from a CSV and are text."""
+    """Each model's counts beside those of an earlier run, whose rows come from a CSV and are text.
+
+    A difference the choice of block estimate could make on its own is not reported as one.
+    """
     def count(own, rule):
         judged = [str(r[rule]) for r in own if r.get(rule) not in (None, "")]
         return f"{judged.count('True')} of {len(own)}" if judged else "not judged"
+
+    def difference(old, new, rule):
+        if any(all(r.get(rule) in (None, "") for r in own) for own in (old, new)):
+            return ""
+        if len(old) != len(new):
+            return "not the same number of sprites"
+        if rule in OTHER and (one_estimate(old) or one_estimate(new)):
+            return "not known, one run has a single block estimate"
+        more = sum(str(r[rule]) == "True" for r in new if rule in r) - sum(str(r[rule]) == "True" for r in old if rule in r)
+        noise = flips(old, rule) + flips(new, rule) if rule in OTHER else 0
+        return f"none, the block estimate alone decides {noise}" if noise and abs(more) <= noise else f"{more:+}" if more else "none"
 
     def middle(own, field):
         return f"{median(float(r[field]) for r in own if r.get(field)):g}"
@@ -263,14 +360,15 @@ def against(rows, before):
         new, old = ([r for r in run if (r["type"], r["model"]) == (kind, model)] for run in (rows, before))
         if not old:
             continue
-        lines += ["", f"{model}, {kind}", "", f"| | {old[0]['prompt']} | {new[0]['prompt']} |", "|---|---|---|"]
-        lines += [f"| {name} | {count(old, k)} | {count(new, k)} |" for k, name in NAMES.items() if any(k in r for r in new)]
-        lines += [f"| {name} | {middle(old, k)} | {middle(new, k)} |"
+        lines += ["", f"{model}, {kind}", "", f"| | {old[0]['prompt']} | {new[0]['prompt']} | Difference |", "|---|---|---|---|"]
+        lines += [f"| {name} | {count(old, k)} | {count(new, k)} | {difference(old, new, k)} |" for k, name in NAMES.items() if any(k in r for r in new)]
+        lines += [f"| {name} | {middle(old, k)} | {middle(new, k)} | |"
                   for k, name in {"raw_heads": "Median heads, raw", "drawn_rows": "Median drawn rows"}.items()]
     return lines
 
 
 def self_test():
+    refuses_repo(p, "--run")
     call = {"model": "a/m", "photo": "01", "try": 1, "prompt": "p", "returned": "", "cost_usd": 0.01, "seconds": 1, "status": 200}
     good = {"ratio_error": 0.01, "figure": [10, 28], "colors": 15, "right_height": True, "right_ratio": True,
             "raw_box": [0, 0, 300, 840]}
@@ -280,9 +378,9 @@ def self_test():
     sprite[2:30, 11:21] = 200, 150, 120, 255  # 28 rows, columns 11 to 20, so the centre is 15.5
     sprite[8:10, [13, 18]] = 20, 20, 20, 255
 
-    def result(check={}, picture=sprite, kind="overworld", status=200, **marked):
+    def result(check={}, picture=sprite, kind="overworld", status=200, sizes=([], []), **marked):
         return join([call | {"type": kind, "status": status}], {f"01_m_{kind}_1": good | check}, {"X01": f"01_m_{kind}_1"},
-                    [{"id": "X01"} | marks | marked], lambda stem: picture)[0]
+                    [{"id": "X01"} | marks | marked], lambda stem: picture, lambda stem: sizes)[0]
 
     assert result()["passes"], result()
     assert not result(status="no-image")["passes"]
@@ -298,11 +396,79 @@ def self_test():
     except SystemExit:
         pass
 
+    # Unsure fails the sprite and is named under the table.
+    doubt = result(whole_body="unsure", no_symbol="unsure")
+    assert not doubt["passes"] and not doubt["whole_body"] and doubt["unsure"] == "whole_body no_symbol", doubt
+    assert not result(raw_pupils="unsure")["raw_pupils"]
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        tables([result(), doubt], {"overworld-01": 0.5}, [])
+    assert "Unsure, counted against the sprite: 01_m_overworld_1: whole_body, no_symbol\n" in out.getvalue(), out.getvalue()
+
+    # The figure is 840 pixels tall. The outline's size counts, whatever a mark near it says.
+    outline, whole = [(30.0, 0.9), (15.0, 0.8)], [(28.0, 0.9)]
+    for mark in ("", "28.5", "31"):
+        row = result(sizes=(outline, whole), block=mark)
+        assert (row["drawn_rows"], row["other_rows"], row["block_from"]) == (28, 30, "outline"), (mark, row)
+    assert result(sizes=([(15.0, 0.9), (30.0, 0.5)], whole), block="29")["drawn_rows"] == 28, "the mark picks 30 over its half"
+    alone = result(sizes=([(15.0, 0.9)], whole), block="29")
+    assert (alone["drawn_rows"], alone["block_from"]) == (29, "mark")
+    assert "by eye, because the outline has no size near it: 01_m_overworld_1" in notes([alone], ["m"])[-1]
+    try:
+        result(block="")
+        raise AssertionError("a picture without any block size was accepted")
+    except SystemExit:
+        pass
+
+    # 28 rows pass and 35 don't, so this sprite passes only by the choice of estimate.
+    split, sure, fails = (result(sizes=([(a, 1.0)], [(b, 1.0)]), block="") for a, b in ((30.0, 24.0), (30.0, 30.0), (20.0, 20.0)))
+    assert split["passes"] and split["other_grid"] is split["other_passes"] is False
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        tables([split, sure], {"overworld-01": 0.5}, [])
+    assert "1 of 2 on the drawn grid, 1 on all rules. Per model, grid and all rules: m 1 and 1." in out.getvalue(), out.getvalue()
+
+    def drawn_grid(old, new):
+        return next(line for line in against(new, [{k: str(v) for k, v in r.items()} for r in old]) if "Drawn grid" in line)
+
+    assert drawn_grid([fails, sure], [split, sure]) == "| Drawn grid | 1 of 2 | 2 of 2 | none, the block estimate alone decides 1 |"
+    assert drawn_grid([split, fails, fails], [sure] * 3).endswith("| +2 |"), "a difference larger than the flips is one"
+    assert drawn_grid([sure, sure], [fails, sure]).endswith("| -1 |") and drawn_grid([sure], [sure]).endswith("| none |")
+    before = {k: v for k, v in sure.items() if k not in OTHER.values()}  # a results.csv from before
+    assert "not known" in drawn_grid([before], [sure]) and "m not known" in notes([before], ["m"])[0]
+    assert drawn_grid([sure], [sure, sure]).endswith("| not the same number of sprites |")
+
+    # The blind sheets come with a zoom per sprite, under its id and not its model.
+    with tempfile.TemporaryDirectory() as tmp:
+        run = Path(tmp)
+        for folder in ("raw", "cleaned"):
+            (run / folder).mkdir()
+        Image.new("RGB", (300, 840), "magenta").save(run / "raw/01_m_overworld_1.png")
+        Image.fromarray(sprite).save(run / "cleaned/01_m_overworld_1.png")
+        (run / "cleaned/checks.json").write_text(json.dumps({"01_m_overworld_1": good}))
+        (run / "repo/.git").mkdir(parents=True)
+        shutil.copytree(run / "cleaned", run / "repo/sprites")
+        try:
+            blind(run, run / "repo/sprites")
+            raise AssertionError("wrote blind sheets inside a repo")
+        except argparse.ArgumentTypeError:
+            assert not (run / "repo/sprites/blind").exists()
+        blind(run, run / "cleaned")
+        assert [f.name for f in (run / "cleaned/blind/zoom").iterdir()] == ["O01.png"]
+        page, cell = Image.open(run / "cleaned/blind/zoom/O01.png"), CELL["overworld"]
+        assert page.size == (32 * cell + 2 * EDGE,) * 2
+        for x, y, color in ((13, 8, (20, 20, 20)), (13, 10, (200, 150, 120)), (0, 0, GREY)):
+            assert page.getpixel((EDGE + x * cell + 5, EDGE + y * cell + 5)) == color, (x, y)
+        for n in range(32):  # a number beside every row and above every column, on both sides
+            at = EDGE + n * cell
+            for near in (0, EDGE + 32 * cell + 1):
+                for box in ((near, at + 1, near + EDGE - 1, at + cell), (at + 1, near, at + cell, near + EDGE - 1)):
+                    assert len(page.crop(box).getcolors()) > 1, f"no number for {n}"
+
     # Pose copied is counted for trainers and fails nothing.
     posed = {"kind": "trainer", "chin_row": "9", "block": "11"}
     assert "pose_copied" not in result(**posed) and "pose_copied" not in result(pose_copied="")
     copied, own = (result(**posed, pose_copied=v) for v in ("yes", "no"))
     assert copied["pose_copied"] and copied["passes"] and not own["pose_copied"] and own["passes"]
+    assert result(**posed, pose_copied="unsure")["pose_copied"], "unsure counts as copied"
     try:
         result(**posed, pose_copied="")
         raise AssertionError("a trainer without a pose_copied mark was accepted")
@@ -315,8 +481,8 @@ def self_test():
     new = [result(), result(no_symbol="no")]
     old = [{k: str(v) for k, v in result(chin_row="10").items() if k != "no_symbol"} | {"prompt": "o"}]
     table = against(new, old)
-    assert "| Heads high, cleaned | 0 of 1 | 2 of 2 |" in table and "| All rules | 0 of 1 | 1 of 2 |" in table, table
-    assert "| No symbol or logo | not judged | 1 of 2 |" in table and "| Median heads, raw | 2 | 2 |" in table, table
+    assert "| Heads high, cleaned | 0 of 1 | 2 of 2 | not the same number of sprites |" in table and any(line.startswith("| All rules | 0 of 1 | 1 of 2 |") for line in table), table
+    assert "| No symbol or logo | not judged | 1 of 2 |  |" in table and "| Median heads, raw | 2 | 2 | |" in table, table
     assert against(new, []) == []
 
     # An earlier run read back from its file counts the same as when it was measured. A failed call
@@ -387,13 +553,13 @@ def self_test():
     assert result(picture=between)["centre"] == 16 and not result(picture=between)["right_pupils"]
 
     probe = call | {"type": "probe"}
-    assert join([probe, call | {"type": "traits"}], {}, {}, [], None) == []
+    assert join([probe, call | {"type": "traits"}], {}, {}, [], None, None) == []
     print("ok")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--run", type=Path)
+    p.add_argument("--run", type=outside_repo)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--before", type=Path, help="folder of an earlier run to compare with")
     p.add_argument("--beside", type=Path, action="append", default=[], help="folder of an earlier run to add to the tables")
@@ -410,10 +576,12 @@ if __name__ == "__main__":
     else:
         cleaned = args.run / args.cleaned
         calls = [json.loads(line) for line in (args.run / "calls.jsonl").read_text().splitlines()]
+        checks = json.loads((cleaned / "checks.json").read_text())
         with (cleaned / "blind/verdicts.csv").open() as f:
-            rows = join(calls, json.loads((cleaned / "checks.json").read_text()),
+            rows = join(calls, checks,
                         json.loads((cleaned / "blind/key.json").read_text()), list(csv.DictReader(f)),
-                        lambda stem: np.asarray(Image.open(cleaned / f"{stem}.png").convert("RGBA")))
+                        lambda stem: np.asarray(Image.open(cleaned / f"{stem}.png").convert("RGBA")),
+                        lambda stem: [best(gaps) for gaps in picture_gaps(args.run, stem, checks[stem]["raw_box"])])
         with (args.run / "results.csv").open("w", newline="") as f:
             table = csv.DictWriter(f, list(dict.fromkeys(k for r in rows for k in r)))
             table.writeheader()

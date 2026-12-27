@@ -20,6 +20,7 @@ import numpy as np
 from scipy import ndimage
 
 import sprites as s
+from folders import outside_repo, refuses_repo
 
 BLACK = 45  # an outline pixel with no channel above this counts as black
 DARK = 90  # lightness below this counts as a line, the same limit as issue #36
@@ -331,11 +332,12 @@ def passes(numbers):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--examples", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
         import selftest
+        refuses_repo(p, "--out")
         selftest.run()
     elif not (args.examples and args.out):
         p.error("--examples and --out are needed")

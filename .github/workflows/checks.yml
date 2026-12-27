@@ -42,15 +42,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
-      # Finds the scripts by their --self-test argument, so a new one needs no edit here. uv takes
-      # each script's dependencies from its own header.
+      # Also fails on a script that has no --self-test.
       - name: Run every --self-test under scripts/spike
-        run: |
-          scripts=$(grep -rlE --include='*.py' "add_argument\([\"']--self-test" scripts/spike | sort)
-          test -n "$scripts"
-          failed=0
-          for script in $scripts; do
-            echo "== $script"
-            uv run --managed-python --python 3.12 "$script" --self-test || failed=1
-          done
-          exit $failed
+        run: bash scripts/self-tests.sh scripts/spike

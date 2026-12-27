@@ -23,6 +23,7 @@ from scipy import ndimage
 import sprites as s
 from build import CANVAS, GREYS, picture
 from measure import BLACK, edges, hue, runs, skin_shades, standing
+from folders import outside_repo, refuses_repo
 
 PICKS = json.loads((Path(__file__).parent / "mannequins.json").read_text())
 PAPER = (170, 205, 220)  # tinted, so no grey of a mannequin blends into the sheet
@@ -284,10 +285,11 @@ def main(examples, out):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--examples", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
+        refuses_repo(p, "--out")
         sys.exit(self_test())
     if not args.examples or not args.out:
         p.error("--examples and --out are needed")
