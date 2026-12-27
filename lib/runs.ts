@@ -31,6 +31,12 @@ function dailyCap(): number {
 }
 
 /**
+ * What a run holds of its day's cap until it ends, in dollars. Nothing for the fake generator on a dev server: every
+ * worktree's server counts in the one dev database, so browser checks in one would use up the cap of the others.
+ */
+const held = () => (process.env.NODE_ENV === "development" && process.env.SPRITE_FAKE ? 0 : MOST_SPRITE_COST);
+
+/**
  * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses, those in the
  * limits table too. Returns how many runs it emptied. The daily job calls it, and every start, in case the job fails unseen.
  */
@@ -80,13 +86,14 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
 
 /** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */
 async function reserve(id: string): Promise<boolean> {
-  const held = await sql(
+  if (!held()) return dailyCap() > 0; // a cap of 0 still stops it, to see what the page says then
+  const rows = await sql(
     `insert into free_spend as f (day, usd) select ${DAY}, $2::numeric from sprite_runs where id = $1 and $2::numeric <= $3::numeric
      on conflict (day) do update set usd = f.usd + excluded.usd where f.usd + excluded.usd <= $3::numeric
      returning day`,
-    [id, MOST_SPRITE_COST, dailyCap()],
+    [id, held(), dailyCap()],
   );
-  return held.length > 0;
+  return rows.length > 0;
 }
 
 /** Whoever knows a run's id may see it: the id can't be guessed. */
@@ -124,7 +131,7 @@ export async function endRun(id: string, made: Made, fingerprint: string): Promi
   await sql(
     `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started)
      update free_spend set usd = usd + $2::numeric - $3::numeric from ended where day = ${DAY}`,
-    [id, made.cost, MOST_SPRITE_COST, ...values],
+    [id, made.cost, held(), ...values],
   );
 }
 
