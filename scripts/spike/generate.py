@@ -4,12 +4,13 @@
 # ///
 """Model spike: photo and examples -> trait list -> raw sprite images, through Vercel AI Gateway.
 
-  AI_GATEWAY_TOKEN=... uv run generate.py --photos DIR --examples DIR --out DIR
+  AI_GATEWAY_TOKEN=... uv run generate.py --photos DIR --examples DIR --mannequins DIR --out DIR
       [--only-photo 02 --type trainer --tries 1]
   uv run generate.py --self-test
       checks the spend limit, the skipping of paid calls and the request body, offline
 
 --examples holds pairs/<type>/pair-NN-name-photo.jpg and -sprite.png, matched by number.
+--mannequins holds the grey figures named in MANNEQUIN, which show the height, head and block size.
 
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
 successful line is skipped, so a stopped run can be started again without paying twice. Each call is
@@ -30,23 +31,24 @@ VISION_MODEL = "google/gemini-3.1-flash-lite"
 IMAGE_MODELS = {
     "bytedance/seedream-5.5": 0.05,
     "openai/gpt-image-2.6-flare": 0.17,
-    "openai/gpt-image-2.6-sunburst": 0.17,
+    "openai/gpt-image-2.6-sunburst": 0.10,  # $0.075 with all three pictures
     "minimax/minimax-h3-image": 0.10,
     "meta/muse-image-2.0": 0.02,
     "microsoft/mai-image-2.7": 0.10,
     "spacexai/grok-imagine-image-2.0": 0.10,
 }
 MOST_PER_TRAITS_CALL = 0.005
-PROMPT_VERSION = {"trainer": "v4", "overworld": "v4"}
+PROMPT_VERSION = {"trainer": "v5", "overworld": "v5"}
 TRAITS_VERSION = "v2"
 SIZE = "1024x1024"
-STOP_USD = 2.80
+STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
 PAIR_CELL = {"trainer": (48, 80), "overworld": (16, 32)}
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
+MANNEQUIN = {"trainer": "trainer-3A.png", "overworld": "overworld-1A.png"}
 # How many times each model's example sprites are enlarged. GPT Image takes 1,536 patches of 32 pixels
 # before it shrinks a picture, and Muse about 10,000 of 16. Their token counts show these sheets arrive
 # whole. The others don't report enough to tell, so they get a sheet with blocks near the asked size.
@@ -160,6 +162,16 @@ def pair_sheet(folder, kind, times, key):
     return png(sheet)
 
 
+def mannequin(folder, kind, key):
+    """The grey figure in the picture we ask for: the same canvas, blocks and background."""
+    im = Image.open(folder / MANNEQUIN[kind]).convert("RGBA")
+    im = im.resize((im.width * BLOCK[kind], im.height * BLOCK[kind]), Image.Resampling.NEAREST)
+    side = int(SIZE.split("x")[0])
+    picture = Image.new("RGB", (side, side), key)
+    picture.paste(im, ((side - im.width) // 2, (side - im.height) // 2), im)
+    return png(picture)
+
+
 def find_cost(obj):
     """Metadata sits in different places per endpoint, so look for the gateway block anywhere.
 
@@ -230,8 +242,8 @@ def build_prompt(kind, traits, model):
     return text
 
 
-def image_call(model, prompt, photo, sheet):
-    body = {"model": model, "prompt": prompt, "images": [{"image_url": photo}, {"image_url": sheet}],
+def image_call(model, prompt, pictures):
+    body = {"model": model, "prompt": prompt, "images": [{"image_url": p} for p in pictures],
             "n": 1, "size": SIZE}
     if model.startswith("openai/"):
         body |= {"quality": "medium", "background": "opaque", "output_format": "png"}
@@ -247,11 +259,11 @@ def picture_in(data):
 
 
 def run_job(job):
-    model, name, kind, photo, sheet, prompt, n = job
+    model, name, kind, pictures, prompt, n = job
     key = (name, kind, model, n)
     if not (call_id := hold(key)):
         return
-    status, data, seconds = image_call(model, prompt, photo, sheet)
+    status, data, seconds = image_call(model, prompt, pictures)
     im = picture_in(data)
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
     record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
@@ -279,6 +291,7 @@ def run():
     for kind, model in SCALE:  # a missing example stops the run here, before anything is paid
         if kind in kinds:
             sheet(kind, model, MAGENTA)
+    grey = {(kind, key): mannequin(args.mannequins, kind, key) for kind in kinds for key in (MAGENTA, GREEN)}
     jobs = []
     for path in sorted(args.photos.glob("*.png")):
         name = path.name[:2]
@@ -289,7 +302,7 @@ def run():
         key = GREEN if traits["pink_or_purple_clothing"] else MAGENTA
         for kind in kinds:
             for n in range(1, args.tries + 1):
-                jobs += [(model, name, kind, photo, sheet(k, model, key), build_prompt(kind, traits, model), n)
+                jobs += [(model, name, kind, (photo, sheet(k, model, key), grey[kind, key]), build_prompt(kind, traits, model), n)
                          for k, model in SCALE if k == kind]
 
     def run_model(model):
@@ -326,15 +339,19 @@ def self_test():
         return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
 
     with tempfile.TemporaryDirectory() as tmp:
-        args.photos, args.examples = Path(tmp) / "photos", Path(tmp) / "examples"
+        args.photos, args.examples, args.mannequins = (Path(tmp) / name for name in ("photos", "examples", "mannequins"))
         args.photos.mkdir()
+        args.mannequins.mkdir()
         for n in range(1, 5):
             Image.new("RGB", (20, 30)).save(args.photos / f"0{n}.png")
         for kind, (_, side) in PAIR_CELL.items():
             folder = args.examples / "pairs" / kind
             folder.mkdir(parents=True)
+            grey = Image.new("RGBA", (side, side))
+            grey.putpixel((3, 5), (90, 90, 90, 255))
+            grey.save(args.mannequins / MANNEQUIN[kind])
             for n in range(1, 7):  # photo n is grey n, and its sprite has one pixel of red n
-                Image.new("RGB", (1024, 1536), (n * 20,) * 3).save(folder / f"pair-0{n}-x-photo.jpg")
+                Image.new("RGB", (64, 96), (n * 20,) * 3).save(folder / f"pair-0{n}-x-photo.jpg")
                 sprite = Image.new("RGBA", (side, side))
                 sprite.putpixel((3, 5), (n * 20, 0, 0, 255))
                 sprite.save(folder / f"pair-0{n}-x-sprite.png")
@@ -360,6 +377,13 @@ def self_test():
                 assert square == {(n * 20, 0, 0)}, "the sprite is not in blocks"
                 assert sheet.getpixel((x - 1, y)) == MAGENTA
             assert "{" not in text, "a trait was not filled in"
+            assert len(b["images"]) == 3 and "Image 3 is a grey figure" in text
+            grey = Image.open(io.BytesIO(base64.b64decode(b["images"][2]["image_url"].split(",")[1])))
+            edge, block = (1024 - side * BLOCK[kind]) // 2, BLOCK[kind]
+            x, y = edge + 3 * block, edge + 5 * block
+            assert grey.size == (1024, 1024) and grey.getpixel((0, 0)) == MAGENTA
+            assert min(grey.getcolors()) == (block * block, (90, 90, 90)), "the grey figure is not in blocks"
+            assert {grey.getpixel(at) for at in ((x, y), (x + block - 1, y + block - 1))} == {(90, 90, 90)}
             assert times == BLOCK[kind] or f"image 2 each sprite pixel is a {times} by {times} block" in text
             drawn.append((kind, b["model"], times))
         assert sorted(drawn) == sorted([(*k, times) for k, times in SCALE.items()] * 4), drawn
@@ -397,6 +421,14 @@ def self_test():
         except ValueError:
             assert not sent, "paid before the examples were read"
         lost.with_name("gone.jpg").rename(lost)
+        lost = args.mannequins / MANNEQUIN["trainer"]
+        lost.rename(lost.with_name("gone.png"))
+        try:
+            run()
+            raise AssertionError("ran without the grey figure")
+        except FileNotFoundError:
+            assert not sent, "paid before the grey figure was read"
+        lost.with_name("gone.png").rename(lost)
 
         # A person in pink gets a green background, and pairs on green to match.
         sent.clear()
@@ -405,12 +437,13 @@ def self_test():
         run()
         assert len(sent) == 8 and all("pure green" in b["prompt"] for b in sent[1:])
         for b in sent[1:]:
-            sheet = Image.open(io.BytesIO(base64.b64decode(b["images"][1]["image_url"].split(",")[1])))
-            assert sheet.getpixel((sheet.width - 1, 0)) == GREEN
+            for part in b["images"][1:]:
+                sheet = Image.open(io.BytesIO(base64.b64decode(part["image_url"].split(",")[1])))
+                assert sheet.getpixel((sheet.width - 1, 0)) == GREEN
         traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
         STOP_USD = limit
 
-        # 336 calls would cost $34. The limit holds whatever the gateway says they cost, and when
+        # 336 calls would cost $31. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
         for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
@@ -444,6 +477,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--photos", type=Path)
     p.add_argument("--examples", type=Path)
+    p.add_argument("--mannequins", type=Path)
     p.add_argument("--out", type=Path)
     p.add_argument("--only-photo", help="photo number, such as 02")
     p.add_argument("--type", choices=list(BLOCK))
@@ -453,7 +487,7 @@ if __name__ == "__main__":
     args = p.parse_args()
     if args.self_test:
         self_test()
-    elif not (args.photos and args.examples and args.out):
-        p.error("--photos, --examples and --out are required")
+    elif not (args.photos and args.examples and args.mannequins and args.out):
+        p.error("--photos, --examples, --mannequins and --out are required")
     else:
         run()

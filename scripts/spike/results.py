@@ -30,6 +30,8 @@ verdicts.csv has one row per picture. The VERDICTS and ADDED columns and raw_pup
   block       size in pixels of one drawn block in the raw picture, read from the outline
   finer       yes when parts of the figure use smaller blocks than the outline
   tones       most tones in one color region, empty when they can't be counted
+  pose_copied yes when a trainer holds one arm out forward like the mannequin and the person in the
+              photo doesn't. Empty for overworld sprites. Counted, but no rule depends on it
 """
 import argparse, contextlib, csv, io, json, math, random, tempfile
 from pathlib import Path
@@ -47,13 +49,14 @@ DARK = 90  # brightest a pupil may be, 0 to 255
 # "Two eyes" counts two separate eyes, two lenses, or a one-piece visor that spans the face.
 VERDICTS = ["background_removed", "one_person", "whole_body", "raw_two_eyes", "two_eyes"]
 ADDED = ["no_symbol"]  # judged since issue #38; a verdicts.csv from before has no such column
-MARKS = ["raw_chin", "chin_row", "raw_pupils", "left_pupil", "right_pupil", "item", "block", "finer", "tones", "note"]
+MARKS = ["raw_chin", "chin_row", "raw_pupils", "left_pupil", "right_pupil", "item", "block", "finer", "tones", "pose_copied", "note"]
 BASIC = ["right_height", "right_ratio", "right_colors", "background_removed", "one_person", "whole_body", "two_eyes"]
 RULES = {"trainer": ["right_heads", "right_grid", "no_symbol", "basic"],
          "overworld": ["right_heads", "right_symmetry", "right_pupils", "right_grid", "no_symbol", "basic"]}
 NAMES = {"right_raw_heads": "Heads high, raw", "right_heads": "Heads high, cleaned", "right_symmetry": "Symmetry",
          "raw_pupils": "Pupils, raw", "right_pupils": "Pupils, cleaned", "right_grid": "Drawn grid",
-         "no_symbol": "No symbol or logo", "basic": "Issue #32 rules", "passes": "All rules"}
+         "no_symbol": "No symbol or logo", "basic": "Issue #32 rules", "passes": "All rules",
+         "pose_copied": "Pose copied"}
 TILE, GAP, HEAD, ACROSS = 640, 60, 34, 2  # 640 is 8 times 80 and 20 times 32
 GREY = (128, 128, 128)
 
@@ -190,6 +193,10 @@ def join(calls, checks, key, verdicts, sprite):
                     "right_ratio": check["right_ratio"], "right_colors": check["colors"] <= 15,
                     **{k: verdict[k] == "yes" for k in judged_by_eye},
                     **measure(c["type"], check, verdict, sprite(stem)), "note": verdict["note"]}
+            if c["type"] == "trainer" and "pose_copied" in verdict:  # not in a verdicts.csv from before issue #53
+                if verdict["pose_copied"] not in ("yes", "no"):
+                    raise SystemExit(f"pose_copied missing for {verdict['id']}")
+                row["pose_copied"] = verdict["pose_copied"] == "yes"
             row["basic"] = all(row[k] for k in BASIC)
         row["passes"] = c["status"] == 200 and all(row[k] for k in RULES[c["type"]] if k in row or k not in ADDED)
         rows.append(row)
@@ -290,6 +297,20 @@ def self_test():
         raise AssertionError("an empty verdict was accepted")
     except SystemExit:
         pass
+
+    # Pose copied is counted for trainers and fails nothing.
+    posed = {"kind": "trainer", "chin_row": "9", "block": "11"}
+    assert "pose_copied" not in result(**posed) and "pose_copied" not in result(pose_copied="")
+    copied, own = (result(**posed, pose_copied=v) for v in ("yes", "no"))
+    assert copied["pose_copied"] and copied["passes"] and not own["pose_copied"] and own["passes"]
+    try:
+        result(**posed, pose_copied="")
+        raise AssertionError("a trainer without a pose_copied mark was accepted")
+    except SystemExit:
+        pass
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        tables([copied, own], {"trainer-01": 0.25}, [])
+    assert "| All rules | Pose copied |" in out.getvalue() and "| 2 of 2 | 1 of 2 |" in out.getvalue(), out.getvalue()
 
     new = [result(), result(no_symbol="no")]
     old = [{k: str(v) for k, v in result(chin_row="10").items() if k != "no_symbol"} | {"prompt": "o"}]
