@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
 import Stripe from "stripe";
@@ -9,6 +8,7 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { SiteHeader } from "@/app/site-header";
 import { creditBalance } from "./credits";
 import { setQuery } from "./match-store";
+import { SCHEMA } from "./test-schema";
 
 // The real tables and Stripe's own library. Only its network and who is signed in are faked.
 let signedIn: { id: string; email: string } | null;
@@ -34,6 +34,14 @@ const report = async (checkout: object = {}, { type = "checkout.session.complete
   const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret, timestamp });
   return (await webhook(new Request(`${SITE}/api/stripe/webhook`, { method: "POST", body: payload, headers: { "stripe-signature": signature } }))).status;
 };
+/** Stripe reports a refund, or how a dispute ended. The event names the payment, and Stripe knows its checkout. */
+const giveMoneyBack = (event: object = {}, options: { type?: string; secret?: string } = {}, checkout: object = {}) => {
+  network.mockImplementation(async () => Response.json({ object: "list", data: [{ ...PAID, ...checkout }], has_more: false }));
+  return report({ id: "ch_1", object: "charge", payment_intent: "pi_1", metadata: {}, client_reference_id: undefined, ...event }, { type: "charge.refunded", ...options });
+};
+/** Drawings that hold so many of a pack's credits. */
+const spend = (count: number, pack = PAID.id) =>
+  db.query("insert into sprite_runs (id, visitor, sprite, credit_from, credit_slot) select gen_random_uuid(), n, 'png', $1, n from generate_series(1, $2::int) n", [pack, count]);
 /** The buyer comes back from paying, and Stripe answers what it knows of the checkout. */
 const back = async (checkout: object = {}, next = "/match?a=1", id = PAID.id) => {
   network.mockImplementation(async () => Response.json({ ...PAID, ...checkout }));
@@ -43,7 +51,7 @@ const back = async (checkout: object = {}, next = "/match?a=1", id = PAID.id) =>
 const header = async () => renderToStaticMarkup(await SiteHeader());
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists credit_balances, credit_purchases, sessions, accounts, verifications, members; ${readFileSync("db/auth.sql", "utf8")} ${readFileSync("db/credits.sql", "utf8")}`);
+  await db.exec(SCHEMA);
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada@example.com', true), ('bob', '', 'bob@example.com', true)`);
   setQuery(query);
   vi.stubGlobal("fetch", network);
@@ -100,7 +108,7 @@ test("a payment for a deleted member adds nothing and Stripe doesn't have to ret
   await report();
   await db.query("delete from members where id = 'ada'");
   expect(await report({ id: "cs_test_2" })).toBe(200);
-  for (const table of ["credit_balances", "credit_purchases"]) expect((await db.query(`select * from ${table}`)).rows).toEqual([]);
+  expect((await db.query("select * from credit_purchases")).rows).toEqual([]);
 });
 
 test("without the database Stripe has to retry, and then the credits arrive", async () => {
@@ -161,7 +169,7 @@ test("the header shows the balance and the button, but no button on the sign-in 
   expect(await header()).toContain("<span>0 credits</span>");
   await report();
   expect(await header()).toContain("<span>10 credits</span>");
-  await db.query("update credit_balances set balance = 1");
+  await spend(9);
   expect(await header()).toContain("<span>1 credit</span>");
   expect(await header()).toContain("Buy 10 credits for $3");
   page = "/sign-in/link";
@@ -182,4 +190,60 @@ test("without the database the header leaves the balance out", async () => {
   setQuery(async () => Promise.reject(new Error("no answer")));
   expect(await header()).not.toContain("credits</span>");
   expect(consoleError).toHaveBeenCalledWith("credits not shown: no answer from the database");
+});
+
+test.each([0, 6])("a refund takes the credits that are left of its pack after %i are spent, and no others, however often it is reported", async (spent) => {
+  await report();
+  await report({ id: "cs_test_2" });
+  await spend(spent);
+  expect(await creditBalance("ada")).toBe(20 - spent);
+  for (let i = 0; i < 2; i++) {
+    expect(await giveMoneyBack()).toBe(200);
+    expect(await creditBalance("ada")).toBe(10);
+  }
+  expect(String(network.mock.calls[0][0])).toBe("https://api.stripe.com/v1/checkout/sessions?payment_intent=pi_1");
+  await report(); // the purchase, reported once more
+  expect(await creditBalance("ada")).toBe(10);
+  await db.query("update sprite_runs set credit_slot = null, problem = 'failed', sprite = null"); // a drawing that held one fails after the refund
+  expect(await creditBalance("ada")).toBe(10);
+});
+
+test("a refund that arrives before its purchase still counts", async () => {
+  await giveMoneyBack();
+  await report();
+  expect(await creditBalance("ada")).toBe(0);
+});
+
+test("only a lost dispute takes credits back", async () => {
+  await report();
+  for (const status of ["won", "warning_closed"]) expect(await giveMoneyBack({ object: "dispute", status }, { type: "charge.dispute.closed" })).toBe(200);
+  expect(network).not.toHaveBeenCalled();
+  expect(await creditBalance("ada")).toBe(10);
+  await giveMoneyBack({ object: "dispute", status: "lost" }, { type: "charge.dispute.closed" });
+  expect(await creditBalance("ada")).toBe(0);
+});
+
+test("a refund that is forged, of another site or of no checkout changes nothing", async () => {
+  await report();
+  expect(await giveMoneyBack({}, { secret: "whsec_other" })).toBe(400);
+  expect(await giveMoneyBack({ payment_intent: null })).toBe(200);
+  expect(network).not.toHaveBeenCalled();
+  expect(await giveMoneyBack({}, {}, { metadata: { site: "another" } })).toBe(200);
+  expect(await creditBalance("ada")).toBe(10);
+});
+
+test("when Stripe doesn't say which checkout was refunded, it has to report the refund again", async () => {
+  await report();
+  network.mockImplementation(async () => Response.json({ error: { type: "api_error" } }, { status: 500 }));
+  expect(await report({ payment_intent: "pi_1" }, { type: "charge.refunded" })).toBe(500);
+  expect(await giveMoneyBack()).toBe(200);
+  expect(await creditBalance("ada")).toBe(0);
+});
+
+test("what a test card bought is worth nothing once the server has the live key", async () => {
+  await report();
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_x");
+  expect(await creditBalance("ada")).toBe(0);
+  await report({ id: "cs_live_1" });
+  expect(await creditBalance("ada")).toBe(10);
 });

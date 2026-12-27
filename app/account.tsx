@@ -17,12 +17,12 @@ function usePage(): string | null {
 }
 
 /** Leads back to the page it is on. */
-export function SignInLink() {
+export function SignInLink({ label = "Sign in" }: { label?: string }) {
   const page = usePage();
   if (!page) return null;
   return (
     <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={styles.action}>
-      Sign in
+      {label}
     </Link>
   );
 }

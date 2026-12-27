@@ -1,34 +1,39 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
+import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
+import { MoreSprites } from "./sprite-maker";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
+  headers: async () => new Headers(),
 }));
-
-vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}) }));
+let signedIn: { id: string } | null = null;
+vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 const BUTTON = /<button type="button"[^>]*>Make my sprite<\/button>/;
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs, free_spend; ${readFileSync("db/match.sql", "utf8")}`);
+  await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
   vi.stubEnv("SPRITE_FAKE", "1");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
   jar.set(ACCESS_COOKIE, accessToken());
   jar.set(VISITOR_COOKIE, "this browser");
+  signedIn = null;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -69,4 +74,19 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
   expect(first).toMatchObject({ httpOnly: true, sameSite: "lax" });
   expect(first.value).not.toBe(visit().value);
   expect(visit(`${VISITOR_COOKIE}=${first.value}`).value).toBe(first.value);
+});
+
+test("only a member with credits is told what a drawing uses", async () => {
+  expect(await page()).not.toContain("credit");
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true)`);
+  signedIn = { id: "ada" };
+  expect(await page()).not.toContain("credit");
+  await db.exec("insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 10)");
+  expect(await page()).toContain("a drawing uses 1 credit");
+});
+
+test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
+  const html = renderToStaticMarkup(createElement(MoreSprites, { guest: true }));
+  expect(html).toMatch(/10 more sprites cost \$3\. <a [^>]*href="\/sign-in\?next=%2F">Sign in to buy<\/a>/);
+  expect(renderToStaticMarkup(createElement(MoreSprites, { guest: false }))).toContain("Buy 10 credits for $3");
 });

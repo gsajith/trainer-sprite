@@ -5,9 +5,9 @@ export const MAX_PHOTO_BYTES = 2_000_000;
 
 /** Why there is no sprite. These come from the generator, so the photo was looked at. */
 export type SpriteProblem = "no-person" | "several-people" | "refused" | "failed";
-export type SpriteError = SpriteProblem | "locked" | "unavailable" | "too-large" | "not-a-photo" | "free-used" | "too-many";
+export type SpriteError = SpriteProblem | "locked" | "unavailable" | "too-large" | "not-a-photo" | "free-used" | "too-many" | "too-many-failed";
 
-/** Free sprites per network address until it is forgotten, 85 days after the start. With more than one, "Draw again" shows and uses the next. */
+/** Free sprites per network address until it is forgotten, 85 days after the start. With more than one, "Draw again" shows for a guest too and uses the next. */
 export const FREE_SPRITES: number = 1;
 
 /** One drawing, by its run id. Both pictures are data URLs of PNGs: 80 pixels square and 1024. */

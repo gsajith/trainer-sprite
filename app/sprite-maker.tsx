@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PACK } from "@/lib/pack";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 import { FREE_SPRITES, MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
+import { BuyPack, SignInLink } from "./account";
 import { PhotoPicker } from "./photo-picker";
 import styles from "./sprite-maker.module.css";
 
@@ -19,6 +21,7 @@ const MESSAGES: Record<SpriteError, string> = {
   "not-a-photo": NOT_A_PHOTO,
   "free-used": "The free sprite on this connection is already used.",
   "too-many": "Today's free sprites are all used. Try again tomorrow.",
+  "too-many-failed": "Too many of your drawings failed today. You keep your credits. Try again tomorrow.",
 };
 
 type State =
@@ -27,15 +30,18 @@ type State =
   // `before` is the sprite to go back to when it turns out that the run never started.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
-  | { step: "error"; message: string };
+  | { step: "error"; message: string; outOfSprites?: boolean };
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
 
-const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error] });
+const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error], outOfSprites: error === "free-used" || error === "too-many" });
 
-/** Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ last }: { last?: SpriteRun }) {
+/**
+ * Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. `credits` is null for
+ * a guest, and `forSale` says whether more can be bought.
+ */
+export function SpriteMaker({ last, credits, forSale }: { last?: SpriteRun; credits: number | null; forSale: boolean }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
@@ -45,7 +51,6 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
   const before = drawing ? state.before : undefined;
-  const done = state.step === "done" ? state.run : undefined;
 
   useEffect(() => {
     const sent = sessionStorage.getItem(SENT);
@@ -54,11 +59,6 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
     setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
   }, [loaded]);
-
-  // Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
-  useEffect(() => {
-    if (done && done !== last?.run) router.refresh();
-  }, [done, last?.run, router]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
@@ -70,8 +70,10 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       timer = setTimeout(async () => {
         const next = await look(run, ++looks);
         if (gone) return;
-        if (next) setState(shown(before && !("run" in next) ? before : next, chosen));
-        else again();
+        if (!next) return again();
+        setState(shown(before && !("run" in next) ? before : next, chosen));
+        // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
+        router.refresh();
       }, 2000);
     };
     again();
@@ -79,11 +81,12 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen, before]);
+  }, [run, chosen, before, router]);
 
   async function make(file: File, again = false) {
     setState({ step: "drawing", chosen: true });
     setState(await ask(file, again));
+    router.refresh(); // the start can have used a credit
   }
 
   return (
@@ -101,9 +104,11 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       <button type="button" className={styles.primary} disabled={!photo || drawing || (state.step === "done" && state.chosen)} onClick={() => photo && make(photo)}>
         {drawing ? "Drawing" : "Make my sprite"}
       </button>
+      {credits ? <p>Without a free sprite left, a drawing uses 1 credit. It comes back if the drawing fails.</p> : null}
       <p role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>
+      {state.step === "error" && state.outOfSprites && forSale ? <MoreSprites guest={credits === null} /> : null}
       <div ref={status} tabIndex={-1} aria-live="polite" aria-busy={drawing}>
         {drawing ? <p>{state.chosen ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
         {state.step === "done" ? (
@@ -118,7 +123,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
               Download large copy, 1024 x 1024
             </a>
             <Link href={`/sprite/${state.run}`}>Open this sprite&apos;s page</Link>
-            {FREE_SPRITES > 1 && photo && state.chosen ? (
+            {(FREE_SPRITES > 1 || credits) && photo && state.chosen ? (
               <button
                 type="button"
                 className={styles.secondary}
@@ -127,13 +132,23 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
                   make(photo, true);
                 }}
               >
-                Draw again
+                {credits ? "Draw again for 1 credit" : "Draw again"}
               </button>
             ) : null}
           </section>
         ) : null}
       </div>
     </>
+  );
+}
+
+/** The price, before anybody has to sign in. Paying and signing in both lead back to this page. */
+export function MoreSprites({ guest }: { guest: boolean }) {
+  if (!guest) return <p><BuyPack /></p>; // names the price itself
+  return (
+    <p>
+      {PACK.credits} more sprites cost {PACK.price}. <SignInLink label="Sign in to buy" />
+    </p>
   );
 }
 

@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { ACCESS_COOKIE, browserKey, hasAccess, VISITOR_COOKIE, visitorKey } from "@/lib/access";
+import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
 import { fromElsewhere } from "@/lib/generator";
 import { checkedPhoto } from "@/lib/photo";
@@ -44,10 +45,10 @@ export async function POST(request: Request) {
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
 
   try {
-    // Takes the free sprite and its share of the daily cap before the paid calls, never after (ADR 0003).
-    const instead = await startRun(run, visitor, freeFor, again ? undefined : print);
+    // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
+    const instead = await startRun(run, visitor, freeFor, again ? undefined : print, (await member(request.headers))?.id);
     if (instead === "free-used") return fail(403, instead);
-    if (instead === "too-many") return fail(429, instead);
+    if (instead === "too-many" || instead === "too-many-failed") return fail(429, instead);
     if (instead) return reply(200, instead);
   } catch {
     console.error("sprite failed: no answer from the database");
