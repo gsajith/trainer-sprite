@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
+import { filledIn, hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
@@ -24,7 +24,7 @@ export function Tuner({ start, asked }: { start: RawPicture[]; asked?: string })
 
   if (!chosen) return <p>No raw pictures in the sprite folder yet. Generate one on the Match page.</p>;
   const { kind } = chosen;
-  const settings = byKind[kind];
+  const settings = filledIn(byKind[kind], kind);
   const change = (next: Settings) => setByKind({ ...byKind, [kind]: next });
 
   return (
@@ -226,7 +226,9 @@ function NumberBox({ label, range: [least, , most], value, change }: {
           if (fits) change(next);
         }}
         onBlur={() => setTyped(null)}
+        aria-invalid={typed !== null}
       />
+      {typed === null ? null : `${least} to ${most}`}
     </label>
   );
 }

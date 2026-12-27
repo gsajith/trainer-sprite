@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const picture = typeof body?.picture === "string" && (await findPicture(body.picture));
   if (!picture) return refuse(404, "That picture isn't in the sprite folder any more. Refresh the list.");
   const settings = readSettings(body?.settings, picture.kind);
-  if (!settings) return refuse(400, "One of the numbers is out of range.");
+  if (typeof settings === "string") return refuse(400, settings);
   try {
     return Response.json(await cleaned(picture, settings, request.signal), { headers });
   } catch (error) {

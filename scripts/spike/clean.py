@@ -35,11 +35,12 @@ from scipy import ndimage
 
 from face import CARRIED, find_chin, look, repair
 from folders import outside_repo, refuses_repo
-from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
+from shade import INK, SKIN as SKIN_STEPS, face_skin, keep_lit, ladder, outline, same_material, settle_skin
 from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, read_blocks, reduce, resize, snap, snap_freely, spread, RARITY, SHADES
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
 MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
@@ -265,17 +266,20 @@ def style(rgba, kind, skin=None, settings=None):
         return settle_skin(cells, kind, skin) if settings["skin"] and skin is not None else cells
 
     def lined(cells):
-        return outline(cells, kind, settings["outline"], settings["lit"]) if settings["outline"] or settings["lit"] else cells
+        return outline(cells, kind, settings["darker"], settings["outline"], settings["lit"]) if settings["outline"] or settings["lit"] else cells
 
     shaded = settled(ladder(rgba, kind, skin, face) if settings["ladder"] else rgba)
     if not settings["limit"]:
         return settled(lined(shaded))
-    for colors in range(settings["colors"], 0, -1):  # the outline may bring two colors of its own
+    # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
+    # which are mostly shades of the outline: making room for every one of those costs the hair its color.
+    for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
         # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
         done = settled(lined(settled(fewest_colors(shaded, colors, face))))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
             break
-    return fewest_colors(done, settings["colors"])
+    done = fewest_colors(done, settings["colors"], face)
+    return keep_lit(done, kind, settings["darker"]) if settings["lit"] else done
 
 
 def few_enough(rgba, colors=MANY, at=None):
@@ -555,7 +559,7 @@ def style_test():
         dark = done[..., :3].max(axis=2) <= 45
         assert dark[:, -1].all() and dark[-1].all(), (kind, "no black on the shaded sides")
         assert not dark[head + 2:-1, 0].any() if kind == "trainer" else dark[head + 2:-1, 0].all(), (kind, "left side")
-        assert not dark[0, 1:-1].any(), (kind, "black on top")
+        assert not (done[0, 1:-1, :3] == INK).all(axis=-1).any(), (kind, "black on top")
 
     # A shadow redder than the skin keeps its hue on its step.
     cells = figure("trainer")

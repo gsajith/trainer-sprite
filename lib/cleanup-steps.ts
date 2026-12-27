@@ -68,22 +68,27 @@ export function inWords(settings: Settings, kind: Mode): string {
 export const presetOf = (settings: Settings, kind: Mode) =>
   (Object.keys(PRESETS) as Preset[]).find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
 
-/** What a request sent, when it has a value for every step and every number is in range. */
-export function readSettings(sent: unknown, kind: Mode): Settings | null {
-  if (typeof sent !== "object" || !sent) return null;
-  const given = sent as Record<string, unknown>;
+/** With the Raw preset's value for whatever is missing: a page opened before a step was added doesn't have it. */
+export const filledIn = <T>(settings: Record<string, T>, kind: Mode) => ({ ...presetSettings("raw", kind), ...settings });
+
+const UNKNOWN = "The page and the cleanup don't have the same steps. Reload the page.";
+
+/** What a request sent, or what is wrong with it. */
+export function readSettings(sent: unknown, kind: Mode): Settings | string {
+  if (typeof sent !== "object" || !sent) return UNKNOWN;
+  const given = filledIn(sent as Record<string, unknown>, kind);
   const size = SIZE.options.find(({ name }) => name === given.size)?.name;
-  if (!size || typeof given.inside !== "boolean") return null;
+  if (!size || typeof given.inside !== "boolean") return UNKNOWN;
   const settings: Settings = { size, inside: given.inside };
   for (const { name } of stepsOf(kind)) {
     const on = given[name];
-    if (typeof on !== "boolean") return null;
+    if (typeof on !== "boolean") return UNKNOWN;
     settings[name] = on;
   }
   for (const number of [...SIZE.numbers, ...stepsOf(kind).flatMap(({ numbers = [] }) => numbers)]) {
     const value = given[number.name];
     const [least, , most] = number[kind];
-    if (!Number.isInteger(value) || (value as number) < least || (value as number) > most) return null;
+    if (!Number.isInteger(value) || (value as number) < least || (value as number) > most) return `"${number.label}" takes a whole number from ${least} to ${most}.`;
     settings[number.name] = value as number;
   }
   return settings;

@@ -28,6 +28,7 @@
     { "name": "limit", "label": "Limit the colors", "about": "Drops the closest colors until this many are left, on the console's color steps.", "presets": ["full"],
       "numbers": [{ "name": "colors", "label": "Colors", "trainer": [2, 15, 64], "overworld": [2, 15, 64] }] },
     { "name": "outline", "label": "Black outline", "about": "Paints every pixel on the outer edge black.", "presets": ["full"] },
-    { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "presets": ["full"] }
+    { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. It uses a shade the sprite has, or makes one this much darker. Made shades count toward the color limit. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "presets": ["full"],
+      "numbers": [{ "name": "darker", "label": "Darker by, %", "trainer": [5, 44, 90], "overworld": [5, 51, 90] }] }
   ]
 }

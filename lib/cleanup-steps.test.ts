@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
+import { filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
 
 const step = (name: string) => stepsOf("overworld").find((one) => one.name === name)!;
 
@@ -21,13 +21,22 @@ test("a step waits for the one it needs, and for that one's needs", () => {
   const plain = { ...settings, size: "average" };
   expect(missing(step("face"), plain, "overworld")).toBe("Mirror the grid");
   expect(missing(step("mirror"), plain, "overworld")).toBe("Snap to the drawn grid");
-  expect(inWords(plain, "overworld")).toBe("size=average inside, background, shades, resize fewest=26 most=31, ratio, ladder, skin, limit colors=15, outline, lit");
+  expect(inWords(plain, "overworld")).toBe("size=average inside, background, shades, resize fewest=26 most=31, ratio, ladder, skin, limit colors=15, outline, lit darker=51");
   expect(inWords({ ...presetSettings("raw", "trainer"), size: "nearest", inside: false }, "trainer")).toBe("size=nearest rows=76");
 });
 
 test("a request may send only a switch for every step and numbers in range", () => {
   const light = presetSettings("light", "trainer");
   expect(readSettings({ ...light, "--out": "/" }, "trainer")).toEqual(light);
-  for (const wrong of [null, "light", {}, { ...light, outline: 1 }, { ...light, size: "biggest" }, { ...light, inside: "yes" }, { ...light, rows: 5000 }, { ...light, distance: 0 }, { ...light, most: 81 }, { ...light, colors: 2.5 }, { ...light, colors: "15" }])
-    expect(readSettings(wrong, "trainer")).toBeNull();
+  for (const wrong of [null, "light", { ...light, outline: 1 }, { ...light, size: "biggest" }, { ...light, inside: "yes" }, { ...light, rows: 5000 }, { ...light, distance: 0 }, { ...light, most: 81 }, { ...light, colors: 2.5 }, { ...light, colors: "15" }])
+    expect(readSettings(wrong, "trainer")).toBeTypeOf("string");
+  expect(readSettings({ ...light, most: 81 }, "trainer")).toBe('"Most rows" takes a whole number from 20 to 80.');
+});
+
+test("a page opened before a step was added still gets its sprite", () => {
+  const older = presetSettings("light", "trainer");
+  delete older.lit;
+  delete older.darker;
+  expect(readSettings(older, "trainer")).toEqual(presetSettings("light", "trainer"));
+  expect(filledIn(older, "trainer")).toEqual(presetSettings("light", "trainer"));
 });

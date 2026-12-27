@@ -17,7 +17,7 @@ from PIL import Image
 from clean import STEPS, clean, crop, drifting, overworld_figure, preset, shrink, trainer_figure, usable
 from folders import outside_repo, refuses_repo
 from score import BLACK_SHARE, black_share, matching_pupils, on_ladder, skin_shades
-from shade import INK, edge_sides
+from shade import INK, LIT, beside, edge_sides
 
 EYES = "eyes"  # marked by eye on a sheet, so never here
 
@@ -112,6 +112,13 @@ def self_test():
             lit, _ = run("background", "lit")
             shadow = edges["right"] | edges["bottom"]
             assert kept(lit, shadow) and not kept(lit, edge & ~shadow), (kind, "lit")
+            for steps, most in ((("lit",), 0), (("outline", "lit"), 0), *((("outline", "lit", "limit"), n) for n in (15, 10, 8, 6, 5, 4))):
+                made, _ = run("background", "merge", *steps, distance=40, colors=most or 15)
+                inside, lost = (made[..., 3] > 0) & ~edge, []
+                for y, x in np.argwhere(np.any([edges[side] for side in LIT[kind]], axis=0) & ~shadow):
+                    fill = beside(made, inside, y, x)
+                    lost += [(y, x)] if fill is not None and (made[y, x, :3] == fill).all() else []
+                assert not lost, (kind, steps, most, "a lit edge in the color of its fill", lost)
             if kind == "overworld":
                 mirrored, found = run("background", "mirror")
                 assert found["chin"] and found["eyes"], found
