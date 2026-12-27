@@ -1,0 +1,62 @@
+import { cookies } from "next/headers";
+import { ACCESS_COOKIE, hasAccess, isSetUp, visitorKey } from "@/lib/access";
+import { askJev, PhotoRefused } from "@/lib/jev";
+import { rank, trainers } from "@/lib/match";
+import { MAX_UPLOAD_BYTES, type MatchError, type MatchResult } from "@/lib/match-api";
+import { sprites, take } from "@/lib/match-store";
+
+const PER_VISITOR = { name: "match", most: 20, hours: 1 };
+// The access code is easy to share, so this caps what everyone together can spend.
+const IN_TOTAL = { name: "match", most: 500, hours: 24 };
+
+const fail = (status: number, error: MatchError) => Response.json({ error }, { status });
+
+/** The body is the photo itself. It is held for this request, sent to Jev and dropped: never stored, never logged. */
+export async function POST(request: Request) {
+  if (!isSetUp()) return fail(503, "unavailable");
+  if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
+
+  const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
+  if (!photo) return fail(413, "too-large");
+  const format = pictureFormat(photo);
+  if (!format) return fail(415, "not-a-photo");
+
+  try {
+    // Counted before the paid call, never after (ADR 0003).
+    const allowed = (await take(PER_VISITOR, visitorKey(request.headers))) && (await take(IN_TOTAL));
+    if (!allowed) return fail(429, "too-many");
+
+    const { answers } = await askJev(photo, format);
+    const best = rank(answers, trainers()).slice(0, 3);
+    const pictures = await sprites(best.map(({ id }) => id));
+    const matches: MatchResult[] = best.map(({ id, score, reasons }) => {
+      const png = pictures.get(id);
+      if (!png) throw new Error(`no sprite ${id} in the database`);
+      return { id, score: Math.round(score), reasons, sprite: `data:image/png;base64,${png}` };
+    });
+    return Response.json({ matches }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof PhotoRefused) return fail(422, "not-a-photo");
+    console.error("match failed:", error instanceof Error ? error.message : "unknown error");
+    return fail(502, "failed");
+  }
+}
+
+/** The body, or null as soon as it passes the limit. Content-Length alone can be missing or wrong. */
+async function readUpTo(request: Request, limit: number): Promise<Buffer | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Reads the file's first bytes, because its declared type can say anything. */
+function pictureFormat(file: Buffer): "jpeg" | "png" | null {
+  if (file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "jpeg";
+  if (file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  return null;
+}

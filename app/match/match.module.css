@@ -1,0 +1,165 @@
+.unlock {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 20rem;
+}
+
+.unlock input {
+  font: inherit;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+}
+
+.picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 0.75rem;
+  min-height: 12rem;
+  padding: 1rem;
+  border: 2px dashed GrayText;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+
+.picker:hover {
+  border-color: currentColor;
+}
+
+/* Out of sight, but still there for the keyboard and screen readers. */
+.file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.picker:has(:focus-visible) {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+.picker:has(:disabled) {
+  cursor: default;
+}
+
+.photo {
+  max-width: 100%;
+  max-height: 20rem;
+  border-radius: 0.5rem;
+}
+
+.choose {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.privacy {
+  margin: 0.75rem 0 1.25rem;
+  font-size: 0.875rem;
+}
+
+.primary {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  font: inherit;
+  font-weight: 600;
+  color: Canvas;
+  background: CanvasText;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.primary:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+.primary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.error {
+  color: light-dark(#b3261e, #ffb4ab);
+}
+
+.error:empty {
+  margin: 0;
+}
+
+.matches {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match {
+  min-height: 20rem;
+  padding: 1rem 0.75rem;
+  border-radius: 0.75rem;
+  background: light-dark(#f1f1ee, #242424);
+}
+
+.waiting {
+  animation: wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes wait {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* Every sprite at twice its own size, feet on one line. The widest is 79 pixels. */
+.stage {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  height: 160px;
+}
+
+.stage img {
+  zoom: 2;
+  image-rendering: pixelated;
+}
+
+.score {
+  margin: 1rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 36rem) {
+  .matches {
+    grid-template-columns: 1fr;
+  }
+
+  .match {
+    display: grid;
+    grid-template-columns: 10rem 1fr;
+    gap: 1rem;
+    align-items: center;
+    min-height: 11rem;
+  }
+
+  .score {
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting {
+    animation: none;
+  }
+}
