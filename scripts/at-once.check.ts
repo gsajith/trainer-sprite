@@ -1,0 +1,81 @@
+// What has to hold when 20 requests reach the database at the same moment (ADR 0003): `npm run at-once`.
+// It needs .env.local with the dev database's address, works in a schema of its own there and removes it again.
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { addPack, creditBalance } from "@/lib/credits";
+import { endRun, startRun } from "@/lib/runs";
+import { MOST_SPRITE_COST } from "@/lib/sprite-generator";
+import { CONNECTIONS, scratch } from "./at-once";
+
+const ROUNDS = 5; // one round can pass by luck
+let db: Awaited<ReturnType<typeof scratch>>;
+
+beforeAll(async () => {
+  db = await scratch();
+});
+afterAll(async () => {
+  const { schema, left } = await db.drop();
+  expect(left).not.toContain(schema);
+  if (left.length) console.log(`Schemas of other or stopped runs: ${left.join(", ")}`);
+});
+beforeEach(async () => {
+  process.env.DAILY_BUDGET_USD = "1000";
+  await db.sql("truncate sprite_runs, free_spend, members cascade");
+});
+
+/** Starts a run on every connection and counts those that may draw. */
+const started = async (visitor: (n: number) => string, address: (n: number) => string) =>
+  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n)))).filter((instead) => instead === null).length;
+
+/** What each round gave. */
+async function rounds(play: (round: number) => Promise<number>) {
+  const found: number[] = [];
+  for (let round = 0; round < ROUNDS; round++) found.push(await play(round));
+  return found;
+}
+const all = (count: number) => Array(ROUNDS).fill(count);
+
+test("20 browsers at one address get one free sprite", async () => {
+  expect(await rounds((round) => started((n) => `browser ${round}.${n}`, () => `address ${round}`))).toEqual(all(1));
+});
+
+test("one browser with 20 addresses gets one drawing", async () => {
+  expect(await rounds((round) => started(() => `browser ${round}`, (n) => `address ${round}.${n}`))).toEqual(all(1));
+});
+
+test("a daily cap with room for three lets three start", async () => {
+  process.env.DAILY_BUDGET_USD = String(3.5 * MOST_SPRITE_COST);
+  const found = await rounds(async (round) => {
+    await db.sql("truncate free_spend");
+    return started((n) => `browser ${round}.${n}`, (n) => `address ${round}.${n}`);
+  });
+  expect(found).toEqual(all(3));
+});
+
+test("a run that ends 20 times settles its cost once", async () => {
+  const found = await rounds(async (round) => {
+    await db.sql("truncate free_spend");
+    const run = randomUUID();
+    await startRun(run, `browser ${round}`, `address ${round}`);
+    await db.atOnce(() => endRun(run, { problem: "failed", cost: 0.01 }, ""));
+    return Number((await db.sql("select usd from free_spend"))[0].usd);
+  });
+  expect(found).toEqual(all(0.01));
+});
+
+test("a payment reported 20 times adds its credits once", async () => {
+  await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
+  const found = await rounds(async (round) => {
+    const paid = { id: `cs_${round}`, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } };
+    await db.atOnce(() => addPack(paid as unknown as Parameters<typeof addPack>[0]));
+    return creditBalance("ada");
+  });
+  expect(found).toEqual([10, 20, 30, 40, 50]);
+});
+
+// The proof that the checks above can fail: with one connection, or statements that wait for each other, this one would too.
+test(`without its index, some of the ${CONNECTIONS} browsers at one address get through together`, async () => {
+  await db.sql("drop index sprite_runs_free");
+  const found = await rounds((round) => started((n) => `browser ${round}.${n}`, () => `address ${round}`));
+  expect(Math.max(...found)).toBeGreaterThan(1);
+});
