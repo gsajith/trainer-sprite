@@ -1,45 +1,91 @@
 // One drawing from its start to its sprite or the reason there is none, in Postgres (sprite_runs in db/match.sql).
 import { run as sql } from "./match-store";
 import { SafeError } from "./safe-error";
-import type { SpriteProblem, SpriteRun } from "./sprite-api";
-import type { Made } from "./sprite-generator";
+import { FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
+import { type Made, MOST_SPRITE_COST } from "./sprite-generator";
+
+/** Failed drawings that give an address its free sprite back, per day. Each one can cost money. */
+const GIVE_BACKS = 5;
 
 const RUNNING = "sprite is null and problem is null";
 // The route's maxDuration is 5 minutes, so its server has stopped by then. Only then may the next drawing be paid for.
 const DEAD = `${RUNNING} and started < now() - interval '6 minutes'`;
 const KEPT = "case when sprite is null then interval '1 day' else interval '30 days' end";
-const EXPIRED = `started < now() - ${KEPT}`;
+const LIVE = `visitor is not null and started >= now() - ${KEPT}`;
+// What stays is the id, so that nobody can use it again, and whose free sprite it was.
+const EMPTIED = "problem = 'gone', visitor = null, sprite = null, scaled = null, fingerprint = null";
+// The free sprite goes back with the failure, in one statement on the row that took it, so it can't go back twice.
+const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
+const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
+// The first free sprite an address has left. No row when it has none.
+const FREE_SLOT = `select n from generate_series(1, ${FREE_SPRITES}) n where not exists (select from sprite_runs where free_for = $1 and free_slot = n) order by n limit 1`;
+const DAY = "(started at time zone 'utc')::date";
 
 /** A run's id is a random UUID that the browser made. */
 export const isRunId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 
-/** How many rows went. The daily job calls it, and every start, in case the job fails unseen. */
-export const deleteExpired = async () => (await sql(`delete from sprite_runs where ${EXPIRED} returning id`, [])).length;
+/** The daily cap in dollars. A setting that isn't a number lets no free sprite through. */
+function dailyCap(): number {
+  const usd = Number(process.env.DAILY_BUDGET_USD || 2);
+  return Number.isFinite(usd) ? usd : 0;
+}
+
+/**
+ * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses. Returns how
+ * many runs it emptied. The daily job calls it, and every start, in case the job fails unseen.
+ */
+export async function deleteExpired(): Promise<number> {
+  // What such a drawing cost is unknown, so its reservation stays counted.
+  await sql(`update sprite_runs r set problem = 'failed', ${FREE_SLOT_AFTER_FAILURE} where ${DEAD}`, []);
+  // A day early, because the job runs once a day and the hash has to go within 90.
+  await sql("update sprite_runs set free_for = null, free_slot = null where free_for is not null and started < now() - interval '89 days'", []);
+  return (await sql(`update sprite_runs set ${EMPTIED} where visitor is not null and not (${LIVE}) returning id`, [])).length;
+}
 
 /**
  * Null when the run is new and the caller has to draw it. Else what to show instead: the same run, the sprite saved
- * for this fingerprint, or the run this visitor already has going. Without a fingerprint no saved sprite counts.
+ * for this fingerprint, the run this visitor already has going, or why there can't be a new one. A new run uses a free
+ * sprite of the address `freeFor`. Without a fingerprint no saved sprite counts.
  */
-export async function startRun(id: string, visitor: string, fingerprint?: string): Promise<SpriteRun | null> {
+export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string): Promise<SpriteRun | "free-used" | "too-many" | null> {
   const saved = async () => (fingerprint ? await first("fingerprint = $1 order by started desc", [fingerprint]) : undefined);
   await deleteExpired();
-  await sql(`update sprite_runs set problem = 'failed' where visitor = $1 and ${DEAD}`, [visitor]);
   const repeat = await saved();
   if (repeat) return repeat;
-  // The running drawing can end between the two statements, and then this one may start after all.
-  for (let tries = 0; tries < 3; tries++) {
-    // One statement, and the table takes one running drawing per visitor, so starts at the same moment can't both get here (ADR 0003).
-    const started = await sql("insert into sprite_runs (id, visitor) values ($1, $2) on conflict do nothing returning id", [id, visitor]);
-    if (started.length) {
-      // The same photo's drawing can have ended since the look above. From here on this visitor has no other running.
-      const late = await saved();
-      if (late) await dropRun(id);
-      return late ?? null;
+  // Another start can take the same slot, and the running drawing can end between the statements. Then this one may start after all.
+  for (let tries = 0; tries < 3 + FREE_SPRITES; tries++) {
+    // One statement takes the free sprite and starts the run. The table takes one running drawing per visitor and one run per slot, so starts at the same moment can't both get here (ADR 0003).
+    const [started] = await sql(
+      `insert into sprite_runs (id, visitor, free_for, free_slot) select $2::uuid, $3, $1, n from (${FREE_SLOT}) left_over on conflict do nothing returning id`,
+      [freeFor, id, visitor],
+    );
+    // The same photo's drawing can have ended since the look above. From here on this visitor has no other running.
+    const late = await saved();
+    if (started) {
+      let fits = false;
+      try {
+        fits = !late && (await reserve(id));
+      } finally {
+        if (!fits) await dropRun(id);
+      }
+      return late ?? (fits ? null : "too-many");
     }
-    const found = await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]);
+    const found = late ?? (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
     if (found) return found;
+    if (!(await sql(FREE_SLOT, [freeFor])).length) return "free-used";
   }
-  throw new SafeError("the run could not start"); // another visitor's run has this id
+  throw new SafeError("the run could not start"); // the id was used before, by another visitor or for a sprite that is gone
+}
+
+/** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */
+async function reserve(id: string): Promise<boolean> {
+  const held = await sql(
+    `insert into free_spend as f (day, usd) select ${DAY}, $2::numeric from sprite_runs where id = $1 and $2::numeric <= $3::numeric
+     on conflict (day) do update set usd = f.usd + excluded.usd where f.usd + excluded.usd <= $3::numeric
+     returning day`,
+    [id, MOST_SPRITE_COST, dailyCap()],
+  );
+  return held.length > 0;
 }
 
 /** Whoever knows a run's id may see it: the id can't be guessed. */
@@ -52,7 +98,7 @@ export const newestRun = (visitor: string) => first("visitor = $1 order by start
 export async function findSprite(id: string, visitor = ""): Promise<{ sprite: string; scaled: string; mine: boolean; until: string } | undefined> {
   const [row] = await sql(
     `select encode(sprite, 'base64') as sprite, encode(scaled, 'base64') as scaled, visitor = $2 as mine, to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until
-     from sprite_runs where id = $1 and sprite is not null and not (${EXPIRED})`,
+     from sprite_runs where id = $1 and sprite is not null and ${LIVE}`,
     [id, visitor],
   );
   return row && { sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled), mine: row.mine === true, until: String(row.until) };
@@ -60,20 +106,24 @@ export async function findSprite(id: string, visitor = ""): Promise<{ sprite: st
 
 /** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing. */
 export const deleteOwnSprite = (id: string, visitor: string) =>
-  sql("delete from sprite_runs where id = $1 and visitor = $2 and sprite is not null", [id, visitor]);
+  sql(`update sprite_runs set ${EMPTIED} where id = $1 and visitor = $2 and sprite is not null`, [id, visitor]);
 
-/** Forgets a run that was started but never drawn. */
-export const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id]);
+/** Forgets a run that was started but never drawn, and so gives its free sprite back. */
+const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id]);
 
-/** The fingerprint is kept only beside a sprite, so it always goes with it. */
+/**
+ * Ends the run and settles its reservation to the real cost, in one statement, so a second call changes nothing.
+ * The fingerprint is kept only beside a sprite, so it always goes with it.
+ */
 export async function endRun(id: string, made: Made, fingerprint: string): Promise<void> {
-  if ("problem" in made) {
-    await sql("update sprite_runs set problem = $2, cost = $3 where id = $1", [id, made.problem, made.cost]);
-    return;
-  }
+  const [end, values] =
+    "problem" in made
+      ? [`problem = $4, ${FREE_SLOT_AFTER_FAILURE}`, [made.problem]]
+      : ["problem = null, sprite = decode($4, 'base64'), scaled = decode($5, 'base64'), fingerprint = $6", [made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint]];
   await sql(
-    "update sprite_runs set problem = null, sprite = decode($2, 'base64'), scaled = decode($3, 'base64'), fingerprint = $4, cost = $5 where id = $1",
-    [id, made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint, made.cost],
+    `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started)
+     update free_spend set usd = usd + $2::numeric - $3::numeric from ended where day = ${DAY}`,
+    [id, made.cost, MOST_SPRITE_COST, ...values],
   );
 }
 
@@ -81,7 +131,7 @@ async function first(where: string, values: unknown[]): Promise<SpriteRun | unde
   const [row] = await sql(
     `select id, encode(sprite, 'base64') as sprite, encode(scaled, 'base64') as scaled,
        case when ${DEAD} then 'failed' else problem end as problem
-     from sprite_runs where not (${EXPIRED}) and ${where} limit 1`,
+     from sprite_runs where ${LIVE} and ${where} limit 1`,
     values,
   );
   if (!row) return undefined;

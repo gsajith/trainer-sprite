@@ -11,7 +11,7 @@ import { DeleteSprite } from "./delete-sprite";
 // Said here too, because the rest of the site drops it at launch and these pages never do.
 export const metadata: Metadata = { title: "Trainer sprite", robots: { index: false, follow: false } };
 
-/** One finished sprite. Whoever has its address may see it, and the address can't be guessed. Until issue #11 opens the site, they also need the access code. */
+/** One finished sprite. Whoever has its address may see it, and the address can't be guessed. Until the site opens, they also need the access code. */
 export default async function SpritePage({ params }: { params: Promise<{ run: string }> }) {
   const { run } = await params;
   const jar = await cookies();

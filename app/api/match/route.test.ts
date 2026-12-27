@@ -176,6 +176,11 @@ test("addresses in one IPv6 network share a limit", async () => {
   expect((await send(undefined, "2001:db8:0:2::1")).status).toBe(200);
 });
 
+test("an IPv4 address written as IPv6 is the same visitor", async () => {
+  for (let i = 1; i <= 20; i++) await send(undefined, "203.0.113.9");
+  expect((await send(undefined, "::ffff:203.0.113.9")).status).toBe(429);
+});
+
 test("everyone together has a daily limit", async () => {
   await db.query("insert into match_limits values ('match:everyone', now() - interval '2 hours', 500)");
   expect((await send()).status).toBe(429);

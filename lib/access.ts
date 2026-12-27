@@ -41,7 +41,8 @@ export function visitorKey(headers: Headers): string {
 }
 
 function network(ip: string): string {
-  if (!ip.includes(":") || ip.includes(".")) return ip;
+  if (!ip.includes(":")) return ip;
+  if (ip.includes(".")) return ip.slice(ip.lastIndexOf(":") + 1); // an IPv4 address written as IPv6
   const [head, tail] = ip.split("::").map((part) => part.split(":").filter(Boolean));
   const groups = tail ? [...head, ...Array(8 - head.length - tail.length).fill("0"), ...tail] : head;
   return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");

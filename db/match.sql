@@ -26,15 +26,16 @@ create table if not exists match_limits (
 );
 
 -- One row per drawing, from its start to its sprite or the reason there is none. The id comes from the
--- browser, so a repeated request finds its row (ADR 0003). No photo is ever stored (ADR 0002). The row goes
--- 30 days after it started, and after a day when there is no sprite: lib/runs.ts deletes both.
+-- browser, so a repeated request finds its row (ADR 0003). No photo is ever stored (ADR 0002). 30 days after
+-- the start, or after a day when there is no sprite, lib/runs.ts empties the row. It keeps the id, so that
+-- nobody can use it again, and what the counts below need.
 create table if not exists sprite_runs (
   id uuid primary key,
   visitor text not null, -- a keyed hash of the cookie that tells browsers apart
   kind text not null default 'front', -- the only kind there is (GLOSSARY.md)
   started timestamptz not null default now(),
   cost numeric, -- dollars, once it has ended. A failed drawing can have a cost too
-  problem text, -- why there is no sprite. Neither a problem nor a sprite means it is running
+  problem text, -- why there is no sprite, 'gone' once the row is emptied. Neither a problem nor a sprite means it is running
   sprite bytea,
   scaled bytea,
   fingerprint text -- keyed with a secret (lib/fingerprint.ts), and only ever beside its sprite
@@ -42,3 +43,19 @@ create table if not exists sprite_runs (
 
 -- A visitor has one running drawing at most, so a second start can't pay twice.
 create unique index if not exists sprite_runs_one_running on sprite_runs (visitor) where sprite is null and problem is null;
+
+-- An emptied row forgets its browser too.
+alter table sprite_runs alter column visitor drop not null;
+-- Whose free sprite it is: a keyed hash of the network address. Forgotten within 90 days, and null for a run that isn't free.
+alter table sprite_runs add column if not exists free_for text;
+-- Which of that address's free sprites, from 1. Null once it is given back.
+alter table sprite_runs add column if not exists free_slot smallint;
+
+-- Starts at the same moment can't get the same free sprite.
+create unique index if not exists sprite_runs_free on sprite_runs (free_for, free_slot);
+
+-- What free sprites cost per UTC day, in dollars, with the most that each unfinished one can cost. The daily cap is checked against it.
+create table if not exists free_spend (
+  day date primary key,
+  usd numeric not null
+);

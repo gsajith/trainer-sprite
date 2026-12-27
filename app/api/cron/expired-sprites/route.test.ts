@@ -8,11 +8,11 @@ const db = new PGlite();
 const log = vi.spyOn(console, "log").mockImplementation(() => {});
 const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 const call = (authorization?: string) => GET(new Request("http://site/api/cron/expired-sprites", { headers: authorization ? { authorization } : {} }));
-const left = async () => (await db.query<{ visitor: string }>("select visitor from sprite_runs order by visitor")).rows.map(({ visitor }) => visitor);
+const left = async () => (await db.query<{ visitor: string }>("select visitor from sprite_runs where visitor is not null order by visitor")).rows.map(({ visitor }) => visitor);
 const ALL = ["failed 23 hours", "failed 25 hours", "sprite 29 days", "sprite 31 days"];
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs; ${readFileSync("db/match.sql", "utf8")}`);
+  await db.exec(`drop table if exists sprite_runs, free_spend; ${readFileSync("db/match.sql", "utf8")}`);
   await db.exec(`insert into sprite_runs (id, visitor, started, problem, sprite, fingerprint) values
     (gen_random_uuid(), 'sprite 29 days', now() - interval '29 days', null, 'png', 'print'),
     (gen_random_uuid(), 'sprite 31 days', now() - interval '31 days', null, 'png', 'print'),
@@ -28,6 +28,17 @@ test("the daily job deletes sprites after 30 days and failures after a day", asy
   expect((await call("Bearer the-cron-secret")).status).toBe(200);
   expect(await left()).toEqual(["failed 23 hours", "sprite 29 days"]);
   expect(log.mock.calls).toEqual([["expired sprites: 2 rows deleted"]]);
+});
+
+test("the daily job forgets an address within 90 days and gives back the free sprite of a drawing that never ended", async () => {
+  await db.exec(`delete from sprite_runs; insert into sprite_runs (id, visitor, started, sprite, free_for, free_slot) values
+    (gen_random_uuid(), 'a', now() - interval '88 days', 'png', '88 days', 1),
+    (gen_random_uuid(), 'b', now() - interval '89 days', 'png', '89 days', 1),
+    (gen_random_uuid(), 'c', now() - interval '5 minutes', null, 'still running', 1),
+    (gen_random_uuid(), 'd', now() - interval '7 minutes', null, 'its server died', 1)`);
+  await call("Bearer the-cron-secret");
+  const { rows } = await db.query("select free_for, free_slot from sprite_runs where free_for is not null order by free_for");
+  expect(rows).toEqual([{ free_for: "88 days", free_slot: 1 }, { free_for: "its server died", free_slot: null }, { free_for: "still running", free_slot: 1 }]);
 });
 
 test("anyone without the secret is refused, and everyone while it is unset", async () => {

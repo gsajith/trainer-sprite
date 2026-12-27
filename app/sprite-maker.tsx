@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
-import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
+import { FREE_SPRITES, MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import { PhotoPicker } from "./photo-picker";
 import styles from "./sprite-maker.module.css";
 
@@ -17,7 +17,8 @@ const MESSAGES: Record<SpriteError, string> = {
   unavailable: "Sprites aren't available yet.",
   "too-large": "That photo is too large to send. Choose a smaller one.",
   "not-a-photo": NOT_A_PHOTO,
-  "too-many": "That's the limit for today. Try again tomorrow.",
+  "free-used": "The free sprite on this connection is already used.",
+  "too-many": "Today's free sprites are all used. Try again tomorrow.",
 };
 
 type State =
@@ -117,7 +118,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
               Download large copy, 1024 x 1024
             </a>
             <Link href={`/sprite/${state.run}`}>Open this sprite&apos;s page</Link>
-            {photo && state.chosen ? (
+            {FREE_SPRITES > 1 && photo && state.chosen ? (
               <button
                 type="button"
                 className={styles.secondary}
