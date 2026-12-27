@@ -5,7 +5,7 @@
 """Turn raw model images into true low-resolution sprites.
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
-      writes DIR/*.png and DIR/checks.json, exits 1 if a figure is too short for its canvas
+      writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height is outside its limits
   uv run clean.py --self-test
       checks the steps on synthetic sprites
 
@@ -28,15 +28,13 @@ class Canvas(NamedTuple):
     width: int
     height: int
     feet: int  # lowest figure row
-    fit: tuple[int, int]  # width and height a resized figure must fit in
-    tallest: int  # taller figures are reduced
-    shortest: int | None  # shorter figures fail the check; None means never stretch or check
+    fit: tuple[int, int]  # most columns, and the rows every resized figure aims for
+    limits: tuple[int, int]  # fewest and most rows that pass
 
 
 CANVASES = {
-    "overworld": {"16x32": Canvas(16, 32, 30, (16, 20), 22, None),
-                  "64x64": Canvas(64, 64, 62, (62, 62), 62, 60)},
-    "trainer": {"96x96": Canvas(96, 96, 94, (94, 94), 94, 92)},
+    "trainer": Canvas(80, 80, 77, (78, 76), (68, 79)),
+    "overworld": Canvas(32, 32, 30, (30, 29), (26, 31)),
 }
 
 
@@ -200,18 +198,17 @@ def fit(rgba, canvas):
     """Resize a figure to its canvas. One too small to stretch keeps its drawn size."""
     h, w = rgba.shape[:2]
     max_width, height = canvas.fit
-    if h > canvas.tallest or w > max_width:
+    if h > height or w > max_width:
         return reduce_to(rgba, height, max_width)
     scale = min(height / h, max_width / w)
-    if canvas.shortest is None or height / h > MAX_STRETCH:
+    if height / h > MAX_STRETCH:
         return rgba
     return both_ways(repeat_lines, rgba, round(h * scale) - h, round(w * scale) - w)
 
 
-def fills(rgba, canvas):
-    """The pass rule: tall enough for the canvas, or wider than tall."""
-    h, w = rgba.shape[:2]
-    return canvas.shortest is None or h >= canvas.shortest or w > h
+def right_height(rgba, canvas):
+    fewest, most = canvas.limits
+    return fewest <= len(rgba) <= most
 
 
 def reduce_to(rgba, height, max_width):
@@ -267,21 +264,21 @@ def clean(path, kind, out):
     rgb = np.asarray(Image.open(path).convert("RGB"))
     mask, key, flat, others = key_background(rgb)
     small, cell, score = rebuild(rgb, mask)
-    checks = {
+    canvas = CANVASES[kind]
+    fig = fit(small, canvas)
+    sprite = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
+    rows = np.where(mask.any(axis=1))[0]
+    return path.stem, {
         "raw_colors": len(np.unique(rgb.reshape(-1, 3), axis=0)),
         "key": "#%02X%02X%02X" % tuple(int(v) for v in key),
         "flat_border": round(flat, 3), "extra_regions": others,
         "cell": round(cell, 2), "grid_score": round(score, 2),
+        "raw_height": round(float(rows[-1] - rows[0] + 1) / len(rgb), 4),  # share of the picture
         "native_cells": [small.shape[1], small.shape[0]],
         "touches_edge": bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()),
+        "figure": [fig.shape[1], fig.shape[0]], "scale": round(fig.shape[0] / small.shape[0], 2),
+        "right_height": right_height(fig, canvas), "colors": save_indexed(sprite, out / f"{path.stem}.png"),
     }
-    for name, canvas in CANVASES[kind].items():
-        fig = fit(small, canvas)
-        sprite = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
-        used = save_indexed(sprite, out / f"{path.stem}_{name}.png")
-        checks[name] = {"figure": [fig.shape[1], fig.shape[0]], "colors": used,
-                        "scale": round(fig.shape[0] / small.shape[0], 2), "fills": fills(fig, canvas)}
-    return path.stem, checks
 
 
 def draw(sprite, row_sizes, col_sizes, rng):
@@ -314,29 +311,30 @@ def self_test():
             assert np.abs(small[..., :3].astype(int) - inner).max() < 10
 
     # canvas, drawn height and width, fitted height and width, passes the check
-    trainer, overworld = CANVASES["trainer"]["96x96"], CANVASES["overworld"]["64x64"]
+    trainer, overworld = CANVASES["trainer"], CANVASES["overworld"]
     for canvas, drawn, fitted, passes in [
-        (trainer, (134, 63), (94, 44), True), (trainer, (94, 40), (94, 40), True),
-        (trainer, (76, 34), (94, 42), True), (trainer, (75, 34), (75, 34), False),
-        (trainer, (80, 90), (84, 94), True),
-        (overworld, (71, 41), (62, 36), True), (overworld, (62, 30), (62, 30), True),
-        (overworld, (50, 33), (62, 41), True), (overworld, (49, 33), (49, 33), False),
-        (overworld, (60, 64), (58, 62), True), (overworld, (58, 60), (60, 62), True),
+        (trainer, (134, 63), (76, 36), True), (trainer, (90, 44), (76, 37), True),
+        (trainer, (76, 40), (76, 40), True), (trainer, (62, 34), (76, 42), True),
+        (trainer, (61, 34), (61, 34), False), (trainer, (80, 90), (69, 78), True),
+        (trainer, (80, 95), (66, 78), False),
+        (overworld, (58, 40), (29, 20), True), (overworld, (35, 22), (29, 18), True),
+        (overworld, (29, 18), (29, 18), True), (overworld, (24, 16), (29, 19), True),
+        (overworld, (23, 16), (23, 16), False), (overworld, (30, 40), (22, 30), False),
     ]:
         drawing = np.full((*drawn, 4), 255, np.uint8)
         drawing[..., :3] = palette[rng.integers(0, 4, drawn)]
         fig = fit(drawing, canvas)
         assert fig.shape[:2] == fitted, (drawn, fig.shape)
-        assert fills(fig, canvas) == passes, drawn
+        assert right_height(fig, canvas) == passes, drawn
         placed = place(quantise(fig), canvas.width, canvas.height, canvas.feet)
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
 
     # Stretching repeats plain rows, never a mark one cell tall.
-    face = np.full((50, 30, 4), 255, np.uint8)
+    face = np.full((62, 30, 4), 255, np.uint8)
     face[20, 10:20, :3] = 0
-    assert (fit(face, overworld)[..., 0] == 0).any(axis=1).sum() == 1
+    assert (fit(face, trainer)[..., 0] == 0).any(axis=1).sum() == 1
     print("ok")
 
 
@@ -364,7 +362,6 @@ if __name__ == "__main__":
         for stem, c in results.items():
             print(stem, c["key"], c["cell"], c["grid_score"], c["native_cells"], c["extra_regions"],
                   *("EDGE" for _ in [0] if c["touches_edge"]))
-        short = [f"{stem} {name}: {c[name]['figure'][1]} rows" for stem, c in results.items()
-                 for name in c.keys() & {"64x64", "96x96"} if not c[name]["fills"]]
-        if short:
-            raise SystemExit("\n".join(["Too short for the canvas:", *short]))
+        wrong = [f"{stem}: {c['figure'][1]} rows" for stem, c in results.items() if not c["right_height"]]
+        if wrong:
+            raise SystemExit("\n".join(["Height outside the limits:", *wrong]))

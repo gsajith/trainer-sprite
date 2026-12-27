@@ -1,0 +1,32 @@
+Create one original pixel-art game sprite of the person in image 1, drawn in the style of the sprites in image 2. It will be used as a full-body character sprite on the battle screen of a handheld role-playing game (32-bit handheld, 2001 to 2004).
+
+Image 1 is a photo of the person. Take the person's look and pose from it: hair, face, skin, clothes, what they carry, and how they hold their arms and legs. Do not copy its framing, lighting or background.
+
+Image 2 is an example sheet: six finished sprites side by side, each on its own 80 by 80 pixel canvas. Copy its drawing style, body proportions, outline, shading, level of detail and figure size. Do not copy the clothes, pose, face, hair, props, logo or symbol of any example. Draw one figure, not a sheet.
+
+Canvas and size:
+- Draw on an 80 by 80 pixel canvas, enlarged with no smoothing. Every pixel is a large square block of the same size.
+- The figure is 76 of the 80 pixels tall, from the top of the hair or hat to the soles of the shoes, and centred. The feet are 2 pixels above the bottom edge.
+- The whole body is visible. If the photo cuts off the legs or feet, draw them to suit the outfit.
+
+Background:
+- Fill the whole background, edge to edge, with one flat colour: pure magenta #FF00FF. Use no magenta, pink or purple on the figure.
+
+Keep these traits of the person:
+- Hair: {hair}
+- Headwear: {headwear}
+- Glasses: {glasses}
+- Facial hair: {facial_hair}
+- Skin tone: {skin_tone}
+- Top: {top}
+- Bottoms: {bottoms}
+- Shoes: {shoes}
+- Carried or worn item: {carried_or_worn_item}
+
+View:
+- One person facing the viewer. A slight turn of the body is fine, but both eyes or both lenses of the glasses show, even if the photo shows the face from the side.
+- Flat and two-dimensional, at eye level, with no perspective.
+
+Colour: at most 15 flat colours in the figure, with hard edges between tones.
+
+Leave out: logos, symbols, lettering, text, numbers, watermarks, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, and any second figure. The character is fully clothed and family-friendly.
