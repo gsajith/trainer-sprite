@@ -1,0 +1,47 @@
+# Spend paths
+
+Every way a request from outside can cost money, what bounds it and what it can cost at most. Update this page when a path is added or a bound changes.
+
+## Who we pay
+
+- **The AI gateway** draws the raw image, in `api/draw.py`: a trait list and one picture, about $0.075 together. `AI_GATEWAY_TOKEN` holds the key. Without it the deployed site draws nothing.
+- **TypeSafe's Jev** answers questions about a photo, in `lib/jev.ts`: at most $0.00025 a call.
+- **Resend** sends mail. Its free plan has a daily quota and no cost per message.
+
+All keys are read on the server only.
+
+## What bounds a free sprite
+
+- **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 89 days after the start, and then the address gets another. Deleting a sprite doesn't give it back.
+- **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites.
+- **One running drawing per browser.** A second start gets the first one.
+- **The same photo is free.** The browser that sent it gets its saved sprite back.
+- **Five give-backs a day.** A failed drawing can still cost money, so an address gets its free sprite back five times in 24 hours. After that a failure uses it up.
+- **A drawing whose server died** gives the free sprite back after six minutes. Nobody knows what it cost, so its whole reservation stays counted for that day.
+
+The free sprite and the reservation are each taken in one SQL statement before the first paid call (ADR 0003).
+
+### People who share an address
+
+Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 89 days are over. The page therefore says that the free sprite on this connection is used, not that the visitor used it. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
+
+The other way round, somebody with many addresses gets a free sprite on each. An IPv6 customer often has 256 networks of size /64 or more. Only the daily cap stops that, and whoever does it can use up the day's free sprites for everyone.
+
+## Paths
+
+| Path | Paid calls | Bounds | Most per request |
+| --- | --- | --- | --- |
+| `POST /api/sprite` | Two to Jev, then two to the gateway. No person or several people in the photo ends it after the first | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then everything above | $0.1055 |
+| `POST /api/match` | Two to Jev | The access code, our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
+| `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105 |
+| `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |
+| `POST /api/support-mail` | One email | Resend's signature, once per message, 20 in 24 hours | One email |
+| `POST /api/generate` | One gateway run | Only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
+
+Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
+
+The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
+
+## A limit outside the code
+
+All of this depends on our code and database. The provider account's own spend limit is the backstop (ADR 0003), and the code can't check that it is set. Set it before `AI_GATEWAY_TOKEN` goes on Production.

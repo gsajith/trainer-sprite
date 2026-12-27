@@ -27,7 +27,7 @@ afterEach(() => vi.unstubAllEnvs());
 test("the daily job deletes sprites after 30 days and failures after a day", async () => {
   expect((await call("Bearer the-cron-secret")).status).toBe(200);
   expect(await left()).toEqual(["failed 23 hours", "sprite 29 days"]);
-  expect(log.mock.calls).toEqual([["expired sprites: 2 rows deleted"]]);
+  expect(log.mock.calls).toEqual([["expired sprites: 2 runs emptied"]]);
 });
 
 test("the daily job forgets an address within 90 days and gives back the free sprite of a drawing that never ended", async () => {

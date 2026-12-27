@@ -10,11 +10,11 @@ function fromCron(headers: Headers): boolean {
   return !!secret && timingSafeEqual(digest(headers.get("authorization") ?? ""), digest(`Bearer ${secret}`));
 }
 
-/** The daily job (vercel.json): deletes sprites after 30 days, with their fingerprints, and failed runs after a day. */
+/** The daily job (vercel.json): deletes sprites after 30 days, with their fingerprints, and failed runs after a day. It also forgets addresses within 90 days. */
 export async function GET(request: Request) {
   if (!fromCron(request.headers)) return new Response(null, { status: 401 });
   try {
-    console.log(`expired sprites: ${await deleteExpired()} rows deleted`);
+    console.log(`expired sprites: ${await deleteExpired()} runs emptied`);
     return new Response(null, { status: 200 });
   } catch {
     console.error("expired sprites not deleted: no answer from the database");
