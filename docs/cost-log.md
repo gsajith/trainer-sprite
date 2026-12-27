@@ -130,3 +130,14 @@ One call to TypeSafe's Jev (`jev-1.16.0`) per photo, with six questions about th
 The source sprite was in the top 3 for 5 of 6 photos: places 3, 1, 1, 2, 1 and 10. The rule, set before the run, was 4 of 6. The first and fourth photos each tied with one other sprite. If both ties had gone the other way, 4 would still pass.
 
 A second run the same day, with two more questions (how many people, and any large object) and a higher weight for pose, used 5,212 input tokens per photo: $0.00011 now, $0.00022 from January 1. Places 3, 5, 1, 1, 1 and 3, so 5 of 6 again. The first and fourth photos each tied with one other sprite, and 4 would still pass if both ties had gone the other way. None of ten photos of one person got a sprite of two people.
+
+## 2026-12-27: two ways to pick a reference trainer
+
+Both ask Jev 15 questions about the photo and show it the sprites themselves, enlarged 4 times. A sends all 101 sprites in one call. B uses the answers to choose 15 sprites, then sends those in a second call. The same six photos and four photos of strangers, one run each.
+
+| Version | Cost per photo now | From 2027-01-01 | Input tokens | Seconds | Source sprite first |
+| --- | --- | --- | --- | --- | --- |
+| A, pick from all | $0.00061 | $0.00121 | 28,798 to 29,218 | 0.3 to 0.5 | 6 of 6 |
+| B, shortlist, then pick | $0.00022 | $0.00045 | 10,449 to 11,371 | 0.3 to 0.6 | 6 of 6 |
+
+The rule, set before the run, was first on 5 of 6. Asking the same 15 questions about all 101 sprites cost $0.0046, once.

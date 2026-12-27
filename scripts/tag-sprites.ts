@@ -1,5 +1,5 @@
 // Asks Jev the trait questions about every reference sprite and writes lib/sprite-traits.json. Run it
-// again when lib/questions.ts changes. It costs about a cent.
+// again when lib/questions.ts changes. It costs about half a cent.
 //
 //   vercel env run -e development -- node scripts/tag-sprites.ts
 import { readFileSync, writeFileSync } from "node:fs";

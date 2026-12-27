@@ -23,6 +23,8 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 vercel env run -e development -- npm run dev
 ```
 
+It runs two matchers side by side until one is chosen. Both compare Jev's answers about the photo with its answers about each sprite in `lib/sprite-traits.json`. After changing `lib/questions.ts`, write that file again with `vercel env run -e development -- node scripts/tag-sprites.ts`, which costs about half a cent.
+
 The reference sprites aren't ours to publish, so they live in the database and never in this repo. Load them once per database, from the examples folder that holds `trainer-all/`:
 
 ```sh
@@ -51,7 +53,7 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The Match tab, `npm run migrate` and `scripts/load-reference-sprites.py`. Development and Preview point at the Neon branch `dev`. |
+| `DATABASE_URL` | The Match tab, `npm run migrate`, `scripts/load-reference-sprites.py` and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
 | `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py`, passed on the command line. Each run spends money. |
