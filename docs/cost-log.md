@@ -105,6 +105,19 @@ The catalog lists MAI-Image and Grok as text only, but both take the photo and t
 
 "Passed" is the same rule per sprite type as above. Most misses are the drawn grid: only 2 of the 48 images have the right number of rows.
 
+## 2026-12-27: the mannequin as a third input picture
+
+The same photos, tries and pair sheets as the sections above, with a grey mannequin picture added and one paragraph about it in the prompts. Total spend: $1.90 for 32 images.
+
+| Model | Type | Cost per image, without and with | Passed, without and with | Cost per passing sprite, with | Median seconds, with |
+| --- | --- | --- | --- | --- | --- |
+| `openai/gpt-image-2.6-sunburst`, medium quality | trainer | $0.0655, $0.0741 | 5 of 8, 4 of 8 | $0.148 | 17.1 |
+| `bytedance/seedream-5.5` | trainer | $0.0360, $0.0440 | 1 of 8, 0 of 8 | none passed | 29.2 |
+| `openai/gpt-image-2.6-sunburst`, medium quality | overworld | $0.0666, $0.0752 | 1 of 8, 5 of 8 | $0.120 | 17.2 |
+| `bytedance/seedream-5.5` | overworld | $0.0360, $0.0440 | 1 of 8, 6 of 8 | $0.059 | 29.9 |
+
+"Passed" is the same rule per sprite type as above. Both columns were cleaned with the cleanup of commit `ae742f6`, which repairs pupils, so the counts without the mannequin can differ from the sections above.
+
 ## 2026-12-27: matching a photo to a reference trainer
 
 One call to TypeSafe's Jev (`jev-1.16.0`) per photo, with six questions about the person. Six photos of 1024x1536, each made from a known reference sprite. Costs are the input tokens Jev reported times its listed price. Output tokens are free.
