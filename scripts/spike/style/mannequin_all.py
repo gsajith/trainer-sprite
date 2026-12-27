@@ -15,8 +15,8 @@ picks in mannequins.json keep their hand-drawn lines. Things that float free of 
 source's height is its height without them. Hand marks and the rules for the two marks made by eye
 are in mannequin_all.json. The output derives from the reference sprites, so it never goes in the repo.
 
-Build, by rule. The waist is the narrowest row between a quarter and a half of the way from chin to
-feet, taking the widest unbroken run of each row.
+Build, by rule. The waist is the narrowest row between a quarter and three eighths of the way from
+chin to feet, above where the legs part, taking the widest unbroken run of each row.
   child     drawn upright and under 60 rows tall
   slim      waist nearer the slim pick of mannequins.json than the average one
   broad     waist nearer the broad pick than the average one
@@ -80,7 +80,7 @@ def plain(sprite, chin, pick):
 
 def waist(figure, chin):
     solid, below = figure[..., 3] > 0, len(figure) - chin - 1
-    rows = range(chin + 1 + below // 4, chin + 1 + below // 2)
+    rows = range(chin + 1 + below // 4, chin + 1 + 3 * below // 8)
     return min(max(b - a for a, b in runs(solid[y])) for y in rows)
 
 
@@ -177,10 +177,12 @@ def self_test():
         assert word in " ".join(problems(person, bad)), word
     assert "canvas" in " ".join(problems(person, canvas[:-1]))
 
-    # Hands hang beside the body with a gap, so the waist is the body alone.
+    # Hands hang beside the body with a gap, so the waist is the body alone. The legs part above the
+    # middle, and one leg is not the waist.
     block = np.zeros((70, 40, 4), np.uint8)
     block[:20, 10:30] = block[20:, 12:28] = SKIN
     block[25:60, 2:8] = SKIN
+    block[41:, 19:21] = 0
     assert waist(block, 19) == 16
     anchors = (10, 14, 20)
     assert [build_of(70, w, True, anchors) for w in (11, 12, 17, 18)] == ["slim", "average", "average", "broad"]
