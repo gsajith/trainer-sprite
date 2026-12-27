@@ -25,8 +25,8 @@ const modes = Object.entries(MODES) as [Mode, string][];
 const ways = Object.entries(WAYS) as [Way, (typeof WAYS)[Way]][];
 const models = Object.entries(MODELS) as [Model, string][];
 
-/** What one model has to show for the last click. */
-type Side = { model: AnyModel } & (
+/** What one model has to show for the last click, and the way that was chosen then. */
+type Side = { model: AnyModel; way: Way } & (
   | { state: "waiting" | "drawing" }
   | { state: "failed"; error: string }
   | { state: "busy"; error: string; tries: number; force: boolean }
@@ -53,28 +53,29 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
   const show = (side: Side) => setSides((all) => all.map((old) => (old.model === side.model ? side : old)));
 
   async function draw(by: AnyModel, force: boolean, tries = 0) {
-    show({ model: by, state: "drawing" });
+    const side = { model: by, way };
+    show({ ...side, state: "drawing" });
     const asked = new URLSearchParams({ mode, model: by, mannequin, way, ...(force && { force: "1" }) });
     try {
       const response = await fetch(`/api/generate?${asked}`, { method: "POST", body: photo });
       const reply = (await response.json()) as GenerateReply;
       if ("error" in reply) {
         const error = reply.cost ? `${reply.error} It cost ${dollars(reply.cost)}.` : reply.error;
-        show(reply.busy && tries < RETRY.most ? { model: by, state: "busy", error, tries, force } : { model: by, state: "failed", error });
+        show(reply.busy && tries < RETRY.most ? { ...side, state: "busy", error, tries, force } : { ...side, state: "failed", error });
         setNow((old) => ({ ...old, spentToday: reply.spentToday ?? old.spentToday }));
       } else {
         const { result, cached, spentToday, expected } = reply;
-        show({ model: by, state: "done", result, cached });
+        show({ ...side, state: "done", result, cached });
         setNow((old) => ({ earlier: cached ? old.earlier : [result, ...old.earlier], spentToday, expected }));
       }
     } catch {
-      show({ model: by, state: "failed", error: "No answer from the dev server. A picture that was on its way is saved with the earlier results." });
+      show({ ...side, state: "failed", error: "No answer from the dev server. A picture that was on its way is saved with the earlier results." });
     }
   }
 
   async function generate(force: boolean) {
     const models: AnyModel[] = mode === "trainer" ? [model, LOCAL] : [model];
-    setSides(models.map((each) => ({ model: each, state: "waiting" })));
+    setSides(models.map((each) => ({ model: each, way, state: "waiting" })));
     // One after the other: the local model uses the trait list that the hosted run saves.
     for (const each of models) await draw(each, force);
   }
@@ -156,12 +157,12 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                 ) : null}
                 {side.state === "done" ? (
                   <Pair {...side} />
-                ) : side.state === "busy" ? (
+                ) : side.state === "busy" && side.way === way ? (
                   <Busy key={side.tries} error={side.error} disabled={busy} again={() => draw(side.model, side.force, side.tries + 1)} />
                 ) : (
                   <Progress side={side} />
                 )}
-                {side.model === LOCAL && side.state === "done" && side.result.way !== way ? (
+                {side.model === LOCAL && side.way !== way ? (
                   <button type="button" className={styles.secondary} disabled={busy} onClick={() => draw(LOCAL, false)}>
                     Draw way {way}, free
                   </button>
@@ -214,7 +215,7 @@ function Busy({ error, disabled, again }: { error: string; disabled: boolean; ag
 }
 
 function Progress({ side }: { side: Side }) {
-  if (side.state === "failed") return <p role="alert" className={styles.error}>{side.error}</p>;
+  if (side.state === "failed" || side.state === "busy") return <p role="alert" className={styles.error}>{side.error}</p>;
   if (side.state === "waiting") return <p>Starts when the hosted model is done.</p>;
   return (
     <p className={`${styles.pending} ${styles.waiting}`}>
