@@ -24,7 +24,6 @@ const EMPTIED = "problem = 'gone', visitor = null, sprite = null, scaled = null,
 const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
 const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
 const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, credit_slot = null`;
-const FAILED_TOO_OFTEN = `(select count(*) from sprite_runs join credit_purchases on checkout_session = credit_from where member_id = $1 and credit_slot is null and started > now() - interval '1 day') >= ${PAID_FAILURES}`;
 
 /** What a drawing can use up: the columns that hold it, and a query for one that $1 has left. No row when there is none. */
 type Source = { columns: string; left: string };
@@ -35,7 +34,7 @@ const FREE: Source = {
 // From the oldest pack. Any of its credits, so that starts at the same moment seldom pick the same one and have to try again.
 const credit = (): Source => ({
   columns: "credit_from, credit_slot",
-  left: `select pack, n from (${unspentCredits()}) unspent where not ${FAILED_TOO_OFTEN} order by bought, random() limit 1`,
+  left: `select pack, n from (${unspentCredits()}) unspent order by bought, random() limit 1`,
 });
 const DAY = "(started at time zone 'utc')::date";
 
@@ -102,10 +101,9 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
   const free = await start(FREE, freeFor, () => reserve(id));
   if (free === null || typeof free === "object") return free;
   if (member) {
-    const paid = await start(credit(), member, async () => true); // paid for already, so the daily cap doesn't count it
-    if (paid === null || typeof paid === "object") return paid;
-    const [{ wait }] = await sql(`select ${FAILED_TOO_OFTEN} as wait`, [member]);
-    if (wait) return "too-many-failed";
+    const paid = await start(credit(), member, () => mayFail(member)); // paid for already, so the daily cap doesn't count it
+    if (paid === "too-many") return "too-many-failed";
+    if (paid !== "none-left") return paid;
   }
   return free === "none-left" ? "free-used" : free;
 }
@@ -119,6 +117,16 @@ async function reserve(id: string): Promise<boolean> {
     [id, MOST_SPRITE_COST, dailyCap()],
   );
   return held.length > 0;
+}
+
+/** Whether this member's failed drawings of the last 24 hours stay within the limit even if all that run now fail. Asked once the new run is saved, so that starts at the same moment count each other. */
+async function mayFail(member: string): Promise<boolean> {
+  const [{ count }] = await sql(
+    `select count(*) from sprite_runs join credit_purchases on checkout_session = credit_from
+     where member_id = $1 and (credit_slot is null or ${RUNNING}) and started > now() - interval '1 day'`,
+    [member],
+  );
+  return Number(count) <= PAID_FAILURES;
 }
 
 /** Whoever knows a run's id may see it: the id can't be guessed. */

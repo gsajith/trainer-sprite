@@ -541,6 +541,16 @@ test("after ten failed paid drawings in a day a member waits and keeps the credi
   expect((await paidStart()).status).toBe(202);
 });
 
+test("a burst of paid drawings can't fail more than ten times either", async () => {
+  await buyer(15);
+  const statuses = [];
+  for (let i = 0; i < 12; i++) statuses.push((newBrowser(), await paidStart()).status);
+  expect(statuses).toEqual([...Array(10).fill(202), 429, 429]);
+  expect(await creditBalance("ada")).toBe(5);
+  await drawAll(); // all of them work out, so there is room again
+  expect((newBrowser(), await paidStart()).status).toBe(202);
+});
+
 test("a paid start that the database fails uses no credit", async () => {
   await buyer(1);
   let started = false;
