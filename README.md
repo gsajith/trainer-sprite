@@ -23,7 +23,7 @@ Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and 
 
 A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`), and all free sprites together cost at most `DAILY_BUDGET_USD` per UTC day. `docs/spend-paths.md` lists every way a request can cost money and what bounds it. On the dev server each browser counts as an address of its own, so a private window can try again.
 
-A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
+A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
 `api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
 
@@ -147,7 +147,7 @@ The site needs the first three for the Match tab and all of the first five for t
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`. At least 32 random characters. A new value makes the site forget which photos it has drawn, and nothing else. |
-| `CRON_SECRET` | The daily job that deletes expired sprites. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
+| `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |

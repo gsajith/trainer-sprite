@@ -12,7 +12,7 @@ create table if not exists members (
   "updatedAt" timestamptz not null default now()
 );
 
--- One row per signed-in browser. A new sign-in deletes the browser's old row and all expired ones.
+-- One row per signed-in browser. A new sign-in deletes the browser's old row and all expired ones. The daily job deletes expired ones too.
 create table if not exists sessions (
   id text primary key,
   "expiresAt" timestamptz not null,
@@ -44,7 +44,7 @@ create table if not exists accounts (
 create index if not exists "accounts_userId_idx" on accounts ("userId");
 
 -- Emailed links that weren't used yet, by a hash of their token, and Google sign-ins on their way.
--- Better Auth deletes the expired ones when somebody opens a link.
+-- Better Auth deletes the expired ones when somebody opens a link, and the daily job does too.
 create table if not exists verifications (
   id text primary key,
   identifier text not null,

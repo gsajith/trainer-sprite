@@ -4,6 +4,7 @@ import { getMigrations } from "better-auth/db/migration";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET, POST } from "@/app/api/auth/[...all]/route";
+import { GET as dailyJob } from "@/app/api/cron/expired-sprites/route";
 import { POST as makeSprite } from "@/app/api/sprite/route";
 import { openLink } from "@/app/sign-in/link/actions";
 import LinkPage from "@/app/sign-in/link/page";
@@ -165,6 +166,22 @@ test("a link stops working after 5 minutes", async () => {
   expect(await goneTo(look(link))).toMatch("/sign-in?error=link");
   expect(await click(link)).toMatch("/sign-in?error=link");
   expect(await rows("sessions")).toEqual([]);
+});
+
+test("the daily job deletes expired sessions and verifications, and signs nobody out before their time", async () => {
+  const cookie = cookiesOf(await signIn(await emailedLink()));
+  await signIn(await emailedLink("another@example.com"));
+  await db.query(`update sessions set "expiresAt" = now() - interval '1 second' where "userId" = (select id from members where email = 'another@example.com')`);
+  await ask("late@example.com");
+  await db.query(`update verifications set "expiresAt" = now() - interval '1 second'`);
+  const link = await emailedLink("bob@example.com");
+
+  vi.stubEnv("CRON_SECRET", "the-cron-secret");
+  expect((await dailyJob(new Request(SITE, { headers: { authorization: "Bearer the-cron-secret" } }))).status).toBe(200);
+  expect((await db.query("select email from sessions join members on members.id = \"userId\"")).rows).toEqual([{ email: ADA }]);
+  expect(await memberEmail(new Headers({ cookie }))).toBe(ADA);
+  expect((await rows("verifications")).map(({ value }) => JSON.parse(String(value)).email)).toEqual(["bob@example.com"]);
+  expect(await click(link)).toBe("/match?a=1");
 });
 
 test("signing out ends the session, not only the cookie", async () => {

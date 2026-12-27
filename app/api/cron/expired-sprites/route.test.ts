@@ -12,7 +12,7 @@ const left = async () => (await db.query<{ visitor: string }>("select visitor fr
 const ALL = ["failed 23 hours", "failed 25 hours", "sprite 29 days", "sprite 31 days"];
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs, free_spend, match_limits; ${readFileSync("db/match.sql", "utf8")}`);
+  await db.exec(`drop table if exists sprite_runs, free_spend, match_limits; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
   await db.exec(`insert into sprite_runs (id, visitor, started, problem, sprite, fingerprint) values
     (gen_random_uuid(), 'sprite 29 days', now() - interval '29 days', null, 'png', 'print'),
     (gen_random_uuid(), 'sprite 31 days', now() - interval '31 days', null, 'png', 'print'),
@@ -61,7 +61,7 @@ test("a database that doesn't answer fails the job, so Vercel's log shows it", a
     throw new Error("a secret address");
   });
   expect((await call("Bearer the-cron-secret")).status).toBe(500);
-  expect(consoleError.mock.calls).toEqual([["expired sprites not deleted: no answer from the database"]]);
+  expect(consoleError.mock.calls).toEqual([["daily job failed: no answer from the database"]]);
 });
 
 test("Vercel calls this route once a day", () => {
