@@ -36,6 +36,7 @@ The site reads none yet. A change that starts reading one adds its name here, ne
 
 | Name | Used by |
 | --- | --- |
+| `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py`, passed on the command line. Each run spends money. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
 

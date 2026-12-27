@@ -1,0 +1,33 @@
+Create one original pixel-art game sprite of the person in image 1. It will be used as the small walking map character in a top-down handheld role-playing game from the Game Boy Advance era (32-bit handheld, 2001 to 2004).
+
+Image 1 is the subject reference. Take the person's appearance from it. Do not copy its pose, framing, lighting or background.
+
+Keep these traits of the person:
+- Hair: {hair}
+- Headwear: {headwear}
+- Glasses: {glasses}
+- Facial hair: {facial_hair}
+- Skin tone: {skin_tone}
+- Top: {top}
+- Bottoms: {bottoms}
+- Shoes: {shoes}
+- Carried or worn item: {carried_or_worn_item}
+
+Draw everything in this sprite style:
+- A tiny low-resolution game sprite, as if drawn on a 16 by 32 pixel canvas and enlarged with no smoothing. Very large, chunky, square pixels of one even size. Very little detail.
+- Chibi proportions: about two heads tall. The head is almost as wide as the body. Short body, stubby arms, short legs, each foot a small block.
+- Minimal face: each eye is one small dark vertical mark. No mouth, no nose, no eyebrows.
+- At most 12 flat colours, bright and saturated. Skin, hair and each garment use two or three tones each.
+- Flat cel shading with hard edges between tones, light from the upper left.
+- A thin one-pixel outline around the whole figure, in a dark shade of the colour it borders. Pure black only for the eyes.
+- Clothing as plain colour blocks. Leave out logos, lettering, patterns and jewellery.
+
+View and pose:
+- One figure standing still, facing the viewer, arms at the sides, feet slightly apart.
+- Seen from slightly above, as in a top-down map view: the top of the hair or hat shows as a broad cap above the face. The body stays upright and is not tilted or foreshortened.
+- The whole body is visible from the top of the hair to the soles of the shoes, centred, filling about 80% of the image height, with empty margin on all four sides.
+
+Background:
+- Fill the whole background, edge to edge, with one flat colour: pure magenta #FF00FF. Use no magenta, pink or purple on the figure.
+
+Leave out: text, numbers, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, and any second figure or extra pose. The character is fully clothed and family-friendly.

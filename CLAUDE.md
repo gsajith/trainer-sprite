@@ -1,3 +1,7 @@
+## Dev server
+
+Each worktree runs its own dev server and writes its address to `.dev-url`. If that address answers, use it instead of starting a second server.
+
 ## Agent skills
 
 ### Issue tracker
