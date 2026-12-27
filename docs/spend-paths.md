@@ -21,7 +21,20 @@ All keys are read on the server only.
 
 The free sprite and the reservation are each taken in one SQL statement before the first paid call (ADR 0003).
 
-### People who share an address
+## What bounds a paid sprite
+
+A member's drawing uses a credit when there is no free sprite for it: the address has used its own, or the daily cap is reached.
+
+- **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
+- **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
+- **Ten failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member can have ten failed or running drawings in 24 hours. The next start is refused until one finishes well or a day has passed, and the credits stay. That is at most $1.06 a day for a member whose drawings all fail.
+- **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
+
+### Set the live Stripe key before `AI_GATEWAY_TOKEN`
+
+Credits count only while the server's Stripe key is of the kind that sold them. What a test card bought works with the sandbox key and is worth nothing from the moment the live key is set. With `AI_GATEWAY_TOKEN` and the sandbox key together on Production, anybody with the access code could pay for real drawings with a test card. So the live key goes first.
+
+## People who share an address
 
 Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The page therefore says that the free sprite on this connection is used, not that the visitor used it. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
 
@@ -31,7 +44,8 @@ The other way round, somebody with many addresses gets a free sprite on each. An
 
 | Path | Paid calls | Bounds | Most per request |
 | --- | --- | --- | --- |
-| `POST /api/sprite` | Two to Jev, then two to the gateway. No person or several people in the photo ends it after the first | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then everything above | $0.1055 |
+| `POST /api/sprite`, free | Two to Jev, then two to the gateway. No person or several people in the photo ends it after the first | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds a free sprite | $0.1055 |
+| `POST /api/sprite`, paid | The same | The same checks and a signed-in member, then what bounds a paid sprite | $0.1055 |
 | `POST /api/match` | Two to Jev | The access code, our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
 | `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105 |
 | `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |
@@ -41,7 +55,7 @@ The other way round, somebody with many addresses gets a free sprite on each. An
 
 Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
 
-Buying credits calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale.
+Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale.
 
 The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
 

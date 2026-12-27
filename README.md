@@ -17,7 +17,7 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the address's free sprite and its share of the daily cap, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the address's free sprite and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
 
 Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
 
@@ -100,7 +100,7 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Sign-in
 
-A guest signs in with a link sent to their email or with Google, and becomes a member. Only buying credits needs it, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+A guest signs in with a link sent to their email or with Google, and becomes a member. Only credits need it, and it gives no extra free sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
 
 The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
 
@@ -112,7 +112,9 @@ Google accepts the site's own address and `http://localhost:3000` only, so to tr
 
 ## Credits
 
-A member buys a pack of credits from the header and sees the balance there. Nothing uses credits yet: that is [issue #16](https://github.com/gsajith/trainer-sprite/issues/16). `lib/credits.ts` does the work, with its tables in `db/credits.sql`.
+A member buys a pack of credits from the header and sees the balance there. A drawing uses one when there is no free sprite for it, and "Draw again" always asks for a new drawing. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
+
+A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
 
 The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address, their id here and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
 
@@ -121,12 +123,12 @@ To change the price, make a new price in Stripe, set `STRIPE_PRICE_ID` to it and
 To buy a pack locally, let the [Stripe command line](https://docs.stripe.com/stripe-cli) pass the webhooks on. It needs the sandbox's key, and prints the signing secret to start the server with:
 
 ```sh
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded --forward-to "$(cat .dev-url)/api/stripe/webhook"
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,charge.refunded,charge.dispute.closed --forward-to "$(cat .dev-url)/api/stripe/webhook"
 ```
 
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
-To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those two events, set the three `STRIPE_` settings on the Vercel project and redeploy.
+To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -152,7 +154,7 @@ GitHub runs all four on every pull request that isn't a draft, then starts the b
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table, column or index in `db/match.sql`, `db/auth.sql` and `db/credits.sql`.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
 
 ## Environment variables
 
@@ -175,7 +177,7 @@ The site needs the first three for the Match tab and all of the first five for t
 | `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
-| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up. The button to buy credits shows only with this and the next two. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this and the next two. |
 | `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
