@@ -109,16 +109,18 @@ let made: ReturnType<typeof create> | undefined;
 /** Made on first use, so a build needs no settings. */
 export const auth = () => (made ??= create());
 
-/** The signed-in member's email, or null for a guest. Without an answer from the database everybody is a guest. */
-export async function memberEmail(headers: Headers): Promise<string | null> {
+/** The signed-in member, or null for a guest. Without an answer from the database everybody is a guest. */
+export async function member(headers: Headers): Promise<{ id: string; email: string } | null> {
   if (!canSignIn()) return null;
   try {
-    return (await auth().api.getSession({ headers }))?.user.email ?? null;
+    return (await auth().api.getSession({ headers }))?.user ?? null;
   } catch {
     console.error("sign-in: no answer from the database");
     return null;
   }
 }
+
+export const memberEmail = async (headers: Headers) => (await member(headers))?.email ?? null;
 
 /** The address an emailed link signs in, or null once it was used or has expired. Doesn't use it up. */
 export async function linkEmail(token: string): Promise<string | null> {
