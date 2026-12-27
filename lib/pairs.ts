@@ -3,7 +3,10 @@ import path from "node:path";
 import { HERE } from "./generator";
 
 /** One person in the row: their photo and the sprite made from it, as addresses. */
-export type Pair = { photo: string; sprite: string };
+export type Pair = { photo: string; sprite: string; scale?: number };
+
+/** Every sprite fills its canvas, so a crouching person would stand as tall as the others. */
+const SCALES: Record<string, number> = { "04-crouch": 0.7 };
 
 /** Undefined in production. PAIRS_FOLDER lies outside this repo: whose photos may be public isn't decided yet. */
 const pairsFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.PAIRS_FOLDER || undefined);
@@ -20,7 +23,7 @@ export async function examplePairs(): Promise<{ pairs: Pair[]; you: Pair }> {
   return { pairs: names.map(pair), you: pair("you") };
 }
 
-const pair = (name: string): Pair => ({ photo: `/screens/pictures/${name}/photo.jpg`, sprite: `/screens/pictures/${name}/sprite.png` });
+const pair = (name: string): Pair => ({ photo: `/screens/pictures/${name}/photo.jpg`, sprite: `/screens/pictures/${name}/sprite.png`, scale: SCALES[name] });
 
 /** The file behind an address above, or null when it is not one of them. */
 export const pairFile = (parts: string[]) =>

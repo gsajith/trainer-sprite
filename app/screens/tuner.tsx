@@ -10,7 +10,7 @@ import { type Action, GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the font until branding picks one. */
-const VIEW = { style: "pixel" as "pixel" | "plain", pixelFont: "Jersey 20", pixelColors: "new" as PaletteName, privacy: "short" as "short" | "full", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
+const VIEW = { style: "pixel" as "pixel" | "plain", pixelFont: "Pixelify", pixelColors: "new" as PaletteName, privacy: "short" as "short" | "full", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = Exclude<keyof Values, "colors">;
@@ -89,7 +89,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     rows: [
       { key: "pixelColors", only: "pixel", name: "Colors", options: { new: "new", first: "first" } },
       { key: "font", only: "plain", name: "Font", options: { Bricolage: "Bricolage", Figtree: "Figtree", System: "System" } },
-      { key: "pixelFont", only: "pixel", name: "Font", options: { "Jersey 20": "Jersey 20", Pixelify: "Pixelify", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
+      { key: "pixelFont", only: "pixel", name: "Font", options: { Pixelify: "Pixelify", "Jersey 20": "Jersey 20", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
       { key: "title", name: "Headline, phone", min: 24, max: 64, unit: "px" },
       { key: "titleWide", name: "Headline, desktop", min: 32, max: 120, unit: "px" },
       { key: "privacy", name: "Photo text", options: { short: "short", full: "full" } },

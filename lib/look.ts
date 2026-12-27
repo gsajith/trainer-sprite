@@ -70,7 +70,7 @@ export const LOOK = {
   away: 24,
   awayWide: 72,
   headline: "up" as "up" | "gone",
-  fade: 75,
+  fade: 0,
   primary: "download" as "download" | "another",
   /** Pixel look at night: the stars in percent of the first version, which had too many and too bright ones. */
   stars: 33,

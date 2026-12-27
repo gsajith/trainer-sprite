@@ -112,8 +112,8 @@ function People({ people, from, look, pixel }: { people: Pair[]; from: number; l
   const edge = pixel && (pixel.night ? pixel.colors.text : pixel.colors.cloud);
   return (
     <div className={css("people")} data-left={from < 0} aria-hidden="true">
-      {people.map(({ photo, sprite }, i) => (
-        <div key={photo} className={css("pair")} style={{ "--turn": from + i } as CSSProperties}>
+      {people.map(({ photo, sprite, scale }, i) => (
+        <div key={photo} className={css("pair")} style={{ "--turn": from + i, "--scale": scale } as CSSProperties}>
           <Photo src={photo} alt="" pixel={pixel} />
           <span className={css("sprite")}>
             <Edge sprite={sprite} look={look} color={edge} />

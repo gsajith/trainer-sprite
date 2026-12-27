@@ -229,6 +229,9 @@
 }
 
 .sprite > * {
+  /* A scaled sprite's pixels end on the screen's own, or on halves of a pixel where the screen has only whole ones. */
+  --art: round(var(--whole) * var(--scale, 1) * 1px, 1px / max(var(--dots, 2), 2));
+  --sprite: calc(var(--art) * 80);
   position: absolute;
   bottom: 0;
   left: 50%;
