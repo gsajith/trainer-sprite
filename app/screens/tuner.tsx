@@ -77,6 +77,10 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
+    name: "Night",
+    rows: [{ key: "twinkle", only: "pixel", name: "Stars twinkling, up to", min: 0, max: 50 }],
+  },
+  {
     name: "Colors, type and words",
     rows: [
       { key: "pixelColors", only: "pixel", name: "Colors", options: { new: "new", first: "first" } },
@@ -277,7 +281,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
               <Choice name="Look" value={values.style} options={{ pixel: "pixel", plain: "plain" }} onChange={(style) => change({ style } as Partial<Values>)} />
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
-              {SECTIONS.map((section) => (
+              {SECTIONS.filter(({ rows }) => rows.some(({ only }) => !only || only === values.style)).map((section) => (
                 <details key={section.name} open={section.name === "Photo and sprite"}>
                   <summary>{section.name}</summary>
                   {section.rows.filter(({ only }) => !only || only === values.style).map((row) => {

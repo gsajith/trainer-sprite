@@ -7,32 +7,49 @@ import styles from "./pixel.module.css";
 /** Rows above the feet and below them. The page's own color goes on above, and nothing shows below. */
 const [UP, DOWN] = [420, 640];
 
+/** Everything that moves here does so on one slow beat, in milliseconds. */
+const BEAT = 700;
+/** How bright a twinkling star is on each beat of its turn. For the rest of the turn it stays still. */
+const TWINKLE = [0.8, 0.6, 0.6, 0.6, 0.8];
+const TURN = 9;
+
+type Area = { left: number; top: number; right: number; bottom: number };
+
 /** Sky, trees, a fence, a path and grass, hung on the feet of the row, so it moves with them. `size` is CSS pixels for one drawn pixel. */
-export function Scene({ colors, night, size }: { colors: Palette; night: boolean; size: number }) {
+export function Scene({ colors, night, size, twinkle }: { colors: Palette; night: boolean; size: number; twinkle: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const element = canvas.current!;
     const land = element.parentElement!;
-    let drift = 0;
+    const page = land.parentElement!;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let beat = 0;
     const paint = () => {
       const width = Math.ceil(land.clientWidth / size);
       if (element.width !== width || element.height !== UP + DOWN) Object.assign(element, { width, height: UP + DOWN });
       element.style.width = `${width * size}px`;
       element.style.height = `${(UP + DOWN) * size}px`;
       element.style.top = `${-UP * size}px`;
-      draw(element.getContext("2d")!, width, colors, night, drift);
+      // Where stars may twinkle: in view, above the row, and away from the headline.
+      const { left, top } = element.getBoundingClientRect();
+      const area = (part: Element, room: number): Area => {
+        const box = part.getBoundingClientRect();
+        return { left: (box.left - left) / size - room, top: (box.top - top) / size - room, right: (box.right - left) / size + room, bottom: (box.bottom - top) / size + room };
+      };
+      const sky = { ...area(page, 0), bottom: area(page.querySelector("[data-left]")!.parentElement!, 12).top };
+      const twinkling = { count: still ? 0 : twinkle, sky, quiet: area(page.querySelector("h1")!, 12) };
+      draw(element.getContext("2d")!, width, colors, night, beat, twinkling);
     };
     paint();
     const observer = new ResizeObserver(paint);
     observer.observe(land);
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = still ? undefined : setInterval(() => (drift++, paint()), 700);
+    const timer = still ? undefined : setInterval(() => (beat++, paint()), BEAT);
     return () => {
       observer.disconnect();
       clearInterval(timer);
     };
-  }, [colors, night, size]);
+  }, [colors, night, size, twinkle]);
 
   return (
     <div className={styles.land} aria-hidden="true">
@@ -47,7 +64,7 @@ function random(seed: number) {
   return () => ((state = (state * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-function draw(context: CanvasRenderingContext2D, width: number, c: Palette, night: boolean, drift: number) {
+function draw(context: CanvasRenderingContext2D, width: number, c: Palette, night: boolean, beat: number, twinkling: { count: number; sky: Area; quiet: Area }) {
   const box = (color: string, x: number, y: number, w = 1, h = 1) => {
     context.fillStyle = color;
     context.fillRect(Math.round(x), Math.round(y), w, h);
@@ -70,9 +87,21 @@ function draw(context: CanvasRenderingContext2D, width: number, c: Palette, nigh
 
   if (night) {
     const next = random(7);
-    for (let i = 0; i < (width * field) / 1100; i++) {
-      const [x, y, big] = [next() * width, next() * (field - 40), next() > 0.8];
-      if ((i + drift) % 9 === 0) continue; // a twinkle
+    const stars = Array.from({ length: Math.floor((width * field) / 1100) }, () => ({ x: Math.round(next() * width), y: Math.round(next() * (field - 40)), big: next() > 0.8 }));
+    const inside = ({ x, y }: { x: number; y: number }, a: Area) => x > a.left && x < a.right && y > a.top && y < a.bottom;
+    const free = stars.filter((star) => inside(star, twinkling.sky) && !inside(star, twinkling.quiet));
+    // Each of the few has its own turn, begun at another beat, and moves on to another star after it.
+    const light = new Map<object, number>();
+    for (let i = 0; i < Math.min(twinkling.count, free.length); i++) {
+      const at = beat + Math.round((i * TURN) / twinkling.count);
+      const pick = random(1 + i * 7919 + Math.floor(at / TURN) * 104729);
+      pick(); // the first number after a small seed is always small
+      const star = free[Math.floor(pick() * free.length)];
+      if (TWINKLE[at % TURN]) light.set(star, TWINKLE[at % TURN]);
+    }
+    for (const star of stars) {
+      const { x, y, big } = star;
+      context.globalAlpha = light.get(star) ?? 1;
       box(c.coin, x, y);
       if (big) {
         box(c.soft, x - 1, y);
@@ -81,11 +110,12 @@ function draw(context: CanvasRenderingContext2D, width: number, c: Palette, nigh
         box(c.soft, x, y + 1);
       }
     }
+    context.globalAlpha = 1;
   }
 
   const cloud = (x: number, up: number, s: number) => {
     const y = field - up;
-    const at = ((x + Math.floor(drift / 2)) % (width + 70)) - 35;
+    const at = ((x + Math.floor(beat / 4)) % (width + 70)) - 35;
     const puffs = [[-11, 1, 5], [-3, -3, 8], [8, -1, 6], [15, 2, 4]].map(([dx, dy, r]) => [at + dx * s, y + dy * s, Math.round(r * s)]);
     const base = Math.round(y + 5 * s);
     for (const [px, py, r] of puffs) disc(night ? c.fold : c.sky, px + 1, py + 2, r, base - Math.round(py) - 1);
@@ -153,14 +183,6 @@ function draw(context: CanvasRenderingContext2D, width: number, c: Palette, nigh
       box(petal, x, y + 1);
       box(c.coin, x, y);
       box(c.leafDark, x, y + 2, 1, 2);
-    }
-  }
-
-  if (night) {
-    const fly = random(3);
-    for (let i = 0; i < 9; i++) {
-      const [x, y] = [fly() * width, field - 14 + fly() * 40];
-      if ((i + drift) % 3) box(c.coin, x + ((drift + i) % 4), y - ((drift + i) % 3));
     }
   }
 }

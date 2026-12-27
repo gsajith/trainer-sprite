@@ -230,7 +230,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .spot > :first-child {
-    animation: bob 0.8s steps(1) infinite;
+    animation: bob 3s steps(1) infinite;
   }
 }
 

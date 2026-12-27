@@ -72,6 +72,8 @@ export const LOOK = {
   headline: "up" as "up" | "gone",
   fade: 75,
   primary: "download" as "download" | "another",
+  /** Pixel look at night: how many stars twinkle at any moment, at most. */
+  twinkle: 2,
   colors: COLORS.Lavender as Colors,
 };
 export type Look = typeof LOOK;
