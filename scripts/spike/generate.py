@@ -20,9 +20,10 @@ also written to DIR/started.jsonl before it is sent: one with no result there, b
 killed, counts against the limit at the most it could cost. Don't run two at once on one --out.
 
 Each model first gets one call. When the rest of the plan would pass the limit at the price that
-call was billed, the run stops there. A model with no known price after three calls that may have
-cost something is stopped, and the other models carry on. To halt a run from outside, put a file
-named HOLD in --out: calls already sent finish, and no new one starts until the file is gone.
+call was billed, the run stops there. An image model with no known price after three calls that may
+have cost something is stopped, and the other image models carry on. The trait-list model isn't: it
+gets one call per photo either way. To halt a run from outside, put a file named HOLD in --out:
+calls already sent finish, and no new one starts until the file is gone.
 """
 import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
 from collections import Counter
