@@ -79,6 +79,10 @@ test("a picture made a moment ago is on the list, first", async () => {
   const [newest, older] = await list();
   expect(newest).toMatchObject({ id: "generated/abc/20261227-050000-000002-raw", kind: "trainer", model: "gpt-image-2.6-sunburst" });
   expect(older.id).toBe("generated/abc/20261227-040000-000001-raw");
+  // A run that stopped before it wrote the result hides only its own picture.
+  rmSync(join(folder, "generated/abc/20261227-050000-000002.json"));
+  expect((await list()).map(({ id }) => id)).toContain(older.id);
+  expect(await list()).toHaveLength(3);
 });
 
 test("only a picture on the list can be read or cleaned", async () => {

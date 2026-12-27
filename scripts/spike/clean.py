@@ -47,7 +47,8 @@ MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
 ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
 MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
-TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker
+TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
+ENOUGH = 150  # pixels to read of a cell for its most common color
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -248,7 +249,7 @@ def shrink(rgba, rows, columns, how):
     lines = [np.linspace(0, n, count + 1).round().astype(int) for n, count in ((tall, rows), (wide, columns))]
     solid = rgba[..., 3] > 0
     if how == "common":
-        return own_colors(rgba[..., :3], solid, *lines, rim=0)
+        return own_colors(rgba[..., :3], solid, *lines, rim=0, enough=ENOUGH)
 
     def summed(part):
         return np.add.reduceat(np.add.reduceat(part, lines[0][:-1], axis=0), lines[1][:-1], axis=1)
@@ -266,7 +267,9 @@ def style(rgba, kind, skin=None, settings=None):
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
         return rgba
     if settings["merge"]:
-        rgba = merge_near(few_enough(rgba, at=TOO_MANY), settings["distance"])
+        rgba = merge_near(rgba if settings["size"] == "grid" else few_enough(rgba, at=TOO_MANY), settings["distance"])
+        if not any(settings[step] for step in ("ladder", "skin", "limit", "outline", "lit")):
+            return rgba
     rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
     face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
@@ -278,8 +281,12 @@ def style(rgba, kind, skin=None, settings=None):
         return outline(cells, kind, settings["darker"], settings["outline"], settings["lit"]) if settings["outline"] or settings["lit"] else cells
 
     shaded = settled(ladder(rgba, kind, skin, face) if settings["ladder"] else rgba)
+
+    def lit(cells):
+        return keep_lit(cells, kind, settings["darker"]) if settings["lit"] else cells
+
     if not settings["limit"]:
-        return settled(lined(shaded))
+        return lit(settled(lined(shaded)))
     # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
@@ -287,8 +294,7 @@ def style(rgba, kind, skin=None, settings=None):
         done = settled(lined(settled(fewest_colors(shaded, colors, face))))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
             break
-    done = fewest_colors(done, settings["colors"], face)
-    return keep_lit(done, kind, settings["darker"]) if settings["lit"] else done
+    return lit(fewest_colors(done, settings["colors"], face))
 
 
 def few_enough(rgba, colors=MANY, at=None):
@@ -529,6 +535,14 @@ def light_test():
     block[4:6] = BLACK
     assert (own_colors(block, np.ones((10, 10), bool), [0, 10], [0, 10])[0, 0, :3] == SKIN).all()
 
+    # On the drawn grid every pixel counts and no color is cut first, however many there are.
+    block = np.full((30, 30, 3), SKIN, np.uint8)
+    block.reshape(-1, 3)[::3] = BLACK
+    assert (own_colors(block, np.ones((30, 30), bool), [0, 30], [0, 30], rim=0)[0, 0, :3] == SKIN).all()
+    many = np.full((90, 60, 4), 255, np.uint8)
+    many[..., :3] = np.stack(np.unravel_index(np.arange(5400) * 3, (26, 26, 26)), axis=1).reshape(90, 60, 3) * 9
+    assert (style(many, "trainer", settings=preset("light", "trainer")) == merge_near(many, 16)).all()
+
     # Noise around one color becomes that color. Two shades the model drew apart stay apart.
     row = np.full((1, 6, 4), 255, np.uint8)
     row[0, :, :3] = SKIN, SKIN, (230, 184, 138), (214, 160, 120), (214, 160, 120), BLACK
@@ -578,6 +592,14 @@ def style_test():
     cells[21:, :, :3] = (70, 100, 190)
     red, green, _ = style(cells, "trainer", skin)[18, 15, :3].astype(int)
     assert red - green > 80, ("the shadow took the hue of the skin", red, green)
+
+    # The skin step moves an edge 5% darker than the face back to the face's color. It must stay an edge.
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3] = HAIR
+    cells[10:20, :20, :3] = SKIN
+    settings = preset("raw", "trainer") | {"skin": True, "lit": True, "darker": 5}
+    edge = style(cells, "trainer", np.array(SKIN, float), settings)[12:18, 0, :3]
+    assert (edge != SKIN).any(axis=1).all(), ("a lit edge in the color of the skin beside it", edge)
 
     # Never more than 15 colors, with the outline's own.
     many = np.random.default_rng(4).integers(50, 256, (78, 30, 4), np.uint8)

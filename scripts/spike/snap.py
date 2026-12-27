@@ -23,7 +23,6 @@ SIZES = np.arange(5, 45, 0.1)  # block sizes to try, in pixels
 SHADES = 64  # shades the raw figure is read in
 ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
 LIKE = 12  # most two pixels of one drawn color differ on a channel
-ENOUGH = 150  # pixels to read of one block: more change nothing and take seconds
 EMPTY = (255, 0, 255)
 LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
@@ -246,18 +245,20 @@ def centre(low, high, rim=0.2):
     return slice(max(0, int(low + rim * (high - low))), int(np.ceil(high - rim * (high - low))))
 
 
-def own_colors(rgb, mask, rows, columns, rim=0.2):
+def own_colors(rgb, mask, rows, columns, rim=0.2, enough=None):
     """The model's own color of each block between these lines, clear where the figure covers half of it or less.
 
     That is the mean of the largest group of like pixels in the middle of the block, so a fine
-    mark or a blended rim doesn't tint it.
+    mark or a blended rim doesn't tint it. With enough, only about that many pixels of a block are read:
+    quicker on large blocks, but another group can then be the largest.
     """
     cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
     for r, c in np.ndindex(cells.shape[:2]):
         block = centre(*rows[r:r + 2], rim), centre(*columns[c:c + 2], rim)
         drawn = rgb[block][mask[block]].astype(int)
         if len(drawn) > mask[block].size / 2:
-            drawn = drawn[::1 + len(drawn) // ENOUGH]
+            if enough:
+                drawn = drawn[::1 + len(drawn) // enough]
             if (drawn.max(axis=0) - drawn.min(axis=0)).max() > LIKE:  # most blocks are of one color
                 like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
                 drawn = drawn[like[like.sum(axis=1).argmax()]]

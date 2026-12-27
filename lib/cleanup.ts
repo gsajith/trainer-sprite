@@ -34,14 +34,18 @@ export async function rawPictures(): Promise<RawPicture[]> {
 async function ownRun(photo: string): Promise<Dated[]> {
   const files = await names(inFolder("generated", photo));
   const ids = files.filter((name) => /^\d{8}-.*-raw\.png$/.test(name)).map((name) => name.slice(0, -"-raw.png".length));
-  return Promise.all(
+  const found = await Promise.all(
     ids.map(async (id) => {
-      const saved = JSON.parse(await readFile(inFolder("generated", photo, `${id}.json`), "utf8")) as { mode: Mode; model: string; time: string };
+      // None yet for a result that is being written, and none ever for one whose run was stopped.
+      type Saved = { mode: Mode; model: string; time: string };
+      const saved = await readFile(inFolder("generated", photo, `${id}.json`), "utf8").then((text) => JSON.parse(text) as Saved).catch(() => null);
+      if (!saved) return [];
       const time = Date.parse(saved.time);
       const when = new Date(time).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-      return { time, picture: { id: `generated/${photo}/${id}-raw`, run: OWN_RUNS, kind: saved.mode, model: saved.model.split("/").at(-1)!, name: when } };
+      return [{ time, picture: { id: `generated/${photo}/${id}-raw`, run: OWN_RUNS, kind: saved.mode, model: saved.model.split("/").at(-1)!, name: when } }];
     }),
-  ).catch(() => []); // a result is being written right now: the next refresh has it
+  );
+  return found.flat();
 }
 
 /** The pictures of one model test, named photo_model_type_try.png. */

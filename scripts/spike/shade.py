@@ -204,7 +204,7 @@ def outline(cells, kind, darker, black=True, lit_edges=True):
 
 
 def keep_lit(cells, kind, darker):
-    """Dropping colors can turn a lit edge into its fill. Those pixels get the closest darker color that is left."""
+    """Dropping colors or moving shades of skin can turn a lit edge into its fill. Those pixels get the closest darker color that is left."""
     lit, inside = lit_pixels(cells, kind)
     left = np.unique(cells[cells[..., 3] > 0][:, :3], axis=0).astype(float)
     out = cells.copy()
