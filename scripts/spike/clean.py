@@ -50,7 +50,9 @@ MANY = 256  # more colors than this are cut to this many first, or the color ste
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
 ENOUGH = 150  # pixels to read of a cell for its most common color
 GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model drew
-DULL = 18  # most the channels of a near-grey color differ. Off-white cloth is below it and cream above
+# How far apart the channels of a near-grey color may be: this share of the brightest one, and at least and at most so much.
+# Off-white cloth and a black suit are within it. Cream, dark brown hair and dark green cloth are not.
+NEAR_GREY, DULL = 0.16, (4, 18)
 FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
@@ -386,7 +388,7 @@ def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False):
         alive.remove(gone)
     five = np.round(palette * 31 / 255).astype(int)
     if greys:
-        dull = np.ptp(palette, axis=1) <= DULL
+        dull = np.ptp(palette, axis=1) <= np.clip(NEAR_GREY * palette.max(axis=1), *DULL)
         five[dull] = np.round(palette[dull].mean(axis=1, keepdims=True) * 31 / 255).astype(int)
     out = np.zeros_like(rgba)
     out[opaque, :3] = (five * 255 // 31)[target[index.reshape(-1)]]
@@ -743,12 +745,14 @@ def style_test():
     settings = preset("standard", "trainer") | {"early": True, "colors": 3, "outline": False}
     assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), "the skin went to the hair"
 
-    # A suit a little bluer than grey goes to a grey step with the switch, and to a navy one without. Cream stays cream.
+    # A suit a little bluer than grey goes to a grey step with the switch, and to a navy one without.
+    # Cream stays cream, and dark brown hair, whose channels differ little because it is dark, stays brown.
     suit = np.full((78, 30, 4), 255, np.uint8)
-    suit[..., :3], suit[60:, :, :3] = (27, 27, 29), (255, 245, 225)
+    suit[..., :3], suit[:5, :, :3], suit[60:, :, :3] = (27, 27, 29), (48, 34, 33), (255, 245, 225)
     for greys in (False, True):
         done = style(suit, "trainer", None, preset("raw", "trainer") | {"size": "grid", "limit": True, "colors": 16, "greys": greys})
         assert (np.ptp(done[10, 10, :3]) == 0) == greys and np.ptp(done[70, 10, :3]) > 15, (greys, done[10, 10], done[70, 10])
+        assert np.ptp(done[2, 10, :3]) > 10, (greys, "brown hair went grey", done[2, 10])
 
     # A beige top is no shade of the skin it touches, at the shoulders or lower down.
     cells = np.full((78, 30, 4), 255, np.uint8)
