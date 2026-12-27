@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { checkedPhoto } from "@/lib/photo";
-import { newestRun } from "@/lib/runs";
+import { endRun, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { GET, POST } from "./route";
 
@@ -82,6 +82,16 @@ test("a photo gives a sprite and its scaled copy, and the log says what it cost"
 test.each(["no-person", "several-people", "refused", "failed"])("%s reaches the page", async (problem) => {
   vi.stubEnv("SPRITE_FAKE", problem);
   expect(await draw()).toEqual({ run: expect.any(String), state: "failed", error: problem });
+});
+
+test("a run records its kind and what it cost, a failed one too, and no cost while it runs", async () => {
+  const saved = async () => (await db.query("select kind, cost from sprite_runs order by started desc limit 1")).rows[0];
+  await start();
+  expect(await saved()).toEqual({ kind: "front", cost: null });
+  await endRun((await start()).run, { problem: "refused", cost: 0.0706 }, "unused");
+  expect(await saved()).toEqual({ kind: "front", cost: "0.0706" });
+  await endRun((await start()).run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.0755 }, "unused");
+  expect(await saved()).toEqual({ kind: "front", cost: "0.0755" });
 });
 
 test("a reload while a drawing runs finds the run and then its sprite, paid once", async () => {
@@ -288,7 +298,7 @@ test("the photo is neither stored nor logged", async () => {
   // One row for the visitor and one for everyone: a hash, a time and a count.
   expect(tables[0].rows).toEqual(["everyone", "[0-9a-f]{64}"].map((who) => ({ key: expect.stringMatching(new RegExp(`^sprite:${who}$`)), since: expect.any(Date), used: 2 })).reverse());
   // A run holds what is listed here, so a new column has to be looked at.
-  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null };
+  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0" };
   expect(tables[3].rows).toEqual([
     { ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array), fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) },
     { ...row, problem: "failed" },

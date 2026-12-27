@@ -53,12 +53,12 @@ export const dropRun = (id: string) => sql("delete from sprite_runs where id = $
 /** The fingerprint is kept only beside a sprite, so it always goes with it. */
 export async function endRun(id: string, made: Made, fingerprint: string): Promise<void> {
   if ("problem" in made) {
-    await sql("update sprite_runs set problem = $2 where id = $1", [id, made.problem]);
+    await sql("update sprite_runs set problem = $2, cost = $3 where id = $1", [id, made.problem, made.cost]);
     return;
   }
   await sql(
-    "update sprite_runs set problem = null, sprite = decode($2, 'base64'), scaled = decode($3, 'base64'), fingerprint = $4 where id = $1",
-    [id, made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint],
+    "update sprite_runs set problem = null, sprite = decode($2, 'base64'), scaled = decode($3, 'base64'), fingerprint = $4, cost = $5 where id = $1",
+    [id, made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint, made.cost],
   );
 }
 

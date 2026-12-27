@@ -25,6 +25,9 @@ type State =
   | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; message: string };
 
+/** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
+const SENT = "sprite-run";
+
 const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error] });
 
 /** Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. */
@@ -36,14 +39,22 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
 
+  useEffect(() => {
+    const sent = sessionStorage.getItem(SENT);
+    sessionStorage.removeItem(SENT);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
+    if (sent && sent !== last?.run && last?.state !== "running") setState({ step: "drawing", run: sent, chosen: true });
+  }, [last]);
+
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
     if (!run) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout>;
+    let looks = 0;
     const again = () => {
       timer = setTimeout(async () => {
-        const next = await look(run);
+        const next = await look(run, ++looks);
         if (gone) return;
         if (next) setState(shown(next, chosen));
         else again();
@@ -122,9 +133,11 @@ async function ask(file: File, again: boolean): Promise<State> {
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const run = crypto.randomUUID();
+  sessionStorage.setItem(SENT, run);
   try {
     const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }) } });
     const reply = (await response.json()) as SpriteReply;
+    sessionStorage.removeItem(SENT);
     if ("error" in reply || reply.run === run) return shown(reply);
     // Another run: the saved sprite of this photo, or an earlier drawing that still runs.
     const saved = reply.state === "done";
@@ -136,10 +149,11 @@ async function ask(file: File, again: boolean): Promise<State> {
 }
 
 /** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */
-async function look(run: string): Promise<SpriteReply | undefined> {
+async function look(run: string, looks: number): Promise<SpriteReply | undefined> {
   try {
     const response = await fetch(`/api/sprite?run=${run}`);
-    if (response.status >= 500) return undefined;
+    // Unknown at first can mean that the server is still reading the photo.
+    if (response.status >= 500 || (response.status === 404 && looks < 5)) return undefined;
     const reply = (await response.json()) as SpriteReply;
     return "state" in reply && reply.state === "running" ? undefined : reply;
   } catch {

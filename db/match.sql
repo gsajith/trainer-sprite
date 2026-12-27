@@ -31,7 +31,9 @@ create table if not exists match_limits (
 create table if not exists sprite_runs (
   id uuid primary key,
   visitor text not null, -- a keyed hash of the cookie that tells browsers apart
+  kind text not null default 'front', -- the only kind there is (GLOSSARY.md)
   started timestamptz not null default now(),
+  cost numeric, -- dollars, once it has ended. A failed drawing can have a cost too
   problem text, -- why there is no sprite. Neither a problem nor a sprite means it is running
   sprite bytea,
   scaled bytea,
