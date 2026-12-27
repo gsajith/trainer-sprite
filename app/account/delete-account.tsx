@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import styles from "@/app/sprite-maker.module.css";
 import { deleteAccount } from "./actions";
 import { warning } from "./warning";
@@ -8,13 +8,14 @@ import { warning } from "./warning";
 export function DeleteAccount({ email, credits }: { email: string; credits: number }) {
   const [error, remove, pending] = useActionState(deleteAccount.bind(null, credits), null);
   return (
-    <form action={remove} onSubmit={(event) => confirm(warning(email, credits)) || event.preventDefault()}>
-      <button className={styles.secondary} disabled={pending}>
+    <>
+      {/* Not a form, which a press before this script has loaded would send without asking. */}
+      <button type="button" className={styles.secondary} disabled={pending} onClick={() => confirm(warning(email, credits)) && startTransition(remove)}>
         {pending ? "Deleting" : "Delete your account"}
       </button>
       <p role="alert" className={styles.error}>
         {error}
       </p>
-    </form>
+    </>
   );
 }
