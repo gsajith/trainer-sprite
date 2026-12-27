@@ -11,3 +11,8 @@ if [ -f "$root/.env.local" ]; then ln -sfn "$root/.env.local" .env.local; fi
 if [ -d "$root/.vercel" ]; then ln -sfn "$root/.vercel" .vercel; fi
 
 npm ci
+
+# This worktree's dev server, which writes its address to .dev-url. `set -m` gives it a process
+# group of its own, so it outlives the terminal that ran this script. It stops when the worktree is removed.
+set -m
+npm run dev </dev/null >.dev-server.log 2>&1 &
