@@ -9,6 +9,7 @@ export const maxDuration = 60;
 const SETTINGS = ["RESEND_RECEIVING_API_KEY", "RESEND_WEBHOOK_SECRET", "SUPPORT_EMAIL", "SUPPORT_FORWARD_TO", "EMAIL_FROM"];
 const ONCE = { name: "support-mail", most: 1, hours: 24 };
 // Received and sent mail share one quota with the sign-in emails, 100 a day on Resend's free plan.
+// The 24 hours start at the first message, not at midnight.
 const PER_DAY = { name: "support-mail", most: 20, hours: 24 };
 
 const reply = (status: number) => new Response(null, { status });

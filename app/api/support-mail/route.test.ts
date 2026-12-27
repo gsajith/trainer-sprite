@@ -159,6 +159,12 @@ test("a message Resend won't send, such as one with a program attached, becomes 
   expect(sent[1].body).not.toHaveProperty("attachments");
 });
 
+test("mail Resend took in over its quota isn't asked for again", async () => {
+  network.mockResolvedValueOnce(Response.json({ statusCode: 403, name: "email_above_quota", message: "" }, { status: 403 }));
+  expect(await post()).toBe(200);
+  expect(sent).toEqual([]);
+});
+
 test.each(["RESEND_RECEIVING_API_KEY", "RESEND_WEBHOOK_SECRET", "SUPPORT_EMAIL", "SUPPORT_FORWARD_TO", "EMAIL_FROM"])("without %s nothing happens", async (name) => {
   vi.stubEnv(name, "");
   expect(await post()).toBe(503);

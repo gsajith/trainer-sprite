@@ -12,7 +12,7 @@ const CONTENT_REFUSED = [400, 413, 422]; // sending the same message again would
 const failure = (step: string, { name, statusCode }: { name: string; statusCode: number | null }) => new SafeError(`${step}: ${statusCode ?? "no answer"} ${name}`);
 
 /** Throws when a later try can work. The owner gets a short notice of a message that can't be sent on. */
-export async function forwardToOwner(id: string, sender: string): Promise<"forwarded" | "notice sent"> {
+export async function forwardToOwner(id: string, sender: string): Promise<"forwarded" | "notice sent" | "over the Resend quota when it came, so it can't be read"> {
   // Only a full-access key can read received mail. It sends too, so this needs no second one.
   const resend = new Resend(process.env.RESEND_RECEIVING_API_KEY);
   const addresses = { from: process.env.EMAIL_FROM!, to: process.env.SUPPORT_FORWARD_TO! };
@@ -21,6 +21,8 @@ export async function forwardToOwner(id: string, sender: string): Promise<"forwa
   const send = async (email: CreateEmailOptions, idempotencyKey: string) => (await resend.emails.send(email, { idempotencyKey, signal })).error;
 
   const received = await resend.emails.receiving.get(id, { html_format: "cid" }, { signal });
+  // Resend never gives this one out, and it turns off a webhook that keeps failing.
+  if (received.error?.name === "email_above_quota") return "over the Resend quota when it came, so it can't be read";
   if (received.error) throw failure("reading", received.error);
   if (!received.data.raw) throw new SafeError("reading: no raw message");
 

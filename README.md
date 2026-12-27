@@ -94,7 +94,7 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Support mail
 
-Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards 20 messages a day at most, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
+Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards at most 20 messages in the 24 hours after the first, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
 
 To turn it on:
 
