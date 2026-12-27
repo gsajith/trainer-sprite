@@ -5,6 +5,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export type PythonFunction = "draw" | "finish";
 
 export const ACCESS_COOKIE = "match-access";
+/** A random value that tells browsers apart, set by proxy.ts. */
+export const VISITOR_COOKIE = "visitor";
 
 /** False while the tab lacks any of its settings. */
 export const isSetUp = () =>
@@ -27,6 +29,9 @@ export function hasAccess(token: string | undefined): boolean {
 
 /** What our own server shows one of its Python functions, which makes the same one. A new TYPESAFE_API_KEY changes it on both sides. */
 export const functionToken = (name: PythonFunction) => keyed(name, "server").toString("hex");
+
+/** Which browser a run belongs to: a keyed hash of its cookie. Not its address, which people at one place share. */
+export const browserKey = (cookie: string) => keyed("browser", cookie).toString("hex");
 
 /** A keyed hash of the visitor's address. IPv6 counts by its /64, which one visitor usually has whole. */
 export function visitorKey(headers: Headers): string {

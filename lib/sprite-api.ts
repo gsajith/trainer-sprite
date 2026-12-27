@@ -7,5 +7,10 @@ export const MAX_PHOTO_BYTES = 2_000_000;
 export type SpriteProblem = "no-person" | "several-people" | "refused" | "failed";
 export type SpriteError = SpriteProblem | "locked" | "unavailable" | "too-large" | "not-a-photo" | "too-many";
 
-/** Both are data URLs of PNGs: 80 pixels square and 1024. */
-export type SpriteReply = { sprite: string; scaled: string } | { error: SpriteError };
+/** One drawing, by its run id. Both pictures are data URLs of PNGs: 80 pixels square and 1024. */
+export type SpriteRun = { run: string } & (
+  | { state: "running" }
+  | { state: "done"; sprite: string; scaled: string }
+  | { state: "failed"; error: SpriteProblem }
+);
+export type SpriteReply = SpriteRun | { error: SpriteError };
