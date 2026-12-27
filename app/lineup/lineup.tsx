@@ -48,8 +48,7 @@ export function Lineup({ look, pairs, you, account, title, text, problem, onFram
         <People people={left} from={-left.length} />
         <div ref={place} className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
           {you.photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- the visitor's own file, nothing to optimize
-            <img className={styles.photo} src={you.photo} alt="Your photo" />
+            <Photo src={you.photo} alt="Your photo" />
           ) : (
             <div className={`${styles.photo} ${styles.frame}`} onClick={onFrame} data-opens={!!onFrame} />
           )}
@@ -64,18 +63,26 @@ export function Lineup({ look, pairs, you, account, title, text, problem, onFram
   );
 }
 
+function Photo({ src, alt }: { src: string; alt: string }) {
+  return (
+    <span className={styles.photo}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file, or an example in its final size */}
+      <img src={src} alt={alt} />
+    </span>
+  );
+}
+
 /** Examples, for the eye only: the title and the button say what the page does. */
 function People({ people, from }: { people: Pair[]; from: number }) {
   return (
     <div className={styles.people} data-left={from < 0} aria-hidden="true">
       {people.map(({ photo, sprite }, i) => (
         <div key={photo} className={styles.pair} style={{ "--turn": from + i } as CSSProperties}>
-          {/* eslint-disable @next/next/no-img-element -- small files in their final size */}
-          <img className={styles.photo} src={photo} alt="" />
+          <Photo src={photo} alt="" />
           <span className={styles.sprite}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
             <img src={sprite} alt="" />
           </span>
-          {/* eslint-enable @next/next/no-img-element */}
         </div>
       ))}
     </div>

@@ -9,7 +9,7 @@ import { type Action, GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the font until branding picks one. */
-const VIEW = { theme: "auto" as "auto" | "light" | "dark", width: "full" as "full" | "320" | "390" | "768", font: "Bricolage", wait: 6 };
+const VIEW = { theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", font: "Figtree", wait: 6 };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = Exclude<keyof Values, "colors">;
@@ -37,7 +37,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "side", name: "Sprite stands", options: { right: "right", left: "left" } },
       { key: "overlap", name: "Sprite over the photo", min: 0, max: 100, step: 5, unit: "%" },
       { key: "drop", name: "Sprite in front by", min: 0, max: 60, unit: "px" },
-      { key: "shape", name: "Photo shape", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
+      { key: "shape", name: "Photo, at its widest", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
       { key: "corner", name: "Photo corners", min: 0, max: 40, unit: "px" },
     ],
   },
@@ -169,7 +169,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <main ref={view} className={styles.view} hidden={!ready}>
-        <div className={styles.screen} style={{ maxWidth: values.width === "full" ? undefined : `${values.width}px`, "--font": fonts[values.font] } as CSSProperties}>
+        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px`, "--font": fonts[values.font] } as CSSProperties}>
           <Lineup
             key={`${scheme}${JSON.stringify(colors)}`}
             look={values}

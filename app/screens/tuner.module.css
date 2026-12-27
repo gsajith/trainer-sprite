@@ -154,6 +154,10 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) 21rem;
   }
 
+  .screen {
+    max-width: var(--width); /* a phone is as wide as it is */
+  }
+
   .tools {
     align-content: start;
     overflow: auto;

@@ -130,13 +130,26 @@
   flex: none;
   box-sizing: border-box;
   height: var(--photo);
-  aspect-ratio: var(--shape);
+  min-width: calc(var(--photo) * 0.6);
+  max-width: calc(var(--photo) * var(--shape));
   margin-bottom: var(--drop);
-  object-fit: cover;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 25%, var(--wall));
   border-radius: var(--corner);
 }
 
+/* Always its full height. A wide photo loses its sides, and a very narrow one gets plain sides. */
+.photo > img {
+  display: block;
+  height: 100%;
+  translate: -50%;
+  margin-left: 50%;
+}
+
+
 .frame {
+  background: none;
+  aspect-ratio: var(--shape);
   border: 3px dashed color-mix(in srgb, var(--ink) 55%, transparent);
 }
 
