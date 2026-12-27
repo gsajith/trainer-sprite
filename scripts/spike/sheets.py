@@ -22,14 +22,17 @@ Every drawn pixel is the same size on a contact sheet, so a raw figure drawn in 
 the examples comes out larger than them. Rows follow the order of --models. DIR holds raw/ and, for
 the contact sheets, the results.csv results.py wrote and the example chins in heads.csv. NAME holds
 the sprites and checks.json clean.py wrote.
+
+  uv run sheets.py --self-test
 """
-import argparse, csv, io, json
+import argparse, csv, io, json, tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
 GAP, HEAD = 12, 30
 MOST_BYTES = 7_000_000  # for a grid, so it can be sent
+LABEL_WIDE = 360  # room for the labels of a cleaned sprite, the longest ones
 # Example sheet, the side of one sprite, and how many screen pixels one drawn pixel gets.
 EXAMPLES = {"trainer": ("trainer/trainer-sheet-80.png", 80, 4), "overworld": ("overworld/overworld-sheet-32.png", 32, 8)}
 NUMBERS = {"trainer": ["02", "04", "06"], "overworld": ["01", "02", "03", "04", "05", "06"]}  # the pairs each call got
@@ -84,7 +87,7 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                     tiles.append((tile, labels(kind, row, step)))
             lines.append((f"photo {photo}  {model}", tiles))
     # Raw figures differ in width, so each column is as wide as its widest tile or label.
-    widths = [max([(400, 360, 300, 360)[c]] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
+    widths = [max([(400, LABEL_WIDE, 300, LABEL_WIDE)[c]] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
     tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
     head = 3 * HEAD
     top = HEAD + side * zoom + HEAD + GAP
@@ -133,8 +136,7 @@ def pairs_sheet(kind, models, run, cleaned, earlier, pairs, numbers, results, bo
                         where, box = (earlier, boxes[0]) if row is old else (run, boxes[1])
                         tiles.append((raw_tile(where, stem, row, box[stem]["raw_box"], zoom), (f"{name.split('.')[1]} raw {n}", *labels(kind, row, step))))
         lines.append((photo, tiles))
-    # The labels of a cleaned sprite, every third column, are the longest.
-    widths = [max([360 if c % 3 == 2 else 240] + [tiles[c][0].width for _, tiles in lines if tiles[c][0]]) for c in range(len(lines[0][1]))]
+    widths = [max([LABEL_WIDE if c % 3 == 2 else 240] + [tiles[c][0].width for _, tiles in lines if tiles[c][0]]) for c in range(len(lines[0][1]))]
     head, cell, top = 3 * HEAD, side * zoom, 2 * HEAD + side * zoom + GAP
     tall = [max(tile.height for tile, _ in tiles if tile) for _, tiles in lines]
     im = Image.new("RGB", (GAP + sum(widths) + len(widths) * GAP, top + HEAD + sum(tall) + len(tall) * (head + GAP)), GREY)
@@ -166,12 +168,12 @@ def pairs_sheet(kind, models, run, cleaned, earlier, pairs, numbers, results, bo
     return im
 
 
-def picture(run, stem, kind, step, zoom, measured):
+def picture(run, cleaned, stem, kind, step, zoom, measured):
     """A full picture at 1/16 size per zoom step, or once measured, the figure at zoom screen pixels per drawn pixel."""
     if not (run / "raw" / f"{stem}.png").exists():
         return None
     if step == "cleaned":
-        tile = sprite_tile(run / "cleaned", stem, EXAMPLES[kind][1], zoom)
+        tile = sprite_tile(run / cleaned, stem, EXAMPLES[kind][1], zoom)
         return tile.crop(tile.getchannel("A").getbbox())
     if not measured:
         return Image.open(run / "raw" / f"{stem}.png").convert("RGBA").resize((64 * zoom, 64 * zoom), Image.Resampling.LANCZOS)
@@ -180,13 +182,14 @@ def picture(run, stem, kind, step, zoom, measured):
     return raw_tile(run, stem, results[photo, model, kind, n], checks[stem]["raw_box"], zoom)
 
 
-def grid(kind, step, models, runs, zoom, measured):
-    """A row per photo. The two tries of a model touch, under its name, with a wide gap to the next model."""
+def grid(kind, step, source, photos, runs, zoom, measured):
+    """A row per photo. The two tries of a model touch, under its name, with a wide gap to the next model.
+
+    source has the run each model comes from, and runs the folder with the sprites of each run."""
     big, small, apart = ImageFont.load_default(48), ImageFont.load_default(22), 60
-    photos = sorted({f.name.split("_")[0] for f in (runs[0] / "raw").glob(f"*_{kind}_*.png")})
-    # A model comes from one run only, so a failed call never shows an older picture.
-    source = {m: next((d for d in runs if any(d.glob(f"raw/*_{m}_{kind}_*.png"))), runs[0]) for m in models}
-    tiles = {(p, m, n): picture(source[m], f"{p}_{m}_{kind}_{n}", kind, step, zoom, measured) for p in photos for m in models for n in "12"}
+    models = list(source)
+    tiles = {(p, m, n): picture(source[m], runs[source[m]], f"{p}_{m}_{kind}_{n}", kind, step, zoom, measured)
+             for p in photos for m in models for n in "12"}
     wide = {m: max([t.width for (_, model, _), t in tiles.items() if t and model == m] + [int(big.getlength(m) / 2) + 1]) + GAP for m in models}
     tall = {p: max([t.height for (photo, _, _), t in tiles.items() if t and photo == p] + [HEAD]) for p in photos}
     im = Image.new("RGB", (apart * (len(models) + 1) + 2 * sum(wide.values()), 60 + sum(tall.values()) + len(photos) * (HEAD + GAP)), GREY)
@@ -209,12 +212,18 @@ def grid(kind, step, models, runs, zoom, measured):
 
 
 def grids(kind, models, runs):
-    """The raw grid, and the cleaned one once every model is measured, both at the largest zoom that fits MOST_BYTES."""
-    measured = {d: read_run(d, "cleaned") for d in runs if (d / "results.csv").exists()}
-    if any(not any((m, kind) == key[1:3] for results, _ in measured.values() for key in results) for m in models):
+    """The raw grid, and the cleaned one once every model is measured, both at the largest zoom that fits MOST_BYTES.
+
+    runs has the folder with the sprites of each run, newest run first."""
+    new = next(iter(runs))
+    photos = sorted({f.name.split("_")[0] for f in (new / "raw").glob(f"*_{kind}_*.png")})
+    # A model comes from one run only, so a failed call never shows an older picture.
+    source = {m: next((d for d in runs if any(d.glob(f"raw/*_{m}_{kind}_*.png"))), new) for m in models}
+    measured = {d: read_run(d, cleaned) for d, cleaned in runs.items() if (d / "results.csv").exists()}
+    if any(d not in measured or not drawn(kind, [m], measured[d][0]) for m, d in source.items()):
         measured = None
-    for zoom in range(EXAMPLES[kind][2], 0, -1):
-        pages = {f"{step}-grid-{kind}": grid(kind, step, models, runs, zoom, measured) for step in (("raw", "cleaned") if measured else ("raw",))}
+    for zoom in range(EXAMPLES[kind][2] if measured else 8, 0, -1):
+        pages = {f"{step}-grid-{kind}": grid(kind, step, source, photos, runs, zoom, measured) for step in (("raw", "cleaned") if measured else ("raw",))}
         if all(size(page) < MOST_BYTES for page in pages.values()):
             return pages
 
@@ -260,9 +269,71 @@ def compare(photo, kind, models, run, old, new, checks):
     return im
 
 
+def self_test():
+    def make(run, model, kind, colour, cleaned="cleaned", measured=True, failed=()):
+        """Two tries of one photo: a figure of 20 blocks and its sprite in this colour, on magenta."""
+        for folder in ("raw", cleaned):
+            (run / folder).mkdir(parents=True, exist_ok=True)
+        lines, checks = [], json.loads((run / cleaned / "checks.json").read_text()) if (run / cleaned / "checks.json").exists() else {}
+        for n in "12":
+            stem = f"01_{model}_{kind}_{n}"
+            if n not in failed:
+                raw, sprite = Image.new("RGB", (1024, 1024), "magenta"), Image.new("RGBA", (80, 80) if kind == "trainer" else (32, 32))
+                raw.paste(colour, (400, 200, 600, 800))
+                sprite.paste(colour, (10, 5, 17, 25))
+                raw.save(run / "raw" / f"{stem}.png")
+                sprite.save(run / cleaned / f"{stem}.png")
+                checks[stem] = {"raw_box": [400, 200, 600, 800]}
+            lines.append({"photo": "01", "model": f"x/{model}", "type": kind, "try": n, "drawn_rows": 20,
+                          "status": "no-image" if n in failed else 200, "raw_heads": 2, "heads": 2})
+        if measured:
+            (run / cleaned / "checks.json").write_text(json.dumps(checks))
+            new = not (run / "results.csv").exists()
+            with (run / "results.csv").open("a", newline="") as f:
+                table = csv.DictWriter(f, list(lines[0]))
+                table.writeheader() if new else None
+                table.writerows(lines)
+
+    def has(page, colour):
+        return any(c == colour for _, c in page.getcolors(1 << 24))
+
+    red, blue, green, magenta = (255, 0, 0), (0, 0, 255), (0, 128, 0), (255, 0, 255)
+    with tempfile.TemporaryDirectory() as tmp:
+        new, old = Path(tmp) / "new", Path(tmp) / "old"
+        runs = {new: "second", old: "cleaned"}
+        make(old, "a", "trainer", blue)
+        make(old, "b", "trainer", green)
+        # A new run that isn't measured shows full pictures, also when the older one has numbers for the same model.
+        make(new, "a", "trainer", red, "second", measured=False)
+        pages = grids("trainer", ["a", "b", "gone"], runs)
+        page = pages["raw-grid-trainer"]
+        assert list(pages) == ["raw-grid-trainer"] and has(page, red) and has(page, green) and not has(page, blue)
+        assert page.height > 512, "full pictures are too small"
+        # Measured: figures and sprites. The failed try stays empty though the older run has a picture of it.
+        (new / "raw/01_a_trainer_2.png").unlink()
+        make(new, "a", "trainer", red, "second", failed="2")
+        pages = grids("trainer", ["b", "a"], runs)
+        assert list(pages) == ["raw-grid-trainer", "cleaned-grid-trainer"]
+        for page in pages.values():
+            assert has(page, red) and has(page, green) and not has(page, blue) and page.height < 200, page.size
+        assert has(pages["raw-grid-trainer"], magenta) is False and all(size(page) < MOST_BYTES for page in pages.values())
+        # A type that isn't measured yet, beside one that is.
+        make(new, "a", "overworld", red, "second", measured=False)
+        assert list(grids("overworld", ["a"], runs)) == ["raw-grid-overworld"]
+        make(old, "a", "overworld", blue)
+        assert drawn("overworld", ["a", "b"], read_run(old, "cleaned")[0]) == ["a"], "b drew no overworld sprites"
+
+    # The longest labels fit their column.
+    failed = {k: "False" for k in ("right_heads", "right_grid", "right_symmetry", "right_pupils", "no_symbol", "basic", "passes")}
+    for kind in EXAMPLES:
+        for text, height in zip(labels(kind, failed | {"heads": "10.0"}, "cleaned"), (18, 14)):
+            assert ImageFont.load_default(height).getlength(text) <= LABEL_WIDE, text
+    print("ok")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--run", type=Path, required=True)
+    p.add_argument("--run", type=Path)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--examples", type=Path)
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
@@ -271,15 +342,21 @@ if __name__ == "__main__":
     p.add_argument("--earlier", type=Path, action="append", default=[],
                    help="folder of the run to compare raw figures with, or of runs to fill the grid from")
     p.add_argument("--grid", choices=list(EXAMPLES))
-    p.add_argument("--models", type=lambda v: v.split(","), required=True)
+    p.add_argument("--models", type=lambda v: v.split(","))
+    p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
+    if args.self_test:
+        self_test()
+        raise SystemExit
+    if not args.run or not args.models:
+        p.error("--run and --models are required")
     if sum(map(bool, (args.examples, args.before, args.pairs, args.grid))) != 1 or args.pairs and len(args.earlier) != 1:
         p.error("give one of --examples, --before, --grid, or --pairs with --earlier")
     cleaned = args.run / args.cleaned
     pages = {}
     if args.grid:
         out = args.run / "sheets"
-        pages = grids(args.grid, args.models, [args.run, *args.earlier])
+        pages = grids(args.grid, args.models, {args.run: args.cleaned, **{d: "cleaned" for d in args.earlier}})
     elif args.before:
         out, checks = cleaned / "compare", json.loads((cleaned / "checks.json").read_text())
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):

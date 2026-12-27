@@ -14,7 +14,7 @@
       also prints the same counts beside those of the earlier run in OLD, from its results.csv
   uv run results.py --run DIR --cleaned NAME --beside OLD --beside OLDER --models a,b
       puts the models of earlier runs in the same tables, from their results.csv, in the order of
-      --models. Names are without the maker
+      --models. Names are without the maker. A model in several runs is taken from the first one
   uv run results.py --self-test
 
 DIR holds calls.jsonl, raw/ and heads.csv. NAME is the folder in it that clean.py wrote.
@@ -206,6 +206,14 @@ def read_results(path):
     return rows
 
 
+def add_runs(rows, runs):
+    """rows and those of earlier runs. A model's sprites of one type all come from the first run that has any."""
+    for run in runs:
+        have = {(r["type"], r["model"]) for r in rows}
+        rows = rows + [r for r in read_results(run / "results.csv") if (r["type"], r["model"]) not in have]
+    return rows
+
+
 def tables(rows, chins, calls, models=None):
     models = models or sorted({r["model"].split("/")[1] for r in rows})
     for kind in KINDS:
@@ -299,6 +307,9 @@ def self_test():
             table.writeheader()
             table.writerows(ran)
         read = read_results(file)
+        assert add_runs([], [file.parent, file.parent]) == read, "a model in two runs was counted twice"
+        other = [r | {"type": "trainer"} for r in ran]
+        assert add_runs(other, [file.parent]) == other + read
     printed = []
     for rows in (ran, read):
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -387,8 +398,7 @@ if __name__ == "__main__":
             table.writeheader()
             table.writerows(rows)
         with (args.run / "heads.csv").open() as f:
-            earlier = [r for d in args.beside for r in read_results(d / "results.csv")]
-            tables(rows + earlier, {r["figure"]: float(r["chin"]) for r in csv.DictReader(f)}, calls, args.models)
+            tables(add_runs(rows, args.beside), {r["figure"]: float(r["chin"]) for r in csv.DictReader(f)}, calls, args.models)
         if args.before:
             with (args.before / "results.csv").open() as f:
                 print(*against(rows, list(csv.DictReader(f))), sep="\n")

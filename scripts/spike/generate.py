@@ -82,7 +82,8 @@ def most_for(model):
 def charge(call):
     if call["cost_usd"] is not None:
         return call["cost_usd"]
-    refused = isinstance(call["status"], int) and 400 <= call["status"] < 500
+    # A 408 or 499 is a timeout, so the model may have drawn the picture.
+    refused = isinstance(call["status"], int) and 400 <= call["status"] < 500 and call["status"] not in (408, 499)
     # Lines from before the held amount was logged have no "most".
     return 0 if refused else call.get("most", most_for(call["model"]))
 
@@ -421,6 +422,10 @@ def self_test():
             run()
             bill = sum(most_for(b["model"]) for b in sent)
             assert STOP_USD - 0.2 < round(bill, 6) <= STOP_USD, (bad, bill)
+        # A refused call is free, but one that timed out may not be.
+        lost_call = {"cost_usd": None, "model": "meta/muse-image-2.0", "most": 0.02}
+        assert [charge(lost_call | {"status": s}) for s in (400, 429, 408, 499, 500, 0)] == [0, 0, 0.02, 0.02, 0.02, 0.02]
+
         # Trait calls stop at the limit too.
         sent.clear()
         args.out = Path(tmp) / "spent"
