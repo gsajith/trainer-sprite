@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
@@ -36,19 +37,27 @@ const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGE
 export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
+  const router = useRouter();
   const status = useRef<HTMLDivElement>(null);
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
   const before = drawing ? state.before : undefined;
+  const done = state.step === "done" ? state.run : undefined;
 
   useEffect(() => {
     const sent = sessionStorage.getItem(SENT);
     sessionStorage.removeItem(SENT);
-    if (!sent || sent === last?.run || last?.state === "running") return;
+    if (!sent || sent === loaded?.run || loaded?.state === "running") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-    setState({ step: "drawing", run: sent, chosen: true, before: last?.state === "done" ? last : undefined });
-  }, [last]);
+    setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
+  }, [loaded]);
+
+  // Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
+  useEffect(() => {
+    if (done && done !== last?.run) router.refresh();
+  }, [done, last?.run, router]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
