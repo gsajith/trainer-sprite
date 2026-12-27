@@ -1,4 +1,4 @@
-Create one original pixel-art game sprite of the person in image 1. It will be used as the full-body character sprite shown on the battle screen of a handheld role-playing game from the Game Boy Advance era (32-bit handheld, 2001 to 2004).
+Create one original pixel-art game sprite of the person in image 1. It will be used as the full-body character sprite shown on the battle screen of a handheld role-playing game (32-bit handheld, 2001 to 2004).
 
 Image 1 is the subject reference. Take the person's appearance from it. Do not copy its pose, framing, lighting or background.
 

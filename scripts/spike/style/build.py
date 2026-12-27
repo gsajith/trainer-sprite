@@ -6,6 +6,8 @@
 
   uv run build.py --examples DIR --out DIR
       writes mannequin-*.png (true size, and enlarged as *-x8.png), tags.csv and standing-*.png
+  uv run build.py --self-test
+      checks the sheet and the squeezing. measure.py --self-test checks the mannequins and color names
 """
 import argparse, colorsys, csv
 from pathlib import Path
@@ -16,6 +18,7 @@ from scipy import ndimage
 
 import sprites as s
 from measure import BLACK, edges, runs, shades, standing, zones
+from folders import outside_repo, refuses_repo
 
 # Canvas side, lowest figure row, head rows and figure rows: the medians measure.py prints.
 CANVAS = {"trainer": (80, 77, 19, 75), "overworld": (32, 30, 16, 28)}
@@ -211,9 +214,36 @@ def main(examples, out):
         table.writerows(rows)
 
 
+def self_test():
+    refuses_repo(p, "--out")
+
+    # Half the rows and columns of a figure with one leg longer than the other.
+    mask = np.ones((8, 4), bool)
+    mask[4:, 2:] = False
+    assert squeeze(mask, 4).tolist() == [[True, True]] * 2 + [[True, False]] * 2
+
+    # The mannequin comes first, then each sprite with its feet on the line and a tick under its chin.
+    red, zoom, (wide, tall) = (255, 0, 0), 3, (196, 262)
+    figure, canvas = np.full((40, 10, 4), (*red, 255), np.uint8), np.zeros((80, 80, 4), np.uint8)
+    canvas[3:78, 30:50] = 0, 0, 255, 255
+    page = sheet("trainer", {"1.1": figure}, {"1.1": 9}, canvas)
+    left, feet = wide + (wide - 10 * zoom) // 2, tall - 4
+    assert page.size == (10 * wide, tall) and page.getpixel((wide // 2, feet - 1)) == (0, 0, 255)
+    corners = [(left, feet - 40 * zoom), (left + 10 * zoom - 1, feet - 1)]
+    assert [page.getpixel(at) for at in corners] == [red, red] and page.getpixel((left, feet)) == PAPER
+    assert page.getpixel((left - 5, feet - 30 * zoom)) == (255, 255, 0), "the tick isn't under the chin"
+    print("ok")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--examples", type=Path, required=True)
-    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--examples", type=Path)
+    p.add_argument("--out", type=outside_repo)
+    p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
-    main(args.examples, args.out)
+    if args.self_test:
+        self_test()
+    elif not (args.examples and args.out):
+        p.error("--examples and --out are needed")
+    else:
+        main(args.examples, args.out)

@@ -28,7 +28,9 @@ the sprites and checks.json clean.py wrote.
 import argparse, csv, io, json, tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
+
+from folders import outside_repo, refuses_repo
 
 GAP, HEAD = 12, 30
 MOST_BYTES = 7_000_000  # for a grid, so it can be sent
@@ -273,11 +275,22 @@ def compare(photo, kind, models, run, old, new, checks):
     return im
 
 
+def save(out, pages):
+    outside_repo(out)  # --cleaned can lead out of --run
+    out.mkdir(exist_ok=True)
+    for name, page in pages.items():
+        page.save(out / f"{name}.png")
+        print(out / f"{name}.png")
+
+
 def self_test():
-    def make(run, model, kind, colour, cleaned="cleaned", measured=True, failed=()):
+    refuses_repo(p, "--run")
+
+    def make(run, model, kind, colour, cleaned="cleaned", measured=True, failed=(), prompt="p.v1"):
         """Two tries of one photo: a figure of 20 blocks and its sprite in this colour, on magenta."""
         for folder in ("raw", cleaned):
             (run / folder).mkdir(parents=True, exist_ok=True)
+        rules = ("right_raw_heads", "right_heads", "right_grid", "right_symmetry", "right_pupils", "basic", "passes")
         lines, checks = [], json.loads((run / cleaned / "checks.json").read_text()) if (run / cleaned / "checks.json").exists() else {}
         for n in "12":
             stem = f"01_{model}_{kind}_{n}"
@@ -289,7 +302,7 @@ def self_test():
                 sprite.save(run / cleaned / f"{stem}.png")
                 checks[stem] = {"raw_box": [400, 200, 600, 800]}
             lines.append({"photo": "01", "model": f"x/{model}", "type": kind, "try": n, "drawn_rows": "" if n in failed else 20,
-                          "status": "no-image" if n in failed else 200, "raw_heads": 2, "heads": 2})
+                          "status": "no-image" if n in failed else 200, "raw_heads": 2, "heads": 2, "prompt": prompt, **dict.fromkeys(rules, "" if n in failed else True)})
         if measured:
             (run / cleaned / "checks.json").write_text(json.dumps(checks))
             new = not (run / "results.csv").exists()
@@ -301,8 +314,26 @@ def self_test():
     def has(page, colour):
         return any(c == colour for _, c in page.getcolors(1 << 24))
 
-    red, blue, green, magenta = (255, 0, 0), (0, 0, 255), (0, 128, 0), (255, 0, 255)
+    def repaint(path, colour):
+        sprite = Image.open(path)
+        sprite.paste(colour, (10, 5, 17, 25))
+        sprite.save(path)
+
+    def spot(page, colour, last=False):
+        """The first or last column that has this colour."""
+        red, green, blue = ImageChops.difference(page, Image.new("RGB", page.size, colour)).split()
+        apart = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+        left, _, right, _ = apart.point([255] + [0] * 255).getbbox()
+        return right - 1 if last else left
+
+    red, blue, green, magenta, yellow = (255, 0, 0), (0, 0, 255), (0, 128, 0), (255, 0, 255), (200, 200, 0)
     with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "repo/.git").mkdir(parents=True)
+        try:
+            save(Path(tmp) / "repo/sheets", {})
+            raise AssertionError("made a sheets folder inside a repo")
+        except argparse.ArgumentTypeError:
+            pass
         new, old = Path(tmp) / "new", Path(tmp) / "old"
         runs = {new: "second", old: "cleaned"}
         make(old, "a", "trainer", blue)
@@ -340,6 +371,38 @@ def self_test():
         make(old, "a", "overworld", blue)
         assert drawn("overworld", ["a", "b"], read_run(old, "cleaned")[0]) == ["a"], "b drew no overworld sprites"
 
+        # --pairs: the pairs that were sent on top, then per try the earlier raw figure, the new one and its sprite.
+        before, after, pairs = Path(tmp) / "before", Path(tmp) / "after", Path(tmp) / "pairs"
+        pairs.mkdir()
+        teal, orange = (0, 128, 128), (255, 165, 0)
+        Image.new("RGB", (60, 80), teal).save(pairs / "pair-02-x-photo.png")
+        Image.new("RGBA", (80, 80), orange).save(pairs / "pair-02-x-sprite.png")
+        Image.new("RGB", (60, 80), green).save(pairs / "pair-04-x-photo.png")  # not sent
+        make(before, "a", "trainer", blue, prompt="trainer.v1")
+        make(after, "a", "trainer", red, failed="2", prompt="trainer.v2")
+        repaint(after / "cleaned/01_a_trainer_1.png", yellow)
+        results, boxes = zip(read_run(before, "cleaned"), read_run(after, "cleaned"))
+        page = pairs_sheet("trainer", ["a"], after, after / "cleaned", before, pairs, ["02"], results, boxes)
+        assert has(page, teal) and has(page, orange) and not has(page, green)
+        row = page.crop((0, 2 * HEAD + 80 * EXAMPLES["trainer"][2] + GAP, *page.size))
+        spots = [spot(row, color) for color in (blue, red, yellow)]
+        assert spots == sorted(spots), f"raw before, raw after and cleaned are out of order: {spots}"
+        # The failed second try leaves its places empty, though the run before has that picture.
+        assert spot(row, red, last=True) < spot(row, blue, last=True), "no earlier picture beside the failed try"
+
+        # --before: raw, the old sprite and the new one, for both tries, all equally tall.
+        (after / "old").mkdir()
+        for n in "12":
+            for folder, color in (("old", blue), ("cleaned", green)):
+                Image.new("RGBA", (80, 80)).save(after / folder / f"01_b_trainer_{n}.png")
+                repaint(after / folder / f"01_b_trainer_{n}.png", color)
+            Image.new("RGB", (1024, 1024), red).save(after / f"raw/01_b_trainer_{n}.png")
+        checks = dict.fromkeys(("01_b_trainer_1", "01_b_trainer_2"), {"raw_box": [400, 200, 600, 800]})
+        page = compare("01", "trainer", ["b"], after, after / "old", after / "cleaned", checks)
+        middles = [GAP + c * (460 + GAP) + 230 for c in range(6)]
+        for y in (GAP + HEAD + 2, GAP + HEAD + 597):  # the top and bottom of each figure
+            assert [page.getpixel((x, y)) for x in middles] == [red, blue, green] * 2, y
+
     # The longest labels fit their column.
     failed = {k: "False" for k in ("right_heads", "right_grid", "right_symmetry", "right_pupils", "no_symbol", "basic", "passes")}
     for kind in EXAMPLES:
@@ -350,7 +413,7 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--run", type=Path)
+    p.add_argument("--run", type=outside_repo)
     p.add_argument("--cleaned", default="cleaned")
     p.add_argument("--examples", type=Path)
     p.add_argument("--before", help="folder in --run with the sprites to compare against")
@@ -391,7 +454,4 @@ if __name__ == "__main__":
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
         for kind in sorted({key[2] for key in results}):
             pages[kind] = sheet(kind, drawn(kind, args.models, results), args.run, cleaned, args.examples, results, heads, checks)
-    out.mkdir(exist_ok=True)
-    for name, page in pages.items():
-        page.save(out / f"{name}.png")
-        print(out / f"{name}.png")
+    save(out, pages)

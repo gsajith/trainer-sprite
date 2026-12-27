@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from folders import outside_repo, refuses_repo
 from shade import BLACK, NO_SKIN, SKIN, edge_sides, hue_and_strength
 from sheets import EXAMPLES, GAP, GREY, HEAD, MOST_BYTES, grid, raw_tile, size, sprite_tile
 from snap import DARK
@@ -151,6 +152,7 @@ def marked(files, column, key):
 
 
 def self_test():
+    refuses_repo(p, "--out")
     ink, skin = (16, 16, 24), np.array((240, 180, 120))
 
     def canvas(steps, edge=ink):
@@ -197,8 +199,9 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    for name in ("--run", "--examples", "--eyes", "--out"):
+    for name in ("--run", "--examples", "--eyes"):
         p.add_argument(name, type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--marks", type=Path, action="append")
     p.add_argument("--before")
     p.add_argument("--cleaned")

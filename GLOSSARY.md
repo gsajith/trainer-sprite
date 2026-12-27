@@ -1,6 +1,6 @@
 # trainer-sprite
 
-A public web tool. A visitor uploads a photo of a person and gets a pixel trainer sprite in the style of Game Boy Advance era monster-collecting games.
+A public web tool. A visitor uploads a photo of a person and gets a pixel trainer sprite in the style of early-2000s handheld monster-collecting games.
 
 ## Language
 
