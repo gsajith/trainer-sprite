@@ -56,7 +56,7 @@ With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the fol
 uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" --type trainer --out "<folder outside this repo>"
 ```
 
-It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
+It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
 
 ## Test
 

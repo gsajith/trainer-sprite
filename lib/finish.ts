@@ -7,16 +7,17 @@ import { SafeError } from "./safe-error";
 export type Finished = { sprite: Buffer; scaled: Buffer; figure: [columns: number, rows: number] };
 
 const MAX_RAW_BYTES = 4_500_000; // Vercel turns away a larger request
+const MAX_MS = 60_000; // the function's maxDuration in vercel.json
 
 /** Throws when this picture can't become a sprite. Only on Vercel: `next dev` runs no Python function. */
-export async function finish(raw: Buffer, signal?: AbortSignal): Promise<Finished> {
+export async function finish(raw: Buffer): Promise<Finished> {
   if (raw.length > MAX_RAW_BYTES) throw new SafeError("finish: the raw picture is too large to send");
   // The production address is public. A deployment's own address asks for a Vercel login.
   const response = await fetch(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}/api/finish`, {
     method: "POST",
     headers: { Authorization: `Bearer ${finishToken()}`, "Content-Type": "application/octet-stream" },
     body: new Uint8Array(raw),
-    signal,
+    signal: AbortSignal.timeout(MAX_MS),
     redirect: "error", // never carry the key to another address
   });
   const reply = (await response.json().catch(() => null)) as { error?: string; sprite: string; scaled: string; figure: Finished["figure"] } | null;

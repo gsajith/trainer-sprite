@@ -12,6 +12,7 @@ from finish import Refused, finish
 
 MOST_BYTES = 4_500_000  # Vercel's own limit on a request
 ONE_AT_A_TIME = threading.Lock()  # requests can share an instance, and two large pictures its memory
+MOST_WAIT = 20  # seconds for the lock. The slowest pictures found take 24, and vercel.json stops a request at 60
 
 
 def token():
@@ -34,7 +35,9 @@ class handler(BaseHTTPRequestHandler):
         if int(length) > MOST_BYTES:
             return self.reply(413, {"error": "too large"})
         raw = self.rfile.read(int(length))
-        with ONE_AT_A_TIME:
+        if not ONE_AT_A_TIME.acquire(timeout=MOST_WAIT):
+            return self.reply(503, {"error": "busy"})
+        try:
             start = time.perf_counter()
             try:
                 made = finish(raw, "trainer")
@@ -44,6 +47,8 @@ class handler(BaseHTTPRequestHandler):
                 print("finish failed:", type(error).__name__, file=sys.stderr)
                 return self.reply(500, {"error": "the cleanup failed"})
             seconds = round(time.perf_counter() - start, 2)
+        finally:
+            ONE_AT_A_TIME.release()
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1 << 20 if sys.platform == "darwin" else 1 << 10)
         print(f"finish: {seconds} s, {peak} MB at most since the start")
         self.reply(200, {"sprite": base64.b64encode(made.sprite).decode(), "scaled": base64.b64encode(made.scaled).decode(),

@@ -26,6 +26,7 @@ from folders import outside_repo, refuses_repo
 
 FORMATS = ("PNG", "JPEG", "WEBP")
 MOST_PIXELS = 2048 * 2048  # the largest picture a model has sent. A larger one could need more memory than the function has
+MOST_SIDE = 2560  # a long, thin picture takes longer than a square one of as many pixels. The longest side sent was 2336
 COLORS = 16
 SCALED = 1024  # width and height of the scaled copy
 
@@ -49,6 +50,8 @@ def finish(raw, kind):
     with image:
         if image.width * image.height > MOST_PIXELS:
             raise Refused(f"over {MOST_PIXELS} pixels")
+        if max(image.size) > MOST_SIDE:
+            raise Refused(f"a side over {MOST_SIDE} pixels")
         try:
             image.load()
         except Exception:
@@ -167,7 +170,8 @@ def finish_test(pictures):
     good = pictures[0][2]
     assert refusal(b"no picture") == refusal(picture(np.zeros((9, 9, 3)), "gif")) == "not a PNG, JPEG or WebP picture"
     assert refusal(good[:len(good) // 2]) == "a damaged picture"
-    assert refusal(picture(np.zeros((1, MOST_PIXELS + 1, 3)))) == f"over {MOST_PIXELS} pixels"
+    assert refusal(picture(np.zeros((2049, 2048, 3)))) == f"over {MOST_PIXELS} pixels"
+    assert refusal(picture(np.zeros((9, MOST_SIDE + 1, 3)))) == f"a side over {MOST_SIDE} pixels"
     for flat in (np.full((300, 200, 3), 90), np.zeros((300, 200, 4)), np.zeros((1, 1, 3))):
         assert refusal(picture(flat)) == "no figure in the picture", flat.shape
 
@@ -207,6 +211,9 @@ def server_test(pictures):
         assert ask(b"raw", headers=headers)[0] == 401, headers
     assert ask(b"raw", headers=allowed | {"Content-Length": "-1"})[0] == 411
     assert ask(b"raw", headers=allowed | {"Content-Length": str(api.MOST_BYTES + 1)})[0] == 413
+    api.MOST_WAIT = 0.1
+    with api.ONE_AT_A_TIME:
+        assert ask(b"no picture") == (503, {"error": "busy"})
     assert ask(b"no picture") == (422, {"error": "not a PNG, JPEG or WebP picture"})
     del os.environ["TYPESAFE_API_KEY"]
     assert ask(b"raw", headers={"Authorization": "Bearer None"})[0] == ask(b"raw")[0] == 401, "open without a key"
