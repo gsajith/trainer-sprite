@@ -126,7 +126,7 @@ stripe listen --events checkout.session.completed,checkout.session.async_payment
 
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
-To turn it on for a site, add a webhook endpoint in Stripe's dashboard for `https://<the site>/api/stripe/webhook` with those two events, set the three `STRIPE_` settings on the Vercel project and redeploy.
+To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those two events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
 
