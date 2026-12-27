@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
 import { isSetUp } from "./access";
 import { draw } from "./draw";
+import { canFingerprint } from "./fingerprint";
 import { finish, FinishBusy } from "./finish";
 import { top } from "./match";
 import { drawingPictures } from "./match-store";
@@ -19,6 +20,7 @@ export type Generator = (photo: Buffer, kind: Kind) => Promise<Made>;
 
 /** Undefined while this server can't make sprites. */
 export function siteGenerator(): Generator | undefined {
+  if (!canFingerprint()) return undefined;
   if (process.env.NODE_ENV !== "production" && process.env.SPRITE_FAKE) return fakeGenerator;
   // The address is where the Python functions are, and Vercel sets it. Vercel also gives every deployment a token of its own that the gateway takes too. Only the key that was set on purpose counts.
   return isSetUp() && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;

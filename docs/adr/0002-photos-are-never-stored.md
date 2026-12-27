@@ -1,11 +1,13 @@
 # Photos are never stored, sprites are kept 30 days
 
-A photo of a person is the most sensitive thing this site handles. The browser shrinks it before upload, which also drops its location data. The server holds it in memory for one request, sends it to the model provider, and never writes it to a database, disk, blob store or log.
+A photo of a person is the most sensitive thing this site handles. The browser shrinks it before upload, which also drops its location data. The server holds it in memory until its drawing ends, sends it to the model provider, and never writes it to a database, disk, blob store or log.
 
-A finished sprite is only a few kilobytes, so it lives in Postgres and no file storage is needed. A daily job deletes it 30 days after it was made. Its owner can delete it sooner.
+A finished sprite is only a few kilobytes, so it lives in Postgres and no file storage is needed. A daily job deletes it 30 days after it was made. Its owner can delete it sooner. Both come with issue #10. Until then the first visit after the 30 days deletes it.
+
+Beside the sprite is a fingerprint of its photo, so the same photo isn't drawn and paid for twice. It is an HMAC with a server secret and never a plain hash: whoever holds the same file can't confirm that it was uploaded, even with the database. It covers the visitor too, so two visitors with one photo have two fingerprints. It is a column of the sprite's row and goes with it. (Added 2026-12-27, issue #98.)
 
 The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page has to name the provider and that period. We cannot promise the photo is gone everywhere once the sprite is made.
 
-If a request dies halfway, the visitor uploads the photo again. We accept that cost to avoid storing photos.
+If the server dies halfway, the visitor uploads the photo again. We accept that cost to avoid storing photos.
 
 One exception, added 2026-12-27: generating from the Match tab on the local dev server (issue 67) saves the photo beside its results, on that computer only. It is for comparing results of the same photo. The code refuses to run in production, and the page says that it saves. Since issue 77 it also sends the photo to the PC that runs the local model, which keeps no copy.

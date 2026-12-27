@@ -20,9 +20,9 @@ const MESSAGES: Record<SpriteError, string> = {
 
 type State =
   | { step: "ready" }
-  // Without a run while the photo is on its way. Not mine: an earlier drawing was still running, so that one is shown.
-  | { step: "drawing"; run?: string; mine: boolean }
-  | { step: "done"; sprite: string; scaled: string }
+  // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
+  | { step: "drawing"; run?: string; chosen: boolean }
+  | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; message: string };
 
 const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error] });
@@ -33,6 +33,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
+  const chosen = drawing && state.chosen;
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
@@ -43,7 +44,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       timer = setTimeout(async () => {
         const next = await look(run);
         if (gone) return;
-        if (next) setState(next);
+        if (next) setState(shown(next, chosen));
         else again();
       }, 2000);
     };
@@ -52,11 +53,11 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [run]);
+  }, [run, chosen]);
 
-  async function make(file: File) {
-    setState({ step: "drawing", mine: true });
-    setState(await ask(file));
+  async function make(file: File, again = false) {
+    setState({ step: "drawing", chosen: true });
+    setState(await ask(file, again));
   }
 
   return (
@@ -69,18 +70,19 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
         }}
       />
       <p className={styles.privacy}>
-        Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days.
+        Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
       </p>
-      <button type="button" className={styles.primary} disabled={!photo || drawing} onClick={() => photo && make(photo)}>
+      <button type="button" className={styles.primary} disabled={!photo || drawing || (state.step === "done" && state.chosen)} onClick={() => photo && make(photo)}>
         {drawing ? "Drawing" : "Make my sprite"}
       </button>
       <p role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>
       <div aria-live="polite" aria-busy={drawing}>
-        {drawing ? <p>{state.mine ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
+        {drawing ? <p>{state.chosen ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
         {state.step === "done" ? (
           <section className={styles.result} aria-label="Your sprite">
+            {state.saved ? <p>You already made this sprite from the same photo.</p> : null}
             {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
             <img src={state.sprite} alt="Your trainer sprite" />
             <a href={state.sprite} download="trainer-sprite.png">
@@ -89,6 +91,11 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
             <a href={state.scaled} download="trainer-sprite-large.png">
               Download large copy, 1024 x 1024
             </a>
+            {photo && state.chosen ? (
+              <button type="button" className={styles.secondary} onClick={() => make(photo, true)}>
+                Draw again
+              </button>
+            ) : null}
           </section>
         ) : null}
       </div>
@@ -96,33 +103,37 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   );
 }
 
-function shown(reply: SpriteReply, mine = true): State {
+function shown(reply: SpriteReply, chosen = true, saved = false): State {
   if ("error" in reply) return failed(reply.error);
-  return reply.state === "done" ? { step: "done", sprite: reply.sprite, scaled: reply.scaled } : { step: "drawing", run: reply.run, mine };
+  if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
+  return { step: "done", sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-async function ask(file: File): Promise<State> {
+async function ask(file: File, again: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const run = crypto.randomUUID();
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }) } });
     const reply = (await response.json()) as SpriteReply;
-    return shown(reply, !("run" in reply) || reply.run === run);
+    if ("error" in reply || reply.run === run) return shown(reply);
+    // Another run: the saved sprite of this photo, or an earlier drawing that still runs.
+    const saved = reply.state === "done";
+    return shown(reply, saved, saved);
   } catch {
     // The answer got lost, but the drawing may have started. Asking for the run tells.
-    return { step: "drawing", run, mine: true };
+    return { step: "drawing", run, chosen: true };
   }
 }
 
-/** Undefined while it runs, and while there is no answer: the drawing goes on without one. */
-async function look(run: string): Promise<State | undefined> {
+/** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */
+async function look(run: string): Promise<SpriteReply | undefined> {
   try {
     const response = await fetch(`/api/sprite?run=${run}`);
     if (response.status >= 500) return undefined;
-    const state = shown((await response.json()) as SpriteReply);
-    return state.step === "drawing" ? undefined : state;
+    const reply = (await response.json()) as SpriteReply;
+    return "state" in reply && reply.state === "running" ? undefined : reply;
   } catch {
     return undefined;
   }

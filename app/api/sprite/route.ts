@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { ACCESS_COOKIE, browserKey, hasAccess, VISITOR_COOKIE, visitorKey } from "@/lib/access";
+import { fingerprint } from "@/lib/fingerprint";
 import { fromElsewhere } from "@/lib/generator";
 import { take } from "@/lib/match-store";
 import { checkedPhoto } from "@/lib/photo";
@@ -23,7 +24,7 @@ const RUN_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const reply = (status: number, body: SpriteReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status: number, error: SpriteError) => reply(status, { error });
 
-/** Counts every new drawing. Null when the database doesn't answer. */
+/** Counts every new drawing, "draw again" included. How that meets the free sprite is for issue #11. Null when the database doesn't answer. */
 const allowed = async (headers: Headers) => {
   try {
     return (await take(PER_VISITOR, visitorKey(headers))) && (await take(IN_TOTAL));
@@ -52,8 +53,12 @@ export async function POST(request: Request) {
   const photo = await checkedPhoto(file);
   if (!photo) return fail(415, "not-a-photo");
 
+  const visitor = browserKey(browser);
+  const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
+  const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
+
   try {
-    const instead = await startRun(run, browserKey(browser));
+    const instead = await startRun(run, visitor, again ? undefined : print);
     if (instead) return reply(200, instead);
     // Counted before the paid calls, never after (ADR 0003).
     const counted = await allowed(request.headers);
@@ -69,7 +74,7 @@ export async function POST(request: Request) {
   after(async () => {
     const made = await generate(photo, "front");
     console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
-    await keep(run, made);
+    await keep(run, made, print);
   });
   return reply(202, { run, state: "running" });
 }
@@ -88,11 +93,11 @@ export async function GET(request: Request) {
 }
 
 /** The sprite is paid for by now, so a database that doesn't answer gets two more tries. */
-async function keep(run: string, made: Made) {
+async function keep(run: string, made: Made, print: string) {
   for (const wait of [0, 1000, 5000]) {
     await sleep(wait);
     try {
-      return await endRun(run, made);
+      return await endRun(run, made, print);
     } catch {}
   }
   console.error("sprite lost: no answer from the database");

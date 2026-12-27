@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
+import { checkedPhoto } from "@/lib/photo";
 import { newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { GET, POST } from "./route";
@@ -38,6 +39,8 @@ const draw = async (...args: Parameters<typeof post>) => {
   await drawAll();
   return look(run);
 };
+const AGAIN = { "x-again": "1" };
+const SECRET = "a value for tests, longer than 32 characters";
 const newBrowser = () => jar.set(VISITOR_COOKIE, randomUUID());
 const other = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#123" } }).jpeg().toBuffer();
 const used = async () => (await db.query<{ used: number }>("select used from match_limits where key = 'sprite:everyone'")).rows[0]?.used ?? 0;
@@ -50,6 +53,7 @@ beforeEach(async () => {
   vi.stubEnv("DATABASE_URL", "postgres://unused");
   vi.stubEnv("AI_GATEWAY_TOKEN", "");
   vi.stubEnv("SPRITE_FAKE", "1");
+  vi.stubEnv("PHOTO_FINGERPRINT_SECRET", SECRET);
   vi.stubGlobal("fetch", network);
   network.mockClear();
   log.mockClear();
@@ -138,6 +142,77 @@ test("a sprite survives a database that doesn't answer at first", async () => {
   expect(await look(run)).toMatchObject({ state: "done" });
 });
 
+test("the same photo twice gives the saved sprite, paid and counted once", async () => {
+  const first = await draw();
+  expect(await start()).toEqual(first);
+  expect(await start(new Uint8Array(other))).toMatchObject({ state: "running" });
+  expect(drawings).toHaveLength(1); // the other photo's
+  expect(await used()).toBe(2);
+});
+
+test("draw again makes a new sprite, which counts, and a repeat then gives the newest", async () => {
+  const first = await draw();
+  const second = await draw(undefined, AGAIN);
+  expect(second.run).not.toBe(first.run);
+  expect([paid(), await used()]).toEqual([2, 2]);
+  expect(await start()).toEqual(second);
+  await db.query("update match_limits set used = 10 where key <> 'sprite:everyone'");
+  expect((await post(undefined, AGAIN)).status).toBe(429);
+});
+
+test("draw again joins a running drawing too", async () => {
+  const { run } = await start();
+  expect(await start(undefined, AGAIN)).toEqual({ run, state: "running" });
+  expect(drawings).toHaveLength(1);
+});
+
+test("a repeat that starts as the first drawing ends isn't drawn again", async () => {
+  const first = await start();
+  // The drawing ends after the repeat has looked for a saved sprite and before it starts its own.
+  let looked = false;
+  setQuery(async (text, values) => {
+    if (looked && text.startsWith("insert into sprite_runs")) {
+      looked = false;
+      await drawAll();
+    }
+    if (text.includes("fingerprint = ")) looked = true;
+    return (await db.query<Record<string, unknown>>(text, values)).rows;
+  });
+  expect(await start()).toMatchObject({ run: first.run, state: "done" });
+  expect(drawings).toHaveLength(0);
+  expect((await db.query("select * from sprite_runs")).rows).toHaveLength(1);
+});
+
+test("a failed drawing or an expired sprite isn't reused", async () => {
+  vi.stubEnv("SPRITE_FAKE", "failed");
+  await draw();
+  vi.stubEnv("SPRITE_FAKE", "1");
+  await draw();
+  await db.query("update sprite_runs set started = now() - interval '31 days'");
+  await draw();
+  expect(paid()).toBe(3);
+});
+
+test("another browser with the same photo gets its own drawing, and the two fingerprints don't match", async () => {
+  await draw();
+  newBrowser();
+  await draw();
+  expect(paid()).toBe(2);
+  const { rows } = await db.query<{ fingerprint: string }>("select distinct fingerprint from sprite_runs");
+  expect(rows).toEqual([{ fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) }, { fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+});
+
+test("the fingerprint needs the secret: another one doesn't know the photo, and without one there are no sprites", async () => {
+  await draw();
+  vi.stubEnv("PHOTO_FINGERPRINT_SECRET", `${SECRET}, changed`);
+  await draw();
+  expect(paid()).toBe(2);
+  for (const secret of ["", "short"]) {
+    vi.stubEnv("PHOTO_FINGERPRINT_SECRET", secret);
+    expect((await post()).status).toBe(503);
+  }
+});
+
 test("a sprite goes after 30 days and a failure after a day", async () => {
   const { run } = await draw();
   await db.query("update sprite_runs set started = now() - interval '29 days'");
@@ -214,6 +289,13 @@ test("the photo is neither stored nor logged", async () => {
   expect(tables[0].rows).toEqual(["everyone", "[0-9a-f]{64}"].map((who) => ({ key: expect.stringMatching(new RegExp(`^sprite:${who}$`)), since: expect.any(Date), used: 2 })).reverse());
   // A run holds what is listed here, so a new column has to be looked at.
   const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null };
-  expect(tables[3].rows).toEqual([{ ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array) }, { ...row, problem: "failed" }]);
+  expect(tables[3].rows).toEqual([
+    { ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array), fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    { ...row, problem: "failed" },
+  ]);
+  // Neither the photo as sent nor its checked copy can be confirmed by hashing the file.
+  const { fingerprint, visitor } = tables[3].rows[0];
+  for (const file of [photo, (await checkedPhoto(photo))!])
+    for (const hash of ["md5", "sha1", "sha256", "sha512"]) expect([fingerprint, visitor]).not.toContain(createHash(hash).update(file).digest("hex"));
   expect([...log.mock.calls, ...consoleError.mock.calls].flat()).toEqual(["sprite: made, $0.0000", "sprite: failed, $0.0000"]);
 });

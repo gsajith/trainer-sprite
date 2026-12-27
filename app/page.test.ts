@@ -24,6 +24,7 @@ beforeEach(async () => {
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
   vi.stubEnv("SPRITE_FAKE", "1");
+  vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
   jar.set(ACCESS_COOKIE, accessToken());
   jar.set(VISITOR_COOKIE, "this browser");
 });
@@ -34,14 +35,14 @@ test("a reload shows the run in progress, then its sprite, then still its sprite
   const run = randomUUID();
   await startRun(run, browserKey("this browser"));
   expect(await page()).toContain("This takes about half a minute.");
-  await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 });
+  await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
   for (let visit = 0; visit < 2; visit++) expect(await page()).toContain(`src="data:image/png;base64,${btoa("small")}"`);
 });
 
 test("a reload after a failure says why", async () => {
   const run = randomUUID();
   await startRun(run, browserKey("this browser"));
-  await endRun(run, { problem: "no-person", cost: 0 });
+  await endRun(run, { problem: "no-person", cost: 0 }, "a fingerprint");
   expect(await page()).toContain("There&#x27;s no person in that photo.");
 });
 
