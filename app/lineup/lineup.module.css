@@ -31,6 +31,8 @@
   --photo: var(--photo-s);
   --mini: var(--mini-s);
   --yours: var(--yours-s);
+  --others-size: var(--others-s);
+  --away: var(--away-s);
   --title: min(var(--title-s), 11.5cqi);
   --row: calc(max(var(--photo), var(--mini) * 80px) + var(--drop));
 }
@@ -58,10 +60,17 @@
   text-align: center;
 }
 
-/* The row comes to the middle of the screen, or as near as the buttons below it allow. */
+/* Headline, pair and buttons are one block in the middle of the screen, 8.25rem of it for the buttons. */
 [data-done="true"] .words {
   --tall: calc(var(--row) * var(--yours) / var(--mini));
-  min-height: max(0px, min(50dvh - 5rem - var(--tall) / 2, 100dvh - var(--tall) - 15.5rem));
+  --head: calc(var(--title) + var(--under));
+  align-content: end;
+  min-height: max(0px, (100dvh + var(--head) - var(--tall) - 8.25rem) / 2 - 3.75rem - var(--under));
+  padding-bottom: var(--under);
+}
+
+[data-done="true"][data-headline="gone"] .words {
+  --head: 0px;
 }
 
 /* Still there for a screen reader. */
@@ -160,9 +169,9 @@
   --grown: calc(var(--yours) / var(--mini));
 }
 
-[data-done="true"][data-shrink="true"] .people .pair {
-  --size: 1;
-  --grown: calc(1 / var(--mini));
+[data-done="true"] .people .pair {
+  --size: var(--others-size);
+  --grown: var(--others);
 }
 
 /* They stay on the floor, whose edge follows the pair in the middle. */
@@ -311,6 +320,8 @@
     --photo: var(--photo-w);
     --mini: var(--mini-w);
     --yours: var(--yours-w);
+    --others-size: var(--others-w);
+    --away: var(--away-w);
     --title: var(--title-w);
   }
 
@@ -325,11 +336,11 @@
 
 /* After the rules for wide screens, which stop the row from moving aside. */
 .page[data-done="true"] .row > .people {
-  transform: translateX(var(--out));
+  transform: translateX(calc(var(--away) - var(--gap)));
 }
 
 .page[data-done="true"] .row > .people[data-left="true"] {
-  transform: translateX(calc(var(--out) * -1));
+  transform: translateX(calc(var(--gap) - var(--away)));
 }
 
 /* One filled button per screen. What else there is to do is outlined or a line of text. */

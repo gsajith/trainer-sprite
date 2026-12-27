@@ -52,11 +52,18 @@ export const LOOK = {
   hop: true,
   hopTime: 2000,
   reveal: 650,
-  /** The move from waiting to done: the visitor's pair to the middle of the screen, the others out to the sides. */
+  /** The move from waiting to done: headline, the visitor's pair and the buttons become one block in the middle of the screen. */
   move: 700,
   moves: "eased" as "eased" | "stepped",
-  shrink: true,
-  out: 4,
+  /** From the headline to the visitor's photo. */
+  under: 16,
+  /** The others' photos, in percent, and their sprites in whole steps of their own. */
+  others: 67,
+  othersSprite: 1,
+  othersSpriteWide: 2,
+  /** From the visitor's photo to the next one. */
+  away: 24,
+  awayWide: 72,
   headline: "up" as "up" | "gone",
   fade: 75,
   primary: "download" as "download" | "another",

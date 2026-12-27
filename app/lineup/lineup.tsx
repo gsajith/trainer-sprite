@@ -35,7 +35,7 @@ export function Lineup({ look, pairs, you, account, title, text, problem, onFram
   }, [look.row, look.people]);
 
   return (
-    <div className={styles.page} style={variables(look)} data-row={look.row} data-side={look.side} data-done={done} data-beside={look.row === "beside" && !you.busy && !done} data-hop={!!you.busy && look.hop} data-shrink={look.shrink} data-headline={look.headline}>
+    <div className={styles.page} style={variables(look)} data-row={look.row} data-side={look.side} data-done={done} data-beside={look.row === "beside" && !you.busy && !done} data-hop={!!you.busy && look.hop} data-headline={look.headline}>
       <header className={styles.header}>
         <span className={styles.name}>SpriteBooth</span>
         {account}
@@ -116,6 +116,11 @@ function variables({ colors: { light, dark }, ...look }: Look): CSSProperties {
     "--move": `${look.move}ms`,
     "--moves": look.moves === "eased" ? "cubic-bezier(0.3, 0, 0.1, 1)" : `steps(${Math.max(2, Math.round(look.move / 90))})`,
     "--reveal": `${look.reveal}ms`,
-    "--out": `${look.out}cqi`,
+    "--under": `${look.under}px`,
+    "--others": look.others / 100,
+    "--others-s": look.othersSprite,
+    "--others-w": look.othersSpriteWide,
+    "--away-s": `${look.away}px`,
+    "--away-w": `${look.awayWide}px`,
   } as CSSProperties;
 }
