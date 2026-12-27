@@ -254,7 +254,7 @@ def self_test():
             assert json.loads((home / f"{said['id']}.json").read_text())["problem"] is None
             job = json.loads((folder / "job.json").read_text())
             assert job["prompt"].endswith(f"red coat, solid bright {name} background") and job["negative"].startswith("shadow under feet")
-            assert (job["adapter_strength"], job["redraw"]) == (0.8, 0.94)
+            assert (job["adapter_strength"], job["redraw"]) == (0.8, 0.9)
             for file in ("seen.png", "start.png"):
                 assert Image.open(folder / file).getpixel((0, 0)) == color, (file, name)
             assert Image.open(home / f"{said['id']}-raw.png").getpixel((0, 0)) == drawn
