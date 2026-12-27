@@ -39,6 +39,11 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
   return rows.length > 0;
 }
 
+/** Undoes one take, for when what it was taken for failed. */
+export async function giveBack({ name }: Limit, who = "everyone"): Promise<void> {
+  await run("update match_limits set used = used - 1 where key = $1 and used > 0", [`${name}:${who}`]);
+}
+
 let enlarged: Promise<Map<string, string>> | undefined;
 
 /** Every kept sprite as Jev sees it, by id. Read once per server, so a new load shows once it restarts. */

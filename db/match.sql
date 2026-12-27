@@ -18,7 +18,7 @@ create table if not exists drawing_pictures (
 );
 
 -- One row per limit: how many were used since its window opened. A visitor is a keyed hash of their
--- address, deleted by the first request after a day. No photo, and nothing about one, is ever stored.
+-- address and a support message is its id at Resend, both deleted by the first request after a day. No photo, and nothing about one, is ever stored.
 create table if not exists match_limits (
   key text primary key,
   since timestamptz not null,
