@@ -111,15 +111,25 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
           <ol className={styles.earlier}>
             {now.earlier.map((result) => (
               <li key={result.id}>
-                <button type="button" onClick={() => setShown({ result, cached: true })} disabled={busy}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-                  <img src={result.sprite ?? result.raw} alt="" />
-                  <span>
-                    {MODES[result.mode]}, {MODELS[result.model]}, mannequin {result.mannequin}
-                    <br />
-                    {dollars(result.cost)}, {when(result.time)}
-                  </span>
-                </button>
+                <div className={styles.beforeAfter}>
+                  <figure>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
+                    <img src={result.raw} alt="Before cleaning" />
+                    <figcaption>Before cleaning</figcaption>
+                  </figure>
+                  <figure>
+                    {result.sprite ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- a data URL
+                      <img src={result.sprite} alt="After cleaning" className={styles[result.mode]} />
+                    ) : (
+                      <p className={styles.error}>{result.problem}</p>
+                    )}
+                    <figcaption>After cleaning</figcaption>
+                  </figure>
+                </div>
+                <p>
+                  {MODES[result.mode]}, {MODELS[result.model]}, mannequin {result.mannequin}, {dollars(result.cost)}, {when(result.time)}
+                </p>
               </li>
             ))}
           </ol>
