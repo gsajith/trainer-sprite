@@ -14,7 +14,7 @@
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
 successful line is skipped, so a stopped run can be started again without paying twice.
 """
-import argparse, base64, io, json, os, re, tempfile, threading, time
+import argparse, base64, io, json, math, os, re, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -55,10 +55,25 @@ def spent():
     return sum(map(charge, calls))
 
 
+def key_of(call):
+    return call["photo"], call["type"], call["model"], call["try"]
+
+
+def hold(key):
+    """Set aside the most this call could cost, or say no when that could pass the limit."""
+    most = IMAGE_MODELS.get(key[2], MOST_PER_TRAITS_CALL)
+    with lock:
+        if spent() + sum(held.values()) + most > STOP_USD:
+            print("SPEND LIMIT, not calling", *key, flush=True)
+            return False
+        held[key] = most
+        return True
+
+
 def record(row):
     with lock:
         calls.append(row)
-        held.pop((row["photo"], row["type"], row["model"], row["try"]), None)
+        held.pop(key_of(row), None)
         with (args.out / "calls.jsonl").open("a") as f:
             f.write(json.dumps(row) + "\n")
         print(f"{row['photo']} {row['type']:9} {row['model']:28} try {row['try']} "
@@ -68,6 +83,7 @@ def record(row):
 def shrink(path):
     """What a browser would send: 1024 px on the long edge, no metadata."""
     im = Image.open(path).convert("RGB")
+    im.info.clear()
     im.thumbnail((1024, 1024), Image.LANCZOS)
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=92)
@@ -83,11 +99,18 @@ def enlarge(path, times):
 
 
 def find_cost(obj):
-    """Metadata sits in different places per endpoint, so look for the gateway block anywhere."""
+    """Metadata sits in different places per endpoint, so look for the gateway block anywhere.
+
+    None when there is no usable number: charge() then counts the most the call could cost.
+    """
     if isinstance(obj, dict):
         gw = obj.get("gateway")
         if isinstance(gw, dict) and "cost" in gw:
-            return float(gw.get("gatewayCost") or gw["cost"])
+            try:
+                cost = float(gw.get("gatewayCost") or gw["cost"])
+            except (TypeError, ValueError):
+                return None
+            return cost if math.isfinite(cost) and cost >= 0 else None
         obj = list(obj.values())
     if isinstance(obj, list):
         for v in obj:
@@ -99,13 +122,14 @@ def find_cost(obj):
 def post(path, body):
     start = time.time()
     headers = {"Authorization": f"Bearer {os.environ['AI_GATEWAY_TOKEN']}"}
-    r = requests.post(API + path, headers=headers, json=body, timeout=400)
-    seconds = round(time.time() - start, 1)
     try:
-        data = r.json()
-    except ValueError:
-        data = {"error": r.text[:500]}
-    return r.status_code, data, seconds
+        r = requests.post(API + path, headers=headers, json=body, timeout=400)
+        status, data = r.status_code, r.json()
+    except requests.JSONDecodeError:
+        status, data = r.status_code, {"error": r.text[:500]}
+    except requests.RequestException as e:
+        status, data = 0, {"error": type(e).__name__}
+    return status, data, round(time.time() - start, 1)
 
 
 def chat(model, text, photo):
@@ -117,6 +141,8 @@ def traits_for(name, photo):
     cache = args.out / f"traits-{name}.json"
     if cache.exists():
         return json.loads(cache.read_text())
+    if not hold((name, "traits", VISION_MODEL, 1)):
+        raise SystemExit("no money left for a trait list")
     status, data, seconds = chat(VISION_MODEL, (HERE / f"prompts/traits.{PROMPT_VERSION}.txt").read_text(), photo)
     record({"photo": name, "type": "traits", "model": VISION_MODEL, "try": 1, "prompt": f"traits.{PROMPT_VERSION}", "size": "",
             "status": status, "cost_usd": find_cost(data), "seconds": seconds,
@@ -141,35 +167,37 @@ def image_call(model, prompt, photo, sheet):
             "n": 1, "size": SIZE}
     if model.startswith("openai/"):
         body |= {"quality": "medium", "background": "opaque", "output_format": "png"}
-    status, data, seconds = post("/images/edits", body)
-    b64 = data["data"][0].get("b64_json") if status == 200 and data.get("data") else None
-    return status, data, seconds, b64
+    return post("/images/edits", body)
+
+
+def picture_in(data):
+    """The returned picture, or None for a reply without one we can read."""
+    try:
+        im = Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"])))
+        im.load()
+        return im
+    except (KeyError, IndexError, TypeError, ValueError, OSError):
+        return None
 
 
 def run_job(job):
     model, name, kind, photo, sheet, prompt, n = job
     key = (name, kind, model, n)
     with lock:
-        if any((c["photo"], c["type"], c["model"], c["try"]) == key and c["status"] == 200 for c in calls):
+        if any(key_of(c) == key and c["status"] == 200 for c in calls):
             return
-        if spent() + sum(held.values()) + IMAGE_MODELS[model] > STOP_USD:
-            print("SPEND LIMIT, not calling", *key, flush=True)
-            return
-        held[key] = IMAGE_MODELS[model]
-    try:
-        status, data, seconds, b64 = image_call(model, prompt, photo, sheet)
-    except requests.RequestException as e:
-        status, data, seconds, b64 = 0, {"error": type(e).__name__}, 0, None
-    got = ""
-    if b64:
-        im = Image.open(io.BytesIO(base64.b64decode(b64)))
-        got = f"{im.width}x{im.height}"
+    if not hold(key):
+        return
+    status, data, seconds = image_call(model, prompt, photo, sheet)
+    im = picture_in(data)
+    if im:
         im.save(args.out / "raw" / f"{name}_{model.split('/')[1]}_{kind}_{n}.png")
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
     record({"photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION}",
-            "size": SIZE, "returned": got, "status": status if b64 else (status if status != 200 else "no-image"),
-            "cost_usd": find_cost(data), "seconds": seconds, "usage": data.get("usage"),
-            "error": "" if b64 else shape[:600]})
+            "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
+            "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
+            "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
+            "error": "" if im else shape[:600]})
 
 
 def run():
@@ -207,16 +235,16 @@ def self_test():
     buf = io.BytesIO()
     Image.new("RGB", (8, 8)).save(buf, "PNG")
     picture = base64.b64encode(buf.getvalue()).decode()
-    reply = {"status": 200, "cost": True}
+    reply = {"cost": "real", "picture": picture}
 
     def post(path, body):
         sent.append(body)
         time.sleep(0.01)
         cost = IMAGE_MODELS.get(body["model"], MOST_PER_TRAITS_CALL)
-        data = {"gateway": {"cost": str(cost)}} if reply["cost"] else {}
+        data = {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}}
         if path == "/chat/completions":
             return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
-        return reply["status"], data | {"data": [{"b64_json": picture}]}, 0
+        return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
 
     with tempfile.TemporaryDirectory() as tmp:
         args.photos, args.examples = Path(tmp) / "photos", Path(tmp) / "examples"
@@ -237,14 +265,28 @@ def self_test():
         run()
         assert len(sent) == 28, "paid twice for a call that worked"
 
-        # 144 calls would cost $7.68, whether or not the gateway reports what they cost.
+        # 144 calls would cost $7.68. The limit holds whatever the gateway says they cost, and when
+        # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
-        for reply["cost"] in (True, False):
+        for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"}]):
+            reply.update({"cost": "real", "picture": picture} | bad)
             sent.clear()
-            args.out = Path(tmp) / f"big-{reply['cost']}"
+            args.out = Path(tmp) / f"big-{i}"
+            run()
             run()
             bill = sum(IMAGE_MODELS.get(b["model"], MOST_PER_TRAITS_CALL) for b in sent)
-            assert 1.9 < bill <= STOP_USD, bill
+            assert 1.9 < bill <= STOP_USD, (bad, bill)
+        # Trait calls stop at the limit too.
+        sent.clear()
+        args.out = Path(tmp) / "spent"
+        args.out.mkdir()
+        old = {"photo": "", "type": "", "model": "", "try": 0, "status": 200, "cost_usd": STOP_USD}
+        (args.out / "calls.jsonl").write_text(json.dumps(old) + "\n")
+        try:
+            run()
+            raise AssertionError("a trait call went past the limit")
+        except SystemExit:
+            assert not sent
     print("ok")
 
 
