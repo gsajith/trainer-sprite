@@ -171,9 +171,11 @@ def raw_grid(kind, models, folders):
         for c, (model, n) in enumerate((m, n) for m in models for n in "12"):
             x, y = GAP + c * (side + GAP), GAP + r * (side + HEAD + GAP)
             pen.text((x, y), f"photo {photo}  {model} {n}", fill="white", font=font)
-            files = [f for d in folders if (f := d / f"{photo}_{model}_{kind}_{n}.png").exists()]
-            if files:
-                im.paste(Image.open(files[0]).convert("RGB").resize((side, side), Image.Resampling.LANCZOS), (x, y + HEAD))
+            # A model comes from one run only, so a failed call never shows an older picture.
+            folder = next((d for d in folders if any(d.glob(f"*_{model}_{kind}_*.png"))), folders[0])
+            file = folder / f"{photo}_{model}_{kind}_{n}.png"
+            if file.exists():
+                im.paste(Image.open(file).convert("RGB").resize((side, side), Image.Resampling.LANCZOS), (x, y + HEAD))
             else:
                 pen.text((x, y + HEAD), "no picture", fill="white", font=font)
     return im
