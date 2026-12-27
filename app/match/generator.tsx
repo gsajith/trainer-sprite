@@ -5,6 +5,7 @@ import {
   type AnyModel,
   DEFAULT_MODEL,
   DEFAULT_WAY,
+  edgeNote,
   type Generated,
   type GenerateReply,
   LOCAL,
@@ -246,7 +247,7 @@ const BeforeAfter = ({ result }: { result: Generated }) => (
     <figure>
       {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
       <img src={result.raw} alt="Before cleaning" />
-      <figcaption>Before cleaning</figcaption>
+      <figcaption>{withNote("Before cleaning", result)}</figcaption>
     </figure>
     <figure>
       {result.sprite ? (
@@ -267,13 +268,16 @@ const CleanupLink = ({ id }: { id: string }) => (
   </a>
 );
 
+/** A raw picture's caption, which says when the figure runs off it. */
+const withNote = (name: string, { edges }: Generated) => [name, edgeNote(edges)].filter(Boolean).join(". ");
+
 const wayOf = ({ way }: Generated) => (way ? `, way ${way}` : "");
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Result({ result, cached }: { result: Generated; cached: boolean }) {
   const pictures = [
     { name: "Cleaned sprite", src: result.sprite, pixels: true },
-    { name: "Raw picture", src: result.raw, pixels: false },
+    { name: withNote("Raw picture", result), src: result.raw, pixels: false },
     { name: `Mannequin ${result.mannequin}`, src: result.mannequinPicture, pixels: true },
   ];
   return (

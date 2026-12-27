@@ -16,5 +16,7 @@ export type Cleaned = {
   wanted_rows: number;
   /** Where the figure is in the raw picture: left, top, right, bottom. */
   raw_box: [number, number, number, number];
+  /** The edges of the raw picture that the figure reaches. */
+  edges: string[];
   rules: Record<string, boolean | null>;
 };
