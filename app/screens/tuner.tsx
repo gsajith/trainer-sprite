@@ -4,9 +4,9 @@ import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore }
 import { COLORS, type Colors, LOOK, textPairs } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { PALETTES, type PaletteName } from "@/lib/pixel";
+import { load } from "../lineup/figure";
 import { classes, Lineup } from "../lineup/lineup";
-import { Card } from "../lineup/pixel/card";
-import { type Action, DOWNLOAD, GROUPS, SCREENS } from "./states";
+import { type Action, GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the font until branding picks one. */
@@ -160,7 +160,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   }
   function press({ to }: Action) {
     if (to === "pick") picker.current?.click();
-    else if (to === "sprite") Object.assign(document.createElement("a"), { href: you.sprite, download: "trainer-sprite.png" }).click();
+    else if (to === "small") save(you.sprite, "sprite.png");
+    else if (to === "large") enlarge(you.sprite).then((url) => url && save(url, "sprite-large.png"));
     else if (to === "waiting") play();
     else show(to);
   }
@@ -209,12 +210,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                 <button className={css("primary")}>Open</button>
               </form>
             ) : null}
-            {pixel && primary === DOWNLOAD ? (
-              <Card sprite={you.sprite} look={values} colors={pixel.colors} font={pixel.font} number="No. 000128" made="27 Dec 2026" button="Download card" />
-            ) : (
-              button(swap ? second : primary, css("primary"))
-            )}
-            {button(swap && !pixel ? primary : second, css("second"))}
+            {button(swap ? second : primary, css("primary"))}
+            {button(swap ? primary : second, css("second"))}
             {also ? <div className={css("also")}>{also.map((action) => button(action, css("quiet")))}</div> : null}
             {screen.privacy && values.privacy === "full" ? <p className={css("privacy")}>{facts}</p> : null}
             {screen.privacy && values.privacy === "short" ? (
@@ -330,6 +327,18 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
       )}
     </div>
   );
+}
+
+const save = (href: string, download: string) => Object.assign(document.createElement("a"), { href, download }).click();
+
+/** Like the site's large file: 1024 pixels, clear around the sprite, and each of the sprite's pixels 12 wide. */
+async function enlarge(sprite: string): Promise<string | undefined> {
+  const picture = await load(sprite);
+  const context = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 }).getContext("2d");
+  if (!picture || !context) return;
+  context.imageSmoothingEnabled = false;
+  context.drawImage(picture, 32, 32, 960, 960);
+  return context.canvas.toDataURL();
 }
 
 function Slider({ row, value, changed, onStart, onChange }: { row: Row; value: number; changed: boolean; onStart: () => void; onChange: (value: number) => void }) {

@@ -30,7 +30,7 @@ export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = 
 }
 
 /** The sprite's shape in one color, `width` pixels larger on every side. */
-export function outline(picture: HTMLImageElement, width: number, color: string): HTMLCanvasElement {
+function outline(picture: HTMLImageElement, width: number, color: string): HTMLCanvasElement {
   const wide = SIZE + 2 * width;
   const context = Object.assign(document.createElement("canvas"), { width: wide, height: wide }).getContext("2d")!;
   context.drawImage(picture, 0, 0, SIZE, SIZE);

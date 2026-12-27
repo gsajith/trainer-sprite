@@ -1,6 +1,6 @@
 // Every state of the screen, with placeholder words. The credit ones are for issues 11, 14, 15 and 16 to wire up.
 
-/** `to` is the state a press leads to. "pick" opens the photo picker and "sprite" downloads the sprite. */
+/** `to` is the state a press leads to. "pick" opens the photo picker. "small" and "large" download the sprite. */
 export type Action = { label: string; to: string };
 export type Screen = {
   id: string;
@@ -22,8 +22,8 @@ export type Screen = {
 
 const PICK: Action = { label: "Choose a photo", to: "pick" };
 const OTHER: Action = { label: "Choose another photo", to: "pick" };
-export const DOWNLOAD: Action = { label: "Download", to: "sprite" };
-const SMALL: Action = { label: "Just the sprite", to: "sprite" };
+const DOWNLOAD: Action = { label: "Download", to: "large" };
+const SMALL: Action = { label: "80 x 80", to: "small" };
 const TODAY = "Today's site";
 const CREDITS = "With credits";
 const PROBLEMS = "Problems";
