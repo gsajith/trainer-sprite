@@ -156,10 +156,14 @@ test("each way of using the photo has its own cache", async () => {
 test("the default way starts from the plain mannequin, whatever the match", async () => {
   const LOCAL = { ...SUNBURST, model: "local" };
   const first = (await (await send(LOCAL)).json()).result; // a page from before the ways names none
-  expect(first).toMatchObject({ way: "J", mannequin: "4.5" });
-  expect((await (await send({ ...LOCAL, mannequin: "2.2", way: "J" })).json()).result.id).toBe(first.id);
+  expect(first).toMatchObject({ way: "K", mannequin: "4.5" });
+  expect((await (await send({ ...LOCAL, mannequin: "2.2", way: "K" })).json()).result.id).toBe(first.id);
+  // The one before it can still be picked, and has its own cache.
+  const older = (await (await send({ ...LOCAL, way: "J" })).json()).result;
+  expect(older).toMatchObject({ way: "J", mannequin: "4.5" });
+  expect(older.id).not.toBe(first.id);
   // The hosted model keeps the matched one, even when the page sends a way along.
-  expect((await (await send({ ...SUNBURST, way: "J" })).json()).result.mannequin).toBe("2.1");
+  expect((await (await send({ ...SUNBURST, way: "K" })).json()).result.mannequin).toBe("2.1");
 });
 
 test("the page hears why the local model drew nothing", async () => {

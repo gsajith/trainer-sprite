@@ -25,6 +25,7 @@ from pathlib import Path
 import generate as g
 from clean import clean
 from folders import outside_repo, refuses_repo
+from key_tint import ready
 from PIL import Image
 
 MANNEQUINS = {"trainer": "style/mannequins-all/kept", "overworld": "style/mannequins-v2"}
@@ -102,7 +103,7 @@ def finish(home, result):
     raw = home / f"{stamp}-raw.png"
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            _, checks = clean(raw, result["mode"], Path(tmp))
+            _, checks = clean(ready(raw, result, Path(tmp)), result["mode"], Path(tmp))
             shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
         result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
             f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
