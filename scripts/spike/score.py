@@ -44,8 +44,8 @@ def black_share(sprite):
 def skin_shades(sprite, head_rows, kind):
     """How light each skin shade of the face and neck is against the lightest, from light to dark.
 
-    Counts every color there with a skin hue, a strength near the skin's and 3 pixels or more, whatever it
-    touches. So a lens or a lock of hair in such a color counts too, down to the limit the cleanup has for skin.
+    Counts every color there with a skin hue at most 9 degrees redder than the skin, a strength near the
+    skin's and 3 pixels or more, whatever it touches. So a lens or a lock of hair in such a color counts too, down to the limit the cleanup has for skin.
     """
     middle = np.flatnonzero((sprite[:head_rows, :, 3] > 0).any(axis=0)).mean()
     across = np.abs(np.arange(sprite.shape[1]) - middle) < 0.25 * head_rows
