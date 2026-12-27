@@ -36,6 +36,10 @@ _Avoid_: Sprite, draft
 The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent.
 _Avoid_: Post-processing, pixelation
 
+**Heads-high**:
+A figure's height divided by the height of its head, from the top of the hair or hat to the chin. It says how stylized the body is.
+_Avoid_: Head ratio, chibi level
+
 **Generator**:
 The one interface that takes a photo and returns a sprite and what it cost. An image model plus the finish step is the first implementation.
 _Avoid_: Pipeline, engine
