@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Look } from "@/lib/look";
 import type { Palette } from "@/lib/pixel";
 import styles from "./pixel.module.css";
 
@@ -13,43 +14,62 @@ const BEAT = 700;
 const TWINKLE = [0.8, 0.6, 0.6, 0.6, 0.8];
 const TURN = 9;
 
-type Area = { left: number; top: number; right: number; bottom: number };
+type Area = { left: number; right: number; top: number; bottom: number };
+/** Count and light in parts of 1. Stars keep out of the `quiet` areas and stay above the row. */
+type Stars = { count: number; light: number; twinkle: number; top: number; bottom: number; quiet: Area[] };
+type Props = {
+  colors: Palette;
+  night: boolean;
+  size: number;
+  look: Pick<Look, "stars" | "starlight" | "twinkle">;
+  /** Changes with the headline and the layout, so that the stars make room for them at once. */
+  state: string;
+};
 
 /** Sky, trees, a fence, a path and grass, hung on the feet of the row, so it moves with them. `size` is CSS pixels for one drawn pixel. */
-export function Scene({ colors, night, size, twinkle }: { colors: Palette; night: boolean; size: number; twinkle: number }) {
+export function Scene({ colors, night, size, look: { stars, starlight, twinkle }, state }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const beat = useRef(0);
 
   useEffect(() => {
     const element = canvas.current!;
     const land = element.parentElement!;
     const page = land.parentElement!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let beat = 0;
     const paint = () => {
       const width = Math.ceil(land.clientWidth / size);
       if (element.width !== width || element.height !== UP + DOWN) Object.assign(element, { width, height: UP + DOWN });
       element.style.width = `${width * size}px`;
       element.style.height = `${(UP + DOWN) * size}px`;
       element.style.top = `${-UP * size}px`;
-      // Where stars may twinkle: in view, above the row, and away from the headline.
-      const { left, top } = element.getBoundingClientRect();
-      const area = (part: Element, room: number): Area => {
-        const box = part.getBoundingClientRect();
-        return { left: (box.left - left) / size - room, top: (box.top - top) / size - room, right: (box.right - left) / size + room, bottom: (box.bottom - top) / size + room };
+      // In drawn pixels of this canvas.
+      const y = (part: Element) => {
+        const [box, { top }] = [part.getBoundingClientRect(), element.getBoundingClientRect()];
+        return { top: (box.top - top) / size - 8, bottom: (box.bottom - top) / size + 8 };
       };
-      const sky = { ...area(page, 0), bottom: area(page.querySelector("[data-left]")!.parentElement!, 12).top };
-      const twinkling = { count: still ? 0 : twinkle, sky, quiet: area(page.querySelector("h1")!, 12) };
-      draw(element.getContext("2d")!, width, colors, night, beat, twinkling);
+      const row = page.querySelector("[data-left]")!.parentElement!;
+      draw(element.getContext("2d")!, width, colors, night, beat.current, {
+        count: stars / 100,
+        light: starlight / 100,
+        twinkle: still ? 0 : twinkle,
+        top: y(page).top + 8,
+        bottom: y(row).top,
+        quiet: [
+          { left: -1, right: width + 1, ...y(page.querySelector("h1")!) },
+          { left: -1, right: 72, ...y(page.querySelector("header")!) }, // the name
+        ],
+      });
     };
     paint();
     const observer = new ResizeObserver(paint);
-    observer.observe(land);
-    const timer = still ? undefined : setInterval(() => (beat++, paint()), BEAT);
+    observer.observe(page);
+    document.fonts.ready.then(paint);
+    const timer = still ? undefined : setInterval(() => (beat.current++, paint()), BEAT);
     return () => {
       observer.disconnect();
       clearInterval(timer);
     };
-  }, [colors, night, size, twinkle]);
+  }, [colors, night, size, stars, starlight, twinkle, state]);
 
   return (
     <div className={styles.land} aria-hidden="true">
@@ -58,13 +78,26 @@ export function Scene({ colors, night, size, twinkle }: { colors: Palette; night
   );
 }
 
+/** A solid color from the sky's own up to a bright star's, by way of two more of the palette. */
+function starColor(light: number, back: string, c: Palette): string {
+  const steps: [number, string][] = [[0, back], [0.45, c.sand], [0.7, c.soft], [1, c.coin]];
+  const at = Math.min(light, 1);
+  const up = Math.max(1, steps.findIndex(([value]) => value >= at));
+  const [[from, a], [to, b]] = [steps[up - 1], steps[up]];
+  const part = (i: number) => {
+    const [low, high] = [a, b].map((color) => parseInt(color.slice(i, i + 2), 16));
+    return Math.round(low + ((high - low) * (at - from)) / (to - from));
+  };
+  return `rgb(${part(1)} ${part(3)} ${part(5)})`;
+}
+
 /** The same numbers every time, so nothing in the scene jumps between two paintings. */
 function random(seed: number) {
   let state = seed;
   return () => ((state = (state * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-function draw(context: CanvasRenderingContext2D, width: number, c: Palette, night: boolean, beat: number, twinkling: { count: number; sky: Area; quiet: Area }) {
+function draw(context: CanvasRenderingContext2D, width: number, c: Palette, night: boolean, beat: number, sky: Stars) {
   const box = (color: string, x: number, y: number, w = 1, h = 1) => {
     context.fillStyle = color;
     context.fillRect(Math.round(x), Math.round(y), w, h);
@@ -87,30 +120,29 @@ function draw(context: CanvasRenderingContext2D, width: number, c: Palette, nigh
 
   if (night) {
     const next = random(7);
-    const stars = Array.from({ length: Math.floor((width * field) / 1100) }, () => ({ x: Math.round(next() * width), y: Math.round(next() * (field - 40)), big: next() > 0.8 }));
-    const inside = ({ x, y }: { x: number; y: number }, a: Area) => x > a.left && x < a.right && y > a.top && y < a.bottom;
-    const free = stars.filter((star) => inside(star, twinkling.sky) && !inside(star, twinkling.quiet));
+    const all = Array.from({ length: Math.floor((width * field) / 1100) }, () => ({ x: Math.round(next() * width), y: Math.round(next() * (field - 40)), big: next() > 0.8 })).filter(({ y }) => y > sky.top && y < sky.bottom);
+    const free = all.filter(({ x, y }) => !sky.quiet.some((a) => x > a.left && x < a.right && y > a.top && y < a.bottom));
+    const stars = free.slice(0, Math.round(all.length * sky.count));
     // Each of the few has its own turn, begun at another beat, and moves on to another star after it.
-    const light = new Map<object, number>();
-    for (let i = 0; i < Math.min(twinkling.count, free.length); i++) {
-      const at = beat + Math.round((i * TURN) / twinkling.count);
+    const twinkling = new Map<object, number>();
+    for (let i = 0; i < Math.min(sky.twinkle, stars.length); i++) {
+      const at = beat + Math.round((i * TURN) / sky.twinkle);
       const pick = random(1 + i * 7919 + Math.floor(at / TURN) * 104729);
       pick(); // the first number after a small seed is always small
-      const star = free[Math.floor(pick() * free.length)];
-      if (TWINKLE[at % TURN]) light.set(star, TWINKLE[at % TURN]);
+      const star = stars[Math.floor(pick() * stars.length)];
+      if (TWINKLE[at % TURN]) twinkling.set(star, TWINKLE[at % TURN]);
     }
     for (const star of stars) {
       const { x, y, big } = star;
-      context.globalAlpha = light.get(star) ?? 1;
-      box(c.coin, x, y);
+      const back = y < field - 136 ? c.skyHigh : c.sky;
+      const light = sky.light * (twinkling.get(star) ?? 1);
       if (big) {
-        box(c.soft, x - 1, y);
-        box(c.soft, x + 1, y);
-        box(c.soft, x, y - 1);
-        box(c.soft, x, y + 1);
+        const arm = starColor(light * 0.7, back, c);
+        box(arm, x - 1, y, 3);
+        box(arm, x, y - 1, 1, 3);
       }
+      box(starColor(big ? light * 1.5 : light, back, c), x, y);
     }
-    context.globalAlpha = 1;
   }
 
   const cloud = (x: number, up: number, s: number) => {

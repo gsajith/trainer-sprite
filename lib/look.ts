@@ -72,7 +72,10 @@ export const LOOK = {
   headline: "up" as "up" | "gone",
   fade: 75,
   primary: "download" as "download" | "another",
-  /** Pixel look at night: how many stars twinkle at any moment, at most. */
+  /** Pixel look at night: the stars in percent of the first version, which had too many and too bright ones. */
+  stars: 33,
+  starlight: 45,
+  /** How many of them twinkle at any moment, at most. */
   twinkle: 2,
   colors: COLORS.Lavender as Colors,
 };

@@ -58,7 +58,7 @@ export function Lineup({ look, pixel, pairs, you, account, title, text, problem,
         <h1>{title}</h1>
         {text && !pixel ? <p>{text}</p> : null}
       </div>
-      {pixel ? <Scene colors={pixel.colors} night={pixel.night} size={look.mini} twinkle={look.twinkle} /> : null}
+      {pixel ? <Scene colors={pixel.colors} night={pixel.night} size={look.mini} look={look} state={`${title} ${done}`} /> : null}
       <div className={css("row")}>
         <People people={left} from={-left.length} look={look} pixel={pixel} />
         <div ref={place} className={`${css("pair")} ${css("you")}`} data-alone={!you.photo && (you.busy || done)}>

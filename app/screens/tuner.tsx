@@ -78,7 +78,11 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
   {
     name: "Night",
-    rows: [{ key: "twinkle", only: "pixel", name: "Stars twinkling, up to", min: 0, max: 50 }],
+    rows: [
+      { key: "stars", only: "pixel", name: "Star count", min: 0, max: 100, unit: "%" },
+      { key: "starlight", only: "pixel", name: "Star brightness", min: 0, max: 100, unit: "%" },
+      { key: "twinkle", only: "pixel", name: "Stars twinkling, up to", min: 0, max: 50 },
+    ],
   },
   {
     name: "Colors, type and words",
