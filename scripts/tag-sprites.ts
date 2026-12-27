@@ -23,7 +23,7 @@ async function tag({ id, png }: Record<string, string>) {
     { "pixel art sprite": "picture-sprite" },
     POSE_QUESTIONS,
   );
-  tokens += usage.input_tokens;
+  tokens += Number(usage.input_tokens); // printed below, so never text from the reply
   poses[id] = Object.fromEntries(Object.keys(POSE_QUESTIONS).map((part) => {
     const likely = Object.entries((answers as Record<string, { probabilities: Likely }>)[part].probabilities).filter(([, p]) => p >= 0.005);
     return [part, Object.fromEntries(likely.map(([value, p]) => [value, Number(p.toFixed(2))]))];

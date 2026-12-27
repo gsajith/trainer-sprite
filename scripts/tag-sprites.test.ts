@@ -23,7 +23,7 @@ globalThis.fetch = async (url, init) => {
   if (process.env.JEV === "not json") return new Response(quoted);
   const { questions } = JSON.parse(init.body);
   const answers = Object.fromEntries(Object.keys(questions).map((name) => [name, likely]));
-  return Response.json({ answers, usage: { input_tokens: 7 } });
+  return Response.json({ answers, usage: { input_tokens: process.env.JEV === "text count" ? quoted : 7 } });
 };
 `;
 
@@ -62,4 +62,8 @@ test("a successful run writes the poses in sheet order", () => {
   expect(run({})).toMatchObject({ status: 0, stdout: "Tagged 2 sprites for 14 input tokens.\n" });
   const pose = '{"stance":{"yes":1},"leftArm":{"yes":1},"rightArm":{"yes":1},"facing":{"yes":1}}';
   expect(readFileSync(join(dir, "lib/sprite-poses.json"), "utf8")).toBe(`{\n"2.9": ${pose},\n"2.10": ${pose}\n}\n`);
+});
+
+test("a token count that isn't a number isn't printed", () => {
+  expect(run({ JEV: "text count" }).stdout).toBe("Tagged 2 sprites for NaN input tokens.\n");
 });
