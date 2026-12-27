@@ -52,9 +52,9 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
 
   const show = (side: Side) => setSides((all) => all.map((old) => (old.model === side.model ? side : old)));
 
-  async function draw(by: AnyModel, force: boolean, tries = 0, chosen = way) {
+  async function draw(by: AnyModel, force: boolean, tries = 0) {
     show({ model: by, state: "drawing" });
-    const asked = new URLSearchParams({ mode, model: by, mannequin, way: chosen, ...(force && { force: "1" }) });
+    const asked = new URLSearchParams({ mode, model: by, mannequin, way, ...(force && { force: "1" }) });
     try {
       const response = await fetch(`/api/generate?${asked}`, { method: "POST", body: photo });
       const reply = (await response.json()) as GenerateReply;
@@ -147,10 +147,7 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                           type="radio"
                           name="way"
                           checked={way === name}
-                          onChange={() => {
-                            setWay(name);
-                            draw(LOCAL, false, 0, name);
-                          }}
+                          onChange={() => setWay(name)}
                         />
                         {name}: {sees}, {adapter_strength}, {start ? "plain" : "matched"}
                       </label>
@@ -164,7 +161,11 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                 ) : (
                   <Progress side={side} />
                 )}
-                {side.state === "done" || side.state === "failed" ? (
+                {side.model === LOCAL && side.state === "done" && side.result.way !== way ? (
+                  <button type="button" className={styles.secondary} disabled={busy} onClick={() => draw(LOCAL, false)}>
+                    Draw way {way}, free
+                  </button>
+                ) : side.state === "done" || side.state === "failed" ? (
                   <button type="button" className={styles.secondary} disabled={busy} onClick={() => draw(side.model, true)}>
                     {side.state === "failed" ? "Try again" : "Force re-generate"}, {side.model === LOCAL ? "free" : `about ${price}`}
                   </button>
