@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
@@ -23,7 +24,7 @@ type State =
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun }
-  | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
+  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; message: string };
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
@@ -106,6 +107,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
             <a href={state.scaled} download="trainer-sprite-large.png">
               Download large copy, 1024 x 1024
             </a>
+            <Link href={`/sprite/${state.run}`}>Open this sprite&apos;s page</Link>
             {photo && state.chosen ? (
               <button
                 type="button"
@@ -128,7 +130,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
 function shown(reply: SpriteReply, chosen = true, saved = false): State {
   if ("error" in reply) return failed(reply.error);
   if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
-  return { step: "done", sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
+  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
 async function ask(file: File, again: boolean): Promise<State> {

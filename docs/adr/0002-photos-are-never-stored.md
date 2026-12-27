@@ -2,7 +2,7 @@
 
 A photo of a person is the most sensitive thing this site handles. The browser shrinks it before upload, which also drops its location data. The server holds it in memory until its drawing ends, sends it to the model provider, and never writes it to a database, disk, blob store or log.
 
-A finished sprite is only a few kilobytes, so it lives in Postgres and no file storage is needed. A daily job deletes it 30 days after it was made. Its owner can delete it sooner. Both come with issue #10. Until then the first visit after the 30 days deletes it.
+A finished sprite is only a few kilobytes, so it lives in Postgres and no file storage is needed. A daily job deletes it 30 days after it was made. Its owner can delete it sooner. An expired sprite is never shown, so the hours until the job runs don't matter to a visitor.
 
 Beside the sprite is a fingerprint of its photo, so the same photo isn't drawn and paid for twice. It is an HMAC with a server secret and never a plain hash: whoever holds the same file can't confirm that it was uploaded, even with the database. It covers the visitor too, so two visitors with one photo have two fingerprints. It is a column of the sprite's row and goes with it. (Added 2026-12-27, issue #98.)
 
