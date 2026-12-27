@@ -20,12 +20,13 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   process.env.DAILY_BUDGET_USD = "1000";
+  process.env.STRIPE_SECRET_KEY = "sk_test_unused"; // packs of test cards count only beside a test key
   await db.sql("truncate sprite_runs, free_spend, members cascade");
 });
 
 /** Starts a run on every connection and counts those that may draw. */
-const started = async (visitor: (n: number) => string, address: (n: number) => string) =>
-  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n)))).filter((instead) => instead === null).length;
+const started = async (visitor: (n: number) => string, address: (n: number) => string, member?: string) =>
+  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n), undefined, member))).filter((instead) => instead === null).length;
 
 /** What each round gave. */
 async function rounds(play: (round: number) => Promise<number>) {
@@ -66,11 +67,23 @@ test("a run that ends 20 times settles its cost once", async () => {
 test("a payment reported 20 times adds its credits once", async () => {
   await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
   const found = await rounds(async (round) => {
-    const paid = { id: `cs_${round}`, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } };
+    const paid = { id: `cs_test_${round}`, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } };
     await db.atOnce(() => addPack(paid as unknown as Parameters<typeof addPack>[0]));
     return creditBalance("ada");
   });
   expect(found).toEqual([10, 20, 30, 40, 50]);
+});
+
+test("20 browsers of a member with ten credits get ten drawings", async () => {
+  await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
+  await addPack({ id: "cs_test_ten", payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } } as unknown as Parameters<typeof addPack>[0]);
+  const found = await rounds(async (round) => {
+    await db.sql("truncate sprite_runs");
+    await startRun(randomUUID(), "first", "address"); // the free sprite
+    return started((n) => `browser ${round}.${n}`, () => "address", "ada");
+  });
+  expect(found).toEqual(all(10));
+  expect(await creditBalance("ada")).toBe(0);
 });
 
 // The proof that the checks above can fail: with one connection, or statements that wait for each other, this one would too.

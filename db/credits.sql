@@ -7,9 +7,17 @@ create table if not exists credit_purchases (
   credits integer not null check (credits > 0),
   bought timestamptz not null default now()
 );
+-- When a refund or a lost dispute took the pack's unspent credits back.
+alter table credit_purchases add column if not exists refunded timestamptz;
 
--- Credits a member has bought and not spent yet. No row means none. They don't expire.
-create table if not exists credit_balances (
-  member_id text primary key references members (id) on delete cascade,
-  balance integer not null check (balance >= 0)
-);
+-- A drawing holds the credit it was made with, as it holds a free sprite (match.sql). So there is no balance to keep:
+-- it is what lib/credits.ts counts. Which pack the credit is from, null for a free sprite. It stays when the credit goes back.
+alter table sprite_runs add column if not exists credit_from text references credit_purchases (checkout_session) on delete set null;
+-- Which of that pack's credits, from 1. Null once it is given back.
+alter table sprite_runs add column if not exists credit_slot smallint;
+
+-- Starts at the same moment can't get the same credit.
+create unique index if not exists sprite_runs_credit on sprite_runs (credit_from, credit_slot);
+
+-- Held the balance until drawings held the credits.
+drop table if exists credit_balances;

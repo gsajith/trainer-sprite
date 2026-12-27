@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setQuery } from "@/lib/match-store";
+import { SCHEMA } from "@/lib/test-schema";
 import { GET } from "./route";
 
 const db = new PGlite();
@@ -12,7 +13,7 @@ const left = async () => (await db.query<{ visitor: string }>("select visitor fr
 const ALL = ["failed 23 hours", "failed 25 hours", "sprite 29 days", "sprite 31 days"];
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs, free_spend, match_limits; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
+  await db.exec(SCHEMA);
   await db.exec(`insert into sprite_runs (id, visitor, started, problem, sprite, fingerprint) values
     (gen_random_uuid(), 'sprite 29 days', now() - interval '29 days', null, 'png', 'print'),
     (gen_random_uuid(), 'sprite 31 days', now() - interval '31 days', null, 'png', 'print'),
