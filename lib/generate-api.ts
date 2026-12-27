@@ -42,4 +42,5 @@ export type TestFlow = { earlier: Generated[]; spentToday: number; expected: Exp
 
 export type GenerateReply =
   | { result: Generated; cached: boolean; spentToday: number; expected: Expected }
-  | { error: string; cost: number; spentToday?: number };
+  /** The cost is null when nobody knows it: the run crashed. */
+  | { error: string; cost: number | null; spentToday?: number };

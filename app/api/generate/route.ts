@@ -18,14 +18,14 @@ export async function POST(request: Request) {
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return refuse(401, "Your access has ended. Reload the page.");
 
   // Browsers send the cookie from any localhost port, so another project's page could spend money here.
-  if ((request.headers.get("sec-fetch-site") ?? "same-origin") !== "same-origin") return refuse(403, "Only this page can generate.");
+  if (URL.parse(request.headers.get("origin") ?? "")?.host !== request.headers.get("host")) return refuse(403, "Only this page can generate.");
 
   const asked = new URL(request.url).searchParams;
   const mode = asked.get("mode") ?? "";
   const model = asked.get("model") ?? "";
   if (!Object.hasOwn(MODES, mode) || !Object.hasOwn(MODELS, model)) return refuse(400, "No such mode or model.");
   const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (asked.get("mannequin") ?? "");
-  if ((mode === "trainer" && mannequin === OVERWORLD_MANNEQUIN) || !(await mannequinPicture(mannequin))) return refuse(400, "That mannequin isn't in the sprite folder.");
+  if ((mode === "trainer" && mannequin.startsWith("overworld")) || !(await mannequinPicture(mannequin))) return refuse(400, "That mannequin isn't in the sprite folder.");
   const choice = { mode: mode as Mode, model: model as Model, mannequin };
 
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
@@ -46,6 +46,6 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("generate failed:", error instanceof Error ? error.name : "unknown");
     // The script marks the most a run can cost before it starts, so today's total covers this one.
-    return reply(502, { error: "The script stopped before it finished. Today's total counts the most it could have cost.", cost: 0, ...(await money()) });
+    return reply(502, { error: "The script stopped before it finished. Today's total counts the most it could have cost.", cost: null, ...(await money()) });
   }
 }

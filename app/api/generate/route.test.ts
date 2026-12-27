@@ -15,10 +15,11 @@ vi.mock("next/headers", () => ({
 // Stands in for uv and the script: notes how it was called, saves a result as the script would, and
 // answers with it. The model "bytedance/seedream-5.5" is refused, and mannequin 6.6 crashes it.
 const UV = `#!${process.execPath}
-const { appendFileSync, writeFileSync, existsSync } = require("node:fs");
+const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const at = (name) => process.argv[process.argv.indexOf("--" + name) + 1];
 const home = at("folder") + "/generated/" + at("photo");
-appendFileSync(at("folder") + "/runs.jsonl", JSON.stringify({ env: process.env, photo: existsSync(home + "/photo.jpg") }) + "\\n");
+appendFileSync(at("folder") + "/runs.jsonl", JSON.stringify({ env: process.env, photo: readFileSync(0, "base64") }) + "\\n");
+mkdirSync(home, { recursive: true });
 if (at("mannequin") === "6.6") process.exit(1);
 console.log("a line of the script's log");
 if (at("model").startsWith("bytedance")) {
@@ -39,8 +40,8 @@ const db = new PGlite();
 let folder: string;
 
 const url = (data: string) => `data:image/png;base64,${Buffer.from(data).toString("base64")}`;
-const send = (choice: Record<string, string> = SUNBURST, body: Uint8Array<ArrayBuffer> = new Uint8Array(PHOTO)) =>
-  POST(new Request(`http://site/api/generate?${new URLSearchParams(choice)}`, { method: "POST", body, headers: { "x-forwarded-for": "203.0.113.1" } }));
+const send = (choice: Record<string, string> = SUNBURST, body: Uint8Array<ArrayBuffer> = new Uint8Array(PHOTO), from: Record<string, string> = { origin: "http://site" }) =>
+  POST(new Request(`http://site/api/generate?${new URLSearchParams(choice)}`, { method: "POST", body, headers: { host: "site", "x-forwarded-for": "203.0.113.1", ...from } }));
 const runs = () => {
   if (!readdirSync(folder).includes("runs.jsonl")) return [];
   return readFileSync(join(folder, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -52,6 +53,7 @@ beforeEach(async () => {
   writeFileSync(join(folder, "bin/uv"), UV, { mode: 0o755 });
   for (const id of ["2.1", "2.2", "6.6"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1A.png"), "grey 1A");
+  writeFileSync(join(folder, "style/mannequins-v2/overworld-1B.png"), "grey 1B");
   await db.exec(`drop table if exists reference_sprites, match_limits; ${readFileSync("db/match.sql", "utf8")}`);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("PATH", `${join(folder, "bin")}:${process.env.PATH}`);
@@ -88,7 +90,7 @@ test("one click makes one sprite, and saves it with the photo", async () => {
 
   const [run, ...more] = runs();
   expect(more).toEqual([]);
-  expect(run.photo).toBe(true);
+  expect(run.photo).toBe(PHOTO.toString("base64"));
   expect(run.env.AI_GATEWAY_TOKEN).toBe("the-gateway-token");
   for (const name of ["DATABASE_URL", "TYPESAFE_API_KEY", "MATCH_ACCESS_CODE"]) expect(run.env).not.toHaveProperty(name);
 });
@@ -120,16 +122,18 @@ test("a failed call shows the error and its cost, and isn't tried again", async 
   expect(response.status).toBe(502);
   expect(await response.json()).toMatchObject({ error: "The model answered 400: refused", cost: 0.0006 });
   vi.spyOn(console, "error").mockImplementation(() => {});
-  expect((await send({ ...SUNBURST, mannequin: "6.6" })).status).toBe(502);
+  const crashed = await send({ ...SUNBURST, mannequin: "6.6" });
+  expect(crashed.status).toBe(502);
+  expect((await crashed.json()).cost).toBeNull();
   expect(runs()).toHaveLength(2);
 });
 
 test("refuses without access, and choices or photos it can't use, before anything is counted", async () => {
-  for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "overworld-1A" }, { mannequin: "../../bin/uv" }])
+  for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "overworld-1A" }, { mannequin: "overworld-1B" }, { mannequin: "../../bin/uv" }])
     expect((await send({ ...SUNBURST, ...bad })).status).toBe(400);
   expect((await send(SUNBURST, new Uint8Array(4_000_001))).status).toBe(415);
-  const headers = { "sec-fetch-site": "same-site" }; // what a page on another localhost port sends
-  expect((await POST(new Request(`http://site/api/generate?${new URLSearchParams(SUNBURST)}`, { method: "POST", body: new Uint8Array(PHOTO), headers }))).status).toBe(403);
+  for (const from of [{ origin: "http://site:8080" }, { origin: "null" }, {}]) // another port, a sandboxed page, not a browser
+    expect((await send(SUNBURST, undefined, from as Record<string, string>)).status).toBe(403);
   jar.clear();
   expect((await send()).status).toBe(401);
   expect(runs()).toEqual([]);

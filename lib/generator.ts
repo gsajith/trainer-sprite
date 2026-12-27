@@ -3,7 +3,7 @@
 // names, outside this repo. scripts/spike/one_sprite.py does the paid part and writes the results.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type Choice, type Expected, type Generated, type Mode, type Model, MODELS, MODES, type TestFlow } from "./generate-api";
@@ -82,17 +82,17 @@ export async function money(): Promise<Pick<TestFlow, "expected" | "spentToday">
 
 const SCRIPT = ["run", "--managed-python", "--python", "3.12", "scripts/spike/one_sprite.py"];
 
-/** One paid run. The script outlives the request, so closing the page doesn't lose a paid picture. */
+/** One paid run. The script saves the photo itself, once it knows the folder is outside the repo. It outlives the request, so closing the page doesn't lose a paid picture. */
 export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | { error: string; cost: number }> {
   const folder = photoFolder(photo);
-  await mkdir(folder, { recursive: true });
-  await writeFile(path.join(folder, "photo.jpg"), photo);
-
   const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--type", mode, "--model", model, "--mannequin", mannequin];
   if (process.env.SPRITE_FAKE_PICTURE) args.push("--fake-picture", process.env.SPRITE_FAKE_PICTURE);
   const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN } = process.env;
   const env = { PATH, HOME, AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN ?? VERCEL_OIDC_TOKEN } as unknown as NodeJS.ProcessEnv;
-  const { stdout } = await promisify(execFile)("uv", [...SCRIPT, ...args], { env });
+  const run = promisify(execFile)("uv", [...SCRIPT, ...args], { env });
+  run.child.stdin!.on("error", () => {}); // the script ended before reading it, and its exit says why
+  run.child.stdin!.end(photo);
+  const { stdout } = await run;
   const said = JSON.parse(stdout.trim().split("\n").at(-1)!) as { id: string } | { error: string; cost: number };
   return "id" in said ? load(folder, said.id) : said;
 }

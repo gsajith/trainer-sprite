@@ -40,7 +40,7 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
       const response = await fetch(`/api/generate?${asked}`, { method: "POST", body: photo });
       const reply = (await response.json()) as GenerateReply;
       if ("error" in reply) {
-        setError(`${reply.error} It cost ${dollars(reply.cost)}.`);
+        setError(reply.cost === null ? reply.error : `${reply.error} It cost ${dollars(reply.cost)}.`);
         setNow({ ...now, spentToday: reply.spentToday ?? now.spentToday });
       } else {
         const { result, cached, spentToday, expected } = reply;

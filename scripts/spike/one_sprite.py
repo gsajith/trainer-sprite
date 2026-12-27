@@ -6,17 +6,18 @@
 picture -> cleaned sprite, with the locked prompt, inputs and cleanup of generate.py and clean.py.
 
   AI_GATEWAY_TOKEN=... uv run one_sprite.py --folder DIR --photo ID --type trainer --model MODEL --mannequin 2.1
-      [--fake-picture FILE]  answers with this picture and a made-up cost, and calls nothing
+      [--fake-picture FILE] < PHOTO.jpg
+      --fake-picture answers with this picture and a made-up cost, and calls nothing
   uv run one_sprite.py --self-test
 
-DIR holds examples/, style/ and generated/. The photo is generated/ID/photo.jpg, and the result lands
-beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line printed is JSON: the result's id,
+DIR holds examples/, style/ and generated/. The photo is saved as generated/ID/photo.jpg, and the result
+lands beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line printed is JSON: the result's id,
 or the error and what it cost.
 
 Each day has a call log of its own in generated/calls/, so generate.py's spend limit counts per day.
 To stop it from outside, put a file named HOLD in generated/. One run at a time.
 """
-import argparse, base64, fcntl, io, json, re, shutil, tempfile, time
+import argparse, base64, fcntl, io, json, re, shutil, sys, tempfile, time
 from datetime import datetime
 from pathlib import Path
 
@@ -56,6 +57,13 @@ def draw(a, day):
         traits = g.traits_for(a.photo, photo)
     except (KeyError, TypeError, ValueError, IndexError):
         raise Stop(f"The trait list failed: {g.calls[-1]['error'] or 'no list in the reply'}")
+    try:
+        prompt = g.build_prompt(a.type, traits, a.model)
+    except KeyError as missing:
+        # Not kept, or every later run of this photo would fail on it too.
+        listed.unlink()
+        (home / "traits.json").unlink(missing_ok=True)
+        raise Stop(f"The trait list came back without {missing}. The next try asks for a new one.")
     shutil.copy(listed, home / "traits.json")
 
     key = g.GREEN if traits["pink_or_purple_clothing"] else g.MAGENTA
@@ -68,7 +76,7 @@ def draw(a, day):
     tries = [c["try"] for c in before if (c["photo"], c["type"]) == (a.photo, a.type)]
     count = len(g.calls)
     check_hold(a)  # again, because the trait list took a while
-    g.run_job((a.model, a.photo, a.type, pictures, g.build_prompt(a.type, traits, a.model), max(tries, default=0) + 1))
+    g.run_job((a.model, a.photo, a.type, pictures, prompt, max(tries, default=0) + 1))
     if len(g.calls) == count:
         raise Stop(f"Today's spend limit of ${g.STOP_USD:.2f} is reached.")
     return g.calls[-1]
@@ -89,16 +97,17 @@ def make(a):
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
         before = g.spent()
-        # If this run is killed, the page keeps counting the most it could have cost.
+        # The page counts the most this run could cost until it ends in a known way, not when it is
+        # killed, interrupted or crashes.
         write(day / "spent.json", before + g.MOST_PER_TRAITS_CALL + g.most_for(a.model))
         try:
             call = draw(a, day)
             if call["status"] != 200:
                 raise Stop(f"The model answered {call['status']}: {call['error']}")
         except (Stop, SystemExit) as stop:
-            return {"error": str(stop), "cost": g.spent() - before}
-        finally:
             write(day / "spent.json", g.spent())
+            return {"error": str(stop), "cost": g.spent() - before}
+        write(day / "spent.json", g.spent())
 
         cost, stamp = g.spent() - before, now.strftime("%Y%m%d-%H%M%S-%f")
         raw = home / f"{stamp}-raw.png"
@@ -213,9 +222,22 @@ def self_test():
         assert "HOLD" in make(a)["error"]
         (folder / "generated/HOLD").unlink()
 
+        # A trait list with a key missing is asked for again, not kept.
+        def forget():
+            (home / "traits.json").unlink()
+            (day / "traits-abc.json").unlink()
+
+        forget()
+        listing = {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": '{"hair": "red"}'}}]}
+        gateway(lambda path, body: (200, listing, 0.1))
+        assert "came back without" in make(a)["error"]
+        gateway(fake(buf.getvalue()))
+        assert "id" in make(a)
+        assert [path for path, _ in sent] == ["/chat/completions", "/chat/completions", "/images/edits"]
+        sent.clear()
+
         # A HOLD that comes during the trait list still stops the picture.
-        (home / "traits.json").unlink()
-        (day / "traits-abc.json").unlink()
+        forget()
         drawing = fake(buf.getvalue())
         gateway(lambda path, body: ((folder / "generated/HOLD").touch(), drawing(path, body))[1])
         assert "HOLD" in make(a)["error"] and [path for path, _ in sent] == ["/chat/completions"]
@@ -225,6 +247,18 @@ def self_test():
             fcntl.flock(running, fcntl.LOCK_EX)
             assert "Another" in make(a)["error"]
         assert not sent
+
+        # Interrupted while the picture is drawn: the page counts the most it could have cost.
+        def interrupt(path, body):
+            raise KeyboardInterrupt
+
+        gateway(interrupt)
+        try:
+            make(a)
+        except KeyboardInterrupt:
+            pass
+        most = g.spent() + g.MOST_PER_TRAITS_CALL + g.most_for(model)
+        assert len(sent) == 1 and abs(json.loads((day / "spent.json").read_text()) - most) < 1e-9
     print("ok")
 
 
@@ -245,4 +279,9 @@ if __name__ == "__main__":
     else:
         if args.fake_picture:
             g.post = fake(args.fake_picture.read_bytes())
+        # Saved here and not by the caller, so that --folder is known to be outside the repo.
+        home = args.folder / "generated" / args.photo
+        home.mkdir(parents=True, exist_ok=True)
+        (home / "photo.part").write_bytes(sys.stdin.buffer.read())
+        (home / "photo.part").replace(home / "photo.jpg")
         print(json.dumps(make(args)))
