@@ -4,10 +4,13 @@
   find_eyes(...)       the two pupils in the raw figure, mirrored about its centre line
   resize(...)          head and body at their own number of rows, columns in mirrored pairs
   reduce(...)          the same without a face to go by
+  snap_freely(rgb, mask)      one color per drawn block of a pose that isn't mirrored
+  fit(cells, rows, columns)   that pose at another size, its face least changed
 
 Models draw blocks of nearly one size, but the grid drifts by a few pixels across the picture. So
 the lines are placed one by one, on the strongest edges about one block apart. Columns are placed
 for both halves at once, outward from the centre line, which keeps a mirrored figure mirrored.
+A pose that isn't mirrored gets its columns placed like its rows.
 """
 from typing import NamedTuple
 
@@ -21,6 +24,8 @@ ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
 EMPTY = (255, 0, 255)
 LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
+FACE = 5.0  # how much more a cell of the face counts when lines go
+RARITY = 0.3  # 0 is a plain majority vote; higher keeps more small marks, and more noise
 DARK = 90  # brightest a pupil may be, 0 to 255
 
 
@@ -209,33 +214,69 @@ def snap(rgb, mask):
 
     columns, eyes = mirrored_columns(rgb, mask, size, middle, pupils, rows)
     middle = (len(columns) - 1) / 2
+    cells = read_blocks(rgb, mask, rows, columns)
+    return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
 
+
+def snap_freely(rgb, mask):
+    """The figure at one cell per drawn block, for a pose that isn't mirrored."""
+    size, lines = block_size(rgb, mask), []
+    for axis in (0, 1):
+        line, step = edges(rgb, mask, axis), size
+        for _ in range(2):
+            placed, _score = place_lines(line, step, range(int(0.45 * step) + 1))
+            step = (step + np.median(np.diff(placed))) / 2
+        lines.append(placed)
+    return read_blocks(rgb, mask, *lines, rarity=RARITY)
+
+
+def face_weight(solid):
+    """How much each cell of a trainer counts: more where a face can be."""
+    tall, wide = solid.shape
+    middle = np.flatnonzero(solid[:int(0.2 * tall)].any(axis=0)).mean()
+    y, x = np.arange(tall)[:, None] / tall, np.abs(np.arange(wide) - middle) / tall
+    return np.where((y > 0.1) & (y < 0.36) & (x < 0.14), FACE, 1.0)
+
+
+def read_blocks(rgb, mask, rows, columns, rarity=0.0):
+    """One color per block between these lines, clear where the figure covers less than half of it.
+
+    An iris or a moustache drawn finer than the blocks covers less of one than the skin around it. In a
+    trainer's face, rarity above 0 weighs each shade's votes against how common it is in the blocks nearby.
+    """
     read = Image.fromarray(rgb[mask][None]).quantize(SHADES, method=Image.Quantize.MEDIANCUT, kmeans=2,
                                                      dither=Image.Dither.NONE)
     palette = np.array(read.getpalette()).reshape(-1, 3)
     shade = np.full(mask.shape, len(palette))
     shade[mask] = np.asarray(read)[0]
     alike = np.exp(-((palette[:, None] - palette[None]) ** 2).sum(axis=2) / ALIKE ** 2)
-    cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
-    for r, c in np.ndindex(cells.shape[:2]):
+    shape = len(rows) - 1, len(columns) - 1
+    votes, solid = np.zeros((*shape, len(palette))), np.zeros(shape, bool)
+    for r, c in np.ndindex(solid.shape):
         # The middle of the block: its rim is blended with its neighbours.
         (top, bottom), (left, right) = ((a + 0.2 * (b - a), b - 0.2 * (b - a))
                                         for a, b in (rows[r:r + 2], columns[c:c + 2]))
         block = shade[int(top):int(np.ceil(bottom)), max(0, int(left)):max(0, int(np.ceil(right)))]
         drawn = block[block < len(palette)]
-        if len(drawn) > block.size / 2:
-            votes = np.bincount(drawn, minlength=len(palette))
-            cells[r, c] = *palette[((alike @ votes) * (votes > 0)).argmax()], 255
-    return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
+        solid[r, c] = len(drawn) > block.size / 2
+        votes[r, c] = np.bincount(drawn, minlength=len(palette))
+    score = (votes @ alike) * (votes > 0)
+    if rarity:
+        nearby = ndimage.uniform_filter(votes, (5, 5, 1), mode="constant")
+        share = (nearby @ alike) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
+        score = np.where(face_weight(solid)[..., None] > 1, score / np.maximum(share, 0.02) ** rarity, score)
+    cells = np.zeros((*solid.shape, 4), np.uint8)
+    cells[solid] = np.append(palette, np.full((len(palette), 1), 255), axis=1)[score[solid].argmax(axis=1)]
+    return cells
 
 
-def lost(lines):
-    """Cost of keeping one line for a run of lines: cost[first][length - 1] and which one to keep."""
+def lost(lines, weight=1.0):
+    """What is lost where one line stands for another, for each pair. weight is per cell of a line."""
     clear = lines[..., 3] == 0
     color = lines[..., :3].astype(float)
     apart = np.minimum(np.sqrt(((color[:, None] - color[None]) ** 2).sum(axis=3)), LOST)
     apart = np.where(clear[:, None] != clear[None], LOST, np.where(clear[:, None] & clear[None], 0, apart))
-    return apart.sum(axis=2) / LOST
+    return (apart * weight).sum(axis=2) / LOST
 
 
 def group(apart, count, keep_whole=(), beside=False):
@@ -364,3 +405,26 @@ def reduce(sprite, rows, wide):
     outward = np.concatenate([cells[:, :half][:, ::-1], cells[:, -half:]])
     left, right = np.split(outward[:, lines(outward.transpose(1, 0, 2), half_wide)], 2)
     return Sprite(np.concatenate([left[:, ::-1], right], axis=1), half_wide)
+
+
+def fit(cells, rows, columns):
+    """The cells at this many rows and columns, and which rows they are. Lines go, or are repeated, where it shows least.
+
+    The face counts most: eyes and glasses are a few cells, and a sleeve is many.
+    """
+    weight = face_weight(cells[..., 3] > 0)
+    kept = choose(lost(cells, weight), rows)
+    cells, weight = cells[kept], weight[kept]
+    return cells[:, choose(lost(cells.transpose(1, 0, 2), weight.T), columns)], kept
+
+
+def choose(apart, count):
+    """Which lines to keep for count lines, or to repeat: one in each even stretch, most like the next."""
+    n = len(apart)
+    if count <= n:
+        return np.arange(n) if count == n else group(apart, count)
+    if count > 2 * n:  # more repeats than lines
+        return spread(count, n)
+    alone = np.minimum(np.append(np.inf, np.diagonal(apart, 1)), np.append(np.diagonal(apart, 1), np.inf))
+    stretches = np.array_split(np.arange(n), count - n)
+    return np.sort(np.append(np.arange(n), [part[alone[part].argmin()] for part in stretches]))
