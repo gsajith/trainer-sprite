@@ -48,6 +48,16 @@ The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mann
 
 With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light, Full and Standard presets are the modes of `scripts/spike/clean.py`. Standard is the cleanup new sprites get on the Match tab, with at most 16 colors. For a trainer it reads the blocks along grid lines that bend to the drawing, takes no rows or columns out of the face when a figure drawn in up to 1.2 times the rows has to get smaller, and limits the colors before it sets the shades. Greys stay grey, and beige cloth gets no skin shade. A figure keeps the height the model drew when that is 76 to 80 rows for a trainer or 26 to 32 for overworld, and else goes to the nearest of those. A trainer's outline is black all around, where the reference trainers are 39 to 68% black. Light and Full show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
 
+### Checking a cleanup change
+
+Raw pictures, sprites and marks stay outside the repo, so these take folders and files as arguments. Run each with `uv run --managed-python`.
+
+- `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites.
+- `scripts/spike/lost_tint.py --before DIR --after DIR` lists the sprites where more than 40 pixels turn from a color into grey or black. For a color fix, the list goes in the approval message.
+- `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has.
+
+The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`. `bash scripts/self-tests.sh scripts/spike` runs every script's self-test, parses each file on the oldest Python its header allows and fails a constant assigned twice.
+
 ## Finish step
 
 `api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it. To judge a result by eye, run the same step on a picture file:
