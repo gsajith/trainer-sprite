@@ -9,7 +9,7 @@
       "options": [
         { "name": "none", "label": "None", "about": "Keeps every pixel of the raw picture." },
         { "name": "grid", "label": "Snap to the drawn grid", "about": "Finds the blocks the model drew and makes one pixel of each." },
-        { "name": "bent", "label": "Snap to bent grid lines", "about": "The same, with lines that move by up to half a block to follow what the model drew, so a chin or an eye off the grid stays whole.", "kinds": ["trainer"] },
+        { "name": "bent", "label": "Snap to bent grid lines", "about": "Makes one pixel of each drawn block, along lines that move by up to half a block to follow the drawing. A chin or an eye off the grid stays whole.", "kinds": ["trainer"] },
         { "name": "nearest", "label": "Resize, nearest pixel", "about": "Takes the raw pixel in the middle of each cell." },
         { "name": "average", "label": "Resize, average color", "about": "Mixes all raw pixels of each cell." },
         { "name": "common", "label": "Resize, most common color", "about": "Takes the color that fills most of each cell." }
