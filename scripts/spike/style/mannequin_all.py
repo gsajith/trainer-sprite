@@ -10,7 +10,8 @@
   uv run mannequin_all.py --self-test
       checks the drawing, the measuring and the sheet on small drawn figures
 
-A mannequin is one grey inside the source's outline, with a line under the jaw to end the head. The
+A mannequin is one grey inside the source's outline, with a line under the jaw to end the head. Its
+solid pixels are those of the source's largest piece, apart from closed nets and erased items. The
 picks in mannequins.json keep their hand-drawn lines. Things that float free of the figure go, so a
 source's height is its height without them. Hand marks and the rules for the two marks made by eye
 are in mannequin_all.json. The output derives from the reference sprites, so it never goes in the repo.
@@ -32,7 +33,7 @@ from scipy import ndimage
 
 import sprites as s
 from build import CANVAS, picture
-from mannequin import PAPER, PICKS, draw, on_canvas, strays
+from mannequin import PAPER, PICKS, boxes, draw, on_canvas, strays
 from measure import runs
 from folders import outside_repo, refuses_repo
 
@@ -46,10 +47,16 @@ LAST = "more than a person"  # the group at the end of the sheet
 ZOOM, COLUMNS, ROWS = 4, 4, 6
 
 
-def tidy(sprite):
-    """The largest connected piece, cropped, with nets closed, or they would be all outline."""
+def largest(sprite):
+    """A mask of the largest connected piece, and the slices that crop to it."""
     labels, _ = ndimage.label(sprite[..., 3] > 0, np.ones((3, 3)))
     solid = labels == np.bincount(labels[labels > 0]).argmax()
+    return solid, ndimage.find_objects(solid.astype(int))[0]
+
+
+def tidy(sprite):
+    """The largest connected piece, cropped, with nets closed, or they would be all outline."""
+    solid, crop = largest(sprite)
     out = np.where(solid[..., None], sprite, 0)
     holes, n = ndimage.label(~solid)
     single = np.isin(holes, np.flatnonzero(np.bincount(holes.ravel()) == 1))
@@ -58,8 +65,7 @@ def tidy(sprite):
         net = nets == i
         if net.sum() >= NET:
             out[net] = out[ndimage.binary_dilation(net) & solid][0]
-    rows, cols = np.where(solid)
-    return out[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+    return out[crop]
 
 
 def jaw(face, chin):
@@ -93,15 +99,29 @@ def build_of(rows, width, upright, anchors):
     return "slim" if 2 * width < slim + average else "broad" if 2 * width > average + broad else "average"
 
 
-def problems(source, canvas):
-    """The issue's pass rules, checked on the finished canvas."""
+def problems(sprite, canvas, erase=()):
+    """The pass rules, checked on the finished canvas against the source as cut from its sheet.
+
+    Nets are found again here, not taken from tidy, so a clean-up step can't excuse what it filled.
+    """
     side, found = CANVAS[KIND][0], []
     if canvas.shape != (side, side, 4):
-        found.append(f"canvas is {canvas.shape}")
+        return [f"canvas is {canvas.shape}"]
     solid = canvas[..., 3] > 0
     rows = np.where(solid.any(axis=1))[0]
-    if np.ptp(rows) + 1 != len(source):
-        found.append(f"{np.ptp(rows) + 1} rows tall, source is {len(source)}")
+    mask, crop = largest(sprite)
+    piece = mask[crop]
+    if np.ptp(rows) + 1 != len(piece):
+        found.append(f"{np.ptp(rows) + 1} rows tall, source is {len(piece)}")
+    place = lambda m: on_canvas(KIND, np.repeat(m[..., None], 4, axis=2))[..., 3] > 0
+    source, kept = place(piece), place(piece & ~boxes(piece.shape, erase))
+    # A net: NET or more one-pixel holes, each shut in on four sides, touching at their corners.
+    holes = ~source & (ndimage.convolve(source.astype(int), [[0, 1, 0], [1, 0, 1], [0, 1, 0]], mode="constant") == 4)
+    groups = ndimage.label(holes, np.ones((3, 3)))[0]
+    nets = holes & (np.bincount(groups.ravel())[groups] >= NET)
+    added, missing = (solid & ~source & ~nets).sum(), (kept & ~solid).sum()
+    if added or missing:
+        found.append(f"{added} solid pixels added, {missing} missing")
     if ndimage.label(solid, np.ones((3, 3)))[1] != 1:
         found.append("more than one piece")
     if lone := strays(canvas):
@@ -162,6 +182,27 @@ def self_test():
     ring[4, 4] = ring[5, 5] = 0
     assert (tidy(ring) == ring).all(), "closed a gap that is part of the shape"
 
+    # A clean-up step that fills the gap between the legs keeps every other rule green.
+    gap = np.zeros((20, 12, 4), np.uint8)
+    gap[:, 2:10] = SHIRT
+    gap[10:, 5:7] = 0
+    assert problems(gap, on_canvas(KIND, gap[:, 2:10])) == []
+    filled = gap[:, 2:10].copy()
+    filled[10:, 3:5] = SHIRT
+    assert problems(gap, on_canvas(KIND, filled)) == ["20 solid pixels added, 0 missing"]
+    # A net may be closed, a lone hole may not, and only an erase box may take pixels away.
+    block = np.full((9, 9, 4), 255, np.uint8)
+    net = block.copy()
+    net[range(1, 1 + NET), range(1, 1 + NET)] = 0
+    assert problems(net, on_canvas(KIND, block)) == []
+    holed = block.copy()
+    holed[4, 4] = 0
+    assert problems(holed, on_canvas(KIND, block)) == ["1 solid pixels added, 0 missing"]
+    cut = block.copy()
+    cut[3:5, :2] = 0
+    assert problems(block, on_canvas(KIND, cut)) == ["0 solid pixels added, 4 missing"]
+    assert problems(block, on_canvas(KIND, cut), [[0, 3, 1, 4]]) == []
+
     pick = {"erase": [], "lines": [jaw(26, chin)]}
     figure = plain(person, chin, pick)
     assert (figure[..., 3] == person[..., 3]).all() and figure[chin + 1, 26, 0] < 100 < figure[chin - 4, 26, 0]
@@ -207,7 +248,8 @@ def main(examples, out):
         sys.exit(f"sprites without a chin mark, or marks without a sprite: {sorted(set(ids) ^ set(chins))}")
     picks = {pick["id"]: pick for pick in PICKS[KIND]}
     low = set(s.MARKS[KIND]["left_out"]["crouching, kneeling or sitting"])
-    sources = {i: tidy(sprite) for i, sprite in s.load(examples, KIND, ids).items()}
+    cut = s.load(examples, KIND, ids)
+    sources = {i: tidy(sprite) for i, sprite in cut.items()}
     figures = {i: plain(sprite, chins[i], picks.get(i) or {"erase": [], "lines": [jaw(MARKS["faces"][i], chins[i])]})
                for i, sprite in sources.items()}
     waists = {i: waist(figure, chins[i]) for i, figure in figures.items()}
@@ -218,7 +260,7 @@ def main(examples, out):
     rows, art, ok = [], {}, True
     for i, figure in figures.items():
         art[i] = on_canvas(KIND, figure), on_canvas(KIND, sources[i])
-        if found := problems(sources[i], art[i][0]):
+        if found := problems(cut[i], art[i][0], picks.get(i, {}).get("erase", [])):
             ok = False
             print(f"{i}: {'; '.join(found)}")
         cols = np.where(figure[..., 3].any(axis=0))[0]
