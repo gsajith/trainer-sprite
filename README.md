@@ -92,6 +92,17 @@ uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" 
 
 It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
 
+## Support mail
+
+Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards 20 messages a day at most, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
+
+To turn it on:
+
+1. In Resend, open the domain, turn on receiving, add the MX record it shows to the domain's DNS and press "I've added the record".
+2. Under API Keys, create a key with full access. A sending-only key such as `RESEND_API_KEY` can't read received mail.
+3. Under Webhooks, press "Add Webhook", enter `https://<the site>/api/support-mail`, choose only the event `email.received` and add it. The webhook's details page shows its signing secret.
+4. Set the five settings the route needs (see Environment variables) for Production on the Vercel project, then redeploy.
+
 ## Test
 
 ```sh
@@ -121,6 +132,11 @@ The site needs the first three for the Match tab and all of the first four for t
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
+| `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
+| `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
+| `SUPPORT_EMAIL` | `app/api/support-mail`: the public support address. Only mail to it is forwarded. |
+| `SUPPORT_FORWARD_TO` | `app/api/support-mail`: where support mail goes. Private, so mark it sensitive in Vercel. Never the support address itself, which would loop. |
+| `EMAIL_FROM` | `app/api/support-mail`: the sender of forwarded mail, on a domain verified in Resend. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
