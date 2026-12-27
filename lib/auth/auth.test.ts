@@ -259,9 +259,9 @@ test("without an email key the link goes to the log, outside production only", a
 });
 
 test("a failed email is logged without the address or the link", async () => {
-  resend = () => Response.json({ message: `can't send to ${ADA}` }, { status: 422 });
+  resend = () => Response.json({ statusCode: 422, name: "validation_error", message: `can't send to ${ADA}` }, { status: 422 });
   expect((await ask()).status).toBe(200);
-  expect(consoleError.mock.calls).toEqual([["sign-in email failed: Resend answered 422"]]);
+  expect(consoleError.mock.calls).toEqual([["sign-in email failed: Resend answered 422 validation_error"]]);
 });
 
 test("without a database everybody is a guest, and the log says so", async () => {

@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { Resend } from "resend";
 import { take } from "@/lib/match-store";
 import { SafeError } from "@/lib/safe-error";
 
@@ -26,14 +27,12 @@ export async function sendSignInEmail(to: string, url: string, visitor: string):
     if (!allowed) return console.warn("sign-in email not sent: over a daily limit");
     const key = process.env.RESEND_API_KEY;
     if (!key) return console.log(`sign-in link: ${url}`);
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.EMAIL_FROM, to, reply_to: SUPPORT, subject: "Sign in to SpriteBooth", text: text(url), html: html(url) }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    // Resend's message can quote the address, so only its status goes to the log.
-    if (!response.ok) throw new SafeError(`Resend answered ${response.status}`);
+    const { error } = await new Resend(key).emails.send(
+      { from: process.env.EMAIL_FROM!, to, replyTo: SUPPORT, subject: "Sign in to SpriteBooth", text: text(url), html: html(url) },
+      { signal: AbortSignal.timeout(15_000) },
+    );
+    // Resend's message can quote the address, so only its name for the error goes to the log.
+    if (error) throw new SafeError(`Resend answered ${error.statusCode ?? "nothing"} ${error.name}`);
   } catch (error) {
     console.error(`sign-in email failed: ${error instanceof SafeError ? error.message : "no answer from the database or Resend"}`);
   }
