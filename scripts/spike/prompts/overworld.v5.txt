@@ -1,0 +1,45 @@
+Create one original pixel-art game sprite of the person in image 1, the way the examples in image 2 were made from their photos. It will be used as the small walking map character in a top-down handheld role-playing game (32-bit handheld, 2001 to 2004).
+
+Image 1 is a photo of the person. Take the person's look from it: hair, face, skin, clothes and what they carry, simplified to fit the tiny figure. Do not copy its pose, framing, lighting or background.
+
+Image 2 is a sheet of six finished examples, two per row. Each example is a photo with, directly to its right, the sprite that was made from that photo, on its own 32 by 32 pixel canvas. Compare the two in each example to see the change: the head grows to more than half of the figure, the body and legs get very short, details become a few flat blocks, and a dark outline goes around everything. Make the same change to the person in image 1. Copy the change in proportions and the drawing style: outline, shading, level of detail and figure size. Do not copy the clothes, pose, face, hair, props, logo, symbol or background of any example. Draw one figure, not a sheet, and no photo.
+
+Image 3 is a grey figure that shows the size to draw at. Its picture has the same size, canvas and blocks as the one you return. Match its height, its head size and the size of its pixels. Draw the person from image 1 in place of the grey figure. Keep the grey figure's pose.
+
+Canvas and size:
+- Draw on a 32 by 32 pixel canvas, enlarged with no smoothing. In the 1024 by 1024 picture you return, each sprite pixel is a 32 by 32 block. Every block is one flat colour with hard edges. {sheet_blocks} There is very little detail.
+- The figure is 29 blocks tall, about 928 pixels of the picture, from the top of the hair or hat to the soles of the shoes, 18 to 20 blocks wide, and centred. The feet are 1 block above the bottom edge.
+- The figure is just under 2 heads tall: the head, from the top of the hair or hat to the chin, is 16 of the figure's 29 blocks, and the body and legs share the other 13.
+- The whole body is visible. If the photo cuts off the legs or feet, draw them to suit the outfit.
+
+Background:
+- Ignore whatever is behind the person in image 1, and the streets, trees and paving in the photos of image 2. None of it, and none of its colours, appears in your picture.
+- Fill the whole background, edge to edge, with one flat colour: pure magenta #FF00FF. Use no magenta, pink or purple on the figure.
+
+Keep these traits of the person:
+- Hair: {hair}
+- Headwear: {headwear}
+- Glasses: {glasses}. If the person wears glasses, the frame sits around the pupils and never covers them, and the pupils show through the lenses.
+- Facial hair: {facial_hair}
+- Skin tone: {skin_tone}
+- Top: {top}
+- Bottoms: {bottoms}
+- Shoes: {shoes}
+- Carried or worn item: {carried_or_worn_item}
+
+View:
+- One person facing the viewer, even if the photo shows them from the side. Both eyes show.
+- Seen from slightly above, as on a map: the top of the hair or hat shows as a broad cap above the face. The body stays upright.
+
+Body:
+- The figure stands straight, feet together, arms hanging at the sides. The torso, arms, hands, legs and feet are a mirror image left to right.
+- Hair and head shape may be uneven. A carried item or accessory may sit on one side and does not have to be mirrored.
+
+Eyes:
+- Each eye is one solid dark block, 1 block wide and 2 tall or 2 by 2 blocks. The two eyes are the same size, at the same height and the same distance from the centre of the face, and always visible.
+
+Outline: a dark line, one block wide, around the whole figure, as on the example sheet.
+
+Colour: at most 15 flat colours in the figure, with hard edges between tones. Shading is flat: at most 3 tones per colour, no gradients, no dithering, no anti-aliasing.
+
+Leave out: logos, symbols, lettering, text, numbers, watermarks, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, and any second figure. The character is fully clothed and family-friendly.
