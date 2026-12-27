@@ -1,0 +1,13 @@
+import { expect, test } from "vitest";
+import { signInProblem } from "./problem";
+
+test.each([
+  [undefined, null],
+  ["INVALID_TOKEN", /link was already used/],
+  ["google", /Google sign-in didn't finish/],
+  [["google", "access_denied"], /Google sign-in didn't finish/],
+  [["google", "account_not_linked"], /Google hasn't confirmed/],
+])("%j", (error, message) => {
+  if (message) expect(signInProblem(error)).toMatch(message);
+  else expect(signInProblem(error)).toBeNull();
+});

@@ -92,6 +92,18 @@ uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" 
 
 It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
 
+## Sign-in
+
+A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing on the site needs it yet, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. Of a person it keeps the email address and, for Google, the id of their account there.
+
+A link works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
+
+```sh
+RESEND_API_KEY= npm run dev
+```
+
+Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
+
 ## Test
 
 ```sh
@@ -105,7 +117,7 @@ GitHub runs all four on every pull request that isn't a draft, then starts the b
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table in `db/match.sql`.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table in `db/match.sql` and `db/auth.sql`.
 
 ## Environment variables
 
@@ -113,7 +125,7 @@ The site needs the first three for the Match tab and all of the first four for t
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The home page, the Match tab, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
+| `DATABASE_URL` | The home page, the Match tab, sign-in, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
@@ -121,6 +133,12 @@ The site needs the first three for the Match tab and all of the first four for t
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
+| `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. |
+| `BETTER_AUTH_URL` | The address that sign-in links and Google lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
+| `RESEND_API_KEY` | Sends the sign-in emails. |
+| `EMAIL_FROM` | The sender of the sign-in emails, on a domain verified in Resend. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
+| `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |

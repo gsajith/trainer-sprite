@@ -11,7 +11,7 @@ const fakeNext = `#!/usr/bin/env node
 const { createServer } = require("node:http");
 const { writeFileSync } = require("node:fs");
 try { writeFileSync("lock", "", { flag: "wx" }); } catch { process.exit(1); }
-createServer((_, res) => res.end("ok")).listen(Number(process.argv[process.argv.indexOf("-p") + 1]));
+createServer((_, res) => res.end(process.env.BETTER_AUTH_URL)).listen(Number(process.argv[process.argv.indexOf("-p") + 1]));
 `;
 
 let dir: string;
@@ -59,8 +59,9 @@ const running = () =>
 // Ctrl+C, a plain kill, and a closed terminal.
 test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("the address in .dev-url answers, and goes on %s", async (signal) => {
   const server = dev();
-  const response = await fetch(await running());
-  expect(await response.text()).toBe("ok");
+  const url = await running();
+  const response = await fetch(url);
+  expect(await response.text()).toBe(url); // what sign-in links start with
 
   await server.stop(signal);
   expect(existsSync(join(dir, ".dev-url"))).toBe(false);
