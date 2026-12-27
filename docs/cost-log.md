@@ -182,6 +182,21 @@ The hosted cost includes the photo's trait list. The local cost leaves out elect
 
 The local model then got a plain standing mannequin as its start for every photo, with nearly all of it drawn over (0.97, not 0.85). On a rule written beforehand, 8 of the 14 pass and 7 did before. The pose now follows the photo. Two sprites of photos that end above the feet run off the bottom of the picture. A picture in a batch takes 9.5 seconds instead of 7.2.
 
+## 2026-12-27: the local model on a key color
+
+On white, the local model left white pockets inside bent arms, kept a drawn shadow on the ground and cut feet off. Now the person cut out of the photo and the mannequin are both on magenta, or on green for pink or purple clothes, and the prompt asks for that background. It still costs $0. A picture in a batch takes 8 to 9 seconds.
+
+The rule for a sprite: the background is gone, the figure is whole with its feet, and the pose isn't broken. Judged by eye, one try per photo with the same seeds, 14 of 14 pass at a redraw of 0.90 and 12 of 14 at 0.94: one is cut off at the waist and one has a third leg. On white 5 of 14 did.
+
+| Redraw | One standing photo, 6 tries | Two hard poses, 3 tries each | Together |
+| --- | --- | --- | --- |
+| 0.90 | 5 | 3 | 8 of 12 |
+| 0.94 | 4 | 4 | 8 of 12 |
+
+The owner chose 0.94, which follows the photo's pose more often. Known limit: hard poses, such as a kick or a crouch, fail about 1 try in 3, with a third leg or missing feet, so drawing again matters. A photo that shows only the upper body can fail the same way.
+
+The model never draws the exact color. Asked for `#FF00FF`, the background came out with red 225 to 251, green 20 to 116 and blue 160 to 217, a pinker magenta that differs per photo. Asked for `#00FF00`, it came out with red 0 to 15, green 205 to 229 and blue 1 to 32. Within one picture it is nearly flat. `key_tint.py` therefore goes by the tint of the picture's own border.
+
 ## 2026-12-27: reading a photo's traits for the prompt
 
 One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about framing, clothes, hair and light. It is meant to replace the trait list from `google/gemini-3.1-flash-lite`. Fourteen photos with the longest side at 1152 pixels, one run each. The whole test cost $0.004.

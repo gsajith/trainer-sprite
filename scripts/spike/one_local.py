@@ -243,10 +243,12 @@ def self_test():
 
         # The key way has both on the color asked for, green when the clothes are pink or purple, and its raw picture loses that color.
         a.way = "K"
-        for pink, name, color, drawn in ((False, "magenta", (255, 0, 255), (243, 80, 188)), (True, "green", (0, 255, 0), (10, 226, 4))):
+        for pink, name, color, drawn, cloth in ((False, "magenta", (255, 0, 255), (243, 80, 188), (150, 85, 150)),
+                                                (True, "green", (0, 255, 0), (10, 226, 4), (90, 150, 90))):
             write(home / "traits.json", traits | {"pink_or_purple_clothing": pink})
             answer = Image.new("RGB", (96, 96), drawn)
             answer.paste(Image.fromarray(cells), (30, 10), Image.fromarray(solid))
+            answer.paste(cloth, (38, 65, 50, 77))  # clean.py alone takes this for background
             answer.resize((SIDE, SIDE), Image.Resampling.NEAREST).save(folder / "answer.png")
             said = make(a)
             assert json.loads((home / f"{said['id']}.json").read_text())["problem"] is None
@@ -257,6 +259,7 @@ def self_test():
                 assert Image.open(folder / file).getpixel((0, 0)) == color, (file, name)
             assert Image.open(home / f"{said['id']}-raw.png").getpixel((0, 0)) == drawn
             sprite = Image.open(home / f"{said['id']}-sprite.png").convert("RGBA")
+            assert sum(p[3] > 0 for p in sprite.get_flattened_data()) >= solid.sum(), (name, "a hole in the figure")
             assert sprite.getpixel((0, 0))[3] == 0 and tint([p[:3] for p in sprite.get_flattened_data() if p[3]], pink).max() <= 15
 
         def cut_out(photo, person):

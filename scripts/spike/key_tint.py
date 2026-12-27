@@ -132,12 +132,15 @@ def self_test():
             assert (there == whole).all(), (green, int((there != whole).sum()))
             assert np.abs(out[coat + 20, edge + 90].astype(int) - (120, 25, 25 if not green else 40)).max() <= 15, out[coat + 20, edge + 90]
 
-            # Cloth of half the key's tint stays, though it is far more than a dot.
+            # Cloth of half the key's tint stays, up to the outline and in its own shade, though it is far more than a dot.
             dressed = clean_one.copy()
             cloth_at = np.zeros_like(whole)
-            cloth_at[coat - 10 * size:coat, edge + 40:edge + 160] = True
+            cloth_at[coat - 10 * size:coat, edge:edge + 160] = True
+            cloth_at &= whole
             dressed[cloth_at] = cloth
-            assert found(dressed)[1][cloth_at].all(), (green, "clothing went with the background")
+            out, there = found(dressed)
+            assert there[cloth_at].all(), (green, "clothing went with the background")
+            assert np.abs(out[coat - 5 * size, edge + 80].astype(int) - min(cloth)).max() <= 1, (green, "clothing was painted over")
 
             # A pocket of the key, as inside a bent arm, goes. One of a weaker shade and a small spot of the key stay.
             y, x = edge + 45 * size, edge + 100
