@@ -312,12 +312,17 @@ def resize(sprite, eyes, chin, head, body, wide):
     # The eyes keep 1 or 2 rows, and under them the references have 2 or 3 rows of face.
     under = int(np.clip(round((chin - below) * head / chin), 2, 3))
     face = [(eyes.top, below, min(eyes.height, 2)), (below, chin, under)]
+    as_drawn = (head, body) == (chin, len(cells) - chin)  # in range already
+    if as_drawn:
+        face = []
     rows = np.concatenate([lines(cells[:chin], head, face), chin + lines(cells[chin:], body)])
     cells = cells[rows]
 
     half, start, half_wide = int(np.ceil(sprite.middle)), int(eyes.gap + inside), round(wide / 2)
     outward = np.concatenate([cells[:, :half][:, ::-1], cells[:, -half:]])  # both halves, inner column first
     face = [(0, start, max(2, round(start * half_wide / half))), (start, start + eyes.width, min(eyes.width, 2))]
+    if as_drawn and half_wide == half:
+        face = []
     columns = lines(outward.transpose(1, 0, 2), half_wide, face, beside=True)
     left, right = np.split(outward[:, columns], 2)
     cells = np.concatenate([left[:, ::-1], right], axis=1)
@@ -327,15 +332,29 @@ def resize(sprite, eyes, chin, head, body, wide):
 
 
 def lines(cells, count, keep_whole=(), beside=False):
-    """Which rows to keep, or to repeat, for count rows."""
-    if count == len(cells):
-        return np.arange(count)
+    """Which rows to keep, or to repeat, for count rows. keep_whole is as in group."""
     if count < len(cells):
         kept = group(lost(cells), count, keep_whole, beside)
         if kept is not None:
             return kept
+    # Some part grows, so each part between the ends in keep_whole gets its rows on its own.
+    parts, at = [], 0
+    for start, stop, runs in keep_whole:
+        parts += [(at, start, None), (start, stop, runs)]
+        at = stop
+    parts = [part for part in [*parts, (at, len(cells), None)] if part[1] > part[0]]
+    spare = count - sum(runs or 0 for *_, runs in parts)
+    if count < len(cells) and spare < len(parts) - len(keep_whole):  # too few to hold the parts
         return group(lost(cells), count)
-    return spread(count, len(cells))
+    free = sum(stop - start for start, stop, runs in parts if runs is None)
+    kept = []
+    for start, stop, runs in parts:
+        if runs is None:
+            runs = round(spare * (stop - start) / free)
+            spare, free = spare - runs, free - (stop - start)
+        few = runs < stop - start
+        kept.append(start + (group(lost(cells[start:stop]), runs) if few else spread(runs, stop - start)))
+    return np.concatenate(kept)
 
 
 def reduce(sprite, rows, wide):

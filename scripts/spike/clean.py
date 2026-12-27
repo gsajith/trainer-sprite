@@ -19,6 +19,7 @@ the head and the body at the reference sprites' proportions. snap.py and face.py
 import argparse, json, math
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 import numpy as np
@@ -138,26 +139,40 @@ def lay_grid(mask, shade, votes, palette, alike, size, start_y, start_x):
     return crop(out), np.take_along_axis(votes / share, best[..., None], 2)[solid].sum()
 
 
+def in_range(rows, head):
+    """Whether a figure of this many rows with a head of this many needs no resize."""
+    return HEADS_HIGH[0] <= round(rows / head, 1) <= HEADS_HIGH[1]
+
+
 def overworld(rgb, mask):
-    """The figure cut to the sprite's size, its centre column, and what was found and done."""
+    """The figure cut to the sprite's size, its centre column, and what was found and done.
+
+    A figure drawn at a size and with a head that pass keeps every row. It keeps every column too,
+    unless its proportions then miss the limit: a centre column counts as two, one per half.
+    """
     ys, xs = np.where(mask)
     box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     drawn, eyes = snap(rgb[box], mask[box])
     chin, canvas = find_chin(drawn, eyes), CANVASES["overworld"]
     face = look(drawn, eyes, chin) if chin else None
     tall, (fewest, most) = len(drawn.cells), canvas.limits
-    in_range = bool(chin) and HEADS_HIGH[0] <= round(tall / chin, 1) <= HEADS_HIGH[1]
+    keeps_head = bool(chin) and in_range(tall, chin)
     figure = crop(drawn.cells).shape[1]
     height, width = mask[box].shape
 
     def at(rows):
-        head = chin and round(chin * rows / tall if in_range else rows * HEAD_SHARE)
-        if chin:  # rounding to whole rows must not push it out of the range
-            head = min(max(head, math.ceil(rows / HEADS_HIGH[1])), math.floor(rows / HEADS_HIGH[0]))
-        scale = head / chin if chin and not in_range else rows / tall
+        head = None
+        if chin:  # the closest whole row that is in range
+            wanted = chin * rows / tall if keeps_head else rows * HEAD_SHARE
+            head = min((h for h in range(1, rows) if in_range(rows, h)), key=lambda h: abs(h - wanted))
+        scale = head / chin if chin and not keeps_head else rows / tall
         # The body gets the head's width, so hair that hangs past the chin does not break there.
         right = width / height * tall * scale  # columns of the figure in the raw proportions
-        wide = min(right * drawn.cells.shape[1] / figure, canvas.fit[0])  # with the empty ones beside a bag
+        per_figure = drawn.cells.shape[1] / figure  # with the empty columns beside a bag
+        wide, every = min(right * per_figure, canvas.fit[0]), 2 * math.ceil(drawn.middle)
+        as_drawn = keeps_head and rows == tall and every <= canvas.fit[0]
+        if as_drawn and abs(every / (right * per_figure) - 1) <= MAX_RATIO_ERROR:
+            wide = every
         small = resize(drawn, eyes, chin, head, rows - head, wide) if chin else (reduce(drawn, rows, wide),)
         return crop(small[0].cells).shape[1] / right - 1, head, small
 
@@ -169,7 +184,7 @@ def overworld(rgb, mask):
         error, head, small = min(map(at, near_fit), key=lambda made: abs(made[0]))
     return repair(*small, face) if chin else small[0], {
         "drawn": [drawn.cells.shape[1], tall], "chin": chin and round(chin / tall, 4), "head": head,
-        "resized": bool(chin) and not in_range, "eyes": small[1]._asdict() if chin else None,
+        "resized": bool(chin) and not keeps_head, "eyes": small[1]._asdict() if chin else None,
         "ratio_error": round(error, 4),
     }
 
@@ -183,7 +198,7 @@ def ratio_error(rgba, mask):
     """How far the sprite's width / height is from the raw figure's, as a share of it."""
     ys, xs = np.where(mask)
     raw = (np.ptp(xs) + 1) / (np.ptp(ys) + 1)
-    return rgba.shape[1] / rgba.shape[0] / raw - 1
+    return float(rgba.shape[1] / rgba.shape[0] / raw - 1)  # json takes no numpy numbers
 
 
 def reduce_colors(rgba, colors=15):
@@ -361,6 +376,16 @@ def overworld_test():
     assert near(right, WHITE).sum() >= CARRIED and not near(left, WHITE).any(), "bag lost or mirrored"
     assert right.shape[1] > left.shape[1] or not cells[:, 0, 3].any()
 
+    # A small head on a small figure grows. Its pupils still get no more rows than were drawn.
+    for eye_rows in (1, 2):
+        _, cells, middle, found = made(30, 12, 16, eye_rows=eye_rows)
+        assert found["resized"] and found["head"] > 12 and found["eyes"]["height"] <= eye_rows, found
+
+    # The head of a figure at the end of the range keeps its rows, as the log says.
+    for tall, chin in ((30, 14), (28, 18)):
+        _, cells, middle, found = made(tall, chin, 16)
+        assert not found["resized"] and found["head"] == chin and len(cells) == tall, found
+
     # Light cloth at the edge gets a dark outline, and nothing inside changes.
     cloth = np.full((6, 6, 4), 255, np.uint8)
     lined = outline(cloth, np.array(SKIN, float))
@@ -475,6 +500,18 @@ def self_test():
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
     overworld_test()
+
+    # A picture of each kind goes all the way, and what is found out about it can be written down.
+    figure, solid = overworld_figure(44, 17)
+    figure[~solid] = (255, 0, 255)
+    with TemporaryDirectory() as folder:
+        for kind, canvas in CANVASES.items():
+            path = Path(folder, f"01_model_{kind}_1.png")
+            Image.fromarray(raw(figure.repeat(14, 0).repeat(14, 1), (255, 0, 255))).save(path)
+            stem, checks = clean(path, kind, Path(folder))
+            assert json.loads(json.dumps(checks))["right_ratio"] and stem == path.stem, checks
+            with Image.open(path) as sprite:
+                assert sprite.size == (canvas.width, canvas.height)
     print("ok")
 
 
