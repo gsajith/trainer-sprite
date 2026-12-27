@@ -6,7 +6,7 @@ import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/ac
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
 import { checkedPhoto } from "@/lib/photo";
-import { deleteOwnSprite, endRun, newestRun } from "@/lib/runs";
+import { deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
 import { GET, POST } from "./route";
@@ -371,6 +371,30 @@ test("free sprites stop at the daily cap, at once or one by one, and what a draw
   expect((await post(undefined, HOME)).status).toBe(202); // 0.01 and three times 0.1055 are under the cap
   newBrowser();
   expect((await post()).status).toBe(429);
+});
+
+test("the fake generator leaves the cap alone on a dev server, and only there", async () => {
+  vi.stubEnv("DAILY_BUDGET_USD", "0.2"); // room for one
+  await start();
+  const before = await spent();
+  vi.stubEnv("NODE_ENV", "development");
+  newBrowser();
+  expect(await draw()).toMatchObject({ state: "done" });
+  expect(await spent()).toBe(before);
+  expect(await hasFreeSprite("another address")).toBe(true); // what the page says fits what a start does
+  vi.stubEnv("DAILY_BUDGET_USD", "0");
+  expect(await hasFreeSprite("another address")).toBe(false);
+  newBrowser();
+  expect(await start()).toEqual({ error: "too-many" });
+  // The real generator counts wherever it runs.
+  vi.stubEnv("DAILY_BUDGET_USD", "0.2");
+  for (const name of ["VERCEL_PROJECT_PRODUCTION_URL", "AI_GATEWAY_TOKEN"]) vi.stubEnv(name, "set");
+  for (const [server, fake] of [["development", ""], ["production", "1"]]) {
+    vi.stubEnv("NODE_ENV", server);
+    vi.stubEnv("SPRITE_FAKE", fake);
+    newBrowser();
+    expect(await start()).toEqual({ error: "too-many" });
+  }
 });
 
 test("a start that the cap refused doesn't use the free sprite", async () => {

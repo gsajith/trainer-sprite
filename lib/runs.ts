@@ -49,6 +49,12 @@ function dailyCap(): number {
 }
 
 /**
+ * What a run holds of its day's cap until it ends, in dollars. Nothing for the fake generator on a dev server: every
+ * worktree's server counts in the one dev database, so browser checks in one would use up the cap of the others.
+ */
+const held = () => (process.env.NODE_ENV === "development" && process.env.SPRITE_FAKE ? 0 : MOST_SPRITE_COST);
+
+/**
  * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses, those in the
  * limits table too. Returns how many runs it emptied. The daily job calls it, and every start, in case the job fails unseen.
  */
@@ -115,21 +121,23 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
 /** Whether a start would be free now, for what the page says of it. The start itself decides. */
 export async function hasFreeSprite(freeFor: string): Promise<boolean> {
   const [{ free }] = await sql(
-    `select exists (${FREE.left}) and coalesce((select usd from free_spend where day = ${TODAY}), 0) + $2::numeric <= $3::numeric as free`,
-    [freeFor, MOST_SPRITE_COST, dailyCap()],
+    `select exists (${FREE.left}) and case when $2::numeric = 0 then $3::numeric > 0
+       else coalesce((select usd from free_spend where day = ${TODAY}), 0) + $2::numeric <= $3::numeric end as free`,
+    [freeFor, held(), dailyCap()],
   );
   return free === true;
 }
 
 /** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */
 async function reserve(id: string): Promise<boolean> {
-  const held = await sql(
+  if (!held()) return dailyCap() > 0; // a cap of 0 still stops it, to see what the page says then
+  const rows = await sql(
     `insert into free_spend as f (day, usd) select ${DAY}, $2::numeric from sprite_runs where id = $1 and $2::numeric <= $3::numeric
      on conflict (day) do update set usd = f.usd + excluded.usd where f.usd + excluded.usd <= $3::numeric
      returning day`,
-    [id, MOST_SPRITE_COST, dailyCap()],
+    [id, held(), dailyCap()],
   );
-  return held.length > 0;
+  return rows.length > 0;
 }
 
 /** Whether this member's failed drawings of the last 24 hours stay within the limit even if all that run now fail at the most they can cost. Asked once the new run is saved, so that starts at the same moment count each other. */
@@ -195,7 +203,7 @@ export async function endRun(id: string, made: Made, fingerprint: string): Promi
   await sql(
     `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started, free_for)
      update free_spend set usd = usd + $2::numeric - $3::numeric from ended where free_for is not null and day = ${DAY}`,
-    [id, made.cost, MOST_SPRITE_COST, ...values],
+    [id, made.cost, held(), ...values],
   );
 }
 
