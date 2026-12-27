@@ -55,3 +55,14 @@ The same four photos and two tries, trainer sprites only, prompt `trainer.v4`, 1
 | `openai/gpt-image-2.6-flare`, medium quality | $0.0655 | 4 of 8 | $0.131 | 8.1 |
 
 "Passed" is every trainer rule of issue #38: 3.4 to 4.4 heads high, 70 to 84 drawn rows, no symbol or logo, and the issue #32 rules. With the sprites-only sheet and prompt `v3`, neither model passed any.
+
+## 2026-12-27: overworld sprites with photo and sprite pairs
+
+The same four photos and two tries, overworld sprites only, prompt `overworld.v4`, 1024x1024: 16 images. The example sheet held six pairs. Total spend: $0.82.
+
+| Model | Cost per image | Passed | Cost per passing sprite | Median seconds |
+| --- | --- | --- | --- | --- |
+| `bytedance/seedream-5.5` | $0.0360 | 0 of 8 | none passed | 32.0 |
+| `openai/gpt-image-2.6-flare`, medium quality | $0.0666 | 1 of 8 | $0.533 | 7.8 |
+
+"Passed" is every overworld rule of issue #39: 1.6 to 2.1 heads high, 26 to 33 drawn rows, body symmetry of 90% or more, two matching pupils, no symbol or logo, and the issue #32 rules. Most misses are the drawn grid and pupils that the cleanup broke. With the sprites-only sheet and prompt `v3`, neither model passed any.

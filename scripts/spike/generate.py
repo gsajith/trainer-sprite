@@ -9,8 +9,7 @@
   uv run generate.py --self-test
       checks the spend limit, the skipping of paid calls and the request body, offline
 
---examples holds pairs/trainer/pair-NN-name-photo.jpg and -sprite.png, matched by number, and
-overworld/overworld-sheet-32.png.
+--examples holds pairs/<type>/pair-NN-name-photo.jpg and -sprite.png, matched by number.
 
 Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that already has a
 successful line is skipped, so a stopped run can be started again without paying twice. Each call is
@@ -35,15 +34,15 @@ IMAGE_MODELS = {
     "google/gemini-3-pro-image": 0.17,
 }
 MOST_PER_TRAITS_CALL = 0.005
-PROMPT_VERSION = {"trainer": "v4", "overworld": "v3"}
+PROMPT_VERSION = {"trainer": "v4", "overworld": "v4"}
 TRAITS_VERSION = "v2"
 SIZE = "1024x1024"
 STOP_USD = 1.20
 PARALLEL = 4  # calls at once per model
-OVERWORLD_SHEET = "overworld/overworld-sheet-32.png"
-# The before and after pairs a trainer call gets. In 01, 03 and 05 a symbol shows.
-PAIRS = ("02", "04", "06")
-PAIR_CELL = (48, 80)  # width a photo is cropped to and height of a row, in sprite pixels
+# The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
+PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
+# Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
+PAIR_CELL = {"trainer": (48, 80), "overworld": (16, 32)}
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
 # How many times each model's example sprites are enlarged: the most it takes without shrinking the
 # sheet, as far as its input token count shows. Found by sending sheets of different sizes and
@@ -53,10 +52,8 @@ BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the pro
 SCALE = {
     ("trainer", "bytedance/seedream-5.5"): 12,
     ("trainer", "openai/gpt-image-2.6-flare"): 7,
-    ("overworld", "meta/muse-image-2.0"): 20,
-    ("overworld", "bytedance/seedream-5.5"): 32,
-    ("overworld", "openai/gpt-image-2.6-flare"): 16,
-    ("overworld", "google/gemini-3-pro-image"): 16,
+    ("overworld", "bytedance/seedream-5.5"): 22,
+    ("overworld", "openai/gpt-image-2.6-flare"): 13,
 }
 MAGENTA, GREEN = (255, 0, 255), (0, 255, 0)
 HERE = Path(__file__).parent
@@ -130,26 +127,18 @@ def png(im):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def example_sheet(path, times):
-    """The six sprites of the one-row sheet in two rows, enlarged with square, unblurred pixels."""
-    im = Image.open(path).convert("RGB")
-    w, h = im.width // 2, im.height
-    grid = Image.new("RGB", (w, 2 * h))
-    for row in (0, 1):
-        grid.paste(im.crop((row * w, 0, (row + 1) * w, h)), (0, row * h))
-    return png(grid.resize((grid.width * times, grid.height * times), Image.Resampling.NEAREST))
-
-
-def pair_sheet(folder, times, key):
-    """One row per pair: the photo, then its sprite enlarged with square pixels on the key color."""
-    wide, tall = PAIR_CELL
-    sheet = Image.new("RGB", ((wide + tall) * times, len(PAIRS) * tall * times), key)
-    for row, number in enumerate(PAIRS):
-        [photo], [sprite] = (list(folder.glob(f"pair-{number}-*-{part}.*")) for part in ("photo", "sprite"))
-        photo = ImageOps.fit(Image.open(photo).convert("RGB"), (wide * times, tall * times), Image.Resampling.LANCZOS)
-        sprite = Image.open(sprite).convert("RGBA").resize((tall * times, tall * times), Image.Resampling.NEAREST)
-        sheet.paste(photo, (0, row * tall * times))
-        sheet.paste(sprite, (wide * times, row * tall * times), sprite)
+def pair_sheet(folder, kind, times, key):
+    """Each pair side by side, the photo and then its sprite enlarged with square pixels, on the key color."""
+    (wide, tall), rows = PAIR_CELL[kind], PAIRS[kind]
+    step, row = (wide + tall) * times, tall * times
+    sheet = Image.new("RGB", (len(rows[0]) * step, len(rows) * row), key)
+    for down, numbers in enumerate(rows):
+        for across, number in enumerate(numbers):
+            [photo], [sprite] = (list(folder.glob(f"pair-{number}-*-{part}.*")) for part in ("photo", "sprite"))
+            photo = ImageOps.fit(Image.open(photo).convert("RGB"), (wide * times, row), Image.Resampling.LANCZOS)
+            sprite = Image.open(sprite).convert("RGBA").resize((row, row), Image.Resampling.NEAREST)
+            sheet.paste(photo, (across * step, down * row))
+            sheet.paste(sprite, (across * step + wide * times, down * row), sprite)
     return png(sheet)
 
 
@@ -212,7 +201,6 @@ def traits_for(name, photo):
 def build_prompt(kind, traits, model):
     times = SCALE[kind, model]
     traits = traits | {
-        "sheet_layout": "in two rows of three",
         "sheet_blocks": "The blocks in image 2 are the same size." if times == BLOCK[kind] else
         f"In image 2 each sprite pixel is a {times} by {times} block, so draw yours larger than those.",
     }
@@ -275,9 +263,7 @@ def run():
 
     @functools.cache
     def sheet(kind, model, key):
-        if kind == "trainer":
-            return pair_sheet(args.examples / "pairs/trainer", SCALE[kind, model], key)
-        return example_sheet(args.examples / OVERWORLD_SHEET, SCALE[kind, model])
+        return pair_sheet(args.examples / "pairs" / kind, kind, SCALE[kind, model], key)
 
     if not any(kind in kinds and model in models for kind, model in SCALE):
         raise SystemExit("none of these models has a sheet size for this type")
@@ -338,15 +324,14 @@ def self_test():
         args.photos.mkdir()
         for n in range(1, 5):
             Image.new("RGB", (20, 30)).save(args.photos / f"0{n}.png")
-        (args.examples / OVERWORLD_SHEET).parent.mkdir(parents=True)
-        Image.new("RGB", (6, 1)).save(args.examples / OVERWORLD_SHEET)
-        pairs = args.examples / "pairs/trainer"
-        pairs.mkdir(parents=True)
-        for n in range(1, 7):  # photo n is grey n, and its sprite has one pixel of red n
-            Image.new("RGB", (1024, 1536), (n * 20,) * 3).save(pairs / f"pair-0{n}-x-photo.jpg")
-            sprite = Image.new("RGBA", (80, 80))
-            sprite.putpixel((3, 5), (n * 20, 0, 0, 255))
-            sprite.save(pairs / f"pair-0{n}-x-sprite.png")
+        for kind, (_, side) in PAIR_CELL.items():
+            folder = args.examples / "pairs" / kind
+            folder.mkdir(parents=True)
+            for n in range(1, 7):  # photo n is grey n, and its sprite has one pixel of red n
+                Image.new("RGB", (1024, 1536), (n * 20,) * 3).save(folder / f"pair-0{n}-x-photo.jpg")
+                sprite = Image.new("RGBA", (side, side))
+                sprite.putpixel((3, 5), (n * 20, 0, 0, 255))
+                sprite.save(folder / f"pair-0{n}-x-sprite.png")
 
         args.out = Path(tmp) / "small"
         args.tries = 1
@@ -358,50 +343,51 @@ def self_test():
             sheet = [u["url"] if isinstance(u, dict) else u for u in urls][1]
             sheet = Image.open(io.BytesIO(base64.b64decode(sheet.split(",")[1])))
             kind = next(k for k in BLOCK if f"{BLOCK[k]} by {BLOCK[k]} block" in text)
-            across, down = (128, 240) if kind == "trainer" else (3, 2)
-            times = sheet.width // across
-            assert sheet.size == (across * times, down * times)
-            if kind == "trainer":  # photo n and its own sprite share a row, on the key color
-                for row, n in enumerate((2, 4, 6)):
-                    top = row * 80 * times
-                    assert abs(sheet.getpixel((times, top + times))[0] - n * 20) < 3
-                    x, y = (48 + 3) * times, top + 5 * times
-                    square = {sheet.getpixel((x + i, y + j)) for i in range(times) for j in range(times)}
-                    assert square == {(n * 20, 0, 0)}, "the sprite is not in blocks"
-                    assert sheet.getpixel((x - 1, y)) == MAGENTA
+            wide, side = PAIR_CELL[kind]
+            across, down = {"trainer": (1, 3), "overworld": (2, 3)}[kind]
+            times = sheet.width // (across * (wide + side))
+            assert sheet.size == (across * (wide + side) * times, down * side * times)
+            order = {"trainer": (2, 4, 6), "overworld": (1, 2, 3, 4, 5, 6)}[kind]
+            for i, n in enumerate(order):  # photo n with its own sprite beside it, on the key color
+                left, top = i % across * (wide + side) * times, i // across * side * times
+                assert abs(sheet.getpixel((left + times, top + times))[0] - n * 20) < 3
+                x, y = left + (wide + 3) * times, top + 5 * times
+                square = {sheet.getpixel((x + i, y + j)) for i in range(times) for j in range(times)}
+                assert square == {(n * 20, 0, 0)}, "the sprite is not in blocks"
+                assert sheet.getpixel((x - 1, y)) == MAGENTA
             assert "{" not in text, "a trait was not filled in"
             assert times == BLOCK[kind] or f"image 2 each sprite pixel is a {times} by {times} block" in text
             drawn.append((kind, b["model"], times))
         assert sorted(drawn) == sorted([(*k, times) for k, times in SCALE.items()] * 4), drawn
-        assert len(sent) == 28
+        assert len(sent) == 20
         run()
-        assert len(sent) == 28, "paid twice for a call that worked"
+        assert len(sent) == 20, "paid twice for a call that worked"
 
         # A model named twice is still paid for once.
         sent.clear()
-        args.out, args.model = Path(tmp) / "twice", ["meta/muse-image-2.0"] * 4
+        args.out, args.model = Path(tmp) / "twice", ["bytedance/seedream-5.5"] * 4
         run()
-        assert len(sent) == 8, len(sent)
+        assert len(sent) == 12, len(sent)
         # Calls cut off by a killed run count at the most they could cost, and are made again.
         rows = (args.out / "calls.jsonl").read_text().splitlines()
         lost = [row for row in rows if json.loads(row)["type"] != "traits"][:3]
         (args.out / "calls.jsonl").write_text("".join(row + "\n" for row in rows if row not in lost))
         sent.clear()
         run()
-        assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 7 * 0.02, 3), (len(sent), spent())
+        assert len(sent) == 3 and round(spent(), 3) == round(4 * MOST_PER_TRAITS_CALL + 11 * 0.05, 3), (len(sent), spent())
         args.model = None
 
         # A missing example costs nothing.
         sent.clear()
-        lost = pairs / "pair-04-x-photo.jpg"
-        lost.rename(pairs / "gone.jpg")
+        lost = args.examples / "pairs/trainer/pair-04-x-photo.jpg"
+        lost.rename(lost.with_name("gone.jpg"))
         args.out, args.type = Path(tmp) / "missing", "trainer"
         try:
             run()
             raise AssertionError("ran without an example photo")
         except ValueError:
             assert not sent, "paid before the examples were read"
-        (pairs / "gone.jpg").rename(lost)
+        lost.with_name("gone.jpg").rename(lost)
 
         # Neither does asking for a model that has no trainer sheet.
         args.out, args.model = Path(tmp) / "nothing", ["meta/muse-image-2.0"]
