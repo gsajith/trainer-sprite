@@ -60,19 +60,19 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
       `insert into sprite_runs (id, visitor, free_for, free_slot) select $2::uuid, $3, $1, n from (${FREE_SLOT}) left_over on conflict do nothing returning id`,
       [freeFor, id, visitor],
     );
-    // The same photo's drawing can have ended since the look above. From here on this visitor has no other running.
-    const late = await saved();
-    if (started) {
-      let fits = false;
-      try {
-        fits = !late && (await reserve(id));
-      } finally {
-        if (!fits) await dropRun(id);
+    let drawing = false;
+    try {
+      // The same photo's drawing can have ended since the look above. From here on this visitor has no other running.
+      const late = await saved();
+      if (started) {
+        drawing = !late && (await reserve(id));
+        return late ?? (drawing ? null : "too-many");
       }
-      return late ?? (fits ? null : "too-many");
+      const found = late ?? (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
+      if (found) return found;
+    } finally {
+      if (started && !drawing) await dropRun(id);
     }
-    const found = late ?? (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
-    if (found) return found;
     if (!(await sql(FREE_SLOT, [freeFor])).length) return "free-used";
   }
   throw new SafeError("the run could not start"); // the id was used before, by another visitor or for a sprite that is gone

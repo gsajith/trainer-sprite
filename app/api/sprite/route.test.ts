@@ -374,6 +374,22 @@ test("a start that the cap refused doesn't use the free sprite", async () => {
   expect((await post(undefined, HOME)).status).toBe(202);
 });
 
+test.each(["select id, encode", "insert into free_spend"])("a start that the database fails at '%s' leaves no run and doesn't use the free sprite", async (statement) => {
+  let taken = false;
+  let failures = 0;
+  setQuery(async (text, values) => {
+    if (taken && failures === 0 && text.startsWith(statement)) {
+      failures++;
+      throw new Error("no answer");
+    }
+    if (text.startsWith("insert into sprite_runs")) taken = true;
+    return (await db.query<Record<string, unknown>>(text, values)).rows;
+  });
+  expect((await post(undefined, HOME)).status).toBe(502);
+  expect(await runs()).toBe(0);
+  expect((await post(undefined, HOME)).status).toBe(202);
+});
+
 test("the cap is $2 unless set, a new UTC day has its own, and one that isn't a number lets nothing through", async () => {
   await db.query("insert into free_spend values ((now() at time zone 'utc')::date, 1.95), ((now() at time zone 'utc')::date - 1, 1.95)");
   expect((await post()).status).toBe(429);
