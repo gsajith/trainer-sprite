@@ -100,7 +100,7 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Sign-in
 
-A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing on the site needs it yet, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+A guest signs in with a link sent to their email or with Google, and becomes a member. Only buying credits needs it, and it gives no extra sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
 
 The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
 
@@ -109,6 +109,24 @@ RESEND_API_KEY= npm run dev
 ```
 
 Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
+
+## Credits
+
+A member buys a pack of credits from the header and sees the balance there. Nothing uses credits yet: that is [issue #16](https://github.com/gsajith/trainer-sprite/issues/16). `lib/credits.ts` does the work, with its tables in `db/credits.sql`.
+
+The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address, their id here and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
+
+To change the price, make a new price in Stripe, set `STRIPE_PRICE_ID` to it and change the button's price in `lib/pack.ts`. The credits in a pack are in that file too. A checkout that is already open keeps the number it started with.
+
+To buy a pack locally, let the [Stripe command line](https://docs.stripe.com/stripe-cli) pass the webhooks on. It needs the sandbox's key, and prints the signing secret to start the server with:
+
+```sh
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded --forward-to "$(cat .dev-url)/api/stripe/webhook"
+```
+
+Then pay with the card 4242 4242 4242 4242, any later date and any code.
+
+To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those two events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -134,7 +152,7 @@ GitHub runs all four on every pull request that isn't a draft, then starts the b
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table, column or index in `db/match.sql` and `db/auth.sql`.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table, column or index in `db/match.sql`, `db/auth.sql` and `db/credits.sql`.
 
 ## Environment variables
 
@@ -142,7 +160,7 @@ The site needs the first three for the Match tab and all of the first five for t
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The home page, the Match tab, sign-in, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
+| `DATABASE_URL` | The home page, the Match tab, sign-in, credits, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
@@ -154,9 +172,12 @@ The site needs the first three for the Match tab and all of the first five for t
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
 | `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. With that key it also needs `EMAIL_FROM`. |
-| `BETTER_AUTH_URL` | The address that sign-in links and Google lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
+| `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up. The button to buy credits shows only with this and the next two. |
+| `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |

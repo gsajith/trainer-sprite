@@ -41,6 +41,8 @@ The other way round, somebody with many addresses gets a free sprite on each. An
 
 Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
 
+Buying credits calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale.
+
 The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
 
 ## A limit outside the code
