@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs the self-test of every Python script under a folder: bash scripts/self-tests.sh scripts/spike
 # Fails when a script that can be run has no --self-test, so a new script can't skip it. uv takes
-# each script's dependencies from its own header.
+# each script's dependencies from its own header. Also fails a script that takes `--out` with a
+# folder inside the repo: it must be `type=outside_repo` (folders.py). A default on it fails too,
+# because argparse doesn't put every default through that check.
 set -uo pipefail
 
 scripts=$(grep -rlE --include='*.py' "__name__ *== *[\"']__main__" "$1" | sort)
@@ -14,6 +16,18 @@ while read -r script; do
     failed=1
     continue
   fi
-  uv run --managed-python --python 3.12 "$script" --self-test </dev/null || failed=1
+  run=(uv run --managed-python --python 3.12 "$script")
+  "${run[@]}" --self-test </dev/null || failed=1
+  # Asked, not read from the source, so it holds however the argument is written.
+  said=$("${run[@]}" --out "$(dirname "$script")/new-run" --self-test </dev/null 2>&1)
+  if ! grep -qE "inside the git repo|unrecognized arguments: --out" <<<"$said"; then
+    echo "--out takes a folder in the repo: add type=outside_repo from folders.py"
+    failed=1
+  fi
+  # The call that names --out, joined into one line, with one level of brackets inside it.
+  if tr '\n' ' ' <"$script" | grep -oE "add_argument\(([^()]|\([^()]*\))*\)" | grep -E "[\"']--out[\"']" | grep -q "default="; then
+    echo "--out has a default: take it out, as argparse may not check it"
+    failed=1
+  fi
 done <<<"$scripts"
 exit $failed
