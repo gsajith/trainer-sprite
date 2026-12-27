@@ -59,6 +59,10 @@ FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the fig
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
+class NoFigure(ValueError):
+    """Nothing is left of the picture once the background goes."""
+
+
 class Canvas(NamedTuple):
     width: int
     height: int
@@ -459,6 +463,8 @@ def cleaned(image, kind, settings=None):
     mask, key, flat, others = key_background(rgb)
     if not settings["background"]:
         mask = np.ones(mask.shape, bool)
+    if not mask.any():
+        raise NoFigure("no figure in the picture")
     if settings["mirror"]:
         (fig, middle), skin, found = overworld(rgb, mask, settings)
     else:

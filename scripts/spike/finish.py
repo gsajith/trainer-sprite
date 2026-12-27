@@ -21,7 +21,7 @@ from typing import NamedTuple
 import numpy as np
 from PIL import Image
 
-from clean import CANVASES, clean, cleaned, drifting, overworld_figure, trainer_figure
+from clean import CANVASES, NoFigure, clean, cleaned, drifting, overworld_figure, trainer_figure
 from folders import outside_repo, refuses_repo
 
 FORMATS = ("PNG", "JPEG", "WEBP")
@@ -39,6 +39,7 @@ class Finished(NamedTuple):
     sprite: bytes
     scaled: bytes
     figure: tuple[int, int]  # columns and rows
+    problem: str | None  # "height" or "proportions" when the figure is outside its type's limits, such as someone crouching
 
 
 def finish(raw, kind):
@@ -58,17 +59,18 @@ def finish(raw, kind):
             raise Refused("a damaged picture") from None
         try:
             sprite, found = cleaned(image, kind)
-        except ValueError:  # nothing is left once the background goes
-            raise Refused("no figure in the picture") from None
+        except NoFigure as why:  # any other error is a fault of the cleanup, for the caller to log
+            raise Refused(str(why)) from None
     pixels = np.asarray(Image.open(io.BytesIO(sprite)).convert("RGBA"))
     broken = broken_rules(pixels, kind)
     if broken:
         raise Refused(f"the sprite breaks a rule: {broken}")
-    return Finished(sprite, scaled_up(pixels), tuple(found["figure"]))
+    problem = "height" if not found["right_height"] else "proportions" if not found["right_ratio"] else None
+    return Finished(sprite, scaled_up(pixels), tuple(found["figure"]), problem)
 
 
 def broken_rules(pixels, kind):
-    """The first rule of its type that this sprite doesn't keep, or None."""
+    """What makes this no valid sprite, or None. A figure outside the height or proportions is Finished.problem instead."""
     canvas, solid = CANVASES[kind], pixels[..., 3] > 0
     if pixels.shape[:2] != (canvas.height, canvas.width):
         return "size"
@@ -174,6 +176,21 @@ def finish_test(pictures):
     assert refusal(picture(np.zeros((9, MOST_SIDE + 1, 3)))) == f"a side over {MOST_SIDE} pixels"
     for flat in (np.full((300, 200, 3), 90), np.zeros((300, 200, 4)), np.zeros((1, 1, 3))):
         assert refusal(picture(flat)) == "no figure in the picture", flat.shape
+    # A figure this wide fits 80 columns only with too few rows. The local test flow calls that a problem too.
+    wide = np.asarray(Image.open(io.BytesIO(good))).repeat(3, 1)
+    made = finish(picture(wide), "trainer")
+    assert made.figure[0] <= 80 and made.figure[1] < 76 and made.problem == "height", (made.figure, made.problem)
+    assert finish(good, "trainer").problem is None
+    # In so few rows, one column is already more than the 5% that proportions may be off.
+    assert finish(next(raw for name, _, raw in pictures if name == "plain.png"), "overworld").problem == "proportions"
+    # A figure with no blocks to find is still a figure, so this is no refusal but a fault to log.
+    blob = np.full((200, 80, 3), (255, 0, 255))
+    blob[40:-40, 20:-20] = 90
+    try:
+        finish(picture(blob), "trainer")
+        raise AssertionError("a flat shape became a sprite")
+    except ValueError as fault:
+        assert not isinstance(fault, NoFigure), fault
 
 
 def server_test(pictures):
@@ -205,7 +222,7 @@ def server_test(pictures):
             script = Path(tmp, f"{file.stem}.png").read_bytes()
             status, body = ask(raw)
             assert status == 200 and base64.b64decode(body["sprite"]) == script, (name, status, "not what the script writes")
-            assert base64.b64decode(body["scaled"]) == finish(raw, kind).scaled, name
+            assert base64.b64decode(body["scaled"]) == finish(raw, kind).scaled and body["problem"] is None, name
     # The body is refused unread, so these are short.
     for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer nope"}, {"Authorization": allowed["Authorization"][7:]}):
         assert ask(b"raw", headers=headers)[0] == 401, headers
@@ -250,3 +267,5 @@ if __name__ == "__main__":
         args.out.mkdir(parents=True, exist_ok=True)
         for name in ("sprite", "scaled"):
             (args.out / f"{name}.png").write_bytes(getattr(made, name))
+        if made.problem:
+            print(f"The figure of {made.figure[0]} x {made.figure[1]} is outside the limits: {made.problem}")

@@ -52,7 +52,7 @@ class handler(BaseHTTPRequestHandler):
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1 << 20 if sys.platform == "darwin" else 1 << 10)
         print(f"finish: {seconds} s, {peak} MB at most since the start")
         self.reply(200, {"sprite": base64.b64encode(made.sprite).decode(), "scaled": base64.b64encode(made.scaled).decode(),
-                         "figure": made.figure, "seconds": seconds, "peakMegabytes": peak})
+                         "figure": made.figure, "problem": made.problem, "seconds": seconds, "peakMegabytes": peak})
 
     def reply(self, status, body):
         data = json.dumps(body).encode()

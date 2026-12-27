@@ -4,7 +4,13 @@ import { finishToken } from "./access";
 import { SafeError } from "./safe-error";
 
 /** Both are PNGs: the sprite at its own size, and a copy of 1024 pixels square with hard edges. */
-export type Finished = { sprite: Buffer; scaled: Buffer; figure: [columns: number, rows: number] };
+export type Finished = {
+  sprite: Buffer;
+  scaled: Buffer;
+  figure: [columns: number, rows: number];
+  /** Set when the figure is outside the usual limits, such as someone crouching. The sprite is whole, so the caller decides. */
+  problem: "height" | "proportions" | null;
+};
 
 /** Another cleanup held the function too long. Nothing is wrong with this picture, so sending it again can work. */
 export class FinishBusy extends SafeError {}
@@ -23,8 +29,8 @@ export async function finish(raw: Buffer): Promise<Finished> {
     signal: AbortSignal.timeout(MAX_MS),
     redirect: "error", // never carry the key to another address
   });
-  const reply = (await response.json().catch(() => null)) as { error?: string; sprite: string; scaled: string; figure: Finished["figure"] } | null;
+  const reply = (await response.json().catch(() => null)) as { error?: string; sprite: string; scaled: string; figure: Finished["figure"]; problem: Finished["problem"] } | null;
   if (response.status === 503) throw new FinishBusy("finish: busy, try again");
   if (!response.ok || !reply) throw new SafeError(`finish: ${response.status} ${reply?.error ?? "no answer"}`);
-  return { sprite: Buffer.from(reply.sprite, "base64"), scaled: Buffer.from(reply.scaled, "base64"), figure: reply.figure };
+  return { sprite: Buffer.from(reply.sprite, "base64"), scaled: Buffer.from(reply.scaled, "base64"), figure: reply.figure, problem: reply.problem };
 }

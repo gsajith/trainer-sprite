@@ -14,9 +14,9 @@ afterEach(() => {
 });
 
 test("sends the picture with the key api/finish.py expects, and gives both PNGs back", async () => {
-  const send = answer(200, { sprite: btoa("small"), scaled: btoa("big"), figure: [40, 80] });
+  const send = answer(200, { sprite: btoa("small"), scaled: btoa("big"), figure: [76, 60], problem: "height" });
   vi.stubGlobal("fetch", send);
-  expect(await finish(raw)).toEqual({ sprite: Buffer.from("small"), scaled: Buffer.from("big"), figure: [40, 80] });
+  expect(await finish(raw)).toEqual({ sprite: Buffer.from("small"), scaled: Buffer.from("big"), figure: [76, 60], problem: "height" });
   const [url, options] = send.mock.calls[0];
   expect(url).toBe("https://site.example/api/finish");
   expect(Buffer.from(options!.body as Uint8Array)).toEqual(raw);
