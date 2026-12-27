@@ -32,7 +32,9 @@ from pictures import named
 FAR = 0.09  # distance from which a color is another color. The next step of one shade is closer
 ALIKE = 0.14  # up to this distance two colors count as shades of one thing
 HUE = 1.5  # what a difference in hue counts against one in lightness: red goggles that turn brown are as light as before
-BLACK = 0.25  # lightness below which every color counts as black, navy and dark brown too
+BLACK = 0.25  # below this lightness a color looks no darker
+DIM = 0.15, 0.3  # hue counts for nothing below the first lightness and in full from the second, so two close navies stay close
+SHIFT = 3  # pixels a figure may have moved, on top of the difference in size
 LEAST = 6  # pixels a patch needs. Fewer are eyes and mouths, which are marked by eye (marks.md)
 HEIGHTS = {"head": 0.3, "upper body": 0.56, "legs": 0.86, "feet": 1}  # where each part of a figure ends, of all rows
 FACE = (0.1, 0.27)  # rows of a trainer's face, of all rows. Above are hats, below collars
@@ -48,7 +50,9 @@ def oklab(colors):
     light = np.where(part > 0.04045, ((part + 0.055) / 1.055) ** 2.4, part / 12.92)
     cones = np.cbrt(light @ np.array([[0.4122, 0.2119, 0.0883], [0.5363, 0.6807, 0.2817], [0.0514, 0.1074, 0.6300]]))
     spots = cones @ np.array([[0.2105, 1.9780, 0.0259], [0.7936, -2.4286, 0.7828], [-0.0041, 0.4506, -0.8087]])
-    return np.where(spots[..., :1] < BLACK, (BLACK, 0, 0), spots) * (1, HUE, HUE)
+    light = spots[..., :1]
+    hue = HUE * np.clip((light - DIM[0]) / (DIM[1] - DIM[0]), 0, 1)
+    return np.concatenate([np.maximum(light, BLACK), spots[..., 1:] * hue], axis=-1)
 
 
 def figure(sprite):
@@ -59,20 +63,31 @@ def figure(sprite):
 def pair(before, after):
     """Both figures at the size of the first, and how far to look for a pixel: a line may have moved unless the outlines match.
 
-    The second is stretched to that size, or laid into it from one of the corners when that leaves more pixels as they
-    were: when a broom at the side is gone, the rest is where it was.
+    The second is stretched to that size, or laid over the first where the most pixels are as they were: when a broom at
+    the side is gone or the figure moved, the rest kept its size.
     """
     a, b = figure(before), figure(after)
     tall, wide = a.shape[:2]
     rows, columns = ((2 * np.arange(n) + 1) * had // (2 * n) for n, had in ((tall, len(b)), (wide, b.shape[1])))
-    ways, high, across = [b[rows][:, columns]], min(tall, len(b)), min(wide, b.shape[1])
-    for down in (slice(None, high), slice(-high, None)):
-        for along in (slice(None, across), slice(-across, None)):
-            laid = np.zeros_like(a)
-            laid[down, along] = b[down, along]
-            ways.append(laid)
     spots, solid = oklab(a), a[..., 3] > 0
-    b = max(ways, key=lambda way: (solid & (way[..., 3] > 0) & (np.linalg.norm(spots - oklab(way), axis=2) <= FAR)).sum())
+
+    def kept(down, along):
+        """How many pixels are as they were, with the second figure laid this far down and along."""
+        here = slice(max(down, 0), min(down + len(b), tall)), slice(max(along, 0), min(along + b.shape[1], wide))
+        there = slice(here[0].start - down, here[0].stop - down), slice(here[1].start - along, here[1].stop - along)
+        near = ((spots[here] - colors[there]) ** 2).sum(axis=2) <= FAR ** 2
+        return int((solid[here] & (b[there][..., 3] > 0) & near).sum()), here, there
+
+    stretched, colors = b[rows][:, columns], oklab(b)
+    best = (solid & (stretched[..., 3] > 0) & (np.linalg.norm(spots - oklab(stretched), axis=2) <= FAR)).sum()
+    downs, alongs = (range(min(0, n - had) - SHIFT, max(0, n - had) + SHIFT + 1) for n, had in ((tall, len(b)), (wide, b.shape[1])))
+    count, here, there = max((kept(down, along) for down in downs for along in alongs), key=lambda way: way[0])
+    if count > best:
+        laid = np.zeros_like(a)
+        laid[here] = b[there]
+        b = laid
+    else:
+        b = stretched
     return a, b, 0 if np.array_equal(a[..., 3] > 0, b[..., 3] > 0) else 1
 
 
@@ -216,6 +231,17 @@ def self_test():
     for one, other in ((same, without), (same[:, ::-1], without[:, ::-1]), (same[::-1], without[::-1])):
         assert changed(one, other) == 96 and duller_whites(one, other)[0] == 0 and len(lost_colors(one, other)) == 1, lost_colors(one, other)
         assert "96 to clear" in lost_colors(one, other)[0] and lost_colors(other, one) == [], (lost_colors(one, other), lost_colors(other, one))
+    # Gone on one side and new on the other, in a box of the same size, and gone on both sides.
+    moved = np.zeros_like(without)
+    moved[:, 2:] = without[:, :-2]
+    moved[30:40, 2:4] = moved[30:40, 50:52] = (240, 240, 0, 255)
+    hands = without.copy()
+    hands[30:40, 0:4] = hands[30:40, 50:54] = (240, 240, 0, 255)
+    for one, other in ((without, moved), (hands, without)):
+        assert not [line for line in lost_colors(one, other) if not line.startswith("#F0F000")], lost_colors(one, other)
+        assert changed(one, other) <= 80, changed(one, other)
+    navy = np.array([[0x1C, 0x20, 0x44], [0x18, 0x1C, 0x40]], np.uint8)
+    assert np.linalg.norm(np.diff(oklab(navy), axis=0)) < FAR / 2, "two close navies"
     assert lost_colors(person(broom=(0, 0, 60)), person(broom=(8, 8, 8))) == [], "near black is black"
     taller = same.repeat(2, axis=0).repeat(2, axis=1)
     assert lost_colors(same, taller) == [], "the size alone"
