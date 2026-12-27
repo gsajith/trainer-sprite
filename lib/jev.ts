@@ -1,12 +1,22 @@
 // One call to TypeSafe's Jev classifier. Server only: it reads the key.
 import type { Likely } from "./questions";
-import { SafeError } from "./safe-error";
+// With its extension, because scripts/tag-sprites.ts runs this file in plain Node.
+import { SafeError } from "./safe-error.ts";
 
 /** Carries the status only, never Jev's reply. */
 export class JevError extends SafeError {
-  constructor(readonly status: number) {
+  readonly status: number;
+  constructor(status: number) {
     super(`Jev answered ${status}`);
+    this.status = status;
   }
+}
+
+/** Keeps only the error's kind. Its text can quote the key, a header or the reply, and so can its cause. */
+function failed(error: unknown): never {
+  const safe = new Error("The call to Jev failed");
+  if (error instanceof Error) safe.name = error.name;
+  throw safe;
 }
 
 /** The sides as fractions of the picture, from its top left corner. */
@@ -14,12 +24,17 @@ export type Box = { top: number; bottom: number; left: number; right: number };
 
 export type Picture = { format: "jpeg" | "png"; base64: string };
 
+export type Reply = {
+  answers: Record<string, { probabilities: Likely } | { box: Box }>;
+  usage: { input_tokens: number };
+};
+
 /** Asks questions about pictures. A choice question gets probabilities and a box question a box. Anywhere in the state or a question, a picture's name stands for the picture. */
-export async function callJev(
+export async function requestJev(
   pictures: Record<string, Picture>,
   state: Record<string, string>,
   questions: Record<string, object>,
-): Promise<Record<string, { probabilities: Likely } | { box: Box }>> {
+): Promise<Reply> {
   const response = await fetch("https://api.typesafe.ai/v1/systemone", {
     method: "POST",
     headers: {
@@ -37,9 +52,14 @@ export async function callJev(
       questions,
     }),
     signal: AbortSignal.timeout(20_000),
-  });
+  }).catch(failed);
   if (!response.ok) throw new JevError(response.status);
-  return (await response.json()).answers;
+  return response.json().catch(failed);
+}
+
+/** The same call for the answers alone. */
+export async function callJev(...asked: Parameters<typeof requestJev>): Promise<Reply["answers"]> {
+  return (await requestJev(...asked)).answers;
 }
 
 /** The same call for multiple choice questions alone. */
