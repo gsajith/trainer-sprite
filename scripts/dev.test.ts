@@ -1,0 +1,74 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+const script = resolve(import.meta.dirname, "dev.mjs");
+
+// Stands in for `next dev -p <port>`: serves, and refuses to start twice in one folder.
+const fakeNext = `#!/usr/bin/env node
+const { createServer } = require("node:http");
+const { writeFileSync } = require("node:fs");
+try { writeFileSync("lock", "", { flag: "wx" }); } catch { process.exit(1); }
+createServer((_, res) => res.end("ok")).listen(Number(process.argv[process.argv.indexOf("-p") + 1]));
+`;
+
+let dir: string;
+let servers: { exited: Promise<number | null>; stop: () => Promise<number | null> }[];
+
+beforeEach(() => {
+  servers = [];
+  dir = mkdtempSync(join(tmpdir(), "dev-url-"));
+  mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
+  writeFileSync(join(dir, "package.json"), "{}");
+  writeFileSync(join(dir, "node_modules/.bin/next"), fakeNext, { mode: 0o755 });
+});
+
+afterEach(async () => {
+  await Promise.all(servers.map((server) => server.stop()));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function dev() {
+  const child = spawn(process.execPath, [script], { cwd: dir });
+  const exited = new Promise<number | null>((done) => child.on("exit", done));
+  const server = {
+    exited,
+    stop: () => {
+      child.kill();
+      return exited;
+    },
+  };
+  servers.push(server);
+  return server;
+}
+
+const devUrl = () => readFileSync(join(dir, ".dev-url"), "utf8").trim();
+const running = () => vi.waitFor(devUrl, { timeout: 5000 });
+
+test("the address in .dev-url answers, and goes when the server stops", async () => {
+  const server = dev();
+  const response = await fetch(await running());
+  expect(await response.text()).toBe("ok");
+
+  await server.stop();
+  expect(existsSync(join(dir, ".dev-url"))).toBe(false);
+});
+
+test("a second server that is refused leaves the first one's address", async () => {
+  dev();
+  const url = await running();
+
+  expect(await dev().exited).toBe(1);
+  expect(devUrl()).toBe(url);
+});
+
+test("the server stops when its worktree is removed", async () => {
+  const server = dev();
+  const url = await running();
+
+  rmSync(dir, { recursive: true });
+  await server.exited;
+  await expect(fetch(url)).rejects.toThrow();
+});
