@@ -81,7 +81,7 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                     tiles.append((tile, labels(kind, row, step)))
             lines.append((f"photo {photo}  {model}", tiles))
     # Raw figures differ in width, so each column is as wide as its widest tile.
-    widths = [max([300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
+    widths = [max([400 if c == 0 else 300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
     tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
     head = 3 * HEAD
     top = HEAD + side * zoom + HEAD + GAP
@@ -249,7 +249,7 @@ if __name__ == "__main__":
         results, checks = read_run(args.run, args.cleaned)
         with (args.run / "heads.csv").open() as f:
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
-        for kind in EXAMPLES:
+        for kind in sorted({key[2] for key in results}):
             pages[kind] = sheet(kind, args.models, args.run, cleaned, args.examples, results, heads, checks)
     out.mkdir(exist_ok=True)
     for name, page in pages.items():

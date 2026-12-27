@@ -28,32 +28,40 @@ VISION_MODEL = "google/gemini-3.1-flash-lite"
 # Models under test, with the most one call could plausibly cost. That much is held back while a
 # call is in flight, and charged when the gateway reports no cost for a call that may have run.
 IMAGE_MODELS = {
-    "meta/muse-image-2.0": 0.02,
     "bytedance/seedream-5.5": 0.05,
     "openai/gpt-image-2.6-flare": 0.17,
-    "google/gemini-3-pro-image": 0.17,
+    "openai/gpt-image-2.6-sunburst": 0.17,
+    "klingai/kling-image-4.0": 0.10,
+    "bfl/flux-3.1-image": 0.05,
+    "minimax/minimax-h3-image": 0.10,
 }
 MOST_PER_TRAITS_CALL = 0.005
 PROMPT_VERSION = {"trainer": "v4", "overworld": "v4"}
 TRAITS_VERSION = "v2"
 SIZE = "1024x1024"
-STOP_USD = 1.20
+STOP_USD = 3.00
 PARALLEL = 4  # calls at once per model
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
 PAIR_CELL = {"trainer": (48, 80), "overworld": (16, 32)}
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
-# How many times each model's example sprites are enlarged: the most it takes without shrinking the
-# sheet, as far as its input token count shows. Found by sending sheets of different sizes and
-# looking for the size where the count stops growing. GPT Image takes 1,536 patches of 32 pixels and
-# Muse about 10,000 of 16. Google bills every picture the same, so its limit is a guess. Seedream
-# reports no tokens.
+# How many times each model's example sprites are enlarged. GPT Image takes 1,536 patches of 32 pixels
+# before it shrinks a picture, and its token count shows these sheets arrive whole. The others don't
+# report enough to tell, so they get a sheet with blocks near the asked size.
 SCALE = {
     ("trainer", "bytedance/seedream-5.5"): 12,
     ("trainer", "openai/gpt-image-2.6-flare"): 7,
+    ("trainer", "openai/gpt-image-2.6-sunburst"): 7,
+    ("trainer", "klingai/kling-image-4.0"): 12,
+    ("trainer", "bfl/flux-3.1-image"): 12,
+    ("trainer", "minimax/minimax-h3-image"): 12,
     ("overworld", "bytedance/seedream-5.5"): 22,
     ("overworld", "openai/gpt-image-2.6-flare"): 13,
+    ("overworld", "openai/gpt-image-2.6-sunburst"): 13,
+    ("overworld", "klingai/kling-image-4.0"): 22,
+    ("overworld", "bfl/flux-3.1-image"): 22,
+    ("overworld", "minimax/minimax-h3-image"): 22,
 }
 MAGENTA, GREEN = (255, 0, 255), (0, 255, 0)
 HERE = Path(__file__).parent
@@ -176,9 +184,9 @@ def post(path, body):
     return status, data, round(time.time() - start, 1)
 
 
-def chat(model, text, *pictures, **options):
-    content = [{"type": "text", "text": text}, *({"type": "image_url", "image_url": {"url": p}} for p in pictures)]
-    return post("/chat/completions", {"model": model, "messages": [{"role": "user", "content": content}]} | options)
+def chat(model, text, picture):
+    content = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": picture}}]
+    return post("/chat/completions", {"model": model, "messages": [{"role": "user", "content": content}]})
 
 
 def traits_for(name, photo):
@@ -213,9 +221,6 @@ def build_prompt(kind, traits, model):
 
 
 def image_call(model, prompt, photo, sheet):
-    if model.startswith("google/"):  # draws through the chat endpoint, not the images one
-        return chat(model, prompt, photo, sheet, modalities=["text", "image"],
-                    providerOptions={"google": {"imageConfig": {"aspectRatio": "1:1", "imageSize": "1K"}}})
     body = {"model": model, "prompt": prompt, "images": [{"image_url": photo}, {"image_url": sheet}],
             "n": 1, "size": SIZE}
     if model.startswith("openai/"):
@@ -226,11 +231,7 @@ def image_call(model, prompt, photo, sheet):
 def picture_in(data):
     """The returned picture, or None for a reply without one we can read."""
     try:
-        if "choices" in data:
-            b64 = data["choices"][0]["message"]["images"][0]["image_url"]["url"].split(",", 1)[1]
-        else:
-            b64 = data["data"][0]["b64_json"]
-        return Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+        return Image.open(io.BytesIO(base64.b64decode(data["data"][0]["b64_json"]))).convert("RGB")
     except Exception:  # Pillow raises many types on bad files, and this paid call must still be logged
         return None
 
@@ -265,8 +266,6 @@ def run():
     def sheet(kind, model, key):
         return pair_sheet(args.examples / "pairs" / kind, kind, SCALE[kind, model], key)
 
-    if not any(kind in kinds and model in models for kind, model in SCALE):
-        raise SystemExit("none of these models has a sheet size for this type")
     for kind, model in SCALE:  # a missing example stops the run here, before anything is paid
         if kind in kinds:
             sheet(kind, model, MAGENTA)
@@ -295,7 +294,7 @@ def run():
 def self_test():
     """Runs the whole job loop against a fake gateway whose calls cost what we hold back."""
     global post, STOP_USD
-    limit, STOP_USD = STOP_USD, 5  # enough for one try of everything
+    limit, STOP_USD = STOP_USD, 15  # enough for one try of everything
     sent = []
     traits = dict.fromkeys(re.findall(r"^- (\w+):", (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), re.M),
                            "none") | {"pink_or_purple_clothing": False}
@@ -312,9 +311,6 @@ def self_test():
         time.sleep(0.01)
         cost = IMAGE_MODELS.get(body["model"], MOST_PER_TRAITS_CALL)
         data = {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}}
-        if "modalities" in body:
-            url = "data:image/png;base64," + reply["picture"]
-            return 200, data | {"choices": [{"message": {"images": [{"image_url": {"url": url}}]}}]}, 0
         if path == "/chat/completions":
             return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
         return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
@@ -338,9 +334,7 @@ def self_test():
         run()
         drawn = []
         for b in (b for b in sent if b["model"] != VISION_MODEL):
-            parts = b["messages"][0]["content"] if "messages" in b else [{"text": b["prompt"]}, *b["images"]]
-            text, urls = parts[0]["text"], [i["image_url"] for i in parts[1:]]
-            sheet = [u["url"] if isinstance(u, dict) else u for u in urls][1]
+            text, sheet = b["prompt"], b["images"][1]["image_url"]
             sheet = Image.open(io.BytesIO(base64.b64decode(sheet.split(",")[1])))
             kind = next(k for k in BLOCK if f"{BLOCK[k]} by {BLOCK[k]} block" in text)
             wide, side = PAIR_CELL[kind]
@@ -359,9 +353,9 @@ def self_test():
             assert times == BLOCK[kind] or f"image 2 each sprite pixel is a {times} by {times} block" in text
             drawn.append((kind, b["model"], times))
         assert sorted(drawn) == sorted([(*k, times) for k, times in SCALE.items()] * 4), drawn
-        assert len(sent) == 20
+        assert len(sent) == 52
         run()
-        assert len(sent) == 20, "paid twice for a call that worked"
+        assert len(sent) == 52, "paid twice for a call that worked"
 
         # A model named twice is still paid for once.
         sent.clear()
@@ -389,28 +383,19 @@ def self_test():
             assert not sent, "paid before the examples were read"
         lost.with_name("gone.jpg").rename(lost)
 
-        # Neither does asking for a model that has no trainer sheet.
-        args.out, args.model = Path(tmp) / "nothing", ["meta/muse-image-2.0"]
-        try:
-            run()
-            raise AssertionError("ran with nothing to draw")
-        except SystemExit:
-            assert not sent, "paid for trait lists with nothing to draw"
-        args.model = None
-
         # A person in pink gets a green background, and pairs on green to match.
         sent.clear()
         traits["pink_or_purple_clothing"] = True
         args.out, args.type, args.only_photo = Path(tmp) / "green", "trainer", "01"
         run()
-        assert len(sent) == 3 and all("pure green" in b["prompt"] for b in sent[1:])
+        assert len(sent) == 7 and all("pure green" in b["prompt"] for b in sent[1:])
         for b in sent[1:]:
             sheet = Image.open(io.BytesIO(base64.b64decode(b["images"][1]["image_url"].split(",")[1])))
             assert sheet.getpixel((sheet.width - 1, 0)) == GREEN
         traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
         STOP_USD = limit
 
-        # 144 calls would cost $15. The limit holds whatever the gateway says they cost, and when
+        # 288 calls would cost $31. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
         for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
