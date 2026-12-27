@@ -47,9 +47,11 @@ test("fails on a script whose --out skips the folder guard", () => {
   const guarded = `${tested}    p.add_argument("--out", type=outside_repo)\n`;
   const bare = `${tested}    p.add_argument("--out", type=Path)\n`;
   const wrapped = `${tested}    p.add_argument(\n        '--out',\n    )\n`;
-  const { status, stdout } = run({ "a.py": guarded, "bare.py": bare, "wrapped.py": wrapped });
+  const defaulted = `${tested}    p.add_argument("--out", type=outside_repo, default=here)\n`;
+  const { status, stdout } = run({ "a.py": guarded, "bare.py": bare, "defaulted.py": defaulted, "wrapped.py": wrapped });
   expect(stdout.match(/== .*\n--out .*/g)?.map((found) => found.split("\n")[0])).toEqual([
     "== spike/bare.py",
+    "== spike/defaulted.py",
     "== spike/wrapped.py",
   ]);
   expect(status).toBe(1);
