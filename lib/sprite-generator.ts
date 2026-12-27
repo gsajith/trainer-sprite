@@ -3,7 +3,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
 import { isSetUp } from "./access";
-import { draw } from "./draw";
+import { draw, MOST_COST } from "./draw";
 import { canFingerprint } from "./fingerprint";
 import { finish, FinishBusy } from "./finish";
 import { top } from "./match";
@@ -28,6 +28,9 @@ export function siteGenerator(): Generator | undefined {
 
 /** Dollars for each question to Jev about a photo, from docs/cost-log.md: the match's two at the price from 2027-01-01, rounded up. */
 const LOOK_COST = 0.00025;
+
+/** Dollars. No drawing costs more, whatever happens to it. */
+export const MOST_SPRITE_COST = 2 * LOOK_COST + MOST_COST;
 
 /** The hosted image model and the finish step. Every failure is a problem with its cost, never an error. */
 export const hostedGenerator: Generator = async (photo) => {

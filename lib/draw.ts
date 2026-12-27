@@ -9,7 +9,7 @@ export type Drawn = { cost: number } & ({ raw: Buffer } | { problem: "refused" |
 
 const MOST_SECONDS = 200; // the function's maxDuration in vercel.json
 // The most the function's two calls can cost, as in scripts/spike/generate.py. It counts when no answer says.
-const MOST_COST = 0.105;
+export const MOST_COST = 0.105;
 
 /** Throws only when nothing was sent. After that a failure is a problem with its cost, because it may have been paid for. The sheet and mannequin are base64 PNGs. */
 export async function draw(photo: Buffer, pictures: { sheet: string; mannequin: string }): Promise<Drawn> {
