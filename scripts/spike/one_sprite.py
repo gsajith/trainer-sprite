@@ -82,6 +82,23 @@ def draw(a, day):
     return g.calls[-1]
 
 
+def finish(home, result):
+    """Cleans a saved raw picture and completes its details."""
+    stamp = result["id"]
+    raw = home / f"{stamp}-raw.png"
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            _, checks = clean(raw, result["mode"], Path(tmp))
+            shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
+        result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
+            f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
+            "That is outside the cleanup's limits.")
+    except Exception as e:  # any picture the model returns, however odd
+        result["problem"] = f"The cleanup failed: {type(e).__name__}."
+    write(home / f"{stamp}.json", result)
+    return {"id": stamp}
+
+
 def make(a):
     generated = a.folder / "generated"
     home, now = generated / a.photo, datetime.now()
@@ -120,17 +137,7 @@ def make(a):
             prices = generated / "calls" / "prices.json"
             known = json.loads(prices.read_text()) if prices.exists() else {}
             write(prices, known | {f"{a.type} {a.model}": cost})
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                _, checks = clean(raw, a.type, Path(tmp))
-                shutil.move(Path(tmp) / raw.name, home / f"{stamp}-sprite.png")
-            result["problem"] = None if checks["right_height"] and checks["right_ratio"] else (
-                f"The figure is {checks['figure'][1]} rows tall, {checks['ratio_error']:+.1%} off the drawn proportions. "
-                "That is outside the cleanup's limits.")
-        except Exception as e:  # any picture the model returns, however odd
-            result["problem"] = f"The cleanup failed: {type(e).__name__}."
-        write(home / f"{stamp}.json", result)
-        return {"id": stamp}
+        return finish(home, result)
 
 
 def fake(picture, cost="0.0741"):

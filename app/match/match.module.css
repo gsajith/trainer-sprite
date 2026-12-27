@@ -258,6 +258,29 @@
   image-rendering: pixelated;
 }
 
+/* The hosted model's pair and the local model's: four pictures in a row, or two rows when that is too narrow. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  /* Wider than the page's column, about its middle. */
+  width: min(100vw - 2rem, 64rem);
+  margin: 1rem 0 0 calc(50% - min(50vw - 1rem, 32rem));
+}
+
+.sides .result {
+  margin: 0;
+}
+
+.sides h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.sides button {
+  margin-top: 1rem;
+}
+
 .earlier {
   display: grid;
   gap: 1rem;

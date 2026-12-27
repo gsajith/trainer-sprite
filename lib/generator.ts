@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { type Choice, type Expected, type Generated, type Mode, type Model, MODELS, MODES, type TestFlow } from "./generate-api";
+import { type Choice, type Expected, type Generated, LOCAL, type Mode, type Model, MODELS, MODES, type TestFlow } from "./generate-api";
 
 /** Undefined means the test flow doesn't exist. Production has neither the variable nor this branch. */
 export const spriteFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPRITE_FOLDER || undefined);
@@ -91,16 +91,23 @@ export async function money(): Promise<Pick<TestFlow, "expected" | "spentToday">
   return { expected, spentToday: spent ? Number(spent.toString()) : 0 };
 }
 
-const SCRIPT = ["run", "--managed-python", "--python", "3.12", "scripts/spike/one_sprite.py"];
+const UV = ["run", "--managed-python", "--python", "3.12"];
 
-/** One paid run. The script saves the photo itself, once it knows the folder is outside the repo. It outlives the request, so closing the page doesn't lose a paid picture. */
+/** One run, paid unless it is the local model's. The script saves the photo itself, once it knows the folder is outside the repo. It outlives the request, so closing the page doesn't lose a paid picture. */
 export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | { error: string; cost: number }> {
   const folder = photoFolder(photo);
-  const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--type", mode, "--model", model, "--mannequin", mannequin];
-  if (process.env.SPRITE_FAKE_PICTURE) args.push("--fake-picture", process.env.SPRITE_FAKE_PICTURE);
-  const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN } = process.env;
-  const env = { PATH, HOME, AI_GATEWAY_TOKEN: AI_GATEWAY_TOKEN ?? VERCEL_OIDC_TOKEN } as unknown as NodeJS.ProcessEnv;
-  const run = promisify(execFile)("uv", [...SCRIPT, ...args], { env });
+  const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--mannequin", mannequin];
+  const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN, SPRITE_FAKE_PICTURE, LOCAL_SPRITE_COMMAND } = process.env;
+  const env: Record<string, string | undefined> = { PATH, HOME };
+  if (model === LOCAL) {
+    env.LOCAL_SPRITE_COMMAND = LOCAL_SPRITE_COMMAND;
+  } else {
+    env.AI_GATEWAY_TOKEN = AI_GATEWAY_TOKEN ?? VERCEL_OIDC_TOKEN;
+    args.push("--type", mode, "--model", model);
+    if (SPRITE_FAKE_PICTURE) args.push("--fake-picture", SPRITE_FAKE_PICTURE);
+  }
+  const script = `scripts/spike/${model === LOCAL ? "one_local" : "one_sprite"}.py`;
+  const run = promisify(execFile)("uv", [...UV, script, ...args], { env: env as NodeJS.ProcessEnv });
   run.child.stdin!.on("error", () => {}); // the script ended before reading it, and its exit says why
   run.child.stdin!.end(photo);
   const { stdout } = await run;

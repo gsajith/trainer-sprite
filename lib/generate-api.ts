@@ -10,6 +10,11 @@ export const MODELS = {
 };
 export type Model = keyof typeof MODELS;
 
+/** The open model on the owner's own computer (issue 77). It draws trainers only, beside the hosted one, for free. */
+export const LOCAL = "local";
+export type AnyModel = Model | typeof LOCAL;
+export const nameOf = (model: AnyModel) => (model === LOCAL ? "Local model" : MODELS[model]);
+
 /** The locked model of each mode. */
 export const DEFAULT_MODEL: Record<Mode, Model> = {
   trainer: "openai/gpt-image-2.6-sunburst",
@@ -19,7 +24,7 @@ export const DEFAULT_MODEL: Record<Mode, Model> = {
 /** Every overworld sprite uses this one, whatever the match. */
 export const OVERWORLD_MANNEQUIN = "overworld-1A";
 
-export type Choice = { mode: Mode; model: Model; mannequin: string };
+export type Choice = { mode: Mode; model: AnyModel; mannequin: string };
 
 /** One saved picture. The pictures are data URLs, and dollars are what it was billed. */
 export type Generated = Choice & {
