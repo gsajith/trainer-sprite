@@ -31,6 +31,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from folders import outside_repo, refuses_repo
+from pictures import named, words
 
 GAP, HEAD = 12, 30
 MOST_BYTES = 7_000_000  # for a grid, so it can be sent
@@ -87,10 +88,10 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                     else:
                         tile = sprite_tile(cleaned, stem, side, zoom)
                     tiles.append((tile, labels(kind, row, step)))
-            lines.append((f"photo {photo}  {model}", tiles))
+            lines.append((photo, model, tiles))
     # Raw figures differ in width, so each column is as wide as its widest tile or label.
-    widths = [max([(400, LABEL_WIDE, 300, LABEL_WIDE)[c]] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
-    tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
+    widths = [max([(400, LABEL_WIDE, 300, LABEL_WIDE)[c]] + [t[c][0].width for *_, t in lines if t[c][0]]) for c in range(4)]
+    tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for *_, tiles in lines]
     head = 3 * HEAD
     top = HEAD + side * zoom + HEAD + GAP
     im = Image.new("RGB", (max(GAP + sum(widths) + 4 * GAP, GAP + 6 * (side * zoom + GAP)), top + sum(tall) + len(tall) * (head + GAP)), GREY)
@@ -104,8 +105,10 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
         im.paste(example, (x, HEAD))
         pen.text((x, HEAD + side * zoom + 4), f"{heads[f'{kind}-{i + 1:02}']:.1f} heads", fill="white", font=font)
     y = top
-    for (name, tiles), height in zip(lines, tall):
+    for (photo, model, tiles), height in zip(lines, tall):
+        name = f"photo {photo}  {model}"
         pen.line((0, y - GAP // 2, im.width, y - GAP // 2), fill=(90, 90, 90))
+        pen.text((GAP, y + 70), words(photo), fill="yellow", font=small)
         x = GAP
         for c, (tile, text) in enumerate(tiles):
             pen.text((x, y), f"{name}  {('raw', 'cleaned')[c % 2]} {c // 2 + 1}" if c == 0 else f"{('raw', 'cleaned')[c % 2]} {c // 2 + 1}", fill="yellow", font=font)
@@ -164,6 +167,8 @@ def pairs_sheet(kind, models, run, cleaned, earlier, pairs, numbers, results, bo
             pen.text((starts[c], y), (f"photo {photo}  " if c == 0 else "") + text[0], fill="yellow", font=font)
             pen.text((starts[c], y + 26), text[1], fill="white", font=small)
             pen.text((starts[c], y + 48), text[2], fill="white", font=small)
+            if c == 0:
+                pen.text((GAP, y + 68), words(photo), fill="yellow", font=small)
             if tile:
                 im.paste(tile, (starts[c] + (widths[c] - tile.width) // 2, y + head + height - tile.height), tile)
         y += head + height + GAP
@@ -192,7 +197,9 @@ def grid(kind, step, source, photos, runs, zoom, measured):
     models = list(source)
     tiles = {(p, m, n): picture(source[m], runs[source[m]], f"{p}_{m}_{kind}_{n}", kind, step, zoom, measured)
              for p in photos for m in models for n in "12"}
-    wide = {m: max([t.width for (_, model, _), t in tiles.items() if t and model == m] + [int(big.getlength(m) / 2) + 1]) + GAP for m in models}
+    heading = {p: named(f"photo {p}", p) for p in photos}
+    half = max([int(small.getlength(text) / 2) + 1 for text in heading.values()], default=0)  # a heading spans both tries
+    wide = {m: max([t.width for (_, model, _), t in tiles.items() if t and model == m] + [int(big.getlength(m) / 2) + 1, half]) + GAP for m in models}
     tall = {p: max([t.height for (photo, _, _), t in tiles.items() if t and photo == p] + [HEAD]) for p in photos}
     im = Image.new("RGB", (apart * (len(models) + 1) + 2 * sum(wide.values()), 60 + sum(tall.values()) + len(photos) * (HEAD + GAP)), GREY)
     pen, x = ImageDraw.Draw(im), apart
@@ -202,7 +209,7 @@ def grid(kind, step, source, photos, runs, zoom, measured):
         pen.text((x, 2), model, fill="yellow", font=big)
         y = 60
         for photo in photos:
-            pen.text((x, y), f"photo {photo}", fill="white", font=small)
+            pen.text((x, y), heading[photo], fill="white", font=small)
             for i, n in enumerate("12"):
                 if tile := tiles[photo, model, n]:
                     im.paste(tile, (x + wide[model] + (GAP // 2 if n == "2" else -GAP // 2 - tile.width), y + HEAD + tall[photo] - tile.height), tile)
@@ -253,8 +260,9 @@ def read_run(run, cleaned):
 def compare(photo, kind, models, run, old, new, checks):
     font, tall = ImageFont.load_default(18), 600
     wide = 460  # fits every figure at this height; wider ones are scaled down
-    im = Image.new("RGB", (GAP + 6 * (wide + GAP), len(models) * (tall + HEAD + GAP) + GAP), GREY)
+    im = Image.new("RGB", (GAP + 6 * (wide + GAP), HEAD + len(models) * (tall + HEAD + GAP) + GAP), GREY)
     pen = ImageDraw.Draw(im)
+    pen.text((GAP, 5), named(f"photo {photo}", photo), fill="yellow", font=font)
     for r, model in enumerate(models):
         for c in range(6):
             n, step = c // 3 + 1, c % 3
@@ -269,7 +277,7 @@ def compare(photo, kind, models, run, old, new, checks):
                 label, smooth = f"{('old', 'new')[step - 1]}, ratio {error:+.1%}", Image.Resampling.NEAREST
             scale = min(tall / tile.height, wide / tile.width)
             tile = tile.resize((round(tile.width * scale), round(tile.height * scale)), smooth)
-            x, y = GAP + c * (wide + GAP), GAP + r * (tall + HEAD + GAP)
+            x, y = GAP + c * (wide + GAP), HEAD + GAP + r * (tall + HEAD + GAP)
             pen.text((x, y), label, fill="white", font=font)
             im.paste(tile, (x + (wide - tile.width) // 2, y + HEAD), tile)
     return im
@@ -400,7 +408,7 @@ def self_test():
         checks = dict.fromkeys(("01_b_trainer_1", "01_b_trainer_2"), {"raw_box": [400, 200, 600, 800]})
         page = compare("01", "trainer", ["b"], after, after / "old", after / "cleaned", checks)
         middles = [GAP + c * (460 + GAP) + 230 for c in range(6)]
-        for y in (GAP + HEAD + 2, GAP + HEAD + 597):  # the top and bottom of each figure
+        for y in (GAP + 2 * HEAD + 2, GAP + 2 * HEAD + 597):  # the top and bottom of each figure
             assert [page.getpixel((x, y)) for x in middles] == [red, blue, green] * 2, y
 
     # The longest labels fit their column.

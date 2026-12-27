@@ -45,7 +45,16 @@ function dev() {
 }
 
 const devUrl = () => readFileSync(join(dir, ".dev-url"), "utf8").trim();
-const running = () => vi.waitFor(devUrl, { timeout: 5000 });
+// The file exists for a moment before the address is in it.
+const running = () =>
+  vi.waitFor(
+    () => {
+      const url = devUrl();
+      if (!url) throw new Error("no address in .dev-url yet");
+      return url;
+    },
+    { timeout: 5000 },
+  );
 
 // Ctrl+C, a plain kill, and a closed terminal.
 test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("the address in .dev-url answers, and goes on %s", async (signal) => {
