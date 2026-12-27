@@ -216,7 +216,7 @@ def self_test():
     for one, other in ((same, without), (same[:, ::-1], without[:, ::-1]), (same[::-1], without[::-1])):
         assert changed(one, other) == 96 and duller_whites(one, other)[0] == 0 and len(lost_colors(one, other)) == 1, lost_colors(one, other)
         assert "96 to clear" in lost_colors(one, other)[0] and lost_colors(other, one) == [], (lost_colors(one, other), lost_colors(other, one))
-    assert lost_colors(person(broom=(0, 0, 40)), person(broom=(8, 8, 8))) == [], "near black is black"
+    assert lost_colors(person(broom=(0, 0, 60)), person(broom=(8, 8, 8))) == [], "near black is black"
     taller = same.repeat(2, axis=0).repeat(2, axis=1)
     assert lost_colors(same, taller) == [], "the size alone"
 
