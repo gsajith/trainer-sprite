@@ -104,3 +104,14 @@ The same photos, tries, prompts and pair sheets as the sections above, so the mo
 The catalog lists MAI-Image and Grok as text only, but both take the photo and the pairs sheet in one call. Grok's listed price is $0.06, and with two input pictures it billed $0.08.
 
 "Passed" is the same rule per sprite type as above. Most misses are the drawn grid: only 2 of the 48 images have the right number of rows.
+
+## 2026-12-27: matching a photo to a reference trainer
+
+One call to TypeSafe's Jev (`jev-1.16.0`) per photo, with six questions about the person. Six photos of 1024x1536, each made from a known reference sprite. Costs are the input tokens Jev reported times its listed price. Output tokens are free.
+
+| Price | Cost per photo | Input tokens | Median seconds |
+| --- | --- | --- | --- |
+| $0.021 per million, until 2026-12-31 | $0.00011 | 5,031 | 0.5 |
+| $0.042 per million, from 2027-01-01 | $0.00021 | 5,031 | 0.5 |
+
+The source sprite was in the top 3 for 5 of 6 photos: places 3, 1, 1, 2, 1 and 10. The rule, set before the run, was 4 of 6. The first and fourth photos each tied with one other sprite. If both ties had gone the other way, 4 would still pass.
