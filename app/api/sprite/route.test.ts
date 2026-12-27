@@ -232,8 +232,9 @@ test("a sprite goes after 30 days and a failure after a day", async () => {
   vi.stubEnv("SPRITE_FAKE", "failed");
   await draw();
   await db.query("update sprite_runs set started = now() - interval '25 hours' where problem is not null");
-  await newestRun("anyone");
-  expect((await db.query("select * from sprite_runs")).rows).toEqual([]);
+  newBrowser();
+  const next = await start(); // every start deletes what is past its time, for when the daily job fails
+  expect((await db.query("select id from sprite_runs")).rows).toEqual([{ id: next.run }]);
 });
 
 test("without a provider key it says so, and nothing is called or counted", async () => {

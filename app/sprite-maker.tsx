@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
@@ -23,7 +25,7 @@ type State =
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun }
-  | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
+  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; message: string };
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
@@ -35,19 +37,27 @@ const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGE
 export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
+  const router = useRouter();
   const status = useRef<HTMLDivElement>(null);
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
   const before = drawing ? state.before : undefined;
+  const done = state.step === "done" ? state.run : undefined;
 
   useEffect(() => {
     const sent = sessionStorage.getItem(SENT);
     sessionStorage.removeItem(SENT);
-    if (!sent || sent === last?.run || last?.state === "running") return;
+    if (!sent || sent === loaded?.run || loaded?.state === "running") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-    setState({ step: "drawing", run: sent, chosen: true, before: last?.state === "done" ? last : undefined });
-  }, [last]);
+    setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
+  }, [loaded]);
+
+  // Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
+  useEffect(() => {
+    if (done && done !== last?.run) router.refresh();
+  }, [done, last?.run, router]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
@@ -106,6 +116,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
             <a href={state.scaled} download="trainer-sprite-large.png">
               Download large copy, 1024 x 1024
             </a>
+            <Link href={`/sprite/${state.run}`}>Open this sprite&apos;s page</Link>
             {photo && state.chosen ? (
               <button
                 type="button"
@@ -128,7 +139,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
 function shown(reply: SpriteReply, chosen = true, saved = false): State {
   if ("error" in reply) return failed(reply.error);
   if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
-  return { step: "done", sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
+  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
 async function ask(file: File, again: boolean): Promise<State> {
