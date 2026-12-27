@@ -13,6 +13,7 @@ from scipy import ndimage
 
 from snap import skin_like
 
+COLORS = 16  # most colors of a sprite that passes, without the clear pixels
 SKIN = {"trainer": (1, 0.78, 0.62), "overworld": (1, 0.74, 0.38)}  # shades of the references' skin
 HEAD = {"trainer": 0.36, "overworld": 0.6}  # rows that hold the largest heads, of all rows
 CLOTH = {"trainer": 0.73, "overworld": 0.70}  # how light each shade of hair or cloth is against the one above
@@ -21,7 +22,6 @@ BLACK = 45  # no channel above this: the outline, which is no shade of anything
 INK = (16, 16, 24)
 RIM = (48, 48, 56)  # the lit edge of black cloth and hair on the references
 LIT = {"trainer": ("top", "left"), "overworld": ("top",)}  # sides where the outline is colored
-LINE = {"trainer": 0.55, "overworld": 0.49}  # how light a colored outline is against its fill
 
 
 def hue_and_strength(color):
@@ -172,25 +172,48 @@ def edge_sides(cells):
     return {name: (solid & ~np.roll(solid, step, axis))[1:-1, 1:-1] for name, (axis, step) in side.items()}
 
 
-def outline(cells, kind):
-    """One pixel around the figure: black, or where the light falls the fill's own darker shade."""
+def lit_pixels(cells, kind):
+    """The edge pixels the light falls on, and the pixels that are on no edge."""
     side = edge_sides(cells)
-    edge = np.any(list(side.values()), axis=0)
-    shadow = side["right"] | side["bottom"]
-    lit = np.any([side[name] for name in LIT[kind]], axis=0) & ~shadow
-    inside = (cells[..., 3] > 0) & ~edge
+    lit = np.any([side[name] for name in LIT[kind]], axis=0) & ~side["right"] & ~side["bottom"]
+    return lit, (cells[..., 3] > 0) & ~np.any(list(side.values()), axis=0)
+
+
+def outline(cells, kind, darker, black=True, lit_edges=True):
+    """One pixel around the figure: black, or where the light falls the fill's own darker shade.
+
+    darker is how much darker, in percent. A shade the sprite has goes first, so few colors are added.
+    Without black only the lit pixels change, and without lit_edges all of them are black.
+    """
+    lit, inside = lit_pixels(cells, kind)
+    edge = (cells[..., 3] > 0) & ~inside
     shades = np.unique(cells[inside][:, :3], axis=0).astype(float)
-    out = cells.copy()
+    out, line = cells.copy(), 1 - darker / 100
     for y, x in np.argwhere(edge):
-        out[y, x, :3] = INK
-        if not lit[y, x]:
+        if black:
+            out[y, x, :3] = INK
+        if not (lit_edges and lit[y, x]):
             continue
         if kind == "trainer":
             out[y, x, :3] = RIM
         if (fill := beside(cells, inside, y, x)) is not None:
             alike = [c for c in shades if same_material(c, fill) and c.mean() < 0.9 * fill.mean() and c.max() > BLACK]
-            # No darker shade of its own: a dark fill goes on to the edge.
-            out[y, x, :3] = min(alike, key=lambda c: abs(c.mean() / fill.mean() - LINE[kind])) if alike else fill
+            # Never the fill itself, or the edge would be gone.
+            out[y, x, :3] = min(alike, key=lambda c: abs(c.mean() / fill.mean() - line)) if alike else np.round(fill * line)
+    return out
+
+
+def keep_lit(cells, kind, darker):
+    """Dropping colors or moving shades of skin can turn a lit edge into its fill. Those pixels get the closest darker color that is left."""
+    lit, inside = lit_pixels(cells, kind)
+    left = np.unique(cells[cells[..., 3] > 0][:, :3], axis=0).astype(float)
+    out = cells.copy()
+    for y, x in np.argwhere(lit):
+        fill = beside(cells, inside, y, x)
+        if fill is not None and (cells[y, x, :3] == fill).all():
+            below = left[left.mean(axis=1) < 0.9 * fill.mean()]
+            if len(below):
+                out[y, x, :3] = below[np.linalg.norm(below - fill * (1 - darker / 100), axis=1).argmin()]
     return out
 
 

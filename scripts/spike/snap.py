@@ -200,8 +200,11 @@ def mirrored_columns(rgb, mask, size, middle, pupils, rows):
     return columns, eyes
 
 
-def snap(rgb, mask):
-    """The figure at one cell per drawn block, and its eyes. rgb and mask are cut to the figure."""
+def snap(rgb, mask, read=None):
+    """The figure at one cell per drawn block, and its eyes. rgb and mask are cut to the figure.
+
+    read colors the blocks between the lines: read_blocks, unless own_colors is given.
+    """
     tall, wide = mask.shape
     size = block_size(rgb, mask)
     middle = mirror_line(rgb, mask)
@@ -216,7 +219,7 @@ def snap(rgb, mask):
 
     columns, eyes = mirrored_columns(rgb, mask, size, middle, pupils, rows)
     middle = (len(columns) - 1) / 2
-    cells = read_blocks(rgb, mask, rows, columns)
+    cells = (read or read_blocks)(rgb, mask, rows, columns)
     return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
 
 
@@ -237,24 +240,29 @@ def snap_freely(rgb, mask):
     return read_blocks(rgb, mask, *free_lines(rgb, mask), rarity=RARITY)
 
 
-def centre(low, high):
+def centre(low, high, rim=0.2):
     """The middle 60% of a block: its rim is blended with its neighbours."""
-    return slice(max(0, int(low + 0.2 * (high - low))), int(np.ceil(high - 0.2 * (high - low))))
+    return slice(max(0, int(low + rim * (high - low))), int(np.ceil(high - rim * (high - low))))
 
 
-def own_colors(rgb, mask, rows, columns):
+def own_colors(rgb, mask, rows, columns, rim=0.2, enough=None):
     """The model's own color of each block between these lines, clear where the figure covers half of it or less.
 
     That is the mean of the largest group of like pixels in the middle of the block, so a fine
-    mark or a blended rim doesn't tint it.
+    mark or a blended rim doesn't tint it. With enough, only about that many pixels of a block are read:
+    quicker on large blocks, but another group can then be the largest.
     """
     cells = np.zeros((len(rows) - 1, len(columns) - 1, 4), np.uint8)
     for r, c in np.ndindex(cells.shape[:2]):
-        block = centre(*rows[r:r + 2]), centre(*columns[c:c + 2])
+        block = centre(*rows[r:r + 2], rim), centre(*columns[c:c + 2], rim)
         drawn = rgb[block][mask[block]].astype(int)
         if len(drawn) > mask[block].size / 2:
-            like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
-            cells[r, c] = (*np.round(drawn[like[like.sum(axis=1).argmax()]].mean(axis=0)), 255)
+            if enough:
+                drawn = drawn[::1 + len(drawn) // enough]
+            if (drawn.max(axis=0) - drawn.min(axis=0)).max() > LIKE:  # most blocks are of one color
+                like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
+                drawn = drawn[like[like.sum(axis=1).argmax()]]
+            cells[r, c] = (*np.round(drawn.mean(axis=0)), 255)
     return cells
 
 

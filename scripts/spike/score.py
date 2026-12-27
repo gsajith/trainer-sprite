@@ -23,11 +23,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from folders import outside_repo, refuses_repo
-from shade import BLACK, NO_SKIN, SKIN, edge_sides, hue_and_strength
+from shade import BLACK, COLORS, NO_SKIN, SKIN, edge_sides, hue_and_strength
 from sheets import EXAMPLES, GAP, GREY, HEAD, MOST_BYTES, grid, raw_tile, size, sprite_tile
 from snap import DARK
 
-BLACK_SHARE = {"trainer": (0.391, 0.681), "overworld": (0.487, 0.977)}  # the middle 80% of the references
+# The middle 80% of the references, but a trainer's edge may be all black, as the standard cleanup makes it.
+# The reference trainers are 39.1 to 68.1% black.
+BLACK_SHARE = {"trainer": (0.391, 1), "overworld": (0.487, 0.977)}
 OFF_STEP = 0.05
 RATIO = 0.05  # how far width / height may move from raw
 HEADS = 0.2  # how far a trainer's heads high may move from raw
@@ -90,7 +92,7 @@ def score(canvas, kind, checks, raw_heads, eyes):
     row = {"skin_shades": " ".join(map(str, shades)), "black_share": round(share, 3), "colors": colors,
            "ratio_error": checks["ratio_error"], "raw_heads": raw_heads, "heads": round(tall / head, 2),
            "right_skin": on_ladder(shades, kind), "right_outline": BLACK_SHARE[kind][0] <= share <= BLACK_SHARE[kind][1],
-           "right_colors": colors <= 15, "right_ratio": abs(checks["ratio_error"]) <= RATIO}
+           "right_colors": colors <= COLORS, "right_ratio": abs(checks["ratio_error"]) <= RATIO}
     if kind == "trainer":
         return row | {"right_heads": abs(tall / head - raw_heads) <= HEADS, "right_eyes": eyes}
     found = checks["eyes"]
@@ -168,7 +170,7 @@ def self_test():
     checks = {"rows_kept": list(range(40)), "drawn": [20, 40], "ratio_error": 0.01}
     good = score(canvas((0.78, 0.62)), "trainer", checks, 4.0, True)
     assert good["right_skin"] and len(good["skin_shades"].split()) == 3, good
-    assert good["heads"] == 4 and good["right_heads"] and not good["right_outline"], good
+    assert good["heads"] == 4 and good["right_heads"] and good["right_outline"], good
     assert not score(canvas((0.9, 0.62)), "trainer", checks, 4.0, True)["right_skin"], "a shade between two steps"
     deep = canvas(())
     deep[39:43, 35:45, :3] = deep[47:49, 35:45, :3] = skin * 0.88
@@ -180,6 +182,7 @@ def self_test():
     lost = score(canvas(()), "trainer", checks | {"rows_kept": [0, 1, 2, 3, *range(9, 45)], "drawn": [20, 45]}, 4.5, True)
     assert lost["heads"] > 4.7 and not lost["right_heads"], lost
 
+    assert not score(canvas((), (60, 90, 160)), "trainer", checks, 4.0, True)["right_outline"], "an edge without black"
     assert black_share(canvas(())) == 1 and black_share(canvas((), (60, 90, 160))) == 0
     side = canvas(())
     side[38:78, 30] = (60, 90, 160, 255)

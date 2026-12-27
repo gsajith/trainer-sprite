@@ -6,16 +6,24 @@
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
       writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
+      with the standard cleanup, the one the Match page uses
+  uv run clean.py --raw DIR --out DIR --full [--models a,b]
+      a trainer keeps 68 to 78 rows and loses the black on its lit edges.
+      An overworld figure keeps at most 31 rows and gets its face repaired
   uv run clean.py --raw DIR --out DIR --light [--models a,b]
-      trainers only: the background goes, each drawn block becomes one pixel, and nothing else changes.
-      A figure that doesn't fit the canvas is saved at its own size and named, with exit code 1
+      the background goes, each drawn block becomes one pixel, and nothing else changes. A figure
+      that doesn't fit the canvas is saved at its own size and named, with exit code 1
+  uv run clean.py ... [--full | --light] --no-outline --merge --distance 20
+      every step of steps.json has a flag that switches it on or off, from the standard set or the one named.
+      A step whose needs are off is left out
   uv run clean.py --self-test
       checks the steps on synthetic figures
 
 Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
-Every figure is read on the grid the model drew it on, then loses whole rows and columns. A trainer
+A figure keeps the height the model drew, or goes to the nearest one allowed. It is
+read on the grid the model drew it on, then loses or repeats whole rows and columns. A trainer
 keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
 face.py hold those steps, and shade.py the shades and the outline.
@@ -32,12 +40,15 @@ from scipy import ndimage
 
 from face import CARRIED, find_chin, look, repair
 from folders import outside_repo, refuses_repo
-from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
-from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, reduce, resize, snap, snap_freely
+from shade import INK, SKIN as SKIN_STEPS, face_skin, keep_lit, ladder, outline, same_material, settle_skin
+from snap import DARK, Eyes, face_weight, fit, free_lines, own_colors, read_blocks, reduce, resize, snap, snap_freely, spread, RARITY, SHADES
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
-NEAR_IDENTICAL = 16  # RGB distance within which the light mode takes two colors for one
+ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
+MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
+TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
+ENOUGH = 150  # pixels to read of a cell for its most common color
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -45,7 +56,6 @@ class Canvas(NamedTuple):
     width: int
     height: int
     feet: int  # lowest figure row
-    fit: tuple[int, int]  # most columns and rows a figure may fill
     limits: tuple[int, int]  # fewest and most rows that pass
 
 
@@ -53,9 +63,38 @@ HEADS_HIGH = (1.6, 2.1)  # overworld figures drawn in this range keep their prop
 HEAD_SHARE = 16 / 29  # head rows of all rows on the reference overworld sprites
 
 CANVASES = {
-    "trainer": Canvas(80, 80, 77, (78, 76), (68, 79)),
-    "overworld": Canvas(32, 32, 30, (30, 29), (26, 31)),
+    "trainer": Canvas(80, 80, 77, (76, 80)),
+    "overworld": Canvas(32, 32, 30, (26, 32)),
 }
+
+
+LISTED = json.loads(Path(__file__).with_name("steps.json").read_text())
+STEPS = LISTED["steps"]
+
+
+def preset(name, kind):
+    """The settings of "raw", "light", "full" or "standard" for this sprite type: a value per step, and the numbers."""
+    if name == "standard":
+        return preset("raw", kind) | LISTED["standard"][kind]
+    settings = {}
+    for step in STEPS:
+        settings[step["name"]] = step["preset"][name] if "options" in step else name in step["presets"]
+        settings |= {number["name"]: number[kind][1] for number in step.get("numbers", ())}  # least, usual, most
+    return settings | {"inside": True}
+
+
+def usable(settings, kind):
+    """The settings with every step off that isn't for this sprite type or whose needs are off."""
+    settings = dict(settings)
+
+    def met(need):
+        name, _, value = need.partition("=")
+        return settings[name] == value if value else settings[name]
+
+    for step in STEPS:  # in the order they run, so a need is settled before what needs it
+        if kind not in step.get("kinds", (kind,)) or not all(map(met, step.get("needs", ()))):
+            settings[step["name"]] = False
+    return settings
 
 
 def key_background(rgb):
@@ -98,7 +137,12 @@ def in_range(rows, head):
     return HEADS_HIGH[0] <= round(rows / head, 1) <= HEADS_HIGH[1]
 
 
-def overworld(rgb, mask):
+def kept_height(tall, settings):
+    """The drawn rows, or the nearest number that the resize step allows."""
+    return int(np.clip(tall, settings["fewest"], max(settings["fewest"], settings["most"]))) if settings["resize"] else tall
+
+
+def overworld(rgb, mask, settings=None):
     """The figure cut to the sprite's size, its centre column, and what was found and done.
 
     A figure drawn at a size and with a head that pass keeps every row. It keeps every column too,
@@ -106,74 +150,186 @@ def overworld(rgb, mask):
     """
     ys, xs = np.where(mask)
     box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    drawn, eyes = snap(rgb[box], mask[box])
+    settings = settings or preset("full", "overworld")
+    drawn, eyes = snap(rgb[box], mask[box], read_blocks if settings["shades"] else own_colors)
     chin, canvas = find_chin(drawn, eyes), CANVASES["overworld"]
     face = look(drawn, eyes, chin) if chin else None
-    tall, (fewest, most) = len(drawn.cells), canvas.limits
-    keeps_head = bool(chin) and in_range(tall, chin)
+    tall = len(drawn.cells)
+    keeps_head = bool(chin) and (not settings["heads"] or in_range(tall, chin))
     figure = crop(drawn.cells).shape[1]
     height, width = mask[box].shape
 
-    def at(rows):
+    def sized(rows):
+        """Rows of the head, columns in the raw proportions, and columns to make, for a figure of this many rows."""
         head = None
         if chin:  # the closest whole row that is in range
             wanted = chin * rows / tall if keeps_head else rows * HEAD_SHARE
-            head = min((h for h in range(1, rows) if in_range(rows, h)), key=lambda h: abs(h - wanted))
+            heads = [h for h in range(1, rows) if in_range(rows, h) or not settings["heads"]]
+            head = min(heads, key=lambda h: abs(h - wanted))
         scale = head / chin if chin and not keeps_head else rows / tall
         # The body gets the head's width, so hair that hangs past the chin does not break there.
         right = width / height * tall * scale  # columns of the figure in the raw proportions
         per_figure = drawn.cells.shape[1] / figure  # with the empty columns beside a bag
-        wide, every = min(right * per_figure, canvas.fit[0]), 2 * math.ceil(drawn.middle)
-        as_drawn = keeps_head and rows == tall and every <= canvas.fit[0]
-        if as_drawn and abs(every / (right * per_figure) - 1) <= MAX_RATIO_ERROR:
+        every = 2 * math.ceil(drawn.middle)
+        wide = right * per_figure if settings["ratio"] else every * scale
+        if keeps_head and rows == tall and abs(every / (right * per_figure) - 1) <= MAX_RATIO_ERROR:
             wide = every
-        small = resize(drawn, eyes, chin, head, rows - head, wide) if chin else (reduce(drawn, rows, wide),)
-        return crop(small[0].cells).shape[1] / right - 1, head, small
+        return head, right, wide
 
-    # A figure drawn at a size that passes keeps its rows. One a row or two over loses only those.
-    if fewest <= tall <= most + 2:
-        error, head, small = at(min(tall, most))
-    else:  # columns go in pairs, so a row more or less can fit the proportions better
-        near_fit = (canvas.fit[1], canvas.fit[1] - 1, canvas.fit[1] + 1)
-        error, head, small = min(map(at, near_fit), key=lambda made: abs(made[0]))
-    return repair(*small, face) if chin else small[0], face and face.skin.astype(float), {
+    wanted_rows = rows = kept_height(tall, settings)
+    head, right, wide = sized(rows)
+    while settings["resize"] and 2 * round(wide / 2) > canvas.width and rows > 2:
+        rows -= 1
+        head, right, wide = sized(rows)
+
+    def made(wide):
+        small = resize(drawn, eyes, chin, head, rows - head, wide) if chin else (reduce(drawn, rows, wide),)
+        return crop(small[0].cells).shape[1] / right - 1, small
+
+    error, small = made(wide)
+    if settings["ratio"] and abs(error) > MAX_RATIO_ERROR:  # a pair of columns less or more can come closer
+        error, small = min([(error, small), *(made(other) for other in (wide - 2, wide + 2) if 2 <= 2 * round(other / 2) <= canvas.width)],
+                           key=lambda one: abs(one[0]))
+    return repair(*small, face) if chin and settings["face"] else small[0], face and face.skin.astype(float), {
         "drawn": [drawn.cells.shape[1], tall], "chin": chin and round(chin / tall, 4), "head": head,
         "resized": bool(chin) and not keeps_head, "eyes": small[1]._asdict() if chin else None,
-        "ratio_error": round(error, 4),
+        "ratio_error": round(error, 4), "wanted_rows": wanted_rows,
     }
 
 
-def trainer(rgb, mask):
-    """The figure at one cell per drawn block, smaller or larger only when it doesn't fit."""
+def trainer(rgb, mask, settings=None, kind="trainer"):
+    """The figure at one cell per drawn block, smaller or larger only when it doesn't fit.
+
+    An overworld figure that isn't mirrored goes this way too.
+    """
+    settings = settings or preset("full", kind)
     ys, xs = np.where(mask)
-    box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
-    drawn, canvas = crop(snap_freely(rgb[box], mask[box])), CANVASES["trainer"]
-    (tall, wide), (height, width) = drawn.shape[:2], mask[box].shape
-    rows = int(np.clip(tall, canvas.limits[0], canvas.feet + 1))
-    rows = min(rows, int(canvas.fit[0] * height / width))
-    # Drawn blocks aren't quite square. A column is worth more than the last percent of the proportions.
-    right = rows * width / height
-    slack = 0.8 * MAX_RATIO_ERROR
-    columns = min(int(np.clip(wide, math.ceil(right * (1 - slack)), max(right * (1 + slack), 1))), canvas.fit[0])
-    small, kept = fit(drawn, rows, columns)
-    return small, {"drawn": [wide, tall], "rows_kept": kept.tolist(),
-                   "ratio_error": round(small.shape[1] / small.shape[0] / (width / height) - 1, 4)}
+    top, left = ys.min(), xs.min()
+    box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
+    drawn, lines, canvas = np.dstack([rgb[box], mask[box] * np.uint8(255)]), {}, CANVASES[kind]
+    height, width = mask[box].shape
+    widest_fits, wanted_rows = max(1, int(canvas.width * height / width)), None  # rows of a figure as wide as the canvas
+    if settings["size"] == "grid":
+        rows, columns = free_lines(rgb[box], mask[box])
+        drawn = (read_blocks(rgb[box], mask[box], rows, columns, rarity=RARITY if kind == "trainer" else 0) if settings["shades"]
+                 else own_colors(rgb[box], mask[box], rows, columns))
+        # The outermost lines can leave a row or a column with too little of the figure in it.
+        used = [np.flatnonzero(drawn[..., 3].any(axis=axis)) for axis in (1, 0)]
+        rows, columns = (lines[on[0]:on[-1] + 2] for lines, on in zip((rows, columns), used))
+        lines = {"rows": (rows + top).tolist(), "columns": (columns + left).tolist()}  # in raw pixels
+        drawn = crop(drawn)
+    elif settings["size"] != "none":
+        if settings["inside"] and settings["resize"]:
+            wanted_rows = kept_height(drawn_rows(rgb[box], mask[box]), settings)
+            rows = min(wanted_rows, widest_fits)
+            size = rows, min(canvas.width, max(1, round(rows * width / height)))
+        else:
+            size = target(settings, canvas, height, width)
+            wanted_rows = kept_height(size[0], settings)
+        drawn = shrink(drawn, *size, settings["size"])
+    if settings["shades"] and settings["size"] != "grid":
+        drawn = few_enough(drawn, SHADES)
+    tall, wide = drawn.shape[:2]
+    if wanted_rows is None:
+        wanted_rows = kept_height(tall, settings)
+    rows, widest = (min(wanted_rows, widest_fits), canvas.width) if settings["resize"] else (tall, math.inf)
+    if settings["ratio"]:
+        # Drawn blocks aren't quite square. A column is worth more than the last percent of the proportions.
+        right = rows * width / height
+        slack = 0.8 * MAX_RATIO_ERROR
+        columns = min(int(np.clip(wide, math.ceil(right * (1 - slack)), max(right * (1 + slack), 1))), widest)
+    else:
+        columns = max(1, min(round(wide * rows / tall), widest))
+    if settings["size"] != "none":
+        small, kept = fit(drawn, rows, columns)
+    else:  # hundreds of pixel lines, so every so many are kept
+        kept = spread(rows, tall)
+        small = drawn[kept][:, spread(columns, wide)]
+    return small, {"drawn": [wide, tall], "rows_kept": kept.tolist(), **lines,
+                   "ratio_error": round(small.shape[1] / small.shape[0] / (width / height) - 1, 4), "wanted_rows": wanted_rows}
 
 
-def style(rgba, kind, skin=None):
-    """The reference sprites' shades and outline, in at most 15 colors."""
+def drawn_rows(rgb, mask):
+    """How many rows the model drew. The outermost lines can leave a row with too little of the figure in it."""
+    rows, columns = free_lines(rgb, mask)
+    filled = np.add.reduceat(np.add.reduceat(mask[:rows[-1], :columns[-1]].astype(int), rows[:-1], axis=0), columns[:-1], axis=1)
+    used = np.flatnonzero((filled > np.outer(np.diff(rows), np.diff(columns)) / 2).any(axis=1))
+    return int(used[-1] - used[0] + 1)
+
+
+def target(settings, canvas, tall, wide):
+    """Rows and columns of a plain resize, in the raw figure's proportions."""
+    if settings["inside"]:
+        scale = min(canvas.height / tall, canvas.width / wide)
+        return max(1, int(tall * scale + 1e-6)), max(1, int(wide * scale + 1e-6))
+    return settings["rows"], max(1, round(wide * settings["rows"] / tall))
+
+
+def shrink(rgba, rows, columns, how):
+    """The raw figure at this size without looking for its grid. A cell is clear when the figure fills half of it or less."""
+    tall, wide = rgba.shape[:2]
+    if how == "nearest":
+        return rgba[spread(rows, tall)][:, spread(columns, wide)]
+    lines = [np.linspace(0, n, count + 1).round().astype(int) for n, count in ((tall, rows), (wide, columns))]
+    solid = rgba[..., 3] > 0
+    if how == "common":
+        return own_colors(rgba[..., :3], solid, *lines, rim=0, enough=ENOUGH)
+
+    def summed(part):
+        return np.add.reduceat(np.add.reduceat(part, lines[0][:-1], axis=0), lines[1][:-1], axis=1)
+
+    filled, out = summed(solid.astype(float)), np.zeros((rows, columns, 4), np.uint8)
+    drawn = filled > summed(np.ones(solid.shape)) / 2
+    out[drawn, :3] = np.round(summed(rgba[..., :3] * solid[..., None].astype(float))[drawn] / filled[drawn][:, None])
+    out[drawn, 3] = 255
+    return out
+
+
+def style(rgba, kind, skin=None, settings=None):
+    """The colors and the outline: with the full settings the reference sprites', in at most the colors of the limit step."""
+    settings = settings or preset("full", kind)
+    if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
+        return rgba
+    if settings["merge"]:
+        rgba = merge_near(rgba if settings["size"] == "grid" else few_enough(rgba, at=TOO_MANY), settings["distance"])
+        if not any(settings[step] for step in ("ladder", "skin", "limit", "outline", "lit")):
+            return rgba
+    rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
     face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
 
     def settled(cells):
-        return cells if skin is None else settle_skin(cells, kind, skin)
+        return settle_skin(cells, kind, skin) if settings["skin"] and skin is not None else cells
 
-    shaded = settled(ladder(rgba, kind, skin, face))
-    for colors in range(15, 0, -1):  # the outline may bring two colors of its own
+    def lined(cells):
+        return outline(cells, kind, settings["darker"], settings["outline"], settings["lit"]) if settings["outline"] or settings["lit"] else cells
+
+    shaded = settled(ladder(rgba, kind, skin, face) if settings["ladder"] else rgba)
+
+    def lit(cells):
+        return keep_lit(cells, kind, settings["darker"]) if settings["lit"] else cells
+
+    if not settings["limit"]:
+        return lit(settled(lined(shaded)))
+    # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
+    # which are mostly shades of the outline: making room for every one of those costs the hair its color.
+    for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
         # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
-        done = settled(outline(settled(fewest_colors(shaded, colors, face)), kind))
-        if len(np.unique(done[done[..., 3] > 0], axis=0)) <= 15:
-            return fewest_colors(done)
+        done = settled(lined(settled(fewest_colors(shaded, colors, face))))
+        if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
+            break
+    return lit(fewest_colors(done, settings["colors"], face))
+
+
+def few_enough(rgba, colors=MANY, at=None):
+    """At most this many colors, when there are more than that or than at."""
+    opaque = rgba[..., 3] > 0
+    if len(np.unique(rgba[opaque][:, :3], axis=0)) <= (at or colors):
+        return rgba
+    out = rgba.copy()
+    read = Image.fromarray(rgba[opaque][None, :, :3]).quantize(colors, method=Image.Quantize.MEDIANCUT, kmeans=2, dither=Image.Dither.NONE)
+    out[opaque, :3] = np.asarray(read.convert("RGB"))[0]
+    return out
 
 
 def right_height(rgba, canvas):
@@ -182,7 +338,7 @@ def right_height(rgba, canvas):
 
 
 def fewest_colors(rgba, colors=15, face=None):
-    """At most 15 colors, each channel on the console's 5-bit steps, alpha on or off.
+    """At most this many colors, each channel on the console's 5-bit steps, alpha on or off.
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
@@ -234,70 +390,63 @@ def save_indexed(rgba, path):
     return len(palette)
 
 
-def merge_near(rgba):
-    """From the most common color down, each stays or becomes the closest one kept within NEAR_IDENTICAL of it."""
+def merge_near(rgba, distance):
+    """From the most common color down, each stays or becomes the closest one kept within this distance of it."""
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
     kept, target = [], np.zeros(len(palette), int)
     for i in np.argsort(-counts, kind="stable"):
-        apart = [np.linalg.norm(palette[i].astype(float) - palette[k]) for k in kept]
-        if not kept or min(apart) > NEAR_IDENTICAL:
+        apart = np.linalg.norm(palette[kept].astype(float) - palette[i], axis=1) if kept else np.array([np.inf])
+        if apart.min() > distance:
             kept.append(i)
             target[i] = i
         else:
-            target[i] = kept[int(np.argmin(apart))]
+            target[i] = kept[int(apart.argmin())]
     out = rgba.copy()
     out[opaque, :3] = palette[target[index.reshape(-1)]]
     return out
 
 
-def light(path, out):
-    """The raw trainer at one pixel per drawn block, in the model's colors. Returns its name and what was found."""
-    rgb = np.asarray(Image.open(path).convert("RGB"))
-    mask, _key, _flat, others = key_background(rgb)
-    ys, xs = np.where(mask)
-    left, top = int(xs.min()), int(ys.min())
-    box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
-    rows, columns = free_lines(rgb[box], mask[box])
-    cells, canvas = own_colors(rgb[box], mask[box], rows, columns), CANVASES["trainer"]
-    # The outermost lines can leave a row or a column with too little of the figure in it.
-    solid = cells[..., 3] > 0
-    used = [np.flatnonzero(solid.any(axis=axis)) for axis in (1, 0)]
-    rows, columns = (lines[on[0]:on[-1] + 2] for lines, on in zip((rows, columns), used))
-    figure = merge_near(crop(cells))
-    tall, wide = figure.shape[:2]
-    fits = tall <= canvas.height and wide <= canvas.width
-    # The feet go on their row, or lower when a figure needs the last two rows of the canvas.
-    sprite = place(figure, canvas.width, canvas.height, max(canvas.feet, tall - 1)) if fits else figure
-    Image.fromarray(sprite).save(out / f"{path.stem}.png")
-    return path.stem, {
-        "raw_box": [left, top, int(xs.max()) + 1, int(ys.max()) + 1], "extra_regions": others,
-        "figure": [wide, tall], "fits": fits, "colors": len(np.unique(figure[figure[..., 3] > 0], axis=0)),
-        "rows": (rows + top).tolist(), "columns": (columns + left).tolist(),  # the grid lines, in raw pixels
-    }
-
-
-def clean(path, kind, out):
+def clean(path, kind, out, settings=None):
+    """One raw picture to a sprite in out, and what was found. Without settings, the standard cleanup."""
+    settings, canvas = usable(settings or preset("standard", kind), kind), CANVASES[kind]
     rgb = np.asarray(Image.open(path).convert("RGB"))
     mask, key, flat, others = key_background(rgb)
-    canvas = CANVASES[kind]
-    if kind == "overworld":
-        (fig, middle), skin, found = overworld(rgb, mask)
+    if not settings["background"]:
+        mask = np.ones(mask.shape, bool)
+    if settings["mirror"]:
+        (fig, middle), skin, found = overworld(rgb, mask, settings)
     else:
-        (fig, found), middle, skin = trainer(rgb, mask), None, None
-    sprite = place(style(fig, kind, skin), canvas.width, canvas.height, canvas.feet, middle)
+        (fig, found), middle, skin = trainer(rgb, mask, settings, kind), None, None
+    fig = style(fig, kind, skin, settings)
+    tall, wide = fig.shape[:2]
+    fits = tall <= canvas.height and wide <= canvas.width
+    if middle is not None and not 0 <= canvas.width // 2 - middle <= canvas.width - wide:
+        middle = None  # off the canvas about its own middle, so the figure is centred
+    # The feet go on their row, or lower when a figure needs the last rows of the canvas.
+    sprite = place(fig, canvas.width, canvas.height, max(canvas.feet, tall - 1), middle) if fits else fig
+    file, colors = out / f"{path.stem}.png", len(np.unique(fig[fig[..., 3] > 0], axis=0))
+    if settings["limit"] and colors <= 15:  # 4 bits have room for 15 and the transparent one
+        save_indexed(sprite, file)
+    else:
+        Image.fromarray(sprite).save(file)
     rows, cols = (np.where(mask.any(axis=axis))[0] for axis in (1, 0))
     return path.stem, {
-        "raw_colors": len(np.unique(rgb.reshape(-1, 3), axis=0)),
+        "raw_colors": len(np.unique(rgb.astype(np.uint32) @ np.array([1 << 16, 1 << 8, 1], np.uint32))),
         "key": "#%02X%02X%02X" % tuple(int(v) for v in key),
         "flat_border": round(flat, 3), "extra_regions": others,
         "raw_box": [int(v) for v in (cols[0], rows[0], cols[-1] + 1, rows[-1] + 1)],
         "raw_height": round(float(rows[-1] - rows[0] + 1) / len(rgb), 4),  # share of the picture
         "touches_edge": bool(mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any()),
-        "figure": [fig.shape[1], fig.shape[0]], "right_height": right_height(fig, canvas),
-        **found, "right_ratio": abs(found["ratio_error"]) <= MAX_RATIO_ERROR,
-        "colors": save_indexed(sprite, out / f"{path.stem}.png"),
+        "figure": [wide, tall], "fits": fits, "right_height": right_height(fig, canvas),
+        **found, "right_ratio": abs(found["ratio_error"]) <= MAX_RATIO_ERROR, "colors": colors,
     }
+
+
+def off(settings, found):
+    """Whether this sprite isn't as its steps should have made it. The height goes by their own limits, which Full has too."""
+    return (not found["fits"] or settings["resize"] and not settings["fewest"] <= found["figure"][1] <= max(settings["fewest"], settings["most"])
+            or settings["ratio"] and not found["right_ratio"])
 
 
 SKIN, WHITE, BLACK, HAIR = (235, 180, 140), (250, 250, 250), (20, 20, 25), (90, 55, 35)
@@ -371,8 +520,13 @@ def trainer_test():
         case = tall, size, found["drawn"], small.shape
         drawn = found["drawn"][1]  # rows of one plain color leave no line to count
         assert abs(drawn / tall - 1) < 0.05, (case, "drawn cells miscounted")
-        assert len(small) == np.clip(drawn, canvas.limits[0], 78) == len(found["rows_kept"]), case
-        assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR and right_height(small, canvas), (case, found)
+        assert len(small) == np.clip(drawn, 68, 78) == len(found["rows_kept"]), case
+        # The standard cleanup and a plain resize keep the drawn height too, or go to the nearest one allowed.
+        for way in ({}, {"size": "nearest", "inside": True}):
+            kept, resized = trainer(rgb, mask, preset("standard", "trainer") | way)
+            assert len(kept) == np.clip(drawn, *canvas.limits) == resized["wanted_rows"], (case, way, kept.shape)
+            assert abs(resized["ratio_error"]) <= MAX_RATIO_ERROR and right_height(kept, canvas), (case, way, resized)
+        assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR, (case, found)
         done, mid = style(small, "trainer"), round(small.shape[1] * 15 / 36)
         eyes = [ndimage.label(near(side, BLACK, 30) & (ndimage.uniform_filter(near(side, WHITE).astype(float), 3) > 0))[1]
                 for side in (done[4:18, mid - 9:mid], done[4:18, mid:mid + 9])]
@@ -382,6 +536,13 @@ def trainer_test():
         # The bag stays on its side, and nothing is mirrored over.
         red = near(done, (220, 60, 50), 90) & (done[..., 1] < 100)
         assert red[:, mid:].sum() > 20 and not red[:, :mid].any(), (case, "bag lost or mirrored")
+    # Too wide for the canvas: only as many rows go as the width needs, and the wanted height is kept to say so.
+    cells, solid = (np.repeat(part, 3, axis=1) for part in trainer_figure(72))
+    rgb, mask = drifting(cells, 11, rng, False), drifting(solid, 11, rng, False)
+    for name, way in (("full", {}), ("standard", {}), ("standard", {"size": "nearest", "inside": True})):
+        small, found = trainer(rgb, mask, preset(name, "trainer") | way)
+        rows, columns = small.shape[:2]
+        assert rows < preset(name, "trainer")["fewest"] <= found["wanted_rows"] and columns <= canvas.width < (rows + 2) * mask.shape[1] / mask.shape[0], (name, small.shape, found)
     # A figure drawn in fewer than half the rows a trainer needs has each row repeated.
     cells, solid = (part[::2] for part in trainer_figure(60))
     small, kept = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
@@ -402,7 +563,7 @@ def light_test():
             Image.fromarray(raw).save(path)
             out = Path(folder, "out")
             out.mkdir(exist_ok=True)
-            _, found = light(path, out)
+            _, found = clean(path, "trainer", out, preset("light", "trainer"))
             assert json.loads(json.dumps(found)) == found, found
             sprite = np.asarray(Image.open(out / path.name))
             assert found["figure"] == [24, tall] and found["fits"] == (tall <= 80) and found["colors"] == 4, found
@@ -416,10 +577,18 @@ def light_test():
     block[4:6] = BLACK
     assert (own_colors(block, np.ones((10, 10), bool), [0, 10], [0, 10])[0, 0, :3] == SKIN).all()
 
+    # On the drawn grid every pixel counts and no color is cut first, however many there are.
+    block = np.full((29, 30, 3), SKIN, np.uint8)
+    block.reshape(-1, 3)[::3] = BLACK
+    assert (own_colors(block, np.ones((29, 30), bool), [0, 29], [0, 30], rim=0)[0, 0, :3] == SKIN).all()
+    many = np.full((90, 60, 4), 255, np.uint8)
+    many[..., :3] = np.stack(np.unravel_index(np.arange(5400) * 3, (26, 26, 26)), axis=1).reshape(90, 60, 3) * 9
+    assert (style(many, "trainer", settings=preset("light", "trainer")) == merge_near(many, 16)).all()
+
     # Noise around one color becomes that color. Two shades the model drew apart stay apart.
     row = np.full((1, 6, 4), 255, np.uint8)
     row[0, :, :3] = SKIN, SKIN, (230, 184, 138), (214, 160, 120), (214, 160, 120), BLACK
-    merged = merge_near(row)[0, :, :3]
+    merged = merge_near(row, 16)[0, :, :3]
     assert (merged[:3] == SKIN).all() and (merged[3:] == row[0, 3:, :3]).all(), merged
 
 
@@ -455,7 +624,7 @@ def style_test():
         dark = done[..., :3].max(axis=2) <= 45
         assert dark[:, -1].all() and dark[-1].all(), (kind, "no black on the shaded sides")
         assert not dark[head + 2:-1, 0].any() if kind == "trainer" else dark[head + 2:-1, 0].all(), (kind, "left side")
-        assert not dark[0, 1:-1].any(), (kind, "black on top")
+        assert not (done[0, 1:-1, :3] == INK).all(axis=-1).any(), (kind, "black on top")
 
     # A shadow redder than the skin keeps its hue on its step.
     cells = figure("trainer")
@@ -465,6 +634,14 @@ def style_test():
     cells[21:, :, :3] = (70, 100, 190)
     red, green, _ = style(cells, "trainer", skin)[18, 15, :3].astype(int)
     assert red - green > 80, ("the shadow took the hue of the skin", red, green)
+
+    # The skin step moves an edge 5% darker than the face back to the face's color. It must stay an edge.
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3] = HAIR
+    cells[10:20, :20, :3] = SKIN
+    settings = preset("raw", "trainer") | {"skin": True, "lit": True, "darker": 5}
+    edge = style(cells, "trainer", np.array(SKIN, float), settings)[12:18, 0, :3]
+    assert (edge != SKIN).any(axis=1).all(), ("a lit edge in the color of the skin beside it", edge)
 
     # Never more than 15 colors, with the outline's own.
     many = np.random.default_rng(4).integers(50, 256, (78, 30, 4), np.uint8)
@@ -551,12 +728,31 @@ def overworld_test():
             if parts.get("glasses"):  # the frame, over the eyes and across the nose
                 assert near(right[eyes.top - 1, :3], (220, 40, 40)).all(), "no frame"
 
+    # The height changes as little as it can, and no other step moves it.
+    for tall, chin, most, off in ((37, 21, 32, {}), (37, 21, 31, {"heads": False}), (44, 17, 32, {"ratio": False}), (28, 15, 32, {}), (24, 13, 31, {})):
+        figure, solid = (drifting(part, 16, rng) for part in overworld_figure(tall, chin))
+        (cells, _), _skin, found = overworld(figure, solid, preset("full", "overworld") | {"most": most} | off)
+        assert len(cells) == np.clip(found["drawn"][1], 26, most) == found["wanted_rows"], (tall, most, off, cells.shape, found)
+
+    # Wider than the canvas at its own height: it loses only the rows the width needs.
+    figure, solid = (drifting(np.repeat(part, 2, axis=1), 16, rng) for part in overworld_figure(29, 16))
+    (cells, _), _skin, found = overworld(figure, solid)
+    assert found["wanted_rows"] == 29 and cells.shape[1] == canvas.width, (cells.shape, found)
+    assert len(cells) < 29 and (len(cells) + 2) * solid.shape[1] / solid.shape[0] > canvas.width, (cells.shape, solid.shape)
+
     # A bag on one side stays, and the centre line stays with the body.
     _, cells, middle, found = made(44, 17, bag=True)
     left, right = cells[:, :middle], cells[:, middle:]
     assert found["chin"], "no face found beside a bag"
     assert near(right, WHITE).sum() >= CARRIED and not near(left, WHITE).any(), "bag lost or mirrored"
     assert right.shape[1] > left.shape[1] or not cells[:, 0, 3].any()
+
+    # With a bag the columns can miss the proportions by a pair, and then the next pair is tried.
+    own = np.random.default_rng(2)
+    figure, solid = (drifting(part, 16, own) for part in overworld_figure(36, 19, bag=True))
+    wider = (np.arange(int(figure.shape[1] * 1.06)) / 1.06).astype(int)
+    _, _skin, found = overworld(figure[:, wider], solid[:, wider])
+    assert abs(found["ratio_error"]) <= MAX_RATIO_ERROR, found
 
     # A small head on a small figure grows. Its pupils still get no more rows than were drawn.
     for eye_rows in (1, 2):
@@ -583,7 +779,7 @@ def overworld_test():
     figure[:17][(figure[:17] == SKIN).all(axis=2) | (figure[:17] == (150, 90, 70)).all(axis=2)] = HAIR
     figure[8:13, 4:16] = HAIR
     (cells, middle), _skin, found = overworld(drifting(figure, 14, rng), drifting(solid, 14, rng))
-    assert found["chin"] is None and not found["resized"] and len(cells) in (28, 29, 30), found
+    assert found["chin"] is None and not found["resized"] and len(cells) == np.clip(found["drawn"][1], 26, 31), found
     left, right = halves(cells, int(middle))
     assert (left[..., 3] == right[..., 3]).all()
 
@@ -620,7 +816,7 @@ def self_test():
     assert near(fewest_colors(cloth)[5, 10:13], WHITE, 12).all(), "whites merged into cloth"
 
     # canvas, rows and columns of the figure, height passes
-    for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (67, 40), False),
+    for canvas, size, passes in ((CANVASES["trainer"], (78, 40), True), (CANVASES["trainer"], (75, 40), False),
                                  (CANVASES["overworld"], (29, 18), True), (CANVASES["overworld"], (23, 30), False)):
         fig = np.full((*size, 4), 255, np.uint8)
         assert right_height(fig, canvas) == passes, size
@@ -628,6 +824,8 @@ def self_test():
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
+    assert [right_height(np.empty((tall, 40)), CANVASES["trainer"]) for tall in (75, 76, 80, 81)] == [False, True, True, False]
+    assert [right_height(np.empty((tall, 18)), CANVASES["overworld"]) for tall in (25, 26, 32)] == [False, True, True]
     trainer_test()
     light_test()
     style_test()
@@ -645,6 +843,17 @@ def self_test():
             assert json.loads(json.dumps(checks))["right_ratio"] and stem == path.stem, checks
             with Image.open(path) as sprite:
                 assert sprite.size == (canvas.width, canvas.height)
+        # Full keeps 72 drawn rows, too few for the standard cleanup, and that is no fault of its own.
+        figure, solid = trainer_figure(72)
+        figure[~solid] = (255, 0, 255)
+        path = Path(folder, "02_model_trainer_1.png")
+        Image.fromarray(raw(figure.repeat(13, 0).repeat(13, 1), (255, 0, 255))).save(path)
+        full, standard = (preset(name, "trainer") for name in ("full", "standard"))
+        checks = clean(path, "trainer", Path(folder), full)[1]
+        assert checks["figure"][1] < 76 and not off(full, checks) and off(standard, checks), checks["figure"]
+        # Fewest wins over a lower most, here as in the resize.
+        assert not off(full | {"fewest": 80}, clean(path, "trainer", Path(folder), full | {"fewest": 80})[1])
+        assert off(full, checks | {"figure": [30, 67]}) and off(full, checks | {"right_ratio": False}) and off(full, checks | {"fits": False})
     print("ok")
 
 
@@ -653,7 +862,17 @@ if __name__ == "__main__":
     p.add_argument("--raw", type=Path)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
-    p.add_argument("--light", action="store_true", help="change as little as possible, trainers only")
+    start = p.add_mutually_exclusive_group()
+    for name in ("full", "light"):
+        start.add_argument(f"--{name}", dest="start", action="store_const", const=name, default="standard", help=f"start from the {name} steps, not the standard ones")
+    p.add_argument("--inside", action=argparse.BooleanOptionalAction, help="for --size: the largest that fits the canvas, not --rows")
+    for step in STEPS:
+        if "options" in step:
+            p.add_argument(f"--{step['name']}", choices=[option["name"] for option in step["options"]], help=step["about"])
+        else:
+            p.add_argument(f"--{step['name']}", action=argparse.BooleanOptionalAction, help=step["about"].replace("%", "%%"))
+        for number in step.get("numbers", ()):
+            p.add_argument(f"--{number['name']}", type=int, help=f"for --{step['name']}")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
@@ -666,26 +885,18 @@ if __name__ == "__main__":
             p.error(f"no pictures in {args.raw} for: {', '.join(sorted(models - found)) or 'any model'}")
         files = [f for f in files if f.stem.split("_")[1] in models]
         kinds = [f.stem.split("_")[-2] for f in files]
-        if args.light and set(kinds) != {"trainer"}:
-            p.error("--light is for trainers only")
+        chosen = {name: value for name, value in vars(args).items() if value is not None and name in preset("raw", "trainer")}
+        settings = {kind: usable(preset(args.start, kind) | chosen, kind) for kind in CANVASES}
         args.out.mkdir(parents=True, exist_ok=True)
-        if args.light:
-            with ProcessPoolExecutor() as pool:
-                results = dict(pool.map(light, files, [args.out] * len(files)))
-            (args.out / "checks.json").write_text(json.dumps(results, indent=1))
-            for stem, c in results.items():
-                print(stem, c["figure"], c["colors"], "colors")
-            wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}" for stem, c in results.items() if not c["fits"]]
-            raise SystemExit("\n".join(["Larger than the canvas, saved at their own size:", *wrong]) if wrong else 0)
         with ProcessPoolExecutor() as pool:
-            results = dict(pool.map(clean, files, kinds, [args.out] * len(files)))
+            results = dict(pool.map(clean, files, kinds, [args.out] * len(files), [settings[kind] for kind in kinds]))
         (args.out / "checks.json").write_text(json.dumps(results, indent=1))
         for stem, c in results.items():
             print(stem, c["key"], c["figure"], f"{c['ratio_error']:+.1%}", c["extra_regions"],
                   *("EDGE" for _ in [0] if c["touches_edge"]),
                   *(["no face found" if not c["chin"] else "head and body resized" if c["resized"]
                      else "in range, not resized"] if "chin" in c else []))
-        wrong = [f"{stem}: {c['figure'][1]} rows, proportions {c['ratio_error']:+.1%}"
-                 for stem, c in results.items() if not (c["right_height"] and c["right_ratio"])]
+        wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}, proportions {c['ratio_error']:+.1%}"
+                 for kind, (stem, c) in zip(kinds, results.items()) if off(settings[kind], c)]
         if wrong:
-            raise SystemExit("\n".join(["Height or proportions outside the limits:", *wrong]))
+            raise SystemExit("\n".join(["Larger than the canvas, or height or proportions outside the limits:", *wrong]))

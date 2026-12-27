@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
 import { type GenerateReply, MODELS, MODES, type Mode, type Model, OVERWORLD_MANNEQUIN } from "@/lib/generate-api";
-import { cached, generate, mannequinPicture, money, spriteFolder } from "@/lib/generator";
+import { cached, generate, fromElsewhere, mannequinPicture, money, onThisComputer } from "@/lib/generator";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
 import { pictureFormat, readUpTo } from "@/lib/upload";
 
@@ -10,11 +10,11 @@ const refuse = (status: number, error: string) => reply(status, { error, cost: 0
 
 /** One click on "Generate sprite". The body is the photo, and the choices are in the address. */
 export async function POST(request: Request) {
-  if (!spriteFolder()) return new Response(null, { status: 404 });
+  if (!onThisComputer(request.headers)) return new Response(null, { status: 404 });
   if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return refuse(401, "Your access has ended. Reload the page.");
 
   // Browsers send the cookie from any localhost port, so another project's page could spend money here.
-  if (URL.parse(request.headers.get("origin") ?? "")?.host !== request.headers.get("host")) return refuse(403, "Only this page can generate.");
+  if (fromElsewhere(request.headers)) return refuse(403, "Only this page can generate.");
 
   const asked = new URL(request.url).searchParams;
   const mode = asked.get("mode") ?? "";

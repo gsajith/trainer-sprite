@@ -37,8 +37,8 @@ const SUNBURST = { mode: "trainer", model: "openai/gpt-image-2.6-sunburst", mann
 let folder: string;
 
 const url = (data: string) => `data:image/png;base64,${Buffer.from(data).toString("base64")}`;
-const send = (choice: Record<string, string> = SUNBURST, body: Uint8Array<ArrayBuffer> = new Uint8Array(PHOTO), from: Record<string, string> = { origin: "http://site" }) =>
-  POST(new Request(`http://site/api/generate?${new URLSearchParams(choice)}`, { method: "POST", body, headers: { host: "site", "x-forwarded-for": "203.0.113.1", ...from } }));
+const send = (choice: Record<string, string> = SUNBURST, body: Uint8Array<ArrayBuffer> = new Uint8Array(PHOTO), from: Record<string, string> = { origin: "http://localhost" }) =>
+  POST(new Request(`http://site/api/generate?${new URLSearchParams(choice)}`, { method: "POST", body, headers: { host: "localhost", "x-forwarded-for": "203.0.113.1", ...from } }));
 const runs = () => {
   if (!readdirSync(folder).includes("runs.jsonl")) return [];
   return readFileSync(join(folder, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -72,6 +72,11 @@ test("doesn't exist in production, or without the sprite folder", async () => {
   vi.stubEnv("NODE_ENV", "development");
   vi.stubEnv("SPRITE_FOLDER", "");
   expect((await send()).status).toBe(404);
+  expect(runs()).toEqual([]);
+});
+
+test("answers only to a localhost name, even when the origin matches", async () => {
+  expect((await send(SUNBURST, undefined, { host: "evil.example", origin: "http://evil.example" })).status).toBe(404);
   expect(runs()).toEqual([]);
 });
 
@@ -126,7 +131,7 @@ test("refuses without access, and choices or photos it can't use, before anythin
   for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "overworld-1A" }, { mannequin: "overworld-1B" }, { mannequin: "../../bin/uv" }])
     expect((await send({ ...SUNBURST, ...bad })).status).toBe(400);
   expect((await send(SUNBURST, new Uint8Array(4_000_001))).status).toBe(415);
-  for (const from of [{ origin: "http://site:8080" }, { origin: "null" }, {}]) // another port, a sandboxed page, not a browser
+  for (const from of [{ origin: "http://localhost:8080" }, { origin: "null" }, {}]) // another port, a sandboxed page, not a browser
     expect((await send(SUNBURST, undefined, from as Record<string, string>)).status).toBe(403);
   jar.clear();
   expect((await send()).status).toBe(401);

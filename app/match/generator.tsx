@@ -128,7 +128,8 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
                   </figure>
                 </div>
                 <p>
-                  {MODES[result.mode]}, {MODELS[result.model]}, mannequin {result.mannequin}, {dollars(result.cost)}, {when(result.time)}
+                  {MODES[result.mode]}, {MODELS[result.model]}, mannequin {result.mannequin}, {dollars(result.cost)}, {when(result.time)}.{" "}
+                  <CleanupLink id={result.id} />
                 </p>
               </li>
             ))}
@@ -138,6 +139,13 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
     </section>
   );
 }
+
+/** In a new tab, because this page forgets its photo. */
+const CleanupLink = ({ id }: { id: string }) => (
+  <a href={`/cleanup?picture=${id}`} target="_blank">
+    Tune the cleanup
+  </a>
+);
 
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -154,7 +162,7 @@ function Result({ result, cached }: { result: Generated; cached: boolean }) {
           {cached ? "Cached. " : ""}
           {result.billed ? "Billed" : "No price reported, counted as"} {dollars(result.cost)}
         </strong>
-        , {result.seconds.toFixed(1)} seconds, {MODELS[result.model]}, {when(result.time)}
+        , {result.seconds.toFixed(1)} seconds, {MODELS[result.model]}, {when(result.time)}. <CleanupLink id={result.id} />
       </p>
       {result.problem ? <p className={styles.error}>{result.problem}</p> : null}
       <div className={styles.pictures}>
