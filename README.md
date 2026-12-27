@@ -46,7 +46,7 @@ The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mann
 
 ### Tuning the cleanup, on the dev server only
 
-With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light and Full presets are the two modes of `scripts/spike/clean.py`. Both show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
+With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light, Full and Standard presets are the modes of `scripts/spike/clean.py`. Standard is the cleanup new sprites get on the Match tab; for overworld it is the same as Full. Light and Full show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
 
 ## Test
 

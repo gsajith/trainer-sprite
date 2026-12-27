@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { FAVOURITE, filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
+import { filledIn, inWords, missing, presetOf, presetSettings, readSettings, stepsOf } from "./cleanup-steps";
 
 const step = (name: string) => stepsOf("overworld").find((one) => one.name === name)!;
 
@@ -13,9 +13,12 @@ test("the presets are found again, and any change to what runs is none of them",
   expect(presetOf({ ...full, distance: 40 }, "trainer")).toBe("full");
 });
 
-test("the first favourite is the mix that was copied from the page", () => {
-  expect(inWords(FAVOURITE.trainer!, "trainer")).toBe("size=common inside, background, merge distance=16, ladder, skin, limit colors=16, outline");
-  expect(readSettings(FAVOURITE.trainer, "trainer")).toEqual(FAVOURITE.trainer);
+test("the standard cleanup is the approved mix for a trainer, and the full one for overworld", () => {
+  const standard = presetSettings("standard", "trainer");
+  expect(inWords(standard, "trainer")).toBe("size=common inside, background, shades, resize fewest=68 most=80, ratio, merge distance=16, ladder, skin, limit colors=15, outline");
+  expect(readSettings(standard, "trainer")).toEqual(standard);
+  expect(presetOf(standard, "trainer")).toBe("standard");
+  expect(presetOf(presetSettings("standard", "overworld"), "overworld")).toBe("full");
 });
 
 test("a step waits for the one it needs, and for that one's needs", () => {
@@ -27,7 +30,7 @@ test("a step waits for the one it needs, and for that one's needs", () => {
   expect(missing(step("face"), plain, "overworld")).toBe("Mirror the grid");
   expect(missing(step("mirror"), plain, "overworld")).toBe("Snap to the drawn grid");
   expect(inWords(plain, "overworld")).toBe("size=average inside, background, shades, resize fewest=26 most=31, ratio, ladder, skin, limit colors=15, outline, lit darker=51");
-  expect(inWords({ ...presetSettings("raw", "trainer"), size: "nearest", inside: false }, "trainer")).toBe("size=nearest rows=76");
+  expect(inWords({ ...presetSettings("raw", "trainer"), size: "nearest", inside: false }, "trainer")).toBe("size=nearest rows=80");
 });
 
 test("a request may send only a switch for every step and numbers in range", () => {

@@ -9,7 +9,7 @@
       sit on a clean grid, how tall they are in drawn blocks, how many fit the canvas and pass each rule
   uv run light.py --self-test
 
---run holds raw/ and the two folders clean.py wrote, NAME with --light and the other without. The rules are
+--run holds raw/ and the two folders clean.py wrote, NAME with --light and with --full. The rules are
 those of score.py, plus the height limits. --marks has the heads high read by eye on the raw figures
 (columns photo, model, type, try, raw_heads) and --eyes says by eye whether both eyes are still there
 (columns picture, eyes). A picture without a mark has that rule left out.

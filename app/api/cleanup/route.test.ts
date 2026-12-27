@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import CleanupPage from "@/app/cleanup/page";
 import type { RawPicture } from "@/lib/cleanup-api";
 import { favourites } from "@/lib/cleanup";
-import { FAVOURITE, presetSettings } from "@/lib/cleanup-steps";
+import { presetSettings } from "@/lib/cleanup-steps";
 import { GET, POST, PUT } from "./route";
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -111,14 +111,14 @@ test("refuses other sites and settings out of range, and says when the script fa
 
 test("a saved favourite replaces that sprite type's last one, and nothing else is saved", async () => {
   const mix = { ...presetSettings("light", "trainer"), colors: 12, limit: true };
-  expect(await favourites()).toEqual(FAVOURITE);
+  expect(await favourites()).toEqual({});
   expect((await save("trainer", mix, "http://elsewhere")).status).toBe(403);
   expect((await save("../trainer", mix)).status).toBe(400);
   expect((await save("trainer", { ...mix, colors: 5000 })).status).toBe(400);
-  expect(await favourites()).toEqual(FAVOURITE);
+  expect(await favourites()).toEqual({});
   expect((await save("trainer", mix)).status).toBe(200);
   expect((await save("overworld", presetSettings("full", "overworld"))).status).toBe(200);
   expect(await favourites()).toEqual({ trainer: mix, overworld: presetSettings("full", "overworld") });
   writeFileSync(join(folder, "cleanup-favourite-trainer.json"), "{");
-  expect((await favourites()).trainer).toEqual(FAVOURITE.trainer);
+  expect((await favourites()).trainer).toBeUndefined();
 });

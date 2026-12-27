@@ -6,7 +6,7 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Cleaned, RawPicture } from "./cleanup-api";
-import { FAVOURITE, type Favourites, inWords, readSettings, type Settings } from "./cleanup-steps";
+import { type Favourites, inWords, readSettings, type Settings } from "./cleanup-steps";
 import { type Mode, MODES } from "./generate-api";
 import { spriteFolder } from "./generator";
 
@@ -66,9 +66,9 @@ const favouriteFile = (kind: Mode) => inFolder(`cleanup-favourite-${kind}.json`)
 
 export const saveFavourite = (kind: Mode, settings: Settings) => writeFile(favouriteFile(kind), JSON.stringify(settings));
 
-/** The saved favourite of each sprite type, or the first one when none is saved or the file can't be used. */
+/** The saved favourite of each sprite type. One that can't be read counts as none. */
 export async function favourites(): Promise<Favourites> {
-  const found = { ...FAVOURITE };
+  const found: Favourites = {};
   for (const kind of Object.keys(MODES) as Mode[]) {
     const saved = await readFile(favouriteFile(kind), "utf8").then((text) => readSettings(JSON.parse(text), kind)).catch(() => "none");
     if (typeof saved !== "string") found[kind] = saved;

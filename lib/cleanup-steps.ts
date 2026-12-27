@@ -15,12 +15,16 @@ export type Step = {
   numbers?: NumberBox[];
 };
 /** The size step: one of several ways instead of a switch. */
-type SizeStep = { label: string; options: { name: string; label: string; about: string }[]; inside: { label: string }; numbers: [NumberBox]; preset: Record<Preset, string> };
+type SizeStep = { label: string; options: { name: string; label: string; about: string }[]; inside: { label: string }; numbers: [NumberBox]; preset: Record<Exclude<Preset, "standard">, string> };
 /** A switch per step, the steps' numbers, the size step's choice, and inside: whether a resize fits the canvas instead of a number of rows. */
 export type Settings = Record<string, boolean | number | string>;
 
-export const PRESETS = { raw: "Raw", light: "Light", full: "Full" };
+export const PRESETS = { raw: "Raw", light: "Light", full: "Full", standard: "Standard" };
 export type Preset = keyof typeof PRESETS;
+/** The standard cleanup of a sprite type, where it isn't the full one. */
+const STANDARD: Partial<Record<Mode, Settings>> = list.standard;
+
+export const presetsOf = (kind: Mode) => (Object.keys(PRESETS) as Preset[]).filter((preset) => preset !== "standard" || STANDARD[kind]);
 
 // TypeScript reads a JSON array of numbers as number[], and the lists of names as string[].
 const STEPS = list.steps.filter(({ name }) => name !== "size") as unknown as Step[];
@@ -33,6 +37,7 @@ export const stepsOf = (kind: Mode) => STEPS.filter(({ kinds }) => !kinds || kin
 export const hasTarget = (settings: Settings) => settings.size !== "none" && settings.size !== "grid";
 
 export function presetSettings(preset: Preset, kind: Mode): Settings {
+  if (preset === "standard") return STANDARD[kind] ? filledIn(STANDARD[kind], kind) : presetSettings("full", kind);
   const steps = stepsOf(kind);
   return Object.fromEntries([
     ["size", SIZE.preset[preset]],
@@ -66,13 +71,12 @@ export function inWords(settings: Settings, kind: Mode): string {
 }
 
 export const presetOf = (settings: Settings, kind: Mode) =>
-  (Object.keys(PRESETS) as Preset[]).find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
+  presetsOf(kind).find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
 
 /** With the Raw preset's value for whatever is missing: a page opened before a step was added doesn't have it. */
 export const filledIn = <T>(settings: Record<string, T>, kind: Mode) => ({ ...presetSettings("raw", kind), ...settings });
 
-/** The favourite mix per sprite type, until another is saved. Overworld has none yet. */
-export const FAVOURITE: Favourites = { trainer: filledIn(list.favourite.trainer, "trainer") };
+/** The mix saved as favourite per sprite type, if any. */
 export type Favourites = Partial<Record<Mode, Settings>>;
 
 const UNKNOWN = "The page and the cleanup don't have the same steps. Reload the page.";

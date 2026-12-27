@@ -139,13 +139,13 @@ def self_test():
             block[8:12, 8:12, :3] = 0
             assert shrink(block, 1, 1, "average")[0, 0, 0] == 192 and shrink(block, 1, 1, "common")[0, 0, 0] == 200
 
-            # The favourite mix the page starts with.
-            if favourite := json.loads(Path(__file__).with_name("steps.json").read_text())["favourite"].get(kind):
-                found = make(file, kind, off | favourite, Path(tmp, "out"))
-                assert found["figure"][1] == side and found["fits"] and found["colors"] <= favourite["colors"], (kind, "favourite", found)
+            # The standard cleanup is what the script does unasked. A tall trainer fills the canvas.
+            found = make(file, kind, preset("standard", kind), Path(tmp, "out"))
+            assert found["fits"] and found["colors"] <= 15 and found["right_height"] and found["right_ratio"], (kind, "standard", found)
+            assert kind == "overworld" or found["figure"][1] == 80, found
 
-            # The presets are the script's two modes.
-            for name, settings in (("light", preset("light", kind)), ("full", None)):
+            # The presets are the script's modes.
+            for name, settings in (("light", preset("light", kind)), ("full", preset("full", kind)), ("standard", None)):
                 there = Path(tmp, f"{kind}-{name}")
                 there.mkdir()
                 clean(file, kind, there, settings)

@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { type Favourites, filledIn, hasTarget, inWords, missing, type Preset, PRESETS, presetOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
+import { type Favourites, filledIn, hasTarget, inWords, missing, PRESETS, presetOf, presetsOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
@@ -19,8 +19,8 @@ export function Tuner({ start, favourites, asked }: { start: RawPicture[]; favou
   const [chosen, setChosen] = useState(() => start.find(({ id }) => asked && id.endsWith(`/${asked}-raw`)) ?? start[0]);
   // Each sprite type keeps its own switches, so going from one picture to the next keeps them.
   const [byKind, setByKind] = useState<Record<Mode, Settings>>(() => ({
-    trainer: presetSettings("light", "trainer"),
-    overworld: presetSettings("full", "overworld"),
+    trainer: presetSettings("standard", "trainer"),
+    overworld: presetSettings("standard", "overworld"),
   }));
 
   if (!chosen) return <p>No raw pictures in the sprite folder yet. Generate one on the Match page.</p>;
@@ -128,9 +128,9 @@ function Switches({ kind, settings, change, picture, favourites }: {
   return (
     <section className={styles.switches} aria-label="Cleanup steps">
       <div className={styles.presets} role="group" aria-label="Presets">
-        {(Object.entries(PRESETS) as [Preset, string][]).map(([preset, name]) => (
+        {presetsOf(kind).map((preset) => (
           <button key={preset} type="button" aria-pressed={now === preset} onClick={() => change(presetSettings(preset, kind))}>
-            {name}
+            {PRESETS[preset]}
           </button>
         ))}
         {favourite ? (

@@ -6,11 +6,15 @@
 
   uv run clean.py --raw DIR --out DIR [--models a,b]
       writes DIR/*.png and DIR/checks.json, exits 1 if a figure's height or proportions are off
+      with the standard cleanup, the one the Match page uses
+  uv run clean.py --raw DIR --out DIR --full [--models a,b]
+      a trainer is read on its drawn grid, keeps at most 78 rows and loses the black on its lit edges.
+      For overworld this is the standard cleanup
   uv run clean.py --raw DIR --out DIR --light [--models a,b]
       the background goes, each drawn block becomes one pixel, and nothing else changes. A figure
       that doesn't fit the canvas is saved at its own size and named, with exit code 1
-  uv run clean.py ... [--light] --no-outline --merge --distance 20
-      every step of steps.json has a flag that switches it on or off, from the full or the light set.
+  uv run clean.py ... [--full | --light] --no-outline --merge --distance 20
+      every step of steps.json has a flag that switches it on or off, from the standard set or the one named.
       A step whose needs are off is left out
   uv run clean.py --self-test
       checks the steps on synthetic figures
@@ -18,7 +22,8 @@
 Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
-Every figure is read on the grid the model drew it on, then loses whole rows and columns. A trainer
+A standard trainer is resized to the canvas by the most common color of each cell. Any other figure is
+read on the grid the model drew it on, then loses whole rows and columns. A trainer
 keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
 face.py hold those steps, and shade.py the shades and the outline.
@@ -58,16 +63,20 @@ HEADS_HIGH = (1.6, 2.1)  # overworld figures drawn in this range keep their prop
 HEAD_SHARE = 16 / 29  # head rows of all rows on the reference overworld sprites
 
 CANVASES = {
-    "trainer": Canvas(80, 80, 77, (78, 76), (68, 79)),
+    "trainer": Canvas(80, 80, 77, (78, 80), (68, 80)),
     "overworld": Canvas(32, 32, 30, (30, 29), (26, 31)),
 }
 
 
-STEPS = json.loads(Path(__file__).with_name("steps.json").read_text())["steps"]
+LISTED = json.loads(Path(__file__).with_name("steps.json").read_text())
+STEPS = LISTED["steps"]
 
 
 def preset(name, kind):
-    """The settings of "raw", "light" or "full" for this sprite type: a value per step, and the numbers."""
+    """The settings of "raw", "light", "full" or "standard" for this sprite type: a value per step, and the numbers."""
+    if name == "standard":  # the full cleanup for a type without a mix of its own
+        own = LISTED["standard"].get(kind)
+        return preset("raw", kind) | own if own else preset("full", kind)
     settings = {}
     for step in STEPS:
         settings[step["name"]] = step["preset"][name] if "options" in step else name in step["presets"]
@@ -369,8 +378,8 @@ def merge_near(rgba, distance):
 
 
 def clean(path, kind, out, settings=None):
-    """One raw picture to a sprite in out, and what was found. Without settings, the full cleanup."""
-    settings, canvas = usable(settings or preset("full", kind), kind), CANVASES[kind]
+    """One raw picture to a sprite in out, and what was found. Without settings, the standard cleanup."""
+    settings, canvas = usable(settings or preset("standard", kind), kind), CANVASES[kind]
     rgb = np.asarray(Image.open(path).convert("RGB"))
     mask, key, flat, others = key_background(rgb)
     if not settings["background"]:
@@ -732,6 +741,7 @@ def self_test():
         assert placed.shape == (canvas.height, canvas.width, 4)
         assert placed[canvas.feet, :, 3].any() and not placed[canvas.feet + 1:, :, 3].any()
         assert set(np.unique(placed[..., 3])) == {0, 255}
+    assert [right_height(np.empty((tall, 40)), CANVASES["trainer"]) for tall in (68, 80, 81)] == [True, True, False]
     trainer_test()
     light_test()
     style_test()
@@ -757,7 +767,9 @@ if __name__ == "__main__":
     p.add_argument("--raw", type=Path)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
-    p.add_argument("--light", action="store_true", help="start from the light steps, not the full ones")
+    start = p.add_mutually_exclusive_group()
+    for name in ("full", "light"):
+        start.add_argument(f"--{name}", dest="start", action="store_const", const=name, default="standard", help=f"start from the {name} steps, not the standard ones")
     p.add_argument("--inside", action=argparse.BooleanOptionalAction, help="for --size: the largest that fits the canvas, not --rows")
     for step in STEPS:
         if "options" in step:
@@ -778,8 +790,8 @@ if __name__ == "__main__":
             p.error(f"no pictures in {args.raw} for: {', '.join(sorted(models - found)) or 'any model'}")
         files = [f for f in files if f.stem.split("_")[1] in models]
         kinds = [f.stem.split("_")[-2] for f in files]
-        chosen = {name: value for name, value in vars(args).items() if value is not None and name in preset("full", "trainer")}
-        settings = {kind: usable(preset("light" if args.light else "full", kind) | chosen, kind) for kind in CANVASES}
+        chosen = {name: value for name, value in vars(args).items() if value is not None and name in preset("raw", "trainer")}
+        settings = {kind: usable(preset(args.start, kind) | chosen, kind) for kind in CANVASES}
         args.out.mkdir(parents=True, exist_ok=True)
         with ProcessPoolExecutor() as pool:
             results = dict(pool.map(clean, files, kinds, [args.out] * len(files), [settings[kind] for kind in kinds]))
