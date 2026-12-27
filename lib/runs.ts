@@ -42,8 +42,9 @@ export const findRun = (id: string) => first("id = $1", [id]);
 
 /** What a visitor who comes back sees: their last run, whether it runs, is done or failed. */
 export async function newestRun(visitor: string): Promise<SpriteRun | undefined> {
-  await forgetExpired(); // here too, so that visits are enough to delete old sprites while nobody draws
-  return first("visitor = $1 order by started desc", [visitor]);
+  // Expired runs go here too, so that visits are enough to delete old sprites while nobody draws.
+  const [newest] = await Promise.all([first("visitor = $1 order by started desc", [visitor]), forgetExpired()]);
+  return newest;
 }
 
 /** Forgets a run that was started but never drawn. */

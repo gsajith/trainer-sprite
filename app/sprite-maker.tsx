@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import { PhotoPicker } from "./photo-picker";
@@ -31,6 +31,7 @@ const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGE
 export function SpriteMaker({ last }: { last?: SpriteRun }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  const status = useRef<HTMLDivElement>(null);
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
@@ -78,7 +79,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       <p role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>
-      <div aria-live="polite" aria-busy={drawing}>
+      <div ref={status} tabIndex={-1} aria-live="polite" aria-busy={drawing}>
         {drawing ? <p>{state.chosen ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
         {state.step === "done" ? (
           <section className={styles.result} aria-label="Your sprite">
@@ -92,7 +93,14 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
               Download large copy, 1024 x 1024
             </a>
             {photo && state.chosen ? (
-              <button type="button" className={styles.secondary} onClick={() => make(photo, true)}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => {
+                  status.current?.focus(); // this button goes away while it draws, and the keyboard's place with it
+                  make(photo, true);
+                }}
+              >
                 Draw again
               </button>
             ) : null}
