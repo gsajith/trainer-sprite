@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { getMigrations } from "better-auth/db/migration";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,6 +10,7 @@ import LinkPage from "@/app/sign-in/link/page";
 import { ACCESS_COOKIE, accessToken, visitorKey } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { startRun } from "@/lib/runs";
+import { SCHEMA } from "@/lib/test-schema";
 import { auth, memberEmail } from "./auth";
 
 // The real config over an in-process Postgres. Only Resend and Google's token address are faked.
@@ -87,7 +87,7 @@ async function withGoogle(claims: object = {}): Promise<Response> {
 }
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists match_limits, sprite_runs, free_spend, sessions, accounts, verifications, members; ${readFileSync("db/match.sql", "utf8")} ${readFileSync("db/auth.sql", "utf8")}`);
+  await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const [name, value] of Object.entries({
     BETTER_AUTH_SECRET: "a-test-secret-that-is-32-characters-long",
