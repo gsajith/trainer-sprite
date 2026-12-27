@@ -1,6 +1,6 @@
 # trainer-sprite
 
-A web tool that turns a photo of a person into a pixel trainer sprite. The public site is a placeholder page for now, and search engines are told not to index it. The plan is in [issue #1](https://github.com/gsajith/trainer-sprite/issues/1), the terms are in `GLOSSARY.md` and the decisions are in `docs/adr/`.
+A web tool that turns a photo of a person into a pixel trainer sprite. The home page takes a photo and gives a trainer sprite, behind an access code and only once the site has a provider key. Until then it says that sprites aren't available yet. Search engines are told not to index it. The plan is in [issue #1](https://github.com/gsajith/trainer-sprite/issues/1), the terms are in `GLOSSARY.md` and the decisions are in `docs/adr/`.
 
 ## Run
 
@@ -14,6 +14,28 @@ npm run dev
 `npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Only this machine can reach the server. Next.js refuses a second server in the same folder.
 
 In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links the env files from the main checkout, installs, and starts the dev server in the background, logging to `.dev-server.log`. The server stops when the worktree is removed. Orca runs the script for every worktree it creates.
+
+## From photo to sprite
+
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. Nothing is stored. The log gets the outcome and the cost of each sprite, about $0.075.
+
+`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
+
+`next dev` runs no Python functions, so local work uses a fake generator. It draws a plain figure and calls nothing:
+
+```sh
+SPRITE_FAKE=1 vercel env run -e development -- npm run dev
+```
+
+With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
+
+To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
+
+```sh
+vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-drawing-pictures.py "<sprite folder>"
+```
+
+That loads the example sheet and the grey mannequins, from the folder the next section describes. It prints the database host, and any host but the dev one needs `--yes`.
 
 ## Match tab
 
@@ -79,7 +101,7 @@ npm test
 npm run build
 ```
 
-GitHub runs all four on every pull request that isn't a draft, then checks that the built page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
+GitHub runs all four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
 ## Deploy
 
@@ -87,18 +109,20 @@ Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull req
 
 ## Environment variables
 
-The site needs the first three for the Match tab, and says it isn't set up without them. A change that starts reading a variable adds its name here, never its value.
+The site needs the first three for the Match tab and all of the first four for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The Match tab, `npm run migrate`, `scripts/load-reference-sprites.py` and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
-| `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
-| `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the key that lets the site call `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
-| `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
+| `DATABASE_URL` | The home page, the Match tab, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
+| `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
+| `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
+| `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
+| `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
+| `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
 
 Local values go in `.env.local`, which git ignores.

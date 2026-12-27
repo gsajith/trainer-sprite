@@ -44,7 +44,8 @@ export function sprites(): Sprite[] {
   }));
 }
 
-const top = (likely: Likely) =>
+/** The likeliest answer. */
+export const top = (likely: Likely) =>
   Object.keys(likely).reduce((best, value) => (likely[value] > likely[best] ? value : best));
 
 /** How much two lists of probabilities share, from 0 to 1. */
@@ -80,7 +81,7 @@ export function alike(photo: Pose, sprite: Pose): number {
   return (100 * score) / most;
 }
 
-const isAlone = (photo: Answers) => top(photo.people) === "1";
+const isAlone = (photo: Answers) => !["2", "more"].includes(top(photo.people));
 
 /** 0 when the builds are the same, 1 for the next closest, then 2. */
 const buildsApart = (photo: Answers, { build }: Sprite) => CLOSEST_BUILDS[top(photo.build) as Build].indexOf(build);

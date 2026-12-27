@@ -1,5 +1,6 @@
 // The reference sprites and the usage counts, in Postgres (db/match.sql).
 import { neon } from "@neondatabase/serverless";
+import { SafeError } from "./safe-error";
 
 /** Runs one statement and returns its rows. */
 export type Query = (text: string, values: unknown[]) => Promise<Record<string, unknown>[]>;
@@ -52,6 +53,14 @@ export function enlargedSprites(): Promise<Map<string, string>> {
 export async function shownSprites(ids: string[]): Promise<Map<string, string>> {
   const rows = await run("select id, encode(png, 'base64') as png from reference_sprites where id = any($1)", [ids]);
   return byId(rows);
+}
+
+/** What a drawing needs beside the photo: the example sheet and one grey mannequin, as base64 PNGs. */
+export async function drawingPictures(mannequin: string): Promise<{ sheet: string; mannequin: string }> {
+  const pictures = byId(await run("select name as id, encode(png, 'base64') as png from drawing_pictures where name = any($1)", [["sheet", mannequin]]));
+  const [sheet, grey] = [pictures.get("sheet"), pictures.get(mannequin)];
+  if (!sheet || !grey) throw new SafeError(`the database lacks ${sheet ? `mannequin ${mannequin}` : "the example sheet"}`);
+  return { sheet, mannequin: grey };
 }
 
 // Postgres breaks base64 into lines.

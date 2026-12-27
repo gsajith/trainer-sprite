@@ -1,6 +1,9 @@
 // The Match tab is private: its reference sprites aren't ours to publish.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/** The files in api/. */
+export type PythonFunction = "draw" | "finish";
+
 export const ACCESS_COOKIE = "match-access";
 
 /** False while the tab lacks any of its settings. */
@@ -22,8 +25,8 @@ export function hasAccess(token: string | undefined): boolean {
   return isSetUp() && !!token && timingSafeEqual(keyed("token", token), keyed("token", accessToken()));
 }
 
-/** What our own server shows api/finish.py, which makes the same one. A new TYPESAFE_API_KEY changes it on both sides. */
-export const finishToken = () => keyed("finish", "server").toString("hex");
+/** What our own server shows one of its Python functions, which makes the same one. A new TYPESAFE_API_KEY changes it on both sides. */
+export const functionToken = (name: PythonFunction) => keyed(name, "server").toString("hex");
 
 /** A keyed hash of the visitor's address. IPv6 counts by its /64, which one visitor usually has whole. */
 export function visitorKey(headers: Headers): string {
