@@ -330,6 +330,8 @@ def style(rgba, kind, skin=None, settings=None, kept=...):
         rgba = merged(rgba if settings["size"] in GRIDS else few_enough(rgba, at=TOO_MANY))
         if not any(settings[step] for step in ("ladder", "skin", "limit", "outline", "lit")):
             return rgba
+    # Two skin colors on purpose: the one that must stay is the drawing's, and the shades go by what the shrink left of it.
+    # They differ on some trainers, and one for both changes sprites without making them better.
     drawn_skin = face_skin(drawn) if early and skin is None else skin
     rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
