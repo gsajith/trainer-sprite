@@ -42,24 +42,41 @@ export function signedEvent(body: string, signature: string): Stripe.Event | nul
   }
 }
 
-/** Adds a paid pack to its member's balance. The webhook and the buyer's return both call this, and a checkout counts once. */
-export async function addPack({ id, payment_status, client_reference_id, metadata }: Stripe.Checkout.Session): Promise<void> {
-  if (metadata?.site !== SITE || payment_status !== "paid") return;
-  // One statement, so the purchase and the balance can't come apart. A deleted member, or one from another database, gets nothing.
+/** Gives a paid pack to its member. The webhook and the buyer's return both call this, and a checkout counts once. */
+export async function addPack(checkout: Stripe.Checkout.Session): Promise<void> {
+  if (checkout.payment_status === "paid") await savePack(checkout, false);
+}
+
+/** Takes back what is unspent of the pack that this payment bought. A credit that a running drawing holds doesn't come back either. */
+export async function takePackBack(payment: string | Stripe.PaymentIntent | null): Promise<void> {
+  if (!payment) return;
+  const { data } = await stripe().checkout.sessions.list({ payment_intent: typeof payment === "string" ? payment : payment.id });
+  for (const checkout of data) await savePack(checkout, true);
+}
+
+/** Stripe can report a refund before the purchase, or either one again, so the order and the count don't matter. A deleted member, or one from another database, gets nothing. */
+async function savePack({ id, client_reference_id, metadata }: Stripe.Checkout.Session, refunded: boolean) {
+  if (metadata?.site !== SITE) return;
   await run(
-    `with bought as (
-       insert into credit_purchases (checkout_session, member_id, credits) select $1, id, $3 from members where id = $2
-       on conflict do nothing returning member_id, credits
-     )
-     insert into credit_balances as b (member_id, balance) select member_id, credits from bought
-     on conflict (member_id) do update set balance = b.balance + excluded.balance`,
-    [id, client_reference_id, Number(metadata.credits)],
+    `insert into credit_purchases as p (checkout_session, member_id, credits, refunded)
+     select $1, id, $3, case when $4::boolean then now() end from members where id = $2
+     on conflict (checkout_session) do update set refunded = coalesce(p.refunded, excluded.refunded)`,
+    [id, client_reference_id, Number(metadata.credits), refunded],
   );
 }
 
+/**
+ * The credits that member $1 can spend, a row for each: its pack, its number there and when it was bought. Packs count
+ * only while the server has a key of the same kind, so what a test card bought is worth nothing on a server with the live key.
+ */
+export const unspentCredits = () =>
+  `select p.checkout_session as pack, n, p.bought from credit_purchases p, generate_series(1, p.credits) n
+   where p.member_id = $1 and p.refunded is null and starts_with(p.checkout_session, '${process.env.STRIPE_SECRET_KEY?.includes("_test_") ? "cs_test_" : "cs_live_"}')
+     and not exists (select from sprite_runs where credit_from = p.checkout_session and credit_slot = n)`;
+
 export async function creditBalance(member: string): Promise<number> {
-  const [row] = await run("select balance from credit_balances where member_id = $1", [member]);
-  return row ? Number(row.balance) : 0;
+  const [row] = await run(`select count(*) as balance from (${unspentCredits()}) unspent`, [member]);
+  return Number(row.balance);
 }
 
 /** What may be logged of an error: Stripe's messages can quote the request. */

@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import { ACCESS_COOKIE, browserKey, hasAccess, VISITOR_COOKIE, visitorKey } from "@/lib/access";
+import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
+import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
 import { fromElsewhere } from "@/lib/generator";
 import { checkedPhoto } from "@/lib/photo";
@@ -38,16 +39,16 @@ export async function POST(request: Request) {
   if (!photo) return fail(415, "not-a-photo");
 
   const visitor = browserKey(browser);
-  // On a dev server everyone has the same address, so there a private window has a free sprite of its own.
-  const freeFor = process.env.NODE_ENV === "development" ? visitor : visitorKey(request.headers);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
+  const mayPay = request.headers.get("x-credit") === "1"; // the button said that it uses a credit
 
   try {
-    // Takes the free sprite and its share of the daily cap before the paid calls, never after (ADR 0003).
-    const instead = await startRun(run, visitor, freeFor, again ? undefined : print);
+    // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
+    const payer = mayPay ? await member(request.headers) : null;
+    const instead = await startRun(run, visitor, freeSpriteKey(browser, request.headers), again ? undefined : print, payer?.id);
     if (instead === "free-used") return fail(403, instead);
-    if (instead === "too-many") return fail(429, instead);
+    if (instead === "too-many" || instead === "too-many-failed") return fail(429, instead);
     if (instead) return reply(200, instead);
   } catch {
     console.error("sprite failed: no answer from the database");

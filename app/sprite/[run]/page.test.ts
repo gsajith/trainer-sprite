@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
+import { SCHEMA } from "@/lib/test-schema";
 import { deleteSprite } from "./actions";
 import SpritePage, { metadata } from "./page";
 
@@ -31,7 +31,7 @@ async function drawn() {
 }
 
 beforeEach(async () => {
-  await db.exec(`drop table if exists sprite_runs, free_spend; ${readFileSync("db/match.sql", "utf8")}`);
+  await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.set(ACCESS_COOKIE, accessToken());
