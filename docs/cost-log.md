@@ -80,7 +80,7 @@ Trainer sprites:
 | `klingai/kling-image-4.0` | $0.0690 | 0 of 8 | none passed | 56.2 |
 | `bfl/flux-3.1-image` | $0.0225 | 0 of 2 | none passed | 6.0 |
 
-FLUX returned the photo almost unchanged, so it stopped after three trial calls. Kling and FLUX billed more than their listed $0.063 and $0.015.
+FLUX returned the photo almost unchanged twice. Its third call got one combined picture, the pairs on top in blocks of 7 pixels and the photo below at the same width, and still kept real proportions, so it stopped there. Kling and FLUX billed more than their listed $0.063 and $0.015.
 
 Overworld sprites, for the two models worth continuing:
 

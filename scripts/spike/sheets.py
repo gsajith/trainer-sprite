@@ -65,7 +65,7 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
     file, side, zoom = EXAMPLES[kind]
     font, small = ImageFont.load_default(18), ImageFont.load_default(14)
     lines = []
-    for photo in sorted({key[0] for key in results}):
+    for photo in sorted({key[0] for key in results if key[2] == kind}):
         for model in models:
             tiles = []
             for n in "12":
@@ -183,6 +183,11 @@ def raw_grid(kind, models, folders):
     return im
 
 
+def drawn(kind, models, *runs):
+    """The models that every one of these runs has results for."""
+    return [m for m in models if all(any(key[1:3] == (m, kind) for key in results) for results in runs)]
+
+
 def read_run(run, cleaned):
     with (run / "results.csv").open() as f:
         results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
@@ -242,7 +247,7 @@ if __name__ == "__main__":
         out = args.run / "sheets"
         results, boxes = zip(read_run(args.earlier, "cleaned"), read_run(args.run, args.cleaned))
         for kind in sorted({key[2] for key in results[1]}):
-            pages[kind] = pairs_sheet(kind, args.models, args.run, cleaned, args.earlier, args.pairs / kind,
+            pages[kind] = pairs_sheet(kind, drawn(kind, args.models, *results), args.run, cleaned, args.earlier, args.pairs / kind,
                                       args.numbers or NUMBERS[kind], results, boxes)
     else:
         out = args.run / "sheets"
@@ -250,7 +255,7 @@ if __name__ == "__main__":
         with (args.run / "heads.csv").open() as f:
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
         for kind in sorted({key[2] for key in results}):
-            pages[kind] = sheet(kind, args.models, args.run, cleaned, args.examples, results, heads, checks)
+            pages[kind] = sheet(kind, drawn(kind, args.models, results), args.run, cleaned, args.examples, results, heads, checks)
     out.mkdir(exist_ok=True)
     for name, page in pages.items():
         page.save(out / f"{name}.png")
