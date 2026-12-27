@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const port = await new Promise((resolve) => {
-  const probe = createServer().listen(0, () => {
+  const probe = createServer().listen(0, "localhost", () => {
     const { port } = probe.address();
     probe.close(() => resolve(port));
   });
@@ -14,7 +14,9 @@ const port = await new Promise((resolve) => {
 const url = `http://localhost:${port}`;
 
 let wroteUrl = false;
-const next = spawn("node_modules/.bin/next", ["dev", "-p", String(port)], { stdio: "inherit" });
+// Only this machine can reach it: it starts unattended and will read keys from .env.local.
+const args = ["dev", "-H", "localhost", "-p", String(port)];
+const next = spawn("node_modules/.bin/next", args, { stdio: "inherit" });
 next.on("exit", (code) => {
   // Next.js refuses a second server in one folder. The .dev-url there belongs to the first.
   if (wroteUrl) rmSync(".dev-url", { force: true });
