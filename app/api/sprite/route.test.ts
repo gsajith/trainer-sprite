@@ -539,18 +539,26 @@ test("deleting a paid sprite gives nothing back, and its id is never used again"
   expect(await creditBalance("ada")).toBe(1);
 });
 
-test("after ten failed paid drawings in a day a member waits and keeps the credits", async () => {
+test.each([["the most a drawing can cost", 0.1055, 10], ["the price of a picture", 0.0755, 13], ["a fifth of that", 0.0211, 46]])("a member whose failed paid drawings cost %s waits after $1.055 in a day, and keeps the credits", async (_, cost, failures) => {
   await buyer(1);
-  vi.stubEnv("SPRITE_FAKE", "refused");
-  for (let i = 0; i < 10; i++) expect(await draw(undefined, { ...HOME, ...PAY })).toMatchObject({ error: "refused" });
+  for (let i = 0; i < failures; i++) await end((await (await paidStart()).json()).run, cost, "refused");
   const refused = await paidStart();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "too-many-failed" }]);
-  expect([await creditBalance("ada"), await db.query("select from sprite_runs").then(({ rows }) => rows.length)]).toEqual([1, 11]);
+  expect([await creditBalance("ada"), await runs()]).toEqual([1, failures + 1]); // and the free one
   await db.query("update sprite_runs set started = now() - interval '25 hours'");
   expect((await paidStart()).status).toBe(202);
 });
 
-test("a burst of paid drawings can't fail more than ten times either", async () => {
+test("a paid drawing whose server died counts at the most it can cost", async () => {
+  await buyer(1);
+  for (let i = 0; i < 10; i++) {
+    expect((await paidStart()).status).toBe(202);
+    await db.query("update sprite_runs set started = now() - interval '7 minutes' where cost is null and problem is null");
+  }
+  expect((await paidStart()).status).toBe(429);
+});
+
+test("a burst of paid drawings can't fail at more than that either", async () => {
   await buyer(15);
   const statuses = [];
   for (let i = 0; i < 12; i++) statuses.push((newBrowser(), await paidStart()).status);

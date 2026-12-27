@@ -7,7 +7,7 @@ import { type Made, MOST_SPRITE_COST } from "./sprite-generator";
 
 /** Failed drawings that give an address its free sprite back, per day. Each one can cost money. */
 const GIVE_BACKS = 5;
-/** Failed drawings a member can have in 24 hours before the next has to wait. They get every credit back, and each failure can cost money. */
+/** What a member's failed drawings may cost in 24 hours before the next has to wait, in drawings at the most one can cost. They get every credit back. */
 const PAID_FAILURES = 10;
 
 /** How often a start tries while others at the same moment are quicker. */
@@ -129,14 +129,15 @@ async function reserve(id: string): Promise<boolean> {
   return held.length > 0;
 }
 
-/** Whether this member's failed drawings of the last 24 hours stay within the limit even if all that run now fail. Asked once the new run is saved, so that starts at the same moment count each other. */
+/** Whether this member's failed drawings of the last 24 hours stay within the limit even if all that run now fail at the most they can cost. Asked once the new run is saved, so that starts at the same moment count each other. */
 async function mayFail(member: string): Promise<boolean> {
-  const [{ count }] = await sql(
-    `select count(*) from sprite_runs join credit_purchases on checkout_session = credit_from
+  // A run without a cost is still running, or its server died.
+  const [{ fits }] = await sql(
+    `select sum(coalesce(cost, $2::numeric)) <= ${PAID_FAILURES} * $2::numeric as fits from sprite_runs join credit_purchases on checkout_session = credit_from
      where member_id = $1 and (credit_slot is null or ${RUNNING}) and started > now() - interval '1 day'`,
-    [member],
+    [member, MOST_SPRITE_COST],
   );
-  return Number(count) <= PAID_FAILURES;
+  return fits === true;
 }
 
 /** Whoever knows a run's id may see it: the id can't be guessed. */

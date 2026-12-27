@@ -27,7 +27,7 @@ A member's drawing uses a credit when there is no free sprite for it: the addres
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
-- **Ten failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member can have ten failed or running drawings in 24 hours. The next start is refused until one finishes well or a day has passed, and the credits stay. That is at most $1.06 a day for a member whose drawings all fail.
+- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about a thousand photos without a person.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
 ### Set the live Stripe key before `AI_GATEWAY_TOKEN`
