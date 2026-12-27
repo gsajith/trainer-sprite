@@ -50,6 +50,7 @@ MANY = 256  # more colors than this are cut to this many first, or the color ste
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
 ENOUGH = 150  # pixels to read of a cell for its most common color
 GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model drew
+DULL = 18  # most the channels of a near-grey color differ. Off-white cloth is below it and cream above
 FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
@@ -314,10 +315,10 @@ def style(rgba, kind, skin=None, settings=None):
     face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
 
     def settled(cells):
-        return settle_skin(cells, kind, skin) if settings["skin"] and skin is not None else cells
+        return settle_skin(cells, kind, skin, settings["beige"]) if settings["skin"] and skin is not None else cells
 
     def shaded(cells):
-        return settled(ladder(cells, kind, skin, face) if settings["ladder"] else cells)
+        return settled(ladder(cells, kind, skin, face, settings["beige"]) if settings["ladder"] else cells)
 
     def lined(cells):
         return outline(cells, kind, settings["darker"], settings["outline"], settings["lit"]) if settings["outline"] or settings["lit"] else cells
@@ -332,12 +333,12 @@ def style(rgba, kind, skin=None, settings=None):
     # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
-        done = fewest_colors(rgba, colors, face, skin if early else None)
+        done = fewest_colors(rgba, colors, face, skin if early else None, settings["greys"])
         # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
         done = lined(shaded(merged(done))) if early else settled(lined(settled(done)))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
             break
-    return lit(fewest_colors(done, settings["colors"], face))
+    return lit(fewest_colors(done, settings["colors"], face, greys=settings["greys"]))
 
 
 def few_enough(rgba, colors=MANY, at=None):
@@ -356,12 +357,13 @@ def right_height(rgba, canvas):
     return fewest <= len(rgba) <= most
 
 
-def fewest_colors(rgba, colors=15, face=None, skin=None):
+def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False):
     """At most this many colors, each channel on the console's 5-bit steps, alpha on or off.
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
     outlast one of many near-equal shades of cloth. The color closest to skin, when given, always stays.
+    With greys, a color with hardly a tint gets one step for all three channels, so black cloth turns neither navy nor brown.
     """
     opaque = rgba[..., 3] > 0
     palette, index, counts = np.unique(rgba[opaque][:, :3], axis=0, return_inverse=True, return_counts=True)
@@ -383,6 +385,9 @@ def fewest_colors(rgba, colors=15, face=None, skin=None):
         target[target == gone] = keep
         alive.remove(gone)
     five = np.round(palette * 31 / 255).astype(int)
+    if greys:
+        dull = np.ptp(palette, axis=1) <= DULL
+        five[dull] = np.round(palette[dull].mean(axis=1, keepdims=True) * 31 / 255).astype(int)
     out = np.zeros_like(rgba)
     out[opaque, :3] = (five * 255 // 31)[target[index.reshape(-1)]]
     out[opaque, 3] = 255
@@ -737,6 +742,21 @@ def style_test():
     cells[30:, ::2, :3], cells[30:, 1::2, :3] = (60, 90, 150), (250, 250, 250)
     settings = preset("standard", "trainer") | {"early": True, "colors": 3, "outline": False}
     assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), "the skin went to the hair"
+
+    # A suit a little bluer than grey goes to a grey step with the switch, and to a navy one without. Cream stays cream.
+    suit = np.full((78, 30, 4), 255, np.uint8)
+    suit[..., :3], suit[60:, :, :3] = (27, 27, 29), (255, 245, 225)
+    for greys in (False, True):
+        done = style(suit, "trainer", None, preset("raw", "trainer") | {"size": "grid", "limit": True, "colors": 16, "greys": greys})
+        assert (np.ptp(done[10, 10, :3]) == 0) == greys and np.ptp(done[70, 10, :3]) > 15, (greys, done[10, 10], done[70, 10])
+
+    # A beige top is no shade of the skin it touches, at the shoulders or lower down.
+    cells = np.full((78, 30, 4), 255, np.uint8)
+    cells[..., :3], cells[8:24, 9:21, :3], cells[24:50, :, :3], cells[50:, :, :3] = HAIR, (249, 186, 137), (236, 204, 167), (60, 90, 150)
+    for beige in (False, True):
+        done = style(cells, "trainer", None, preset("standard", "trainer") | {"beige": beige})
+        kept = near(done[15, 15], (249, 186, 137), 10) and near(done[[26, 40], 15], (236, 204, 167), 10).all()
+        assert kept == beige, (beige, done[[15, 26, 40], 15])  # without the switch, face and top end up in one color
 
     # Two greys 17 apart are 14 apart on the console's steps. So the merge at 16 joins them only when the limit runs before it.
     greys = np.full((78, 30, 4), 255, np.uint8)

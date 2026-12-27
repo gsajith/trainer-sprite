@@ -15,7 +15,7 @@ test("the presets are found again, and any change to what runs is none of them",
 
 test("the standard cleanup of each type is the approved mix", () => {
   const standard = { trainer: presetSettings("standard", "trainer"), overworld: presetSettings("standard", "overworld") };
-  expect(inWords(standard.trainer, "trainer")).toBe("size=bent, background, shades, resize fewest=76 most=80, whole, ratio, merge distance=16, ladder, skin, limit colors=16, early, outline");
+  expect(inWords(standard.trainer, "trainer")).toBe("size=bent, background, shades, resize fewest=76 most=80, whole, ratio, merge distance=16, ladder, skin, beige, limit colors=16, early, greys, outline");
   expect(inWords(standard.overworld, "overworld")).toBe("size=grid, background, shades, mirror, resize fewest=26 most=32, heads, ratio, merge distance=16, ladder, skin, limit colors=16, outline, lit darker=51");
   for (const kind of ["trainer", "overworld"] as const) expect(readSettings(standard[kind], kind)).toEqual(standard[kind]);
 });

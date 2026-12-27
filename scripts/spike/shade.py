@@ -19,6 +19,7 @@ SKIN = {"trainer": (1, 0.78, 0.62), "overworld": (1, 0.74, 0.38)}  # shades of t
 HEAD = {"trainer": 0.36, "overworld": 0.6}  # rows that hold the largest heads, of all rows
 CLOTH = {"trainer": 0.73, "overworld": 0.70}  # how light each shade of hair or cloth is against the one above
 NO_SKIN = 0.75  # against the darkest step: anything darker is hair, a hat, a lens or a line
+PALE = 0.8  # strength of a color against the skin's, below which it is cloth
 SAME_SKIN = 40  # RGB distance from the skin color within which a cell is skin
 BLACK = 45  # no channel above this: the outline, which is no shade of anything
 INK = (16, 16, 24)
@@ -44,11 +45,17 @@ def same_material(a, b, hues=14, strengths=0.2):
     return (apart / hues) ** 2 + ((strength - second) / strengths) ** 2 <= 1
 
 
-def ladder(cells, kind, skin=None, face=None):
+def pale(color, skin):
+    """Whether this color is too weak in hue to be a shade of the skin, as beige cloth is."""
+    return hue_and_strength(color)[1] < PALE * hue_and_strength(skin)[1]
+
+
+def ladder(cells, kind, skin=None, face=None, beige=False):
     """Every color moved to a step of its material's ladder, keeping its hue.
 
     A material is the colors of one hue and strength. Its ladder starts at its lightest common shade.
     Colors found mostly where face is true are eyes and glasses, which are no shaded material.
+    With beige, a color much paler than the skin is cloth and stays off the skin's steps.
     """
     solid = cells[..., 3] > 0
     colors, index, counts = np.unique(cells[solid][:, :3], axis=0, return_inverse=True, return_counts=True)
@@ -61,7 +68,7 @@ def ladder(cells, kind, skin=None, face=None):
         if first is None:
             group = [i for i in left if same_material(colors[i], seed) and (i == left[0] or eyes[i] <= 0.6)]
         else:  # an orange shirt is lighter than the skin it resembles, and brown hair is darker
-            group = [i for i in left if same_material(colors[i], skin)
+            group = [i for i in left if same_material(colors[i], skin) and not (beige and pale(colors[i], skin))
                      and 0.85 * SKIN[kind][-1] < colors[i].mean() / skin.mean() < 1.1]
         if first is None and eyes[left[0]] > 0.6:
             left = left[1:]
@@ -168,13 +175,15 @@ def skin_colors(cells, face):
     return found
 
 
-def settle_skin(cells, kind, skin):
-    """Shades of the head that go with its skin but are on none of its steps, moved to the nearest."""
+def settle_skin(cells, kind, skin, beige=False):
+    """Shades of the head that go with its skin but are on none of its steps, moved to the nearest. beige is as in ladder."""
     steps, cells = np.array(SKIN[kind]), cells.copy()
     head = cells[:int(HEAD[kind] * len(cells))]
     face = np.linalg.norm(head[..., :3] - skin, axis=-1) < SAME_SKIN
     face[:int(0.55 * len(head))] = False
     for color in skin_colors(head, face) if face.any() else ():
+        if beige and pale(np.array(color, float), skin):
+            continue
         light = np.mean(color) / skin.mean()
         step = steps[np.abs(np.log(light / steps)).argmin()]
         if abs(light - step) > 0.03:
