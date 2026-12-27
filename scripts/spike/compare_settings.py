@@ -94,6 +94,8 @@ def read_marks(file):
 
 def compare(pictures, a, b, out, marks):
     """Writes the sheets and returns a (name, identical, lines) per picture, in the order they are on them."""
+    if any(said and Path(said).resolve() in ((out / "a").resolve(), (out / "b").resolve()) for said in (a, b)):
+        raise SystemExit("--a or --b is a folder this run writes to: give another --out")
     names = list(pictures)
     with tempfile.TemporaryDirectory() as raw, ThreadPoolExecutor(2) as pool:
         for name, file in pictures.items():
@@ -137,6 +139,12 @@ def self_test():
         pictures, _ = found([raws])
         Path(out).mkdir()
         Path(out, "sheet-9.png").touch()
+        for bad in (("", str(out / "a")), (str(out / "b"), "--no-whole")):
+            try:
+                compare(pictures, *bad, out, {})
+                raise AssertionError("would have written over the sprites it was given")
+            except SystemExit as stopped:
+                assert "another --out" in str(stopped), stopped
         rows = compare(pictures, "", "--no-whole", out, {("98_model_trainer_1-run", "a"): "eyes ok"})
         assert [(name, same) for name, same, _ in rows] == [("98_model_trainer_1-run", False), ("97_model_trainer_1-run", True)], rows
         assert not rows[1][2] and [file.name for file in out.glob("sheet-*.png")] == ["sheet-1.png"], rows

@@ -88,7 +88,7 @@ A folder named `hard/` beside a folder of raw pictures holds drawings that once 
 
 - `scripts/spike/compare_settings.py --raw DIR --a= --b=--no-together --out DIR` cleans every picture with two sets of `clean.py` switches and writes sheets with the raw picture, A and B, each with its face enlarged. The most changed come first and the identical ones last. `--a` and `--b` also take folders of sprites, so it can show main beside your branch.
 - `scripts/spike/lost_colors.py --before DIR --after DIR` lists, for each sprite, the colors that many pixels lost, what they are now and where on the figure, and counts the eye whites that turned duller. The sheet shows the same lines. Its list goes in the first message about a change.
-- `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites and `--jobs 3` to run three cleanups at once.
+- `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites, and `--jobs 3` to run three cleanups at once, which helps little unless other work keeps the computer busy.
 - `scripts/spike/lost_tint.py --before DIR --after DIR` lists the sprites where more than 40 pixels turn from a color into grey or black. For a color fix, the list goes in the approval message.
 - `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has, and `scripts/spike/marks.md` what is ok for eyes, glasses and mouths. With `--raw DIR` it names the pictures without a mark.
 

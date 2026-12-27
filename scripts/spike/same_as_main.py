@@ -10,7 +10,8 @@ Say "unchanged" only after this. No model calls.
       or hard/ folder under it, in the hard/ beside it, and the *-raw.png the dev server saved, each
       content once. Fetch first: --ref is what git has here. --out keeps the sprites in DIR/main/<preset> and DIR/branch/<preset>
       (lost_tint.py and lost_colors.py read them). --jobs runs that many of the 6 cleanups at once,
-      two for each preset. TIMING
+      two for each preset. 441 pictures took 8.5 minutes with 3 on a busy Mac. One cleanup already
+      uses every core, so 31 pictures took as long with 3 as with 1: about half a minute
   uv run same_as_main.py --self-test
 """
 import argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile

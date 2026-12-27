@@ -13,7 +13,7 @@ All keys are read on the server only.
 ## What bounds a free sprite
 
 - **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite doesn't give it back.
-- **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites.
+- **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites. Only the fake generator on a dev server reserves nothing, as it costs nothing.
 - **One running drawing per browser.** A second start gets the first one.
 - **The same photo is free.** The browser that sent it gets its saved sprite back.
 - **Five give-backs a day.** A failed drawing can still cost money, so an address gets its free sprite back five times in 24 hours. After that a failure uses it up.
