@@ -39,21 +39,24 @@ KIND = "trainer"
 MARKS = json.loads((Path(__file__).parent / "mannequin_all.json").read_text())
 CHOSEN = {"6.7": "already chosen, 3A"}
 CHILD_ROWS = 60
+NET = 6  # this many one-pixel holes touching at their corners are a net
 BUILDS = ("slim", "average", "broad", "child")
 LAST = "more than a person"  # the group at the end of the sheet
 ZOOM, COLUMNS, ROWS = 4, 4, 6
 
 
 def tidy(sprite):
-    """The largest connected piece, cropped, with one-pixel holes closed: a net would otherwise be all outline."""
+    """The largest connected piece, cropped, with nets closed, or they would be all outline."""
     labels, _ = ndimage.label(sprite[..., 3] > 0, np.ones((3, 3)))
     solid = labels == np.bincount(labels[labels > 0]).argmax()
     out = np.where(solid[..., None], sprite, 0)
-    holes, n = ndimage.label(~np.pad(solid, 1))
+    holes, n = ndimage.label(~solid)
+    single = np.isin(holes, np.flatnonzero(np.bincount(holes.ravel()) == 1))
+    nets, n = ndimage.label(single, np.ones((3, 3)))
     for i in range(1, n + 1):
-        hole = (holes == i)[1:-1, 1:-1]
-        if hole.sum() == 1:
-            out[hole] = out[ndimage.binary_dilation(hole) & solid][0]
+        net = nets == i
+        if net.sum() >= NET:
+            out[net] = out[ndimage.binary_dilation(net) & solid][0]
     rows, cols = np.where(solid)
     return out[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
 
@@ -146,16 +149,16 @@ def self_test():
     from selftest import BLACK, HAIR, SHIRT, SKIN, PERSON, draw as drawn
     person = drawn(PERSON).repeat(3, 0).repeat(3, 1)
     chin, tall, wide = 41, *person.shape[:2]
-    # A net with pinholes in a raised hand, and a spark that floats free above everything.
+    # A net in a raised hand, and a spark that floats free above everything.
     held = np.pad(person, ((6, 0), (0, 12), (0, 0)))
     held[2:62, wide - 3:wide + 9] = SHIRT
-    held[4:12:2, wide + 1:wide + 7:2] = 0
+    held[4:12:2, wide + 1:wide + 7:2] = held[5:12:2, wide + 2:wide + 7:2] = 0
     held[0, 0] = BLACK
     clean = tidy(held)
     assert clean.shape == (tall + 4, wide + 9, 4), clean.shape
-    assert (clean[:12, wide + 1:wide + 7, 3] > 0).all(), "a pinhole is still open"
+    assert (clean[:12, wide + 1:wide + 7, 3] > 0).all(), "the net is still open"
     ring = np.full((9, 9, 4), 255, np.uint8)
-    ring[4, 4:6] = 0
+    ring[4, 4] = ring[5, 5] = 0
     assert (tidy(ring) == ring).all(), "closed a gap that is part of the shape"
 
     pick = {"erase": [], "lines": [jaw(26, chin)]}
