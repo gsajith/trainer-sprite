@@ -6,7 +6,7 @@ import { Client } from "@neondatabase/serverless";
 try {
   const client = new Client(process.env.DATABASE_URL);
   await client.connect();
-  await client.query(readFileSync("db/match.sql", "utf8"));
+  for (const file of ["db/match.sql", "db/auth.sql", "db/credits.sql"]) await client.query(readFileSync(file, "utf8"));
   await client.end();
   console.log("Database is up to date.");
 } catch (error) {

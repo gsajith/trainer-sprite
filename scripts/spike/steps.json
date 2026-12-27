@@ -1,6 +1,6 @@
 {
   "standard": {
-    "trainer": { "size": "bent", "background": true, "shades": true, "resize": true, "fewest": 76, "most": 80, "whole": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "beige": true, "limit": true, "colors": 16, "early": true, "greys": true, "outline": true },
+    "trainer": { "size": "bent", "background": true, "shades": true, "resize": true, "fewest": 76, "most": 80, "whole": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "beige": true, "limit": true, "colors": 16, "early": true, "together": true, "greys": true, "outline": true },
     "overworld": { "size": "grid", "background": true, "shades": true, "mirror": true, "resize": true, "fewest": 26, "most": 32, "heads": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true, "lit": true, "darker": 51 }
   },
   "steps": [
@@ -35,6 +35,7 @@
     { "name": "limit", "label": "Limit the colors", "about": "Drops the closest colors until this many are left, on the console's color steps.", "presets": ["full"],
       "numbers": [{ "name": "colors", "label": "Colors", "trainer": [2, 15, 64], "overworld": [2, 15, 64] }] },
     { "name": "early", "label": "Limit the colors first", "about": "Runs the limit before the merge, the ladder and the skin shades, on the colors of the figure as it was drawn. It always keeps the face's skin color, and runs once more at the end to keep the count.", "kinds": ["trainer"], "needs": ["limit"], "presets": [] },
+    { "name": "together", "label": "Choose the colors together", "about": "Keeps the colors that as a set leave the figure closest to its own, so red sandals or light denim don't go to the color of something else. Without it the two closest colors become one, again and again.", "kinds": ["trainer"], "needs": ["limit"], "presets": [] },
     { "name": "greys", "label": "Keep greys grey", "about": "Near-grey colors go to a grey of the console's color steps, so a black suit turns neither navy nor brown.", "kinds": ["trainer"], "needs": ["limit"], "presets": [] },
     { "name": "outline", "label": "Black outline", "about": "Paints every pixel on the outer edge black.", "presets": ["full"] },
     { "name": "lit", "label": "Take black off the lit edges", "about": "Edge pixels facing left or up get a darker shade of the color beside them, on overworld only those facing up. It uses a shade the sprite has, or makes one this much darker. Made shades count toward the color limit. The references are mixed: black on 40% of left, 39% of top, 64% of right and 71% of bottom edges.", "presets": ["full"],

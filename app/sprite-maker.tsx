@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PACK } from "@/lib/pack";
 import { NOT_A_PHOTO, shrink } from "@/lib/shrink";
-import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
+import { FREE_SPRITES, MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
+import { BuyPack, SignInLink } from "./account";
 import { PhotoPicker } from "./photo-picker";
 import styles from "./sprite-maker.module.css";
 
@@ -15,7 +19,9 @@ const MESSAGES: Record<SpriteError, string> = {
   unavailable: "Sprites aren't available yet.",
   "too-large": "That photo is too large to send. Choose a smaller one.",
   "not-a-photo": NOT_A_PHOTO,
-  "too-many": "That's the limit for today. Try again tomorrow.",
+  "free-used": "You've already used your free sprite.",
+  "too-many": "Our server is overloaded right now. Please try again later or buy credits to use the premium server.",
+  "too-many-failed": "Too many of your drawings failed today, please try again tomorrow.",
 };
 
 type State =
@@ -23,18 +29,23 @@ type State =
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun }
-  | { step: "done"; sprite: string; scaled: string; chosen: boolean; saved: boolean }
-  | { step: "error"; message: string };
+  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
+  | { step: "error"; message: string; outOfSprites?: boolean };
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
 
-const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error] });
+const failed = (error: SpriteError): State => ({ step: "error", message: MESSAGES[error], outOfSprites: error === "free-used" || error === "too-many" });
 
-/** Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ last }: { last?: SpriteRun }) {
+/**
+ * Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. `credits` is null for
+ * a guest, `usesCredit` says whether the next drawing uses one, and `forSale` whether more can be bought.
+ */
+export function SpriteMaker({ last, credits, usesCredit, forSale }: { last?: SpriteRun; credits: number | null; usesCredit: boolean; forSale: boolean }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
+  const router = useRouter();
   const status = useRef<HTMLDivElement>(null);
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
@@ -44,10 +55,10 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   useEffect(() => {
     const sent = sessionStorage.getItem(SENT);
     sessionStorage.removeItem(SENT);
-    if (!sent || sent === last?.run || last?.state === "running") return;
+    if (!sent || sent === loaded?.run || loaded?.state === "running") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-    setState({ step: "drawing", run: sent, chosen: true, before: last?.state === "done" ? last : undefined });
-  }, [last]);
+    setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
+  }, [loaded]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
@@ -59,8 +70,10 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       timer = setTimeout(async () => {
         const next = await look(run, ++looks);
         if (gone) return;
-        if (next) setState(shown(before && !("run" in next) ? before : next, chosen));
-        else again();
+        if (!next) return again();
+        setState(shown(before && !("run" in next) ? before : next, chosen));
+        // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
+        router.refresh();
       }, 2000);
     };
     again();
@@ -68,11 +81,12 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen, before]);
+  }, [run, chosen, before, router]);
 
   async function make(file: File, again = false) {
     setState({ step: "drawing", chosen: true });
-    setState(await ask(file, again));
+    setState(await ask(file, again, usesCredit));
+    router.refresh(); // the start can have used a credit
   }
 
   return (
@@ -88,11 +102,12 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
         Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
       </p>
       <button type="button" className={styles.primary} disabled={!photo || drawing || (state.step === "done" && state.chosen)} onClick={() => photo && make(photo)}>
-        {drawing ? "Drawing" : "Make my sprite"}
+        {drawing ? "Drawing" : usesCredit ? "Make my sprite, 1 credit" : "Make my sprite"}
       </button>
       <p role="alert" className={styles.error}>
         {state.step === "error" ? state.message : null}
       </p>
+      {state.step === "error" && state.outOfSprites && !credits && forSale ? <MoreSprites guest={credits === null} /> : null}
       <div ref={status} tabIndex={-1} aria-live="polite" aria-busy={drawing}>
         {drawing ? <p>{state.chosen ? "This takes about half a minute." : "The sprite you started earlier is still being drawn, so that one comes first."}</p> : null}
         {state.step === "done" ? (
@@ -106,7 +121,8 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
             <a href={state.scaled} download="trainer-sprite-large.png">
               Download large copy, 1024 x 1024
             </a>
-            {photo && state.chosen ? (
+            <Link href={`/sprite/${state.run}`}>Open this sprite&apos;s page</Link>
+            {(FREE_SPRITES > 1 || credits) && photo && state.chosen ? (
               <button
                 type="button"
                 className={styles.secondary}
@@ -115,7 +131,7 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
                   make(photo, true);
                 }}
               >
-                Draw again
+                {usesCredit ? "Draw again for 1 credit" : "Draw again"}
               </button>
             ) : null}
           </section>
@@ -125,20 +141,31 @@ export function SpriteMaker({ last }: { last?: SpriteRun }) {
   );
 }
 
+/** The price, before anybody has to sign in. Paying and signing in both lead back to this page. */
+export function MoreSprites({ guest }: { guest: boolean }) {
+  if (!guest) return <p><BuyPack /></p>; // names the price itself
+  return (
+    <p>
+      {PACK.credits} more sprites cost {PACK.price}. <SignInLink label="Sign in to buy" />
+    </p>
+  );
+}
+
 function shown(reply: SpriteReply, chosen = true, saved = false): State {
   if ("error" in reply) return failed(reply.error);
   if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
-  return { step: "done", sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
+  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-async function ask(file: File, again: boolean): Promise<State> {
+/** `mayPay` says that the button named the credit. Without it the server uses none, even if the free sprite has gone since the page loaded. */
+async function ask(file: File, again: boolean, mayPay: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }), ...(mayPay && { "x-credit": "1" }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if ("error" in reply || reply.run === run) return shown(reply);

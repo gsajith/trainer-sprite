@@ -17,9 +17,13 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the address's free sprite and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
 
-Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. "Draw again" makes a new one, which counts like any other. A failed run stays for a day. There is no daily job yet, so old rows go when somebody next opens the page or starts a drawing.
+Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
+
+A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`), and all free sprites together cost at most `DAILY_BUDGET_USD` per UTC day. `docs/spend-paths.md` lists every way a request can cost money and what bounds it. On the dev server each browser counts as an address of its own, so a private window can try again.
+
+A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
 `api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
 
@@ -68,11 +72,11 @@ SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
 
 The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. Pictures cost at most $2.00 a day. To change that for one day, write the dollars to `generated/calls/2026-01-31/limit.json`, with that day's date. It takes up to 10. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
 
-A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. `scripts/spike/ways.json` lists this and three older ways that start from the matched mannequin, and the page has a switch for them. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
+A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. The person cut out of the photo and the mannequin are both on a key color, magenta, or green for pink or purple clothes. `scripts/spike/key_tint.py` takes that color out by its tint before the cleanup, here and on `/cleanup`. `scripts/spike/ways.json` lists this way, K, and four older ones on white, and the page has a switch for them. Some tries fail, with a third or tangled leg, a missing hand or missing feet: 4 of 12 in a test with three photos, and 3 of the 6 with a hard pose, a kick or a crouch. Draw those again: it is free. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
 
 ### Tuning the cleanup, on the dev server only
 
-With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light, Full and Standard presets are the modes of `scripts/spike/clean.py`. Standard is the cleanup new sprites get on the Match tab, with at most 16 colors. For a trainer it reads the blocks along grid lines that bend to the drawing, takes no rows or columns out of the face when a figure drawn in up to 1.1 times the rows has to get smaller, and limits the colors, chosen on the figure as it was drawn, before it sets the shades. Greys stay grey, and beige cloth gets no skin shade. A figure keeps the height the model drew when that is 76 to 80 rows for a trainer or 26 to 32 for overworld, and else goes to the nearest of those. A trainer's outline is black all around, where the reference trainers are 39 to 68% black. Light and Full show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
+With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the Light, Full and Standard presets are the modes of `scripts/spike/clean.py`. Standard is the cleanup new sprites get on the Match tab, with at most 16 colors. For a trainer it reads the blocks along grid lines that bend to the drawing, takes no rows or columns out of the face when a figure drawn in up to 1.1 times the rows has to get smaller, and limits the colors, chosen on the figure as it was drawn, before it sets the shades. The colors that stay are the ones that as a set leave the figure closest to its own colors. Greys stay grey, and beige cloth gets no skin shade. A figure keeps the height the model drew when that is 76 to 80 rows for a trainer or 26 to 32 for overworld, and else goes to the nearest of those. A trainer's outline is black all around, where the reference trainers are 39 to 68% black. Light and Full show beside the raw picture and the chosen mix. "Save as favourite" keeps one mix per sprite type in the folder's `cleanup-favourite-*.json`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
 
 ### Checking a cleanup change
 
@@ -93,6 +97,38 @@ uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" 
 ```
 
 It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
+
+## Sign-in
+
+A guest signs in with a link sent to their email or with Google, and becomes a member. Only credits need it, and it gives no extra free sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+
+The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
+
+```sh
+RESEND_API_KEY= npm run dev
+```
+
+Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
+
+## Credits
+
+A member buys a pack of credits from the header and sees the balance there. A drawing uses one when there is no free sprite for it, and the button says so before it is pressed. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
+
+A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
+
+The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address, their id here and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
+
+To change the price, make a new price in Stripe, set `STRIPE_PRICE_ID` to it and change the button's price in `lib/pack.ts`. The credits in a pack are in that file too. A checkout that is already open keeps the number it started with.
+
+To buy a pack locally, let the [Stripe command line](https://docs.stripe.com/stripe-cli) pass the webhooks on. It needs the sandbox's key, and prints the signing secret to start the server with:
+
+```sh
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,charge.refunded,charge.dispute.closed --forward-to "$(cat .dev-url)/api/stripe/webhook"
+```
+
+Then pay with the card 4242 4242 4242 4242, any later date and any code.
+
+To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -118,7 +154,7 @@ GitHub runs all four on every pull request that isn't a draft, then starts the b
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which creates any missing table in `db/match.sql`.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
 
 ## Environment variables
 
@@ -126,20 +162,30 @@ The site needs the first three for the Match tab and all of the first five for t
 
 | Name | Used by |
 | --- | --- |
-| `DATABASE_URL` | The home page, the Match tab, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
+| `DATABASE_URL` | The home page, the Match tab, sign-in, credits, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`. At least 32 random characters. A new value makes the site forget which photos it has drawn, and nothing else. |
+| `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
+| `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
+| `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. With that key it also needs `EMAIL_FROM`. |
+| `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
+| `RESEND_API_KEY` | Sends the sign-in emails. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this and the next two. |
+| `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
+| `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
 | `SUPPORT_EMAIL` | `app/api/support-mail`: the public support address. Only mail to it is forwarded. |
 | `SUPPORT_FORWARD_TO` | `app/api/support-mail`: where support mail goes. Private, so mark it sensitive in Vercel. Never the support address itself, which would loop. |
-| `EMAIL_FROM` | `app/api/support-mail`: the sender of forwarded mail, on a domain verified in Resend. |
+| `EMAIL_FROM` | The sender of the sign-in emails and of forwarded support mail, on a domain verified in Resend. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |

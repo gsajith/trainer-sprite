@@ -6,5 +6,6 @@
     "api/draw.py": { "maxDuration": 200, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" },
     "api/finish.py": { "maxDuration": 60, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" }
   },
+  "crons": [{ "path": "/api/cron/expired-sprites", "schedule": "0 4 * * *" }],
   "git": { "deploymentEnabled": { "main": true, "**": false } }
 }

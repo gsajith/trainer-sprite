@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: process.env.PHONE_HOST ? [process.env.PHONE_HOST] : undefined,
   devIndicators: process.env.PHONE_HOST ? false : undefined, // its badge covers the screens on a phone
   experimental: { agentUpgrade: false },
+  // No page may be framed, so nobody can lay this site under their own and take its clicks.
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+      ],
+    },
+  ],
 };
 
 export default nextConfig;

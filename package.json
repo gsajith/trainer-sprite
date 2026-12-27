@@ -27,12 +27,14 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
+    "better-auth": "1.7.32",
     "next": "16.5.3",
     "postal-mime": "2.7.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "resend": "6.51.2",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "stripe": "23.4.0"
   },
   "engines": {
     "node": "24.x"
