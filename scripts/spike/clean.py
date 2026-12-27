@@ -28,6 +28,7 @@ from PIL import Image
 from scipy import ndimage
 
 from face import CARRIED, find_chin, look, repair
+from folders import outside_repo, refuses_repo
 from shade import SKIN as SKIN_STEPS, face_skin, ladder, outline, same_material, settle_skin
 from snap import DARK, Eyes, face_weight, fit, reduce, resize, snap, snap_freely
 
@@ -510,6 +511,7 @@ def near(px, color, by=40):
 
 
 def self_test():
+    refuses_repo(p, "--out")
     rng = np.random.default_rng(1)
 
     def raw(figure, background):
@@ -566,7 +568,7 @@ def self_test():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--raw", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","), help="only these, comma separated")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()

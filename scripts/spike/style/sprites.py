@@ -4,7 +4,7 @@ A sprite is an RGBA array cropped to its figure, so row 0 is the top of the hair
 "row.column" of the sprite's cell on its sheet. The chin is the last row of the face, as
 ../chin.md defines it.
 """
-import json
+import json, sys
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +12,7 @@ from PIL import Image
 from scipy import ndimage
 
 HERE = Path(__file__).parent
+sys.path.append(str(HERE.parent))  # for folders.py, which the scripts here import after this file
 MARKS = json.loads((HERE / "marks.json").read_text())
 CELL = {"trainer": (86, 128), "overworld": (32, 32)}
 

@@ -21,7 +21,7 @@ None of these models can return 80x80, the trainer sprite's size, or 32x32, the 
 
 ## The SDXL LoRA
 
-[sWizad/pokemon-trainer-sprite-pixelart](https://huggingface.co/sWizad/pokemon-trainer-sprite-pixelart) takes text only, so a vision model has to describe the photo first. The card says to generate at 768x768 and downsize 8 times to 96x96.
+A third-party SDXL LoRA trained for trainer sprites, listed on two model sites, takes text only, so a vision model has to describe the photo first. The card says to generate at 768x768 and downsize 8 times to 96x96.
 
 - **The license is contradictory.** The [license the model card links](https://multimodal.art/civitai-licenses?allowNoCredit=True&allowCommercialUse=Image&allowDerivatives=True&allowDifferentLicense=True) allows selling images it makes, and forbids running it "on services that generate images for money". That describes this site. The author's [CivitAI listing](https://civitai.com/models/159333) for the same model currently allows renting and selling. Do not build on it until the author settles this in writing.
 - **It was trained on the games' own sprites.** The card says so, and says it recognizes some trainers by name. That sits badly with our rule that sprites are our own art.
