@@ -5,15 +5,20 @@
 
   uv run count_marks.py --marks FILE.csv
       prints, for each cleanup and feature, how many pictures are marked ok
+  uv run count_marks.py --marks FILE.csv --raw DIR [--raw DIR]
+      the same, and names the raw pictures in DIR and in the hard/ beside it, not in folders below them, that a
+      cleanup has no row for
   uv run count_marks.py --self-test
 
-FILE has a row per picture and cleanup, with the columns picture and cleanup, then one per feature,
+What is ok for eyes, glasses and mouths is written in marks.md. FILE has a row per picture and cleanup, with the columns picture and cleanup, then one per feature,
 such as eyes or mouth. A mark is ok or no, and empty where the picture doesn't have the feature. An
 optional column "tuned" says yes for a picture the steps were tuned on: the count without those
 follows in brackets.
 """
-import argparse, csv, io
+import argparse, csv, io, tempfile
 from pathlib import Path
+
+from folders import with_hard
 
 NOT_FEATURES = ("picture", "cleanup", "tuned")
 
@@ -47,6 +52,17 @@ def count(file):
             for cleanup, by in totals.items()]
 
 
+def unmarked(file, folders):
+    """A line per cleanup and raw picture without a row, from an open CSV. A picture goes by its file name, without .png."""
+    seen = {}
+    for row in csv.DictReader(file):
+        seen.setdefault(row["cleanup"], set()).add(row["picture"].removesuffix(".png"))
+    pictures = sorted({raw.stem for folder in with_hard(folders) for raw in folder.glob("*.png")})
+    if not pictures:
+        raise SystemExit("no raw pictures under --raw")
+    return [f"{cleanup}: no marks for {picture}" for cleanup, marked in seen.items() for picture in pictures if picture not in marked]
+
+
 def self_test():
     text = "picture,cleanup,tuned,eyes,mouth\na,old,yes,ok,no\nb,old,no,NO,\nc,old,,ok,ok\na,new,yes,ok,ok\n"
     assert count(io.StringIO(text)) == ["old: eyes 2/3 (1/2 not tuned on), mouth 1/2 (1/1 not tuned on)",
@@ -59,12 +75,20 @@ def self_test():
             raise AssertionError(f"counted {bad!r}")
         except SystemExit:
             pass
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("raw/a", "raw/b", "hard/c"):
+            Path(tmp, name).parent.mkdir(exist_ok=True)
+            Path(tmp, f"{name}.png").touch()
+        found = unmarked(io.StringIO("picture,cleanup,eyes\na,old,ok\nb.png,old,\na,new,ok\nb,new,ok\nc,new,ok\n"), [Path(tmp, "raw")])
+        assert found == ["old: no marks for c"], found
+        assert len(with_hard([Path(tmp, "raw"), Path(tmp, "raw/../hard")])) == 2, "a folder twice"
     print("ok")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--marks", type=Path)
+    p.add_argument("--raw", type=Path, action="append")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
@@ -74,3 +98,6 @@ if __name__ == "__main__":
     else:
         with args.marks.open(newline="") as file:
             print(*count(file), sep="\n")
+            if args.raw:
+                file.seek(0)
+                print(*unmarked(file, args.raw), sep="\n")

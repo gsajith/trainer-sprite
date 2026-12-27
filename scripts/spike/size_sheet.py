@@ -9,6 +9,7 @@
       a column for each --beside of its type, then the drawn grid, for trainers its bent lines, and nearest pixel
   uv run size_sheet.py --self-test
 
+The pictures in the hard/ beside a --raw folder are on the sheet too, unless a --beside folder lacks them.
 --beside shows the sprites an earlier clean.py made of the same pictures, from its --out folder. Size and
 colors are under each sprite, with the rows the model drew and how far the sprite is from them,
 the rules it misses and the steps that did not run without the grid.
@@ -21,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from clean import CANVASES, STEPS, clean, crop, drifting, overworld_figure, preset, right_height, trainer_figure, usable
-from folders import outside_repo, refuses_repo
+from folders import outside_repo, refuses_repo, with_hard
 from one_cleanup import make, rules
 from pictures import named
 from sheets import GAP, GREY
@@ -108,6 +109,17 @@ def part(kind, paths, results):
     return im
 
 
+def in_all(paths, beside):
+    """The pictures that every --beside folder of their type has a sprite of, after naming the others. An older run may not have those in hard/."""
+    kept = []
+    for path in paths:
+        if without := [str(folder) for kind, _, folder in beside if kind == kind_of(path) and not (folder / path.name).exists()]:
+            print(f"left out, {path.name} is not in {', '.join(without)}")
+        else:
+            kept.append(path)
+    return kept
+
+
 def sheet(paths, beside, out):
     out.mkdir(parents=True, exist_ok=True)
     paths = sorted(paths, key=lambda path: (kind_of(path) == "overworld", path.stem))
@@ -156,6 +168,9 @@ def self_test():
             stem, checks[file.stem] = clean(file, kind, old, preset("full", kind))
             checks[file.stem]["right_height"] = False  # as if the limits were others then
         (old / "checks.json").write_text(json.dumps(checks))
+        newer = raws / "02_model_overworld_1.png"
+        old_full = beside(f"overworld:old full={old}")
+        assert in_all([*sorted(raws.glob("*.png")), newer], [old_full]) == sorted(raws.glob("*.png")), "a picture the old run lacks"
         rows = sheet(sorted(raws.glob("*.png")), [beside(f"overworld:old full={old}")], Path(tmp, "out"))
         assert [(row["cleanup"], row["rows"]) for row in rows if "overworld" in row["picture"]] == [
             ("old full", 31), ("drawn grid, standard", 32), ("nearest pixel", 32)], rows
@@ -178,7 +193,7 @@ if __name__ == "__main__":
     elif not (args.raw and args.out):
         p.error("--raw and --out are required")
     else:
-        files = [file for folder in args.raw for file in folder.glob("*.png")]
+        files = in_all([file for folder in with_hard(args.raw) for file in folder.glob("*.png")], args.beside)
         if not files:
-            p.error("no pictures in --raw")
+            p.error("no pictures to show in --raw")
         sheet(files, args.beside, args.out)
