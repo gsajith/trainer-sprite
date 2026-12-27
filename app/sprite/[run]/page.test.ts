@@ -12,6 +12,7 @@ import SpritePage, { metadata } from "./page";
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
+  headers: async () => new Headers(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
@@ -74,7 +75,7 @@ test("without a finished sprite there is no page", async () => {
 
 test("the browser that made it can delete it, and only the id and what counts stay", async () => {
   const run = await drawn();
-  expect(await page(run)).toContain("Delete this sprite");
+  expect(await page(run)).toContain(">Delete</button>");
   await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT");
   expect(await rows()).toEqual([{ ...EMPTIED, id: run }]);
   await expect(page(run)).rejects.toThrow(NOT_FOUND);
@@ -87,7 +88,7 @@ test("another browser sees the sprite but can't delete it", async () => {
     else jar.delete(VISITOR_COOKIE);
     const html = await page(run);
     expect(html).toContain(btoa("small"));
-    expect(html).not.toContain("Delete this sprite");
+    expect(html).not.toContain(">Delete</button>");
     await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT"); // back to the page, which still shows it
   }
   expect(await rows()).toMatchObject([{ id: run, sprite: expect.any(Uint8Array) }]);

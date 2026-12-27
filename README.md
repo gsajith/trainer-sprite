@@ -45,6 +45,18 @@ vercel env run -e development -- uv run --managed-python --python 3.12 scripts/l
 
 That loads the example sheet and the grey mannequins, from the folder the next section describes. It prints the database host, and any host but the dev one needs `--yes`.
 
+## Screens
+
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+
+It exists on a dev server only, and only with `PAIRS_FOLDER` set. That folder lies outside this repo, because whose photos may be public isn't decided yet. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the row on the home page has only the visitor's place, as in production.
+
+```sh
+PAIRS_FOLDER="<pairs folder>" npm run dev
+```
+
+To open it on a phone, share the server on a private network and put this computer's name there in `PHONE_HOST`.
+
 ## Match tab
 
 `/match` takes a photo and shows the three closest reference trainers. It is private: no page links to it, and it asks for an access code. Its settings come from the Vercel project, so start the server with them:
@@ -184,6 +196,8 @@ The site needs the first three for the Match tab and all of the first five for t
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
+| `PAIRS_FOLDER` | The people in the row and the `/screens` page, on the dev server only (see Screens). |
+| `PHONE_HOST` | With `PAIRS_FOLDER`: this computer's name on a private network, to open the dev server from a phone. Goes in `.env.local` or the command only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |

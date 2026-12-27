@@ -11,7 +11,7 @@ import { type Choice, type Expected, type Generated, LOCAL, type Mode, type Mode
 /** Undefined means the test flow doesn't exist. Production has neither the variable nor this branch. */
 export const spriteFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPRITE_FOLDER || undefined);
 
-const HERE = /^(([\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+export const HERE = /^(([\w-]+\.)*localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 /**
  * Whether what only the local dev server has exists for this request. Another site can point its own name at
