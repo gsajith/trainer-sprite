@@ -15,6 +15,7 @@ lands beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line prin
 or the error and what it cost.
 
 Each day has a call log of its own in generated/calls/, so generate.py's spend limit counts per day.
+To raise or lower the limit for one day, write the dollars in that day's folder: generated/calls/2026-01-31/limit.json.
 To stop it from outside, put a file named HOLD in generated/. One run at a time.
 """
 import argparse, base64, fcntl, io, json, re, shutil, sys, tempfile, time
@@ -110,6 +111,8 @@ def make(a):
         except BlockingIOError:
             return {"error": "Another sprite is being made. Wait for it to finish.", "cost": 0}
         g.args = argparse.Namespace(out=day)
+        if (day / "limit.json").exists():
+            g.STOP_USD = float((day / "limit.json").read_text())
         g.calls[:] = g.read_log("calls.jsonl")
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
@@ -223,8 +226,17 @@ def self_test():
         # Nothing is sent past the day's limit, with a HOLD file, or while another run is going.
         sent.clear()
         limit, g.STOP_USD = g.STOP_USD, g.spent() + 0.01
-        assert "limit" in make(a)["error"]
+        assert "limit" in make(a)["error"] and not sent
         g.STOP_USD = limit
+        # That day's own limit counts instead, until the file is gone.
+        write(day / "limit.json", g.spent() + 0.01)
+        assert "limit" in make(a)["error"] and not sent
+        write(day / "limit.json", g.spent() + 1)
+        gateway(fake(buf.getvalue()))
+        assert "id" in make(a) and len(sent) == 1
+        (day / "limit.json").unlink()
+        g.STOP_USD = limit
+        sent.clear()
         (folder / "generated/HOLD").touch()
         assert "HOLD" in make(a)["error"]
         (folder / "generated/HOLD").unlink()

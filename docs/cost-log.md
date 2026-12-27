@@ -168,6 +168,18 @@ The first two pictures made through the page, with the locked model, prompt and 
 
 The trainer cost includes the photo's trait list, $0.0005, which is paid once per photo.
 
+## 2026-12-27: the hosted trainer model beside the local one
+
+The same 14 photos, each with its matched mannequin, one try each. The local model runs on a PC's graphics card in the same house, looks at the person cut out of the photo (strength 0.8) and starts from the mannequin.
+
+| Model | Cost per picture | Seconds per picture |
+| --- | --- | --- |
+| `openai/gpt-image-2.6-sunburst` | $0.0739 to $0.0768, mean $0.0748 | 13 to 19, mean 16.7 |
+| local, one picture at a time | $0 | 54, of which about 35 load the model |
+| local, 14 in one batch | $0 | 10.5: 35 to load once, 12.6 for the first, 7.2 for each after |
+
+The hosted cost includes the photo's trait list. The local cost leaves out electricity. Judged by eye, all 14 hosted sprites could be used. Of the local ones, 4 came close to the photo, 8 could be recognised but had a clear fault, and 2 were broken.
+
 ## 2026-12-27: reading a photo's traits for the prompt
 
 One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about framing, clothes, hair and light. It is meant to replace the trait list from `google/gemini-3.1-flash-lite`. Fourteen photos with the longest side at 1152 pixels, one run each. The whole test cost $0.004.

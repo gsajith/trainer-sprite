@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import {
   type AnyModel,
   DEFAULT_MODEL,
+  DEFAULT_WAY,
   type Generated,
   type GenerateReply,
   LOCAL,
@@ -14,11 +15,14 @@ import {
   nameOf,
   OVERWORLD_MANNEQUIN,
   type TestFlow,
+  type Way,
+  WAYS,
 } from "@/lib/generate-api";
 import styles from "./match.module.css";
 
 const dollars = (amount: number) => `$${amount.toFixed(amount ? 3 : 2)}`;
 const modes = Object.entries(MODES) as [Mode, string][];
+const ways = Object.entries(WAYS) as [Way, (typeof WAYS)[Way]][];
 const models = Object.entries(MODELS) as [Model, string][];
 
 /** What one model has to show for the last click. */
@@ -36,6 +40,7 @@ const RETRY = { seconds: 60, most: 10 };
 export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin: string; start: TestFlow }) {
   const [mode, setMode] = useState<Mode>("trainer");
   const [model, setModel] = useState<Model>(DEFAULT_MODEL.trainer);
+  const [way, setWay] = useState<Way>(DEFAULT_WAY);
   const [now, setNow] = useState(start);
   // A trainer has two, the hosted model's and the local model's. They start again with each click.
   const [sides, setSides] = useState<Side[]>([]);
@@ -47,9 +52,9 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
 
   const show = (side: Side) => setSides((all) => all.map((old) => (old.model === side.model ? side : old)));
 
-  async function draw(by: AnyModel, force: boolean, tries = 0) {
+  async function draw(by: AnyModel, force: boolean, tries = 0, chosen = way) {
     show({ model: by, state: "drawing" });
-    const asked = new URLSearchParams({ mode, model: by, mannequin, ...(force && { force: "1" }) });
+    const asked = new URLSearchParams({ mode, model: by, mannequin, way: chosen, ...(force && { force: "1" }) });
     try {
       const response = await fetch(`/api/generate?${asked}`, { method: "POST", body: photo });
       const reply = (await response.json()) as GenerateReply;
@@ -133,6 +138,25 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
             {sides.map((side) => (
               <section key={side.model} className={styles.result} aria-label={nameOf(side.model)}>
                 <h3>{nameOf(side.model)}</h3>
+                {side.model === LOCAL ? (
+                  <fieldset className={styles.choices} disabled={busy}>
+                    <legend>What the photo adapter sees, and its strength</legend>
+                    {ways.map(([name, { sees, adapter_strength }]) => (
+                      <label key={name}>
+                        <input
+                          type="radio"
+                          name="way"
+                          checked={way === name}
+                          onChange={() => {
+                            setWay(name);
+                            draw(LOCAL, false, 0, name);
+                          }}
+                        />
+                        {name}: {sees}, {adapter_strength}
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : null}
                 {side.state === "done" ? (
                   <Pair {...side} />
                 ) : side.state === "busy" ? (
@@ -159,7 +183,7 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
               <li key={result.id}>
                 <BeforeAfter result={result} />
                 <p>
-                  {MODES[result.mode]}, {nameOf(result.model)}, mannequin {result.mannequin}, {dollars(result.cost)}, {when(result.time)}.{" "}
+                  {MODES[result.mode]}, {nameOf(result.model)}, mannequin {result.mannequin}{wayOf(result)}, {dollars(result.cost)}, {when(result.time)}.{" "}
                   <CleanupLink id={result.id} />
                 </p>
               </li>
@@ -207,7 +231,7 @@ function Pair({ result, cached }: { result: Generated; cached: boolean }) {
           {result.billed ? "" : "At most "}
           {dollars(result.cost)}, {result.seconds.toFixed(1)} seconds
         </strong>
-        {cached ? ", cached" : ""}, mannequin {result.mannequin}, {when(result.time)}. <CleanupLink id={result.id} />
+        {cached ? ", cached" : ""}, mannequin {result.mannequin}{wayOf(result)}, {when(result.time)}. <CleanupLink id={result.id} />
       </p>
       {result.problem && result.sprite ? <p className={styles.error}>{result.problem}</p> : null}
       <BeforeAfter result={result} />
@@ -241,6 +265,7 @@ const CleanupLink = ({ id }: { id: string }) => (
   </a>
 );
 
+const wayOf = ({ way }: Generated) => (way ? `, way ${way}` : "");
 const when = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Result({ result, cached }: { result: Generated; cached: boolean }) {

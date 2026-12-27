@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
-import { type AnyModel, type GenerateReply, LOCAL, MODELS, MODES, type Mode, OVERWORLD_MANNEQUIN } from "@/lib/generate-api";
+import { type AnyModel, type Choice, DEFAULT_WAY, type GenerateReply, LOCAL, MODELS, MODES, type Mode, OVERWORLD_MANNEQUIN, type Way, WAYS } from "@/lib/generate-api";
 import { cached, generate, fromElsewhere, mannequinPicture, money, onThisComputer } from "@/lib/generator";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
 import { pictureFormat, readUpTo } from "@/lib/upload";
@@ -20,9 +20,11 @@ export async function POST(request: Request) {
   const mode = asked.get("mode") ?? "";
   const model = asked.get("model") ?? "";
   if (!Object.hasOwn(MODES, mode) || !(Object.hasOwn(MODELS, model) || (model === LOCAL && mode === "trainer"))) return refuse(400, "No such mode or model.");
+  const way = asked.get("way") ?? DEFAULT_WAY;
+  if (!Object.hasOwn(WAYS, way)) return refuse(400, "No such way.");
   const mannequin = mode === "overworld" ? OVERWORLD_MANNEQUIN : (asked.get("mannequin") ?? "");
   if ((mode === "trainer" && mannequin.startsWith("overworld")) || !(await mannequinPicture(mannequin))) return refuse(400, "That mannequin isn't in the sprite folder.");
-  const choice = { mode: mode as Mode, model: model as AnyModel, mannequin };
+  const choice: Choice = { mode: mode as Mode, model: model as AnyModel, mannequin, ...(model === LOCAL && { way: way as Way }) };
 
   const photo = await readUpTo(request, MAX_UPLOAD_BYTES);
   if (!photo || pictureFormat(photo) !== "jpeg") return refuse(415, "That photo can't be used.");

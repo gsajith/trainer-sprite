@@ -30,7 +30,7 @@ if (local && at("mannequin") === "2.2") {
   const id = "20261227-" + String(process.hrtime.bigint()).padStart(20, "0");
   writeFileSync(home + "/" + id + "-raw.png", "raw");
   writeFileSync(home + "/" + id + "-sprite.png", "sprite");
-  const result = { id, mode: local ? "trainer" : at("type"), model: local ? "local" : at("model"), mannequin: at("mannequin"), cost: local ? 0 : 0.0742, billed: true, seconds: 17, time: "2026-12-27T04:10:00-05:00", problem: null };
+  const result = { id, mode: local ? "trainer" : at("type"), model: local ? "local" : at("model"), way: local ? at("way") : undefined, mannequin: at("mannequin"), cost: local ? 0 : 0.0742, billed: true, seconds: 17, time: "2026-12-27T04:10:00-05:00", problem: null };
   writeFileSync(home + "/" + id + ".json", JSON.stringify(result));
   console.log(JSON.stringify({ id }));
 }
@@ -139,6 +139,19 @@ test("the local model has its own cache and costs nothing", async () => {
   expect(runs()[1].env.LOCAL_SPRITE_COMMAND).toBe("/the/command");
   expect(runs()[1].env).not.toHaveProperty("AI_GATEWAY_TOKEN");
   expect(runs()[0].env).not.toHaveProperty("LOCAL_SPRITE_COMMAND");
+});
+
+test("each way of using the photo has its own cache", async () => {
+  const LOCAL = { ...SUNBURST, model: "local" };
+  const first = (await (await send(LOCAL)).json()).result; // a page from before the ways names none
+  expect(first.way).toBe("I");
+  expect((await (await send({ ...LOCAL, way: "I" })).json()).result.id).toBe(first.id);
+  const other = (await (await send({ ...LOCAL, way: "E" })).json()).result;
+  expect(other).toMatchObject({ way: "E", mannequin: "2.1" });
+  expect(other.id).not.toBe(first.id);
+  expect((await (await send({ ...LOCAL, way: "I" })).json()).result.id).toBe(first.id);
+  expect(runs()).toHaveLength(2);
+  expect((await send({ ...LOCAL, way: "toString" })).status).toBe(400);
 });
 
 test("the page hears why the local model drew nothing", async () => {

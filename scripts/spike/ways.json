@@ -1,0 +1,5 @@
+{
+  "I": { "sees": "cut-out person", "cut_out": true, "adapter_strength": 0.8 },
+  "H": { "sees": "cut-out person", "cut_out": true, "adapter_strength": 0.55 },
+  "E": { "sees": "whole photo", "cut_out": false, "adapter_strength": 0.55 }
+}

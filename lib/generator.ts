@@ -66,7 +66,8 @@ async function load(folder: string, id: string): Promise<Generated> {
 /** The newest saved result of the same photo and choices. */
 export async function cached(photo: Buffer, choice: Choice): Promise<Generated | undefined> {
   return (await earlier(photo)).find(
-    ({ mode, model, mannequin }) => mode === choice.mode && model === choice.model && mannequin === choice.mannequin,
+    ({ mode, model, mannequin, way }) =>
+      mode === choice.mode && model === choice.model && mannequin === choice.mannequin && way === choice.way,
   );
 }
 
@@ -96,13 +97,14 @@ const UV = ["run", "--managed-python", "--python", "3.12"];
 type Refused = { error: string; cost: number; busy?: boolean };
 
 /** One run, paid unless it is the local model's. The script saves the photo itself, once it knows the folder is outside the repo. It outlives the request, so closing the page doesn't lose a paid picture. */
-export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | Refused> {
+export async function generate(photo: Buffer, { mode, model, mannequin, way }: Choice): Promise<Generated | Refused> {
   const folder = photoFolder(photo);
   const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--mannequin", mannequin];
   const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN, SPRITE_FAKE_PICTURE, LOCAL_SPRITE_COMMAND } = process.env;
   const env: Record<string, string | undefined> = { PATH, HOME };
   if (model === LOCAL) {
     env.LOCAL_SPRITE_COMMAND = LOCAL_SPRITE_COMMAND;
+    args.push("--way", way!);
   } else {
     env.AI_GATEWAY_TOKEN = AI_GATEWAY_TOKEN ?? VERCEL_OIDC_TOKEN;
     args.push("--type", mode, "--model", model);
