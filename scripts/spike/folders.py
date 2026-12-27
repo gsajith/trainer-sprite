@@ -1,4 +1,4 @@
-"""Keep photos, sprites and logs out of the repo, which is public."""
+"""Keep photos, sprites and logs out of the repo, which is public, and find the pictures there."""
 import argparse, contextlib, io
 from pathlib import Path
 
@@ -10,6 +10,13 @@ def outside_repo(text):
         if (folder / ".git").exists():
             raise argparse.ArgumentTypeError(f"{path} is inside the git repo {folder}, where its files could be committed")
     return Path(text)
+
+
+def with_hard(folders):
+    """The folders of raw pictures, and the hard/ beside each: drawings that showed a fault the test trainers don't
+    show. Every sheet and count goes through this, so a new hard picture is in all of them."""
+    beside = (folder.resolve().parent / "hard" for folder in folders)
+    return list(dict.fromkeys([*folders, *(folder for folder in beside if folder.is_dir())]))
 
 
 def refuses_repo(parser, *flags):

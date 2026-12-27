@@ -9,6 +9,7 @@
       a column for each --beside of its type, then the drawn grid, for trainers its bent lines, and nearest pixel
   uv run size_sheet.py --self-test
 
+The pictures in the hard/ beside a --raw folder are on the sheet too.
 --beside shows the sprites an earlier clean.py made of the same pictures, from its --out folder. Size and
 colors are under each sprite, with the rows the model drew and how far the sprite is from them,
 the rules it misses and the steps that did not run without the grid.
@@ -21,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from clean import CANVASES, STEPS, clean, crop, drifting, overworld_figure, preset, right_height, trainer_figure, usable
-from folders import outside_repo, refuses_repo
+from folders import outside_repo, refuses_repo, with_hard
 from one_cleanup import make, rules
 from pictures import named
 from sheets import GAP, GREY
@@ -178,7 +179,7 @@ if __name__ == "__main__":
     elif not (args.raw and args.out):
         p.error("--raw and --out are required")
     else:
-        files = [file for folder in args.raw for file in folder.glob("*.png")]
+        files = [file for folder in with_hard(args.raw) for file in folder.glob("*.png")]
         if not files:
             p.error("no pictures in --raw")
         sheet(files, args.beside, args.out)
