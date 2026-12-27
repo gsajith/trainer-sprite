@@ -443,6 +443,12 @@ def clean(path, kind, out, settings=None):
     }
 
 
+def off(settings, found):
+    """Whether this sprite isn't as its steps should have made it. The height goes by their own limits, which Full has too."""
+    return (not found["fits"] or settings["resize"] and not settings["fewest"] <= found["figure"][1] <= settings["most"]
+            or settings["ratio"] and not found["right_ratio"])
+
+
 SKIN, WHITE, BLACK, HAIR = (235, 180, 140), (250, 250, 250), (20, 20, 25), (90, 55, 35)
 
 
@@ -837,6 +843,15 @@ def self_test():
             assert json.loads(json.dumps(checks))["right_ratio"] and stem == path.stem, checks
             with Image.open(path) as sprite:
                 assert sprite.size == (canvas.width, canvas.height)
+        # Full keeps 72 drawn rows, too few for the standard cleanup, and that is no fault of its own.
+        figure, solid = trainer_figure(72)
+        figure[~solid] = (255, 0, 255)
+        path = Path(folder, "02_model_trainer_1.png")
+        Image.fromarray(raw(figure.repeat(13, 0).repeat(13, 1), (255, 0, 255))).save(path)
+        full, standard = (preset(name, "trainer") for name in ("full", "standard"))
+        checks = clean(path, "trainer", Path(folder), full)[1]
+        assert checks["figure"][1] < 76 and not off(full, checks) and off(standard, checks), checks["figure"]
+        assert off(full, checks | {"figure": [30, 67]}) and off(full, checks | {"right_ratio": False}) and off(full, checks | {"fits": False})
     print("ok")
 
 
@@ -879,12 +894,7 @@ if __name__ == "__main__":
                   *("EDGE" for _ in [0] if c["touches_edge"]),
                   *(["no face found" if not c["chin"] else "head and body resized" if c["resized"]
                      else "in range, not resized"] if "chin" in c else []))
-        def off(kind, c):
-            """Why this sprite isn't as its steps should have made it."""
-            return (not c["fits"] or settings[kind]["resize"] and not c["right_height"]
-                    or settings[kind]["ratio"] and not c["right_ratio"])
-
         wrong = [f"{stem}: {c['figure'][0]}x{c['figure'][1]}, proportions {c['ratio_error']:+.1%}"
-                 for kind, (stem, c) in zip(kinds, results.items()) if off(kind, c)]
+                 for kind, (stem, c) in zip(kinds, results.items()) if off(settings[kind], c)]
         if wrong:
             raise SystemExit("\n".join(["Larger than the canvas, or height or proportions outside the limits:", *wrong]))

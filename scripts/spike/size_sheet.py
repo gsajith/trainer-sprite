@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from clean import STEPS, clean, crop, drifting, overworld_figure, preset, trainer_figure, usable
+from clean import CANVASES, STEPS, clean, crop, drifting, overworld_figure, preset, right_height, trainer_figure, usable
 from folders import outside_repo, refuses_repo
 from one_cleanup import make, rules
 from sheets import GAP, GREY
@@ -51,6 +51,7 @@ def made(job):
         for label, folder in beside:
             sprite = np.asarray(Image.open(folder / path.name).convert("RGBA"))
             found = json.loads((folder / "checks.json").read_text())[path.stem]
+            found["right_height"] = right_height(crop(sprite), CANVASES[kind])  # by today's limits, like the other columns
             columns[label] = crop(sprite), found["colors"], rules(sprite, kind, preset("full", kind), found), []
         for size, label in SIZES.items():
             found = make(path, kind, preset("standard", kind) | {"size": size}, Path(tmp))
@@ -150,11 +151,13 @@ def self_test():
             file = raws / f"01_model_{kind}_1.png"
             Image.fromarray(raw).save(file)
             stem, checks[file.stem] = clean(file, kind, old, preset("full", kind))
+            checks[file.stem]["right_height"] = False  # as if the limits were others then
         (old / "checks.json").write_text(json.dumps(checks))
         rows = sheet(sorted(raws.glob("*.png")), [beside(f"overworld:old full={old}")], Path(tmp, "out"))
         assert [(row["cleanup"], row["rows"]) for row in rows if "overworld" in row["picture"]] == [
             ("old full", 31), ("drawn grid, standard", 32), ("nearest pixel", 32)], rows
         assert [row["cleanup"] for row in rows if "trainer" in row["picture"]] == ["drawn grid, standard", "nearest pixel"], rows
+        assert all(row["height"] for row in rows), rows
         assert {row["drawn_rows"] for row in rows if "trainer" in row["picture"]} == {72}, rows
         assert Image.open(Path(tmp, "out/sheet.png")).width == 4 * WIDE and Path(tmp, "out/results.csv").is_file()
     print("ok")
