@@ -8,11 +8,13 @@
       name, so a picture of model a from OLD is a+pairs there and one from NEW is a+mannequin
   uv run combine.py --self-test
 
-Names are without the maker. clean.py, results.py and sheets.py then work on DIR as on any run. Don't
+--into must lie outside any git repo. Names are without the maker. clean.py, results.py and sheets.py then work on DIR as on any run. Don't
 give DIR to generate.py: its spend limit would count every run in it.
 """
-import argparse, json, re, shutil, tempfile
+import argparse, contextlib, io, json, re, shutil, tempfile
 from pathlib import Path
+
+from folders import outside_repo
 
 
 def combine(into, models, runs):
@@ -37,6 +39,12 @@ def combine(into, models, runs):
 
 
 def self_test():
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            p.parse_args(["--into", str(Path(__file__).parent / "new-run")])
+        raise AssertionError("--into took a folder inside the repo")
+    except SystemExit:
+        assert "inside the git repo" in said.getvalue(), said.getvalue()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for run, models in {"old": "a b", "new": "a"}.items():
@@ -63,7 +71,7 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--into", type=Path)
+    p.add_argument("--into", type=outside_repo)
     p.add_argument("--models", type=lambda v: v.split(","))
     p.add_argument("--run", action="append", default=[], help="LABEL=DIR")
     p.add_argument("--self-test", action="store_true")

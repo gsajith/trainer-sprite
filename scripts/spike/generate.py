@@ -9,6 +9,8 @@
   uv run generate.py --self-test
       checks the spend limit, the skipping of paid calls and the request body, offline
 
+--photos and --out must lie outside any git repo, so nothing in them can be committed.
+
 --examples holds pairs/<type>/pair-NN-name-photo.jpg and -sprite.png, matched by number.
 --mannequins holds the grey figures named in MANNEQUIN, which show the height, head and block size.
 
@@ -16,13 +18,20 @@ Writes DIR/raw/*.png and one line per call to DIR/calls.jsonl. A call that alrea
 successful line is skipped, so a stopped run can be started again without paying twice. Each call is
 also written to DIR/started.jsonl before it is sent: one with no result there, because the run was
 killed, counts against the limit at the most it could cost. Don't run two at once on one --out.
+
+Each model first gets one call. When the rest of the plan would pass the limit at the price that
+call was billed, the run stops there. To halt a run from outside, put a file named HOLD in --out:
+calls already sent finish, and no new one starts until the file is gone.
 """
-import argparse, base64, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
+import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
 from PIL import Image, ImageOps
+
+from folders import outside_repo
 
 API = "https://ai-gateway.vercel.sh/v1"
 VISION_MODEL = "google/gemini-3.1-flash-lite"
@@ -39,7 +48,7 @@ IMAGE_MODELS = {
 }
 MOST_PER_TRAITS_CALL = 0.005
 PROMPT_VERSION = {"trainer": "v5", "overworld": "v5"}
-TRAITS_VERSION = "v2"
+TRAITS_VERSION = "v3"
 SIZE = "1024x1024"
 STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
@@ -81,8 +90,13 @@ def most_for(model):
     return MOST_PER_TRAITS_CALL if model == VISION_MODEL else IMAGE_MODELS.get(model, max(IMAGE_MODELS.values()))
 
 
+def billed(model):
+    """The most one call to this model was billed so far, or None."""
+    return max((c["cost_usd"] for c in calls if c["model"] == model and c["cost_usd"]), default=None)
+
+
 def charge(call):
-    if call["cost_usd"] is not None:
+    if call["cost_usd"]:  # a cost of 0 is not believed
         return call["cost_usd"]
     # A 408 or 499 is a timeout, so the model may have drawn the picture.
     refused = isinstance(call["status"], int) and 400 <= call["status"] < 500 and call["status"] not in (408, 499)
@@ -101,11 +115,15 @@ def key_of(call):
 def hold(key, again=False):
     """Set aside the most this call could cost and return an id for it. None means don't call:
     it could pass the limit, is already running, or has worked before (unless again is set).
+    A file named HOLD in the run folder ends the run.
     """
-    most = most_for(key[2])
     with lock:
         if key in held or not again and any(key_of(c) == key and c["status"] == 200 for c in calls):
             return None
+        if (args.out / "HOLD").exists():
+            raise SystemExit(f"HOLD: {args.out / 'HOLD'} exists, so no more calls. Delete it and run again to go on.")
+        # A model that billed more than its listed most is held at that bill from then on.
+        most = max(most_for(key[2]), billed(key[2]) or 0)
         if spent() + sum(held.values()) + most > STOP_USD:
             print("SPEND LIMIT, not calling", *key, flush=True)
             return None
@@ -129,6 +147,8 @@ def record(row):
             f.write(json.dumps(row) + "\n")
         print(f"{row['photo']} {row['type']:9} {row['model']:28} try {row['try']} "
               f"{row['status']} ${row['cost_usd']} {row['seconds']}s  total ${spent():.3f}", flush=True)
+        if (row["cost_usd"] or 0) > row["most"]:
+            print(f"BILLED MORE THAN HELD: {row['model']} ${row['cost_usd']}, held ${row['most']}", flush=True)
 
 
 def shrink(path):
@@ -175,7 +195,7 @@ def mannequin(folder, kind, key):
 def find_cost(obj):
     """Metadata sits in different places per endpoint, so look for the gateway block anywhere.
 
-    None when there is no usable number: charge() then counts the most the call could cost.
+    None when there is no usable number above 0: charge() then counts the most the call could cost.
     """
     if isinstance(obj, dict):
         gw = obj.get("gateway")
@@ -184,7 +204,7 @@ def find_cost(obj):
                 cost = float(gw.get("gatewayCost") or gw["cost"])
             except (TypeError, ValueError):
                 return None
-            return cost if math.isfinite(cost) and cost >= 0 else None
+            return cost if math.isfinite(cost) and cost > 0 else None
         obj = list(obj.values())
     if isinstance(obj, list):
         for v in obj:
@@ -217,7 +237,7 @@ def traits_for(name, photo):
         return json.loads(cache.read_text())
     # Again: a reply we couldn't read as a trait list has a successful line too.
     if not (call_id := hold((name, "traits", VISION_MODEL, 1), again=True)):
-        raise SystemExit("no money left for a trait list")
+        raise SystemExit(f"no trait list for photo {name}")
     status, data, seconds = chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo)
     record({"id": call_id, "photo": name, "type": "traits", "model": VISION_MODEL, "try": 1, "prompt": f"traits.{TRAITS_VERSION}", "size": "",
             "status": status, "cost_usd": find_cost(data), "seconds": seconds,
@@ -262,18 +282,41 @@ def run_job(job):
     model, name, kind, pictures, prompt, n = job
     key = (name, kind, model, n)
     if not (call_id := hold(key)):
-        return
+        return None
     status, data, seconds = image_call(model, prompt, pictures)
     im = picture_in(data)
     shape = re.sub(r'[A-Za-z0-9+/=_-]{300,}', "<long>", json.dumps(data))
-    record({"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
-            "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
-            "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
-            "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
-            "error": "" if im else shape[:600]})
+    row = {"id": call_id, "photo": name, "type": kind, "model": model, "try": n, "prompt": f"{kind}.{PROMPT_VERSION[kind]}",
+           "size": SIZE, "returned": f"{im.width}x{im.height}" if im else "",
+           "status": "no-image" if status == 200 and not im else status, "cost_usd": find_cost(data),
+           "seconds": seconds, "usage": data.get("usage") if isinstance(data, dict) else None,
+           "error": "" if im else shape[:600]}
+    record(row)
     # Logged first, so a failed save can't hide what the call cost.
     if im:
         im.save(args.out / "raw" / f"{name}_{model.split('/')[1]}_{kind}_{n}.png")
+    return row
+
+
+def first_bill(jobs):
+    """One model's jobs, one at a time, until a call was billed. Refused calls are free, so they don't end it."""
+    for job in jobs:
+        if billed(job[0]):
+            return
+        if (row := run_job(job)) and charge(row):
+            return
+
+
+def check_plan(jobs):
+    """Stop when the calls still to make, at the price each model bills, would pass the limit."""
+    done = {key_of(c) for c in calls if c["status"] == 200}
+    left = Counter(model for model, name, kind, _, _, n in jobs if (name, kind, model, n) not in done)
+    prices = {model: billed(model) or most_for(model) for model in left}
+    total = spent() + sum(count * prices[model] for model, count in left.items())
+    if left and round(total, 6) > STOP_USD:
+        plan = ", ".join(f"{count} x {model} at ${prices[model]:.4f}" for model, count in left.items())
+        raise SystemExit(f"PLAN OVER THE LIMIT: ${spent():.3f} spent, still to make {plan}. "
+                         f"That adds up to ${total:.2f}, over ${STOP_USD:.2f}.")
 
 
 def run():
@@ -282,7 +325,7 @@ def run():
     finished = {c.get("id") for c in calls}
     calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
     kinds = [args.type] if args.type else list(BLOCK)
-    models = args.model or list(IMAGE_MODELS)
+    models = list(dict.fromkeys(args.model or IMAGE_MODELS))  # each once
 
     @functools.cache
     def sheet(kind, model, key):
@@ -303,14 +346,18 @@ def run():
         for kind in kinds:
             for n in range(1, args.tries + 1):
                 jobs += [(model, name, kind, (photo, sheet(k, model, key), grey[kind, key]), build_prompt(kind, traits, model), n)
-                         for k, model in SCALE if k == kind]
+                         for k, model in SCALE if k == kind and model in models]
 
-    def run_model(model):
+    by_model = [[job for job in jobs if job[0] == model] for model in models]
+
+    def run_model(jobs):
         with ThreadPoolExecutor(PARALLEL) as pool:
-            list(pool.map(run_job, [job for job in jobs if job[0] == model]))
+            list(pool.map(run_job, jobs))
 
     with ThreadPoolExecutor(len(models)) as pool:
-        list(pool.map(run_model, models))
+        list(pool.map(first_bill, by_model))
+        check_plan(jobs)
+        list(pool.map(run_model, by_model))
     print(f"measured spend ${spent():.4f}")
 
 
@@ -328,17 +375,53 @@ def self_test():
     size = b"IHDR" + struct.pack(">II", 30000, 30000) + buf.getvalue()[24:29]
     huge = buf.getvalue()[:12] + size + struct.pack(">I", zlib.crc32(size)) + buf.getvalue()[33:]
     reply = {"cost": "real", "picture": picture}
+    bills = []  # what each call really cost, whatever the gateway reports
 
     def post(path, body):
         sent.append(body)
         time.sleep(0.01)
-        cost = most_for(body["model"])
-        data = {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}}
+        first = [b["model"] for b in sent].count(body["model"]) == 1
+        if "hold" in reply and path != "/chat/completions":
+            reply["hold"].touch()
+        if first and "refused" in reply and path != "/chat/completions":
+            return 400, {}, 0
+        cost = prices.get(body["model"], most_for(body["model"]))
+        if first and "cheap first" in reply:
+            bills.append(0.001)
+            return answer(path, {"gateway": {"cost": "0.001"}})
+        bills.append(cost)
+        return answer(path, {"gateway": {"cost": str(cost) if reply["cost"] == "real" else reply["cost"]}})
+
+    def answer(path, data):
         if path == "/chat/completions":
             return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
         return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
 
+    prices = {}  # models that bill something else than the most we expect
+
+    def stops(why):
+        """Run, and expect the run to stop itself for this reason."""
+        try:
+            run()
+        except SystemExit as stop:
+            assert why in str(stop), stop
+        else:
+            raise AssertionError(f"ran on without {why}")
+
+    def drawn_by():
+        return Counter(b["model"] for b in sent if b["model"] != VISION_MODEL)
+
+    for flag in ("--out", "--photos"):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                p.parse_args([flag, str(HERE / "new-run")])
+            raise AssertionError(f"{flag} took a folder inside the repo")
+        except SystemExit:
+            assert "inside the git repo" in said.getvalue(), said.getvalue()
+    assert "Put no brand names" in (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text()
+
     with tempfile.TemporaryDirectory() as tmp:
+        assert p.parse_args(["--out", tmp]).out == Path(tmp)
         args.photos, args.examples, args.mannequins = (Path(tmp) / name for name in ("photos", "examples", "mannequins"))
         args.photos.mkdir()
         args.mannequins.mkdir()
@@ -391,6 +474,10 @@ def self_test():
         run()
         assert len(sent) == 60, "paid twice for a call that worked"
 
+        # A call that is still running isn't sent a second time.
+        key = ("09", "trainer", "meta/muse-image-2.0", 1)
+        assert hold(key) and not hold(key)
+        held.clear()
         # A model named twice is still paid for once.
         sent.clear()
         args.out, args.model = Path(tmp) / "twice", ["bytedance/seedream-5.5"] * 4
@@ -443,21 +530,68 @@ def self_test():
         traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
         STOP_USD = limit
 
+        # One call per model, and then no more when the plan passes the limit at the billed price.
+        flare, muse = "openai/gpt-image-2.6-flare", "meta/muse-image-2.0"
+        args.model, args.out = [flare, muse], Path(tmp) / "plan"
+        prices[muse] = 0.3  # held at 0.02
+        sent.clear()
+        stops("PLAN OVER THE LIMIT")
+        assert drawn_by() == {flare: 1, muse: 1}, drawn_by()
+        sent.clear()
+        stops("PLAN OVER THE LIMIT")
+        assert not sent, "a second run paid again before it priced the plan"
+        # A refused call has no price, so the next one gives it.
+        args.model, args.out = [muse], Path(tmp) / "refused"
+        reply["refused"] = True
+        stops("PLAN OVER THE LIMIT")
+        assert drawn_by() == {muse: 2}, drawn_by()
+        del reply["refused"]
+
+        # HOLD stops before the first trait list, and in the middle of a run. A call already sent is logged.
+        args.out = Path(tmp) / "hold"
+        args.out.mkdir()
+        (args.out / "HOLD").touch()
+        prices.clear()
+        sent.clear()
+        stops("HOLD")
+        assert not sent, "called with HOLD there"
+        (args.out / "HOLD").unlink()
+        reply["hold"] = args.out / "HOLD"
+        stops("HOLD")
+        assert drawn_by() == {muse: 1} and calls[-1]["model"] == muse and not held, drawn_by()
+        del reply["hold"]
+        (args.out / "HOLD").unlink()
+        run()
+        assert drawn_by() == {muse: 8}, "the run didn't go on after HOLD was deleted"
+
+        # A model that starts to bill five times what we hold is held at that, so the limit still holds.
+        args.out, args.tries, prices[muse], reply["cheap first"] = Path(tmp) / "dear", 12, 0.1, True
+        sent.clear()
+        bills.clear()
+        run()
+        assert STOP_USD - 0.2 < round(sum(bills), 6) <= STOP_USD, sum(bills)
+        prices.clear()
+        args.model = None
+
         # 336 calls would cost $31. The limit holds whatever the gateway says they cost, and when
-        # it returns pictures we can't read, even though a second run tries those again.
+        # it returns pictures we can't read, even though a second run tries those again. The first
+        # call of each model is cheap, or the price of the plan would stop the run at once.
         args.tries = 6
-        for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},
+        for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"cost": "0"}, {"picture": "AAAA"},
                                  {"picture": base64.b64encode(huge).decode()}]):
             reply.update({"cost": "real", "picture": picture} | bad)
             sent.clear()
+            bills.clear()
             args.out = Path(tmp) / f"big-{i}"
             run()
-            run()
-            bill = sum(most_for(b["model"]) for b in sent)
+            with contextlib.suppress(SystemExit):  # the second run knows the real price
+                run()
+            bill = sum(bills)
             assert STOP_USD - 0.2 < round(bill, 6) <= STOP_USD, (bad, bill)
         # A refused call is free, but one that timed out may not be.
         lost_call = {"cost_usd": None, "model": "meta/muse-image-2.0", "most": 0.02}
         assert [charge(lost_call | {"status": s}) for s in (400, 429, 408, 499, 500, 0)] == [0, 0, 0.02, 0.02, 0.02, 0.02]
+        assert charge(lost_call | {"cost_usd": 0.0, "status": 200}) == 0.02, "an older log's cost of 0 was believed"
 
         # Trait calls stop at the limit too.
         sent.clear()
@@ -475,10 +609,10 @@ def self_test():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--photos", type=Path)
+    p.add_argument("--photos", type=outside_repo)
     p.add_argument("--examples", type=Path)
     p.add_argument("--mannequins", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--only-photo", help="photo number, such as 02")
     p.add_argument("--type", choices=list(BLOCK))
     p.add_argument("--model", action="append", choices=list(IMAGE_MODELS))
