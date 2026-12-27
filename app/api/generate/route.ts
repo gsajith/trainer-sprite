@@ -1,13 +1,9 @@
 import { cookies } from "next/headers";
-import { ACCESS_COOKIE, hasAccess, visitorKey } from "@/lib/access";
+import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
 import { type GenerateReply, MODELS, MODES, type Mode, type Model, OVERWORLD_MANNEQUIN } from "@/lib/generate-api";
 import { cached, generate, fromElsewhere, mannequinPicture, money, onThisComputer } from "@/lib/generator";
 import { MAX_UPLOAD_BYTES } from "@/lib/match-api";
-import { take } from "@/lib/match-store";
 import { pictureFormat, readUpTo } from "@/lib/upload";
-
-const PER_VISITOR = { name: "generate", most: 10, hours: 1 };
-const IN_TOTAL = { name: "generate", most: 30, hours: 24 };
 
 const reply = (status: number, body: GenerateReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const refuse = (status: number, error: string) => reply(status, { error, cost: 0 });
@@ -36,9 +32,7 @@ export async function POST(request: Request) {
     if (saved) return reply(200, { result: saved, cached: true, ...(await money()) });
   }
 
-  // Counted before the paid call, never after (ADR 0003).
-  if (!(await take(PER_VISITOR, visitorKey(request.headers))) || !(await take(IN_TOTAL)))
-    return refuse(429, "The limit is 10 pictures an hour and 30 a day.");
+  // The script checks its daily spend limit itself, before the paid call (ADR 0003).
   try {
     const made = await generate(photo, choice);
     const now = await money();

@@ -1,10 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken } from "@/lib/access";
-import { setQuery } from "@/lib/match-store";
 import { POST } from "./route";
 
 const jar = new Map<string, string>();
@@ -36,7 +34,6 @@ if (at("model").startsWith("bytedance")) {
 
 const PHOTO = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("the pixels of the photo")]);
 const SUNBURST = { mode: "trainer", model: "openai/gpt-image-2.6-sunburst", mannequin: "2.1" };
-const db = new PGlite();
 let folder: string;
 
 const url = (data: string) => `data:image/png;base64,${Buffer.from(data).toString("base64")}`;
@@ -47,15 +44,13 @@ const runs = () => {
   return readFileSync(join(folder, "runs.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 };
 
-beforeEach(async () => {
+beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "sprites-"));
   for (const at of ["bin", "style/mannequins-all/kept", "style/mannequins-v2", "generated/calls"]) mkdirSync(join(folder, at), { recursive: true });
   writeFileSync(join(folder, "bin/uv"), UV, { mode: 0o755 });
   for (const id of ["2.1", "2.2", "6.6"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1A.png"), "grey 1A");
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1B.png"), "grey 1B");
-  await db.exec(`drop table if exists reference_sprites, match_limits; ${readFileSync("db/match.sql", "utf8")}`);
-  setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("PATH", `${join(folder, "bin")}:${process.env.PATH}`);
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
   vi.stubEnv("MATCH_ACCESS_CODE", "open-sesame");
@@ -100,7 +95,6 @@ test("the same photo and choices are free the second time, unless forced", async
   const again = await (await send()).json();
   expect(again).toMatchObject({ cached: true, result: { id: first.id, cost: 0.0742 } });
   expect(runs()).toHaveLength(1);
-  expect((await db.query("select used from match_limits where key = 'generate:everyone'")).rows).toEqual([{ used: 1 }]);
 
   const forced = await (await send({ ...SUNBURST, force: "1" })).json();
   expect(forced.cached).toBe(false);
@@ -128,7 +122,7 @@ test("a failed call shows the error and its cost, and isn't tried again", async 
   expect(runs()).toHaveLength(2);
 });
 
-test("refuses without access, and choices or photos it can't use, before anything is counted", async () => {
+test("refuses without access, and choices or photos it can't use, before anything runs", async () => {
   for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "overworld-1A" }, { mannequin: "overworld-1B" }, { mannequin: "../../bin/uv" }])
     expect((await send({ ...SUNBURST, ...bad })).status).toBe(400);
   expect((await send(SUNBURST, new Uint8Array(4_000_001))).status).toBe(415);
@@ -137,17 +131,6 @@ test("refuses without access, and choices or photos it can't use, before anythin
   jar.clear();
   expect((await send()).status).toBe(401);
   expect(runs()).toEqual([]);
-  expect((await db.query("select * from match_limits")).rows).toEqual([]);
-});
-
-test("10 an hour and 30 a day, counted before the run", async () => {
-  await db.query("insert into match_limits values ('generate:everyone', now() - interval '2 hours', 19)");
-  const statuses = await Promise.all(Array.from({ length: 12 }, () => send({ ...SUNBURST, force: "1" }).then(({ status }) => status)));
-  expect(statuses.filter((status) => status === 200)).toHaveLength(10);
-  expect(runs()).toHaveLength(10);
-  await db.query("update match_limits set since = now() - interval '61 minutes' where key <> 'generate:everyone'");
-  expect((await send({ ...SUNBURST, force: "1" })).status).toBe(200);
-  expect((await send({ ...SUNBURST, force: "1" })).status).toBe(429);
 });
 
 test("shows the last billed price and today's total", async () => {
