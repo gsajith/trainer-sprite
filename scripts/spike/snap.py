@@ -509,16 +509,17 @@ def reduce(sprite, rows, wide):
 
 
 def fit(cells, rows, columns, whole=None):
-    """The cells at this many rows and columns, and which rows they are. Lines go, or are repeated, where it shows least.
+    """The cells at this many rows and columns, and which rows and columns they are. Lines go, or are repeated, where it shows least.
 
     The face counts most: eyes and glasses are a few cells, and a sleeve is many. With whole, the rows and
     columns of a face, none of those go.
     """
     weight = face_weight(cells[..., 3] > 0)
     face = whole or (None, None)
-    kept = choose(lost(cells, weight), rows, face[0])
-    cells, weight = cells[kept], weight[kept]
-    return cells[:, choose(lost(cells.transpose(1, 0, 2), weight.T), columns, face[1])], kept
+    down = choose(lost(cells, weight), rows, face[0])
+    cells, weight = cells[down], weight[down]
+    across = choose(lost(cells.transpose(1, 0, 2), weight.T), columns, face[1])
+    return cells[:, across], down, across
 
 
 def choose(apart, count, whole=None):

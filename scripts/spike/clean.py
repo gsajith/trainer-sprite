@@ -20,7 +20,8 @@
       checks the steps on synthetic figures
 
 Order matters: key, make the figure small, repair the face, then set shades, colors and outline. The standard
-trainer has its colors limited before the shades are set, and once more after the outline.
+trainer has its colors limited before the shades are set, and once more after the outline. The first time goes by
+the figure as it was drawn, so the rows and columns that go can't change which colors stay.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
 A figure keeps the height the model drew, or goes to the nearest one allowed. It is
@@ -55,7 +56,7 @@ GRIDS = ("grid", "bent")  # sizes that make one pixel of each block the model dr
 # How far apart the channels of a near-grey color may be: this share of the brightest one, and at least and at most so much.
 # Off-white cloth and a black suit are within it. Cream, dark brown hair and dark green cloth are not.
 NEAR_GREY, DULL = 0.16, (4, 18)
-FACE_LARGER = 1.2  # most that a face left whole may gain on the rest of the figure
+FACE_LARGER = 1.1  # most that a face left whole may gain on the rest of the figure
 FACE_COLORS = 15  # how many more pixels one in the face counts for when colors go
 
 
@@ -212,7 +213,13 @@ def overworld(rgb, mask, settings=None):
 
 
 def trainer(rgb, mask, settings=None, kind="trainer"):
-    """The figure at one cell per drawn block, smaller or larger only when it doesn't fit.
+    """The figure at one cell per drawn block, smaller or larger only when it doesn't fit, and what was found."""
+    drawn, kept, found = trainer_drawn(rgb, mask, settings, kind)
+    return drawn[kept], found
+
+
+def trainer_drawn(rgb, mask, settings=None, kind="trainer"):
+    """The figure as it was drawn, the rows and columns of it to keep, and what was found.
 
     An overworld figure that isn't mirrored goes this way too.
     """
@@ -256,16 +263,16 @@ def trainer(rgb, mask, settings=None, kind="trainer"):
     else:
         columns = max(1, min(round(wide * rows / tall), widest))
     if settings["size"] != "none":
-        kept, most = np.arange(tall), round(FACE_LARGER * rows)
+        down, across, small, most = np.arange(tall), np.arange(wide), drawn, round(FACE_LARGER * rows)
         if settings["whole"] and tall > most:  # the face goes down with the rest until it may be left whole
-            drawn, kept = fit(drawn, most, min(wide, round(FACE_LARGER * columns)))
-        small, last = fit(drawn, rows, columns, face_box(drawn) if settings["whole"] else None)
-        kept = kept[last]
+            small, down, across = fit(drawn, most, min(wide, round(FACE_LARGER * columns)))
+        _, *last = fit(small, rows, columns, face_box(small) if settings["whole"] else None)
+        down, across = down[last[0]], across[last[1]]
     else:  # hundreds of pixel lines, so every so many are kept
-        kept = spread(rows, tall)
-        small = drawn[kept][:, spread(columns, wide)]
-    return small, {"drawn": [wide, tall], "rows_kept": kept.tolist(), **lines,
-                   "ratio_error": round(small.shape[1] / small.shape[0] / (width / height) - 1, 4), "wanted_rows": wanted_rows}
+        down, across = spread(rows, tall), spread(columns, wide)
+    return drawn, np.ix_(down, across), {
+        "drawn": [wide, tall], "rows_kept": down.tolist(), **lines,
+        "ratio_error": round(len(across) / len(down) / (width / height) - 1, 4), "wanted_rows": wanted_rows}
 
 
 def drawn_rows(rgb, mask):
@@ -304,12 +311,17 @@ def shrink(rgba, rows, columns, how):
     return out
 
 
-def style(rgba, kind, skin=None, settings=None):
-    """The colors and the outline: with the full settings the reference sprites', in at most the colors of the limit step."""
+def style(rgba, kind, skin=None, settings=None, kept=...):
+    """The colors and the outline: with the full settings the reference sprites', in at most the colors of the limit step.
+
+    With kept, rgba is the figure as it was drawn, and kept the rows and columns of it that make the sprite.
+    """
     settings = settings or preset("full", kind)
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
-        return rgba
+        return rgba[kept]
     early = settings["limit"] and settings["early"]
+    drawn = few_enough(rgba) if early else rgba
+    rgba = drawn[kept]
 
     def merged(cells):
         return merge_near(cells, settings["distance"]) if settings["merge"] else cells
@@ -318,6 +330,9 @@ def style(rgba, kind, skin=None, settings=None):
         rgba = merged(rgba if settings["size"] in GRIDS else few_enough(rgba, at=TOO_MANY))
         if not any(settings[step] for step in ("ladder", "skin", "limit", "outline", "lit")):
             return rgba
+    # Two skin colors on purpose: the one that must stay is the drawing's, and the shades go by what the shrink left of it.
+    # They differ on some trainers, and one for both changes sprites without making them better.
+    drawn_skin = face_skin(drawn) if early and skin is None else skin
     rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
     face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
@@ -341,9 +356,11 @@ def style(rgba, kind, skin=None, settings=None):
     # The outline brings colors of its own. A few of the figure's make room, and then the closest of all go,
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
-        done = fewest_colors(rgba, colors, face, skin if early else None, settings["greys"])
-        # Dropping colors moves pixels to shades beside them, so the skin is settled once more.
-        done = lined(shaded(merged(done))) if early else settled(lined(settled(done)))
+        if early:  # by the pixels of the whole drawing, or the lines that go could tip the choice between two close shades
+            done = fewest_colors(drawn, colors, face_weight(drawn[..., 3] > 0) > 1, drawn_skin, settings["greys"])[kept]
+            done = lined(shaded(merged(done)))
+        else:  # dropping colors moves pixels to shades beside them, so the skin is settled once more
+            done = settled(lined(settled(fewest_colors(rgba, colors, face, greys=settings["greys"]))))
         if len(np.unique(done[done[..., 3] > 0], axis=0)) <= settings["colors"]:
             break
     return lit(fewest_colors(done, settings["colors"], face, greys=settings["greys"]))
@@ -467,9 +484,11 @@ def cleaned(image, kind, settings=None):
         raise NoFigure("no figure in the picture")
     if settings["mirror"]:
         (fig, middle), skin, found = overworld(rgb, mask, settings)
+        kept = ...
     else:
-        (fig, found), middle, skin = trainer(rgb, mask, settings, kind), None, None
-    fig = style(fig, kind, skin, settings)
+        fig, kept, found = trainer_drawn(rgb, mask, settings, kind)
+        middle, skin = None, None
+    fig = style(fig, kind, skin, settings, kept)
     tall, wide = fig.shape[:2]
     fits = tall <= canvas.height and wide <= canvas.width
     if middle is not None and not 0 <= canvas.width // 2 - middle <= canvas.width - wide:
@@ -596,7 +615,7 @@ def trainer_test():
         assert rows < preset(name, "trainer")["fewest"] <= found["wanted_rows"] and columns <= canvas.width < (rows + 2) * mask.shape[1] / mask.shape[0], (name, small.shape, found)
     # A figure drawn in fewer than half the rows a trainer needs has each row repeated.
     cells, solid = (part[::2] for part in trainer_figure(60))
-    small, kept = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
+    small, kept, _ = fit(np.dstack([cells, solid * 255]).astype(np.uint8), canvas.limits[0], 24)
     assert len(small) == canvas.limits[0] and set(kept) == set(range(30)), kept
 
 
@@ -619,7 +638,7 @@ def bent_test():
 def whole_test():
     """A trainer drawn over 80 rows comes down to 80 with each row and column of its face, and nothing mixed."""
     rng = np.random.default_rng(3)
-    for tall, size in ((90, 11), (100, 9.5)):
+    for tall, size in ((88, 11), (88, 12)):
         cells, solid = trainer_figure(tall)
         rgb, mask = drifting(cells, size, rng, False), drifting(solid, size, rng, False)
         head = round(0.28 * tall)
@@ -638,7 +657,7 @@ def whole_test():
     rgb, mask = (part.repeat(8, 0).repeat(8, 1) for part in (cells, solid))
     made, _ = trainer(rgb, mask, preset("standard", "trainer") | {"size": "bent", "whole": True})
     head = near(made[:, 10], SKIN).sum()
-    assert len(made) == 80 and 22 <= head <= 22 * 1.25, ("rows of the head", head)
+    assert len(made) == 80 and 22 <= head <= 22 * 1.12, ("rows of the head", head)
 
     # A figure that is in range, or grows, is the same with the step.
     for tall in (72, 78):
@@ -767,6 +786,15 @@ def style_test():
     cells[30:, ::2, :3], cells[30:, 1::2, :3] = (60, 90, 150), (250, 250, 250)
     settings = preset("standard", "trainer") | {"early": True, "colors": 3, "outline": False}
     assert near(style(cells, "trainer", None, settings)[14:16, 14:16], (226, 160, 96), 12).all(), "the skin went to the hair"
+
+    # Of two close blues the one with more pixels stays, counted on the drawing, though the shrink takes more of its rows.
+    cells = np.full((90, 30, 4), 255, np.uint8)
+    cells[..., :3], cells[8:24, 9:21, :3] = HAIR, (226, 160, 96)
+    cells[40:66, :, :3], cells[66:, :, :3] = (60, 90, 150), (75, 105, 165)
+    kept = np.ix_(np.delete(np.arange(90), np.arange(41, 51)), np.arange(30))
+    settings = preset("raw", "trainer") | {"size": "grid", "limit": True, "early": True, "colors": 3}
+    for how, blue in ((dict(rgba=cells, kept=kept), (60, 90, 150)), (dict(rgba=cells[kept]), (75, 105, 165))):
+        assert near(style(kind="trainer", settings=settings, **how)[[45, 75], 15], blue, 8).all(), "the shrink chose the color"
 
     # A suit a little bluer than grey goes to a grey step with the switch, and to a navy one without.
     # Cream stays cream, and dark brown hair, whose channels differ little because it is dark, stays brown.
