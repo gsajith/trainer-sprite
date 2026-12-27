@@ -1,0 +1,33 @@
+Create one original pixel-art game sprite of the person in image 1. It will be used as the full-body character sprite shown on the battle screen of a handheld role-playing game from the Game Boy Advance era (32-bit handheld, 2001 to 2004).
+
+Image 1 is the subject reference. Take the person's appearance from it. Do not copy its pose, framing, lighting or background.
+
+Keep these traits of the person:
+- Hair: {hair}
+- Headwear: {headwear}
+- Glasses: {glasses}
+- Facial hair: {facial_hair}
+- Skin tone: {skin_tone}
+- Top: {top}
+- Bottoms: {bottoms}
+- Shoes: {shoes}
+- Carried or worn item: {carried_or_worn_item}
+
+Draw everything in this sprite style:
+- A small low-resolution game sprite, as if drawn on a 64 by 64 pixel canvas and enlarged with no smoothing. Large, chunky, square pixels of one even size.
+- Stylised proportions: about three and a half heads tall, with a large head, sturdy limbs and simple hands.
+- Simple face: small dark eyes with one white pixel each, a mouth of one or two pixels, no drawn nose, no skin texture.
+- At most 15 flat colours, bright and saturated. Skin, hair and each garment use three tones each: light, mid and dark.
+- Flat cel shading with hard edges between tones, light from the upper left.
+- A thin one-pixel outline around the whole figure: a dark shade of the local colour on the upper-left edges, black on the lower and right edges.
+- Clothing as plain colour blocks. Leave out logos, lettering, fine patterns and small jewellery.
+
+View and pose:
+- One figure standing, facing the viewer, the body turned slightly to one side, one hand on the hip and the other arm relaxed.
+- Eye-level view, flat and two-dimensional, with no perspective or foreshortening.
+- The whole body is visible from the top of the hair to the soles of the shoes, centred, filling about 80% of the image height, with empty margin on all four sides.
+
+Background:
+- Fill the whole background, edge to edge, with one flat colour: pure magenta #FF00FF. Use no magenta, pink or purple on the figure.
+
+Leave out: text, numbers, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, and any second figure or extra pose. The character is fully clothed and family-friendly.
