@@ -1,8 +1,10 @@
 // The one way from a photo to a sprite on the site (ADR 0001). Callers see the finished sprite and what it cost,
 // never a model or a raw picture.
+import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
 import { isSetUp } from "./access";
 import { draw } from "./draw";
+import { canFingerprint } from "./fingerprint";
 import { finish, FinishBusy } from "./finish";
 import { top } from "./match";
 import { drawingPictures } from "./match-store";
@@ -18,6 +20,7 @@ export type Generator = (photo: Buffer, kind: Kind) => Promise<Made>;
 
 /** Undefined while this server can't make sprites. */
 export function siteGenerator(): Generator | undefined {
+  if (!canFingerprint()) return undefined;
   if (process.env.NODE_ENV !== "production" && process.env.SPRITE_FAKE) return fakeGenerator;
   // The address is where the Python functions are, and Vercel sets it. Vercel also gives every deployment a token of its own that the gateway takes too. Only the key that was set on purpose counts.
   return isSetUp() && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
@@ -56,10 +59,11 @@ export const hostedGenerator: Generator = async (photo) => {
 
 const PROBLEMS: SpriteProblem[] = ["no-person", "several-people", "refused", "failed"];
 
-/** For tests and local work: a plain figure at no cost, or the problem that SPRITE_FAKE names. */
+/** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, or the problem it names. */
 export const fakeGenerator: Generator = async () => {
   const problem = PROBLEMS.find((name) => name === process.env.SPRITE_FAKE);
   if (problem) return { problem, cost: 0 };
+  if (process.env.SPRITE_FAKE === "slow") await sleep(10_000);
   // Left, top, width and height of each part, on an 80 by 80 canvas.
   const parts: [string, number, number, number, number][] = [
     ["#3b2a20", 30, 2, 20, 9], ["#c98f68", 31, 11, 18, 10], ["#2f5d8a", 28, 21, 24, 27], ["#c98f68", 23, 22, 5, 24],

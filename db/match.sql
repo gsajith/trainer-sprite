@@ -18,9 +18,27 @@ create table if not exists drawing_pictures (
 );
 
 -- One row per limit: how many were used since its window opened. A visitor is a keyed hash of their
--- address and a support message is its id at Resend, both deleted by the first request after a day. No photo, and nothing about one, is ever stored.
+-- address and a support message is its id at Resend, both deleted by the first request after a day.
 create table if not exists match_limits (
   key text primary key,
   since timestamptz not null,
   used integer not null
 );
+
+-- One row per drawing, from its start to its sprite or the reason there is none. The id comes from the
+-- browser, so a repeated request finds its row (ADR 0003). No photo is ever stored (ADR 0002). The row goes
+-- 30 days after it started, and after a day when there is no sprite: lib/runs.ts deletes both.
+create table if not exists sprite_runs (
+  id uuid primary key,
+  visitor text not null, -- a keyed hash of the cookie that tells browsers apart
+  kind text not null default 'front', -- the only kind there is (GLOSSARY.md)
+  started timestamptz not null default now(),
+  cost numeric, -- dollars, once it has ended. A failed drawing can have a cost too
+  problem text, -- why there is no sprite. Neither a problem nor a sprite means it is running
+  sprite bytea,
+  scaled bytea,
+  fingerprint text -- keyed with a secret (lib/fingerprint.ts), and only ever beside its sprite
+);
+
+-- A visitor has one running drawing at most, so a second start can't pay twice.
+create unique index if not exists sprite_runs_one_running on sprite_runs (visitor) where sprite is null and problem is null;
