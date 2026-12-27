@@ -25,7 +25,7 @@ PERSON = """
 ..#ssw#ssss#wss#..
 ..#ssw#ssss#wss#..
 ...#ssssssssss#...
-....#sssttsss#....
+....#tssttsst#....
 ....###nnnn###....
 ..##bbbbbbbbbb##..
 .#bbbbbbbbbbbbbb#.
@@ -60,6 +60,14 @@ def trainer(rng, chin, height=74):
     out[height // 2:, 16:24] = 0
     out[chin - 6:chin, 1:6] = SKIN
     return out
+
+
+def share_black(sprite):
+    """Black share of the edge, counted pixel by pixel."""
+    solid = np.pad(sprite[..., 3] > 0, 1)
+    edge = [sprite[y, x, :3].max() == 0 for y in range(len(sprite)) for x in range(sprite.shape[1]) if solid[y + 1, x + 1]
+            and not (solid[y, x + 1] and solid[y + 2, x + 1] and solid[y + 1, x] and solid[y + 1, x + 2])]
+    return round(sum(edge) / len(edge), 3)
 
 
 def run():
@@ -111,6 +119,27 @@ def run():
     bag[17:21, 17:21] = HAIR
     assert m.bodies({"a": bag}, {"a": 13})["fully mirrored shape"] == 0
 
+    skin = m.skin_tones({"a": person}, {"a": 13}, "overworld")
+    ratios = [skin[f"{n} shade against the lightest"]["median"] for n in ("second", "third")]
+    assert skin["shades"] == {3: 1} and ratios == [0.74, 0.38], skin
+    forehead = person.copy()
+    forehead[4:9, 5:13] = SKIN
+    assert m.tones({"a": forehead}, {"a": 13})["hair or hat"]["shades"] == {1: 1}, "face skin counted as hair"
+    lines = m.outline({"a": person}, {"a": 13})
+    assert lines["edge pixels"]["black"] == share_black(person) and lines["black share by side"]["bottom"] == 1, lines
+    assert lines["black share of the row under the chin, outline left out"]["median"] == 0.5, lines
+    # One flat blue block with a darker blue line round it.
+    coat = np.full((30, 10, 4), SHIRT, np.uint8)
+    coat[[0, -1]] = coat[:, [0, -1]] = FOLD
+    lines = m.outline({"a": coat}, {"a": 13})
+    assert lines["edge pixels"]["darker shade of the fill"] == 1, lines
+    assert lines["colored line against its fill"]["median"] == 0.7, lines
+    seen = m.faces({"a": person, "b": closed}, {"a": 13, "b": 13})
+    assert seen["eyes found"] == 1 and seen["no eyes found"] == ["b"] and seen["mouth width"] == {"2": 1}, seen
+    for color, name in ((SHIRT, "blue"), (HAIR, "brown"), (BLACK, "black"), (WHITE, "white"), (SKIN, "beige"),
+                        ((60, 150, 70, 255), "green"), ((200, 50, 50, 255), "red")):
+        assert build.color_name(np.array([color] * 20, np.uint8)) == name, (name, build.color_name(np.array([color] * 20, np.uint8)))
+
     # The trainer finder learns from some figures and finds the chin on ones it never saw.
     rng = np.random.default_rng(1)
     lessons = [s.chin_lesson(trainer(rng, chin), chin) for chin in (16, 17, 18, 19, 20, 21) for _ in range(2)]
@@ -118,6 +147,13 @@ def run():
     for chin in range(16, 22):
         found = s.trainer_chin(trainer(rng, chin, 72), weights)
         assert abs(found - chin) <= 1, (chin, found)
+
+    # A wrong hand mark counts as a miss, and in the sample it belongs to.
+    figures = {str(chin): trainer(rng, chin) for chin in range(16, 22)}
+    right = {name: int(name) for name in figures}
+    judged = m.check_chins(figures, [{k: v for k, v in right.items() if k != "18"}, {}, {"18": 14}], "trainer")
+    assert judged == {"samples": [[5, 5], [0, 0], [0, 1]], "misses": {"18": [14, judged["misses"]["18"][1]]}}, judged
+    assert m.check_chins({"a": person}, [{"a": 13}], "overworld")["samples"] == [[1, 1]]
 
     ruled = lambda *good: {kind: {"chin finder": {"samples": [[g, 20]]}} for kind, g in zip(s.CELL, good)}
     assert m.passes(ruled(18, 20)) and not m.passes(ruled(17, 20)) and not m.passes(ruled(20, 17))

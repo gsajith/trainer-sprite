@@ -27,6 +27,8 @@ ALIKE = 25  # degrees of hue between shades of one color area
 
 
 def spread(values):
+    if not len(values):
+        return None
     v = np.array(values, float)
     return {"n": len(v), "min": round(v.min(), 2), "p10": round(np.percentile(v, 10), 2),
             "median": round(np.median(v), 2), "p90": round(np.percentile(v, 90), 2), "max": round(v.max(), 2)}
@@ -45,22 +47,20 @@ def standing(examples, kind):
     return figures, {k: v for k, v in chins.items() if v is not None}
 
 
-def check_chins(examples, kind):
+def check_chins(figures, samples, kind):
     """How many chins the finder puts within a row of the hand mark, per sample of hand marks.
 
-    The trainer finder learns from hand marks, so each sprite is judged by a finder that never saw it.
-    The third sample is judged by the finder fitted to the first two.
+    The trainer finder learns from the first two samples. There each sprite is judged by a finder
+    that didn't learn from it, and the third sample by the finder fitted to all of the first two.
     """
-    samples = s.MARKS[kind]["chin_checks"]
     marks = {k: v for sample in samples for k, v in sample.items()}
-    figures = s.load(examples, kind, marks)
     if kind == "trainer":
         lessons = {k: s.chin_lesson(figures[k], v) for sample in samples[:2] for k, v in sample.items()}
         frozen = s.fit_trainer_chin(list(lessons.values()))
         found = {k: s.trainer_chin(figures[k], frozen if k not in lessons else s.fit_trainer_chin(
             [lesson for j, lesson in lessons.items() if j != k])) for k in marks}
     else:
-        found = {k: s.overworld_chin(f) for k, f in figures.items()}
+        found = {k: s.overworld_chin(figures[k]) for k in marks}
     good = {k: found[k] is not None and abs(found[k] - marks[k]) <= 1 for k in marks}
     return {"samples": [[sum(good[k] for k in sample), len(sample)] for sample in samples],
             "misses": {k: [marks[k], found[k]] for k in marks if not good[k]}}
@@ -95,9 +95,13 @@ def shades(pixels):
 
 
 def zones(sprite, chin):
+    """Three bands of the figure. Colors of the lower face are taken out of the hair band."""
     h, below = len(sprite), len(sprite) - chin - 1
     middle = sprite[:, sprite.shape[1] // 4: -(sprite.shape[1] // 4)]
-    return {"hair or hat": sprite[:round(0.55 * chin)].reshape(-1, 4),
+    hair = sprite[:round(0.55 * chin)].reshape(-1, 4)
+    face = sprite[chin - 3:chin + 1][s.skin(sprite, np.s_[chin - 3:chin + 1])[chin - 3:chin + 1]]
+    is_face = (hair[:, None] == np.unique(face, axis=0)[None]).all(axis=2).any(axis=1)
+    return {"hair or hat": hair[~is_face],
             "top": middle[chin + 2: chin + 1 + round(0.45 * below)].reshape(-1, 4),
             "bottoms": sprite[h - round(0.42 * below): h - round(0.12 * below)].reshape(-1, 4)}
 
@@ -112,26 +116,44 @@ def tones(figures, chins):
     return out
 
 
+def skin_shades(sprite, chin, kind):
+    """Skin shades of head and neck from light to dark, as colors, and a mask of their pixels.
+
+    The skin mask that finds the face stops at 0.62 of the commonest shade, which would hide the
+    darker ones. So this takes any brown to pink color with most of its pixels touching that mask.
+    Hair of a skin-like color mostly doesn't.
+    """
+    h = len(sprite)
+    base = s.skin(sprite, np.s_[int(0.1 * h):int(0.27 * h)] if kind == "trainer" else np.s_[int(0.35 * h):chin + 1])
+    base[chin + 1:] = False
+    touching = ndimage.binary_dilation(base, np.ones((3, 3)))
+    solid = sprite[..., 3] > 0
+    solid[chin + 3:] = False
+    found, mask = [], np.zeros(solid.shape, bool)
+    for color in np.unique(sprite[solid][:, :3], axis=0):
+        where = solid & (sprite[..., :3] == color).all(axis=-1)
+        tint = hue(color)
+        if (tint is not None and tint < 36 and color[0] >= 75 and where.sum() >= 3
+                and (where & touching).sum() >= 0.6 * where.sum()):
+            found.append(color)
+            mask |= where
+    return sorted(found, key=lambda c: -c.mean()), mask
+
+
 def skin_tones(figures, chins, kind):
-    """Skin shades in the head, how light each is against the lightest, and where they lie."""
-    counts, ratios, rows = Counter(), {2: [], 3: []}, []
+    """How many skin shades, how light each is against the lightest, and where the shaded ones lie."""
+    counts, ratios, rows = Counter(), {1: [], 2: [], 3: []}, []
     for k, chin in chins.items():
-        sprite = figures[k]
-        h = len(sprite)
-        is_skin = s.skin(sprite, np.s_[int(0.1 * h):int(0.27 * h)] if kind == "trainer" else np.s_[int(0.35 * h):chin + 1])
-        is_skin[chin + 1:] = False
-        colors, n = np.unique(sprite[is_skin][:, :3], axis=0, return_counts=True)
-        colors = sorted((c for c, m in zip(colors, n) if m >= 3), key=lambda c: -c.mean())
+        colors, mask = skin_shades(figures[k], chin, kind)
         counts[len(colors)] += 1
-        for i in (2, 3):
-            if len(colors) >= i:
-                ratios[i].append(colors[i - 1].mean() / colors[0].mean())
+        for i, ratio in ratios.items():
+            if len(colors) > i:
+                ratio.append(colors[i].mean() / colors[0].mean())
         if len(colors) >= 2:
-            shadow = is_skin & (s.light(sprite) < colors[0].mean() - 1)
-            rows.append([shadow[y].sum() / max(is_skin[y].sum(), 1) for y in range(chin - 5, chin + 1)])
+            shadow = mask & (figures[k][..., :3] != colors[0]).any(axis=-1)
+            rows.append([shadow[y].sum() / max(mask[y].sum(), 1) for y in range(chin - 5, chin + 1)])
     return {"shades": dict(sorted(counts.items())),
-            "second shade against the lightest": spread(ratios[2]),
-            "third shade against the lightest": spread(ratios[3]) if ratios[3] else None,
+            **{f"{name} shade against the lightest": spread(ratios[i]) for i, name in ((1, "second"), (2, "third"), (3, "fourth"))},
             "shaded share of the skin, from 5 rows above the chin to the chin": np.mean(rows, axis=0).round(2).tolist()}
 
 
@@ -174,14 +196,14 @@ def outline(figures, chins):
                            ("waist to feet", np.s_[round(chin + 1 + 0.45 * (h - chin - 1)):])):
             inner[zone] += inside[rows].sum()
             inner[zone, "line"] += (inside & black)[rows].sum()
-        chin_line.append(black[chin + 1, :][solid[chin + 1]].mean())
+        chin_line.append(black[chin + 1][inside[chin + 1]].mean())
     kinds = ("black", "darker shade of the fill", "other dark", "no line")
     return {"edge pixels": {n: share(total[n], total["all"]) for n in kinds},
             "edge darker than 90, per sprite": spread(per_sprite),
             "colored line against its fill": spread(ratio),
             "black share by side": {n: share(c["black"], c["all"]) for n, c in sides.items()},
             "black share inside the figure": {z: share(inner[z, "line"], inner[z]) for z in ("head", "chin to waist", "waist to feet")},
-            "black share of the row under the chin": spread(chin_line)}
+            "black share of the row under the chin, outline left out": spread(chin_line)}
 
 
 def eye(sprite, chin):
@@ -289,7 +311,9 @@ def sizes(examples, kind):
 
 def measure(examples, kind):
     figures, chins = standing(examples, kind)
-    out = {"sizes": sizes(examples, kind), "chin finder": check_chins(examples, kind),
+    samples = s.MARKS[kind]["chin_checks"]
+    checked = s.load(examples, kind, [name for sample in samples for name in sample])
+    out = {"sizes": sizes(examples, kind), "chin finder": check_chins(checked, samples, kind),
            "head rows": spread([c + 1 for c in chins.values()]),
            "heads high": spread([len(figures[k]) / (c + 1) for k, c in chins.items()]),
            "colors": spread([len(np.unique(f[f[..., 3] > 0], axis=0)) for f in figures.values()]),
