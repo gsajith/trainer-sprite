@@ -1,104 +1,118 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
-import type { Look } from "@/lib/look";
+import Link from "next/link";
+import { createContext, type CSSProperties, type DragEvent, type ReactNode, type RefObject, useContext, useSyncExternalStore } from "react";
+import { LOOK, type Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
-import type { Palette } from "@/lib/pixel";
+import { both, PALETTES } from "@/lib/palette";
+import { type Account, AccountMenu } from "../account";
+import { Art } from "./art";
 import { Edge } from "./edge";
 import { Figure } from "./figure";
-import plain from "./lineup.module.css";
-import { Art } from "./pixel/art";
-import paint from "./pixel/pixel.module.css";
-import { Scene } from "./pixel/scene";
+import styles from "./lineup.module.css";
+import { Scene } from "./scene";
 
-/** The pixel look. `em` is how many of the font's own pixels make its size. */
-export type Pixel = { colors: Palette; night: boolean; font: string; em: number };
-
-/** The class names of a part, those of the pixel look on top. */
-export const classes = (pixel: unknown) => (part: string) => (pixel ? `${plain[part] ?? ""} ${paint[part] ?? ""}` : plain[part]);
+/** What /screens changes while it tunes the look. */
+export const Tuning = createContext<{ look: Look; night?: boolean; style?: CSSProperties }>({ look: LOOK });
 
 type Props = {
-  look: Look;
-  pixel?: Pixel;
   /** The people in the row, the ones nearest the visitor's place first. */
-  pairs: Pair[];
-  you: { photo?: string; sprite?: string; busy?: boolean };
-  /** What sits at the right of the header. */
-  account?: ReactNode;
+  pairs?: Pair[];
+  /** The visitor's place. A page that isn't about their photo has none. */
+  you?: { photo?: string; sprite?: string; busy?: boolean };
+  account?: Account;
   title: string;
-  text?: string;
+  text?: ReactNode;
   /** Whether the title says that something went wrong. */
   problem?: boolean;
+  /** Takes the focus when the button that had it goes away. */
+  words?: RefObject<HTMLDivElement | null>;
   /** Opens the photo picker from the empty frame. The button below does the same for the keyboard. */
   onFrame?: () => void;
+  onDrop?: (file: File | undefined) => void;
   children?: ReactNode;
 };
 
-/** The one screen: a row of people, each a photo with its sprite, and a place in the middle for the visitor. */
-export function Lineup({ look, pixel, pairs, you, account, title, text, problem, onFrame, children }: Props) {
-  const place = useRef<HTMLDivElement>(null);
+const DARK = "(prefers-color-scheme: dark)";
+const onChange = (change: () => void) => {
+  const query = matchMedia(DARK);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
+export const useNight = () => useSyncExternalStore(onChange, () => matchMedia(DARK).matches, () => false);
+
+/** Every screen of the site: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+export function Lineup({ pairs = [], you, account, title, text, problem, words, onFrame, onDrop, children }: Props) {
+  const { look, night: tuned, style } = useContext(Tuning);
+  const system = useNight();
+  const night = tuned ?? system;
+  const colors = PALETTES[night ? "night" : "day"];
+  const edge = night ? colors.text : colors.cloud;
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
   const right = people.filter((_, i) => i % 2 === 0);
-  const done = !!you.sprite;
-  const css = classes(pixel);
-  const edge = pixel && (pixel.night ? pixel.colors.text : pixel.colors.cloud);
-
-  useEffect(() => {
-    if (look.row === "swipe") place.current?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [look.row, look.people]);
+  const done = !!you?.sprite;
+  const drop = onDrop && {
+    onDragOver: (event: DragEvent) => event.preventDefault(),
+    onDrop: (event: DragEvent) => {
+      event.preventDefault();
+      onDrop(event.dataTransfer.files[0]);
+    },
+  };
 
   return (
-    <div className={css("page")} style={{ ...variables(look), ...(pixel && pixelVariables(pixel)) }} data-row={look.row} data-side={look.side} data-done={done} data-beside={look.row === "beside" && !you.busy && !done} data-hop={!!you.busy && look.hop} data-headline={look.headline}>
-      <header className={css("header")}>
-        <span className={css("name")}>SpriteBooth</span>
-        {account}
+    <main className={styles.page} style={{ ...variables(look), ...style }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} {...drop}>
+      <header className={styles.header}>
+        <Link href="/" className={styles.name}>
+          SpriteBooth
+        </Link>
+        {account ? <AccountMenu account={account} /> : null}
       </header>
-      <div className={css("words")} role={problem ? "alert" : undefined} aria-live={problem ? undefined : "polite"} aria-busy={you.busy}>
-        <h1>{title}</h1>
-        {text && !pixel ? <p>{text}</p> : null}
+      <div ref={words} tabIndex={words && -1} className={styles.words} role={problem ? "alert" : undefined} aria-live={problem ? undefined : "polite"}>
+        <h1 data-long={title.length > 30}>{title}</h1>
       </div>
-      {pixel ? <Scene colors={pixel.colors} night={pixel.night} size={look.mini} look={look} state={`${title} ${done}`} /> : null}
-      <div className={css("row")}>
-        <People people={left} from={-left.length} look={look} pixel={pixel} />
-        <div ref={place} className={`${css("pair")} ${css("you")}`} data-alone={!you.photo && (you.busy || done)}>
-          {you.photo ? (
-            <Photo src={you.photo} alt="Your photo" pixel={pixel} />
-          ) : (
-            <div className={`${css("photo")} ${css("frame")}`} onClick={onFrame} data-opens={!!onFrame}>
-              {pixel ? (
-                <span className={paint.print}>
-                  <Art name="camera" colors={pixel.colors} />
-                </span>
-              ) : null}
-            </div>
-          )}
-          <span className={css("sprite")}>
-            {pixel && !you.photo && !you.busy && !done ? (
-              <span className={paint.spot} aria-hidden="true">
-                <Art name="down" colors={pixel.colors} />
-                <Art name="sign" colors={pixel.colors} />
-              </span>
+      <Scene colors={colors} night={night} size={look.mini} look={look} state={`${title} ${done}`} />
+      <div className={styles.row}>
+        <People people={left} from={-left.length} look={look} edge={edge} />
+        {you ? (
+          <div className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
+            {you.photo ? (
+              <Photo src={you.photo} alt="Your photo" />
             ) : (
-              <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} edgeColor={edge} />
+              <div className={styles.photo} onClick={onFrame} data-opens={!!onFrame}>
+                <span className={styles.print}>
+                  <Art name="camera" />
+                </span>
+              </div>
             )}
-          </span>
-        </div>
-        <People people={right} from={1} look={look} pixel={pixel} />
+            <span className={styles.sprite}>
+              {!you.photo && !you.busy && !done ? (
+                <span className={styles.spot} aria-hidden="true">
+                  <Art name="down" />
+                  <Art name="sign" />
+                </span>
+              ) : (
+                <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} edgeColor={edge} />
+              )}
+            </span>
+          </div>
+        ) : null}
+        <People people={right} from={1} look={look} edge={edge} />
       </div>
-      <div className={css("floor")}>
-        {text && pixel ? <p className={css("text")}>{text}</p> : null}
+      <div className={styles.floor}>
+        <div className={styles.text} aria-live="polite">
+          {text}
+        </div>
         {children}
       </div>
-    </div>
+    </main>
   );
 }
 
-function Photo({ src, alt, pixel }: { src: string; alt: string; pixel?: Pixel }) {
-  const css = classes(pixel);
+function Photo({ src, alt }: { src: string; alt: string }) {
   return (
-    <span className={css("photo")}>
-      <span className={css("print")}>
+    <span className={styles.photo}>
+      <span className={styles.print}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file, or an example in its final size */}
         <img src={src} alt={alt} />
       </span>
@@ -107,15 +121,13 @@ function Photo({ src, alt, pixel }: { src: string; alt: string; pixel?: Pixel })
 }
 
 /** Examples, for the eye only: the title and the button say what the page does. */
-function People({ people, from, look, pixel }: { people: Pair[]; from: number; look: Look; pixel?: Pixel }) {
-  const css = classes(pixel);
-  const edge = pixel && (pixel.night ? pixel.colors.text : pixel.colors.cloud);
+function People({ people, from, look, edge }: { people: Pair[]; from: number; look: Look; edge: string }) {
   return (
-    <div className={css("people")} data-left={from < 0} aria-hidden="true">
+    <div className={styles.people} data-left={from < 0} aria-hidden="true">
       {people.map(({ photo, sprite, scale }, i) => (
-        <div key={photo} className={css("pair")} style={{ "--turn": from + i, "--scale": scale } as CSSProperties}>
-          <Photo src={photo} alt="" pixel={pixel} />
-          <span className={css("sprite")}>
+        <div key={photo} className={styles.pair} style={{ "--turn": from + i, "--scale": scale } as CSSProperties}>
+          <Photo src={photo} alt="" />
+          <span className={styles.sprite}>
             <Edge sprite={sprite} look={look} color={edge} />
             {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
             <img src={sprite} alt="" />
@@ -126,20 +138,12 @@ function People({ people, from, look, pixel }: { people: Pair[]; from: number; l
   );
 }
 
-function variables({ colors: { light, dark }, ...look }: Look): CSSProperties {
-  const color = (name: keyof typeof light) => `light-dark(${light[name]}, ${dark[name]})`;
-  return {
-    "--wall": color("wall"),
-    "--floor": color("floor"),
-    "--ink": color("ink"),
-    "--action": color("action"),
-    "--action-ink": color("actionInk"),
+const variables = (look: Look) =>
+  ({
     "--gap-s": `${look.gap}px`,
     "--gap-w": `${look.gapWide}px`,
     "--photo-s": `${look.photo}px`,
     "--photo-w": `${look.photoWide}px`,
-    "--shape": look.shape,
-    "--corner": `${look.corner}px`,
     "--mini-s": look.mini,
     "--mini-w": look.miniWide,
     "--yours-s": look.yours,
@@ -149,7 +153,6 @@ function variables({ colors: { light, dark }, ...look }: Look): CSSProperties {
     "--title-s": `${look.title}px`,
     "--title-w": `${look.titleWide}px`,
     "--hop": `${look.hopTime}ms`,
-    "--fade": 1 - look.fade / 100,
     "--move": `${look.move}ms`,
     "--moves": look.moves === "eased" ? "cubic-bezier(0.3, 0, 0.1, 1)" : `steps(${Math.max(2, Math.round(look.move / 90))})`,
     "--reveal": `${look.reveal}ms`,
@@ -159,30 +162,18 @@ function variables({ colors: { light, dark }, ...look }: Look): CSSProperties {
     "--others-w": look.othersSpriteWide,
     "--away-s": `${look.away}px`,
     "--away-w": `${look.awayWide}px`,
-  } as CSSProperties;
-}
-
-function pixelVariables({ colors: c, night, font, em }: Pixel): CSSProperties {
-  return {
-    "--pixel-font": font,
-    "--em": em,
-    "--haze": night ? -0.5 : 0.6,
-    "--shadow": night ? 0.65 : 0.4,
-    "--ink": c.text,
-    "--text": c.text,
-    "--soft": c.soft,
-    "--line": c.line,
-    "--wall": c.paper,
-    "--paper": c.paper,
-    "--fold": c.fold,
-    "--trim": c.fold,
-    "--sky-high": c.skyHigh,
-    "--shade": c.leafDeep,
-    "--coral": c.coral,
-    "--coral-dark": c.coralDark,
-    "--on-coral": c.onCoral,
-    "--coin": c.coin,
-    "--on-coin": c.onCoin,
-    "--sand": c.sandDark,
-  } as CSSProperties;
-}
+    "--ink": both("text"),
+    "--line": both("line"),
+    "--field": `light-dark(${PALETTES.day.line}, ${PALETTES.night.soft})`, // of a field, which has to stand out from the box
+    "--paper": both("paper"),
+    "--fold": both("fold"),
+    "--sky-high": both("skyHigh"),
+    "--shade": both("leafDeep"),
+    "--cast": "light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.65))",
+    "--coral": both("coral"),
+    "--coral-dark": both("coralDark"),
+    "--on-coral": both("onCoral"),
+    "--coin": both("coin"),
+    "--on-coin": both("onCoin"),
+    "--sand": both("sandDark"),
+  }) as CSSProperties;

@@ -2,14 +2,16 @@
 
 import { type FormEvent, useState } from "react";
 import { authClient } from "@/lib/auth/client";
-import styles from "./sign-in.module.css";
+import styles from "../lineup/lineup.module.css";
 
 type State = { step: "ready" | "sending" | "asking Google" | "sent" } | { step: "error"; message: string };
 
+type Props = { google: boolean; next: string; problem: string | null; /** For /screens. */ sent?: string };
+
 /** An emailed link or Google. The first sign-in makes the account. */
-export function SignInForm({ google, next, problem }: { google: boolean; next: string; problem: string | null }) {
-  const [email, setEmail] = useState("");
-  const [state, setState] = useState<State>(problem ? { step: "error", message: problem } : { step: "ready" });
+export function SignInForm({ google, next, problem, sent }: Props) {
+  const [email, setEmail] = useState(sent ?? "");
+  const [state, setState] = useState<State>(sent ? { step: "sent" } : problem ? { step: "error", message: problem } : { step: "ready" });
   const busy = state.step === "sending" || state.step === "asking Google";
 
   async function sendLink(event: FormEvent) {
@@ -31,33 +33,28 @@ export function SignInForm({ google, next, problem }: { google: boolean; next: s
   }
 
   return (
-    <div className={styles.ways}>
-      {/* Always there, so a screen reader hears when it fills. */}
-      <div role="status">
+    <>
+      {/* Always there, so a screen reader hears when they fill. */}
+      <div role="status" className={styles.text}>
         {state.step === "sent" ? (
-          <p className={styles.sent}>
+          <>
             Check <strong>{email}</strong> for a link. It works once and expires in 5 minutes. An address gets only a few a day, so if none
             arrives, try again tomorrow{google ? " or use Google" : null}.
-          </p>
+          </>
         ) : null}
       </div>
+      <div id="sign-in-error" role="alert" className={styles.text}>
+        {state.step === "error" ? state.message : null}
+      </div>
       {state.step === "sent" ? (
-        <button type="button" className={styles.secondary} onClick={() => setState({ step: "ready" })}>
+        <button type="button" className={styles.quiet} onClick={() => setState({ step: "ready" })}>
           Use another address
         </button>
       ) : (
         <>
           <form className={styles.form} onSubmit={sendLink}>
             <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              aria-describedby="sign-in-error"
-            />
+            <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby="sign-in-error" />
             <button className={styles.primary} disabled={busy}>
               {state.step === "sending" ? "Sending" : "Email me a link"}
             </button>
@@ -70,10 +67,7 @@ export function SignInForm({ google, next, problem }: { google: boolean; next: s
           ) : null}
         </>
       )}
-      <p id="sign-in-error" role="alert" className={styles.error}>
-        {state.step === "error" ? state.message : null}
-      </p>
-    </div>
+    </>
   );
 }
 

@@ -42,7 +42,7 @@ type Props = {
 export function Figure({ sprite, busy = false, photo, look, edgeColor }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const waited = useRef(false);
-  const [shown, setShown] = useState<string>();
+  const [shown, setShown] = useState(sprite); // there from the start, so nothing to wait for
   const { waiting, tick, loop, block, blockColors, reveal } = look;
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function Figure({ sprite, busy = false, photo, look, edgeColor }: Props) 
       <>
         <Edge sprite={sprite} look={look} color={edgeColor} />
         {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-        <img src={sprite} alt="Your trainer sprite" width={SIZE} height={SIZE} />
+        <img src={sprite} alt="Your sprite" width={SIZE} height={SIZE} />
       </>
     );
   return <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden="true" />;

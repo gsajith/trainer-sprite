@@ -1,4 +1,4 @@
-// The colors of the pixel look, by day and at night. /screens can switch between the sets.
+// The site's colors, by day and at night.
 
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
@@ -54,61 +54,29 @@ const NIGHT: Palette = {
   flower: "#8fe0b0",
 };
 
-const FIRST_DAY: Palette = {
-  line: "#232b57",
-  text: "#232b57",
-  soft: "#4d5788",
-  paper: "#fff7e3",
-  fold: "#f2dcb4",
-  skyLow: "#d3f1f2",
-  sky: "#a5e0ee",
-  skyHigh: "#7cc8e8",
-  cloud: "#fffdf4",
-  leafLight: "#b5e07a",
-  leaf: "#83c964",
-  leafDark: "#4fa267",
-  leafDeep: "#35796b",
-  sand: "#f3d391",
-  sandDark: "#d5a069",
-  coral: "#c5394b",
-  coralDark: "#8f2a50",
-  onCoral: "#fff7e3",
-  coin: "#f3d391",
-  onCoin: "#232b57",
-  flower: "#c5394b",
-};
+export const PALETTES = { day: DAY, night: NIGHT };
 
-const FIRST_NIGHT: Palette = {
-  line: "#0f1338",
-  text: "#fff3d9",
-  soft: "#b9bdf0",
-  paper: "#2f3570",
-  fold: "#454c92",
-  skyLow: "#4b4f9e",
-  sky: "#33387d",
-  skyHigh: "#232760",
-  cloud: "#5c62b4",
-  leafLight: "#5aa08a",
-  leaf: "#3d7f7a",
-  leafDark: "#2b6069",
-  leafDeep: "#1e4557",
-  sand: "#a893ae",
-  sandDark: "#77688f",
-  coral: "#ff9a86",
-  coralDark: "#b4557a",
-  onCoral: "#0f1338",
-  coin: "#ffe9a3",
-  onCoin: "#0f1338",
-  flower: "#ff9a86",
-};
-
-export const PALETTES = { new: { day: DAY, night: NIGHT }, first: { day: FIRST_DAY, night: FIRST_NIGHT } };
-export type PaletteName = keyof typeof PALETTES;
+/** A color for CSS, which follows the page's day or night by itself. */
+export const both = (name: keyof Palette) => `light-dark(${DAY[name]}, ${NIGHT[name]})`;
 
 /** Every pair of colors that holds text. */
-export const pixelTextPairs = (c: Palette) => [
+export const textPairs = (c: Palette) => [
   ...(["paper", "sky", "skyLow", "skyHigh"] as const).map((back) => ({ name: `Text on ${back}`, colors: [c.text, c[back]] as const })),
   { name: "Small text on the box", colors: [c.soft, c.paper] as const },
   { name: "Main button", colors: [c.onCoral, c.coral] as const },
   { name: "Second button", colors: [c.onCoin, c.coin] as const },
 ];
+
+/** The contrast of two #rrggbb colors, from 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const part = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}

@@ -7,7 +7,13 @@ import styles from "./photo-picker.module.css";
 const MAX_FILE_MB = 20;
 const TOO_LARGE = `That photo is over ${MAX_FILE_MB} MB. Choose a smaller one.`;
 
-export type Picked = { file: File } | { problem: string };
+export type Picked = { file: File } | { error: "not-a-photo" | "too-large"; problem: string };
+
+export function check(file: File): Picked {
+  if (!file.type.startsWith("image/")) return { error: "not-a-photo", problem: NOT_A_PHOTO };
+  if (file.size > MAX_FILE_MB * 1e6) return { error: "too-large", problem: TOO_LARGE };
+  return { file };
+}
 
 /** Takes a photo by click, keyboard or drop, and shows it. The photo stays in the browser. */
 export function PhotoPicker({ disabled, onPick }: { disabled: boolean; onPick: (picked: Picked) => void }) {
@@ -19,9 +25,9 @@ export function PhotoPicker({ disabled, onPick }: { disabled: boolean; onPick: (
 
   function choose(file: File | undefined) {
     if (!file || disabled) return;
-    const problem = !file.type.startsWith("image/") ? NOT_A_PHOTO : file.size > MAX_FILE_MB * 1e6 ? TOO_LARGE : null;
-    setPhoto(problem ? null : { url: URL.createObjectURL(file), name: file.name });
-    onPick(problem ? { problem } : { file });
+    const picked = check(file);
+    setPhoto("file" in picked ? { url: URL.createObjectURL(file), name: file.name } : null);
+    onPick(picked);
   }
 
   function onChange(event: ChangeEvent<HTMLInputElement>) {

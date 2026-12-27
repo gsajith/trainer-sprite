@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import type { Look } from "@/lib/look";
-import type { Palette } from "@/lib/pixel";
-import styles from "./pixel.module.css";
+import type { Palette } from "@/lib/palette";
+import styles from "./lineup.module.css";
 
 /** Rows below the feet, more than any window shows. Above them the scene reaches to the top of the page. */
 const DOWN = 640;
@@ -34,7 +34,7 @@ export function Scene({ colors, night, size, look: { stars, starlight, twinkle }
   useEffect(() => {
     const element = canvas.current!;
     const land = element.parentElement!;
-    const page = land.parentElement!;
+    const page = land.parentElement!; // the whole screen
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const paint = () => {
       const width = Math.ceil(land.clientWidth / size);
@@ -52,7 +52,7 @@ export function Scene({ colors, night, size, look: { stars, starlight, twinkle }
       };
       const words = document.createRange();
       words.selectNodeContents(page.querySelector("h1")!);
-      const quiet = [[...page.querySelectorAll("header > *")], [words], [...page.querySelectorAll("img")]].filter((parts) => parts.length).map(around);
+      const quiet = [[...page.querySelectorAll("header > :not([popover])")], [words], [...page.querySelectorAll("img")]].filter((parts) => parts.length).map(around);
       const tall = Math.max(1, page.clientHeight / size / 422); // next to a phone
       draw(element.getContext("2d")!, width, up, tall, colors, night, beat.current, { count: stars / 100, light: starlight / 100, twinkle: still ? 0 : twinkle, quiet });
     };
