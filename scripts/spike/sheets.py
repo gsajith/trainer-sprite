@@ -2,60 +2,94 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow"]
 # ///
-"""One contact sheet per photo: the example sheets on top, then a row per model.
+"""One contact sheet per sprite type: the example sprites on top, then a row per photo and model.
 
   uv run sheets.py --run DIR --cleaned NAME --examples DIR --models a,b
-      writes DIR/NAME/sheets/<photo>.png
+      writes DIR/sheets/<type>.png: raw 1, cleaned 1, raw 2, cleaned 2
   uv run sheets.py --run DIR --cleaned NAME --before OLD --models a,b
       writes DIR/NAME/compare/<photo>-<type>.png: raw figure, sprite in OLD, sprite in NAME, all
       drawn at the same height so a changed width shows
 
-Rows follow the order of --models. DIR holds raw/. NAME holds the sprites and checks.json clean.py
-wrote, and for the contact sheets the results.csv results.py wrote. The contact sheets also read
-the hand-marked chins in DIR/heads.csv, described in results.py.
+Every drawn pixel is the same size on a contact sheet, so a raw figure drawn in smaller blocks than
+the examples comes out larger than them. Rows follow the order of --models. DIR holds raw/ and, for
+the contact sheets, the results.csv results.py wrote and the example chins in heads.csv. NAME holds
+the sprites and checks.json clean.py wrote.
 """
 import argparse, csv, json
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-TILE, GAP, HEAD = 320, 12, 30  # 320 is 4 times 80 and 10 times 32, so pixels stay even
-# Example sheet and how many times it is enlarged to span its type's four columns.
-EXAMPLES = {"trainer": ("trainer/trainer-sheet-80.png", 2), "overworld": ("overworld/overworld-sheet-32.png", 6)}
-TOP = HEAD + 192 + GAP  # the taller example sheet is 32 x 6 pixels
+GAP, HEAD = 12, 30
+# Example sheet, the side of one sprite, and how many screen pixels one drawn pixel gets.
+EXAMPLES = {"trainer": ("trainer/trainer-sheet-80.png", 80, 4), "overworld": ("overworld/overworld-sheet-32.png", 32, 8)}
 GREY = (128, 128, 128)
 
 
-def sheet(photo, models, run, cleaned, examples, results, heads):
-    font = ImageFont.load_default(18)
-    columns = [(kind, step, n) for kind in EXAMPLES for step in ("raw", "cleaned") for n in (1, 2)]
-    im = Image.new("RGB", (GAP + len(columns) * (TILE + GAP), TOP + len(models) * (TILE + HEAD + GAP) + GAP), GREY)
+def labels(kind, row, step):
+    """Two lines over each tile. A rule that failed is in capitals."""
+    def say(text, passed):
+        return text if passed == "True" else text.upper()
+    if step == "raw":
+        return (say(f"{float(row['raw_heads']):.1f} heads " + ("pass" if row["right_raw_heads"] == "True" else "fail"), row["right_raw_heads"]),
+                say(f"{row['drawn_rows']} rows", row["right_grid"]))
+    more = [say("heads", row["right_heads"]), say("rows", row["right_grid"])]
+    if kind == "overworld":
+        more += [say("symmetry", row["right_symmetry"]), say("pupils", row["right_pupils"])]
+    more.append(say("basics", row["basic"]))
+    return (say(f"{float(row['heads']):.1f} heads " + ("pass" if row["right_heads"] == "True" else "fail"), row["right_heads"])
+            + (", all rules pass" if row["passes"] == "True" else ", all rules FAIL"), " ".join(more))
+
+
+def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
+    file, side, zoom = EXAMPLES[kind]
+    font, small = ImageFont.load_default(18), ImageFont.load_default(14)
+    lines = []
+    for photo in sorted({key[0] for key in results}):
+        for model in models:
+            tiles = []
+            for n in "12":
+                row, stem = results[photo, model, kind, n], f"{photo}_{model}_{kind}_{n}"
+                for step in ("raw", "cleaned"):
+                    if row["status"] != "200":
+                        tiles.append((None, ("no picture", "")))
+                        continue
+                    if step == "raw":
+                        left, top, right, bottom = boxes[stem]["raw_box"]
+                        tile = Image.open(run / "raw" / f"{stem}.png").convert("RGBA").crop((left, top, right, bottom))
+                        scale = int(row["drawn_rows"]) * zoom / tile.height
+                        tile = tile.resize((round(tile.width * scale), round(tile.height * scale)), Image.Resampling.LANCZOS)
+                    else:
+                        tile = Image.open(cleaned / f"{stem}.png").convert("RGBA").resize((side * zoom, side * zoom), 0)
+                    tiles.append((tile, labels(kind, row, step)))
+            lines.append((f"photo {photo}  {model}", tiles))
+    # Raw figures differ in width, so each column is as wide as its widest tile.
+    widths = [max([300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
+    tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
+    head = 3 * HEAD
+    top = HEAD + side * zoom + HEAD + GAP
+    im = Image.new("RGB", (max(GAP + sum(widths) + 4 * GAP, GAP + 6 * (side * zoom + GAP)), top + sum(tall) + len(tall) * (head + GAP)), GREY)
     pen = ImageDraw.Draw(im)
-    for i, (kind, (file, times)) in enumerate(EXAMPLES.items()):
-        example = Image.open(examples / file).convert("RGB")
-        x = GAP + i * 4 * (TILE + GAP)
-        high = [v for figure, v in heads.items() if figure.startswith(kind)]
-        pen.text((x, 5), f"Example sheet sent with every {kind} call, {min(high):.1f} to {max(high):.1f} heads high", fill="white", font=font)
-        im.paste(example.resize((example.width * times, example.height * times), Image.Resampling.NEAREST), (x, HEAD))
-    for r, model in enumerate(models):
-        for c, (kind, step, n) in enumerate(columns):
-            x, y = GAP + c * (TILE + GAP), TOP + r * (TILE + HEAD + GAP)
-            row = results[photo, model, kind, str(n)]
-            pen.rectangle((x - 1, y + HEAD - 1, x + TILE, y + HEAD + TILE), outline=(90, 90, 90))
-            if row["status"] != "200":
-                pen.text((x, y + 5), f"{model}  no picture", fill="white", font=font)
-                continue
-            folder = run / "raw" if step == "raw" else cleaned
-            tile = Image.open(folder / f"{photo}_{model}_{kind}_{n}.png").convert("RGBA")
-            if step == "raw":
-                label = f"{model}  raw {n}, {heads[f'{photo}_{model}_{kind}_{n}']:.1f} heads"
-                tile.thumbnail((TILE, TILE), Image.Resampling.LANCZOS)
-            else:
-                verdict = "pass" if row["passes"] == "True" else "FAIL"
-                label = f"cleaned {n}: {row['width']}x{row['rows']}, ratio {float(row['ratio_error']):+.1%}, {verdict}"
-                tile = tile.resize((TILE, TILE), Image.Resampling.NEAREST)
-            pen.text((x, y + 5), label, fill="white", font=font)
-            im.paste(tile, (x + (TILE - tile.width) // 2, y + HEAD), tile)
+    pen.text((GAP, 5), f"Example sprites. Every sprite below is at the same zoom per drawn pixel: {zoom}. Capitals mark a rule that failed.",
+             fill="white", font=font)
+    row = Image.open(examples / file).convert("RGB")
+    for i in range(6):
+        example = row.crop((i * side, 0, (i + 1) * side, side)).resize((side * zoom, side * zoom), 0)
+        x = GAP + i * (side * zoom + GAP)
+        im.paste(example, (x, HEAD))
+        pen.text((x, HEAD + side * zoom + 4), f"{heads[f'{kind}-{i + 1:02}']:.1f} heads", fill="white", font=font)
+    y = top
+    for (name, tiles), height in zip(lines, tall):
+        pen.line((0, y - GAP // 2, im.width, y - GAP // 2), fill=(90, 90, 90))
+        x = GAP
+        for c, (tile, text) in enumerate(tiles):
+            pen.text((x, y), f"{name}  {('raw', 'cleaned')[c % 2]} {c // 2 + 1}" if c == 0 else f"{('raw', 'cleaned')[c % 2]} {c // 2 + 1}", fill="yellow", font=font)
+            pen.text((x, y + 26), text[0], fill="white", font=font)
+            pen.text((x, y + 52), text[1], fill="white", font=small)
+            if tile:
+                im.paste(tile, (x + (widths[c] - tile.width) // 2, y + head + height - tile.height), tile)
+            x += widths[c] + GAP
+        y += head + height + GAP
     return im
 
 
@@ -101,13 +135,13 @@ if __name__ == "__main__":
         for photo, kind in sorted({(s.split("_")[0], s.split("_")[2]) for s in checks}):
             pages[f"{photo}-{kind}"] = compare(photo, kind, args.models, args.run, args.run / args.before, cleaned, checks)
     else:
-        out = cleaned / "sheets"
-        with (cleaned / "results.csv").open() as f:
+        out, checks = args.run / "sheets", json.loads((cleaned / "checks.json").read_text())
+        with (args.run / "results.csv").open() as f:
             results = {(r["photo"], r["model"].split("/")[1], r["type"], r["try"]): r for r in csv.DictReader(f)}
         with (args.run / "heads.csv").open() as f:
             heads = {r["figure"]: 1 / float(r["chin"]) for r in csv.DictReader(f)}
-        for photo in sorted({key[0] for key in results}):
-            pages[photo] = sheet(photo, args.models, args.run, cleaned, args.examples, results, heads)
+        for kind in EXAMPLES:
+            pages[kind] = sheet(kind, args.models, args.run, cleaned, args.examples, results, heads, checks)
     out.mkdir(exist_ok=True)
     for name, page in pages.items():
         page.save(out / f"{name}.png")
