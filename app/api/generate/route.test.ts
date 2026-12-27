@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({
 
 // Stands in for uv and the script: notes how it was called, saves a result as the script would, and
 // answers with it. The model "bytedance/seedream-5.5" is refused, and mannequin 6.6 crashes it. The
-// local model's script gets no --model, and says the PC is off for mannequin 2.2.
+// local model's script gets no --model, and says the PC is busy for mannequin 2.2.
 const UV = `#!${process.execPath}
 const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const at = (name) => process.argv[process.argv.indexOf("--" + name) + 1];
@@ -23,7 +23,7 @@ mkdirSync(home, { recursive: true });
 if (at("mannequin") === "6.6") process.exit(1);
 console.log("a line of the script's log");
 if (local && at("mannequin") === "2.2") {
-  console.log(JSON.stringify({ error: "The PC didn't answer.", cost: 0 }));
+  console.log(JSON.stringify({ error: "The PC can't draw right now.", cost: 0, busy: true }));
 } else if (!local && at("model").startsWith("bytedance")) {
   console.log(JSON.stringify({ error: "The model answered 400: refused", cost: 0.0006 }));
 } else {
@@ -144,7 +144,7 @@ test("the local model has its own cache and costs nothing", async () => {
 test("the page hears why the local model drew nothing", async () => {
   const response = await send({ ...SUNBURST, model: "local", mannequin: "2.2" });
   expect(response.status).toBe(502);
-  expect(await response.json()).toMatchObject({ error: "The PC didn't answer.", cost: 0 });
+  expect(await response.json()).toMatchObject({ error: "The PC can't draw right now.", cost: 0, busy: true });
 });
 
 test("a failed call shows the error and its cost, and isn't tried again", async () => {

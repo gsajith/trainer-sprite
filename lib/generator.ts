@@ -93,8 +93,10 @@ export async function money(): Promise<Pick<TestFlow, "expected" | "spentToday">
 
 const UV = ["run", "--managed-python", "--python", "3.12"];
 
+type Refused = { error: string; cost: number; busy?: boolean };
+
 /** One run, paid unless it is the local model's. The script saves the photo itself, once it knows the folder is outside the repo. It outlives the request, so closing the page doesn't lose a paid picture. */
-export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | { error: string; cost: number }> {
+export async function generate(photo: Buffer, { mode, model, mannequin }: Choice): Promise<Generated | Refused> {
   const folder = photoFolder(photo);
   const args = ["--folder", spriteFolder()!, "--photo", path.basename(folder), "--mannequin", mannequin];
   const { PATH, HOME, AI_GATEWAY_TOKEN, VERCEL_OIDC_TOKEN, SPRITE_FAKE_PICTURE, LOCAL_SPRITE_COMMAND } = process.env;
@@ -111,6 +113,6 @@ export async function generate(photo: Buffer, { mode, model, mannequin }: Choice
   run.child.stdin!.on("error", () => {}); // the script ended before reading it, and its exit says why
   run.child.stdin!.end(photo);
   const { stdout } = await run;
-  const said = JSON.parse(stdout.trim().split("\n").at(-1)!) as { id: string } | { error: string; cost: number };
+  const said = JSON.parse(stdout.trim().split("\n").at(-1)!) as { id: string } | Refused;
   return "id" in said ? load(folder, said.id) : said;
 }

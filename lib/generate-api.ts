@@ -48,4 +48,4 @@ export type TestFlow = { earlier: Generated[]; spentToday: number; expected: Exp
 export type GenerateReply =
   | { result: Generated; cached: boolean; spentToday: number; expected: Expected }
   /** The cost is null when nobody knows it: the run crashed. */
-  | { error: string; cost: number | null; spentToday?: number };
+  | { error: string; cost: number | null; spentToday?: number; /** Another try in a while may work. */ busy?: boolean };

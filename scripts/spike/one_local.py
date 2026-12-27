@@ -12,7 +12,8 @@ The model runs on another computer, behind the command that LOCAL_SPRITE_COMMAND
 
   COMMAND --job job.json --photo photo.png [--start start.png] --out out.png
 
-It exits 0 with the picture written, or says why not in one line on stderr. DIR and the results are those of
+It exits 0 with the picture written. Otherwise it says why in one line on stderr, with 3 when the computer doesn't
+answer and 4 when it is busy with something else. The page tries again by itself after a 4. DIR and the results are those of
 one_sprite.py, which reads the trait list from the photo, so that one runs first.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
@@ -28,9 +29,14 @@ from PIL import Image
 SIDE = 768  # the model was trained on sprite pixels of 8 by 8
 LONGEST = 300  # seconds a picture may take, loading the model included
 SETTINGS = {"size": SIDE, "steps": 28, "guidance": 7, "style_strength": 1.0, "redraw": 0.85, "adapter_strength": 0}
+OFF, BUSY = 3, 4
 AVOID = ("photo, realistic, 3d, blurry, cropped, cut off feet, close-up, portrait, two people, text, watermark, "
          "scenery, ground, shadow")
 TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
+
+
+class Busy(Stop):
+    """Worth another try in a while."""
 
 
 def words(traits):
@@ -66,15 +72,23 @@ def draw(a, home, raw):
         square(Image.open(home / "photo.jpg")).save(tmp / "photo.png")
         began = time.monotonic()
         try:
-            ran = subprocess.run([command, "--job", tmp / "job.json", "--photo", tmp / "photo.png", "--out", tmp / "out.png"],
-                                 capture_output=True, text=True, timeout=LONGEST, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            raise Stop(f"The PC took longer than {LONGEST} seconds, so this picture was given up.")
+            pc = subprocess.Popen([command, "--job", tmp / "job.json", "--photo", tmp / "photo.png", "--out", tmp / "out.png"],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         except OSError as e:
             raise Stop(f"The command in LOCAL_SPRITE_COMMAND can't be run: {e.strerror}.")
-        if ran.returncode:
-            why = ran.stderr.strip().split("\n")[-1][:300] or "it gave no reason"
-            raise Stop(f"The PC drew no picture: {why}")
+        try:
+            _, said = pc.communicate(timeout=LONGEST)
+        except subprocess.TimeoutExpired:
+            pc.terminate()  # not killed, so it can tell the PC to stop and give it back
+            pc.communicate()
+            raise Stop(f"The PC took longer than {LONGEST} seconds, so this picture was given up.")
+        why = said.strip().split("\n")[-1][:300] or "It gave no reason."
+        if pc.returncode == OFF:
+            raise Stop("The PC doesn't answer. It may be off or asleep.")
+        if pc.returncode == BUSY:
+            raise Busy(f"The PC can't draw right now. {why}")
+        if pc.returncode:
+            raise Stop(f"The PC drew no picture. {why}")
         seconds = time.monotonic() - began
         try:
             Image.open(tmp / "out.png").verify()
@@ -90,7 +104,7 @@ def make(a):
     try:
         seconds = draw(a, home, home / f"{stamp}-raw.png")
     except Stop as stop:
-        return {"error": str(stop), "cost": 0}
+        return {"error": str(stop), "cost": 0, "busy": isinstance(stop, Busy)}
     return finish(home, {"id": stamp, "mode": "trainer", "model": "local", "mannequin": a.mannequin, "cost": 0, "billed": True,
                          "seconds": round(seconds, 1), "time": now.astimezone().isoformat(), "problem": None})
 
@@ -118,10 +132,10 @@ def self_test():
             command.write_text(f"#!/bin/bash\n{script}\n")
             command.chmod(0o755)
 
-        def error():
+        def error(busy=False):
             before = sorted(home.iterdir())
             said = make(a)
-            assert said["cost"] == 0 and sorted(home.iterdir()) == before, said
+            assert said["cost"] == 0 and said["busy"] == busy and sorted(home.iterdir()) == before, said
             return said["error"]
 
         os.environ.pop("LOCAL_SPRITE_COMMAND", None)
@@ -131,16 +145,20 @@ def self_test():
         traits = dict.fromkeys(TRAITS, "none") | {"hair": "black, short", "top": "red coat", "pink_or_purple_clothing": False}
         write(home / "traits.json", traits)
         assert "can't be run" in error()
-        answers("echo working >&2; echo 'The PC is off.' >&2; exit 3")
-        assert error() == "The PC drew no picture: The PC is off."
+        answers("echo working >&2; echo 'Out of memory.' >&2; exit 1")
+        assert error() == "The PC drew no picture. Out of memory."
+        answers("echo 'ssh: no route' >&2; exit 3")
+        assert error() == "The PC doesn't answer. It may be off or asleep."
+        answers("echo 'Another job has it.' >&2; exit 4")
+        assert error(busy=True) == "The PC can't draw right now. Another job has it."
         answers("while [ $# -gt 0 ]; do [ $1 = --out ] && echo no > $2; shift; done")
         assert "isn't a picture" in error()
         answers("exit 0")
         assert "isn't a picture" in error()
         global LONGEST
-        longest, LONGEST = LONGEST, 0.2
-        answers("exec sleep 5")
-        assert "took longer" in error()
+        longest, LONGEST = LONGEST, 0.5
+        answers(f"trap 'touch {folder}/released; exit 143' TERM; sleep 5 & wait")
+        assert "took longer" in error() and (folder / "released").exists()
         LONGEST = longest
 
         answers(f"""while [ $# -gt 0 ]; do case $1 in

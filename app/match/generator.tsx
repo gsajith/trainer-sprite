@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   type AnyModel,
   DEFAULT_MODEL,
@@ -22,7 +22,15 @@ const modes = Object.entries(MODES) as [Mode, string][];
 const models = Object.entries(MODELS) as [Model, string][];
 
 /** What one model has to show for the last click. */
-type Side = { model: AnyModel } & ({ state: "waiting" | "drawing" } | { state: "failed"; error: string } | { state: "done"; result: Generated; cached: boolean });
+type Side = { model: AnyModel } & (
+  | { state: "waiting" | "drawing" }
+  | { state: "failed"; error: string }
+  | { state: "busy"; error: string; tries: number; force: boolean }
+  | { state: "done"; result: Generated; cached: boolean }
+);
+
+/** A busy PC is asked again by itself this often, this many times. */
+const RETRY = { seconds: 60, most: 10 };
 
 /** The local test flow (issue 67): makes a sprite from the photo and the chosen mannequin. */
 export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin: string; start: TestFlow }) {
@@ -39,14 +47,15 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
 
   const show = (side: Side) => setSides((all) => all.map((old) => (old.model === side.model ? side : old)));
 
-  async function draw(by: AnyModel, force: boolean) {
+  async function draw(by: AnyModel, force: boolean, tries = 0) {
     show({ model: by, state: "drawing" });
     const asked = new URLSearchParams({ mode, model: by, mannequin, ...(force && { force: "1" }) });
     try {
       const response = await fetch(`/api/generate?${asked}`, { method: "POST", body: photo });
       const reply = (await response.json()) as GenerateReply;
       if ("error" in reply) {
-        show({ model: by, state: "failed", error: reply.cost ? `${reply.error} It cost ${dollars(reply.cost)}.` : reply.error });
+        const error = reply.cost ? `${reply.error} It cost ${dollars(reply.cost)}.` : reply.error;
+        show(reply.busy && tries < RETRY.most ? { model: by, state: "busy", error, tries, force } : { model: by, state: "failed", error });
         setNow((old) => ({ ...old, spentToday: reply.spentToday ?? old.spentToday }));
       } else {
         const { result, cached, spentToday, expected } = reply;
@@ -124,7 +133,13 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
             {sides.map((side) => (
               <section key={side.model} className={styles.result} aria-label={nameOf(side.model)}>
                 <h3>{nameOf(side.model)}</h3>
-                {side.state === "done" ? <Pair {...side} /> : <Progress side={side} />}
+                {side.state === "done" ? (
+                  <Pair {...side} />
+                ) : side.state === "busy" ? (
+                  <Busy key={side.tries} error={side.error} disabled={busy} again={() => draw(side.model, side.force, side.tries + 1)} />
+                ) : (
+                  <Progress side={side} />
+                )}
                 {side.state === "done" || side.state === "failed" ? (
                   <button type="button" className={styles.secondary} disabled={busy} onClick={() => draw(side.model, true)}>
                     {side.state === "failed" ? "Try again" : "Force re-generate"}, {side.model === LOCAL ? "free" : `about ${price}`}
@@ -153,6 +168,23 @@ export function Generator({ photo, mannequin, start }: { photo: Blob; mannequin:
         </>
       ) : null}
     </section>
+  );
+}
+
+/** Asks again by itself, for as long as it is on the page. */
+function Busy({ error, disabled, again }: { error: string; disabled: boolean; again: () => void }) {
+  const retry = useEffectEvent(again);
+  useEffect(() => {
+    const timer = setTimeout(() => retry(), RETRY.seconds * 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <>
+      <p>{error} This page tries again every minute.</p>
+      <button type="button" className={styles.secondary} disabled={disabled} onClick={again}>
+        Try now
+      </button>
+    </>
   );
 }
 
