@@ -157,6 +157,17 @@ The Match tab runs D, picking from a kept list of 51 sprites. It now puts the sp
 
 The sources of the other two photos aren't on the kept list. Both photos of children got only child sprites.
 
+## 2026-12-27: from the Match tab to a sprite
+
+The first two pictures made through the page, with the locked model, prompt and cleanup of each type:
+
+| Type | Model | Cost | Seconds |
+| --- | --- | --- | --- |
+| trainer | `openai/gpt-image-2.6-sunburst`, with a matched mannequin | $0.0742 | 16.8 |
+| overworld | `bytedance/seedream-5.5` | $0.0440 | 26.8 |
+
+The trainer cost includes the photo's trait list, $0.0005, which is paid once per photo.
+
 ## 2026-12-27: reading a photo's traits for the prompt
 
 One call to Jev (`jev-1.16.0`) with 27 questions: the match's six and 21 about framing, clothes, hair and light. It is meant to replace the trait list from `google/gemini-3.1-flash-lite`. Fourteen photos with the longest side at 1152 pixels, one run each. The whole test cost $0.004.

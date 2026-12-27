@@ -7,3 +7,5 @@ A finished sprite is only a few kilobytes, so it lives in Postgres and no file s
 The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page has to name the provider and that period. We cannot promise the photo is gone everywhere once the sprite is made.
 
 If a request dies halfway, the visitor uploads the photo again. We accept that cost to avoid storing photos.
+
+One exception, added 2026-12-27: generating from the Match tab on the local dev server (issue 67) saves the photo beside its results, on that computer only. It is for comparing results of the same photo. The code refuses to run in production, and the page says that it saves.

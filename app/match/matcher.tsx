@@ -1,7 +1,8 @@
 "use client";
 
 import { type ChangeEvent, type DragEvent, useEffect, useState } from "react";
-import { MAX_UPLOAD_BYTES, type MatchError, type MatchResult } from "@/lib/match-api";
+import { MAX_UPLOAD_BYTES, type MatchError, type MatchReply } from "@/lib/match-api";
+import { Generator } from "./generator";
 import styles from "./match.module.css";
 import { shrink } from "./shrink";
 
@@ -19,11 +20,13 @@ const MESSAGES: Record<MatchError, string> = {
 };
 
 type Photo = { url: string; name: string; file: File };
-type State = { step: "ready" | "looking" } | { step: "done"; matches: MatchResult[] } | { step: "error"; message: string };
+type State = { step: "ready" | "looking" } | ({ step: "done"; body: Blob } & MatchReply) | { step: "error"; message: string };
 
-export function Matcher() {
+/** Saves is true while the local test flow is on, which keeps photos. */
+export function Matcher({ saves }: { saves: boolean }) {
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [state, setState] = useState<State>({ step: "ready" });
+  const [selected, setSelected] = useState("");
   const looking = state.step === "looking";
 
   useEffect(() => {
@@ -49,7 +52,9 @@ export function Matcher() {
 
   async function findMatches({ file }: Photo) {
     setState({ step: "looking" });
-    setState(await match(file));
+    const next = await match(file);
+    if (next.step === "done") setSelected(next.matches[0].id);
+    setState(next);
   }
 
   return (
@@ -63,7 +68,10 @@ export function Matcher() {
         <span className={styles.choose}>{photo ? "Change photo" : "Choose a photo"}</span>
       </label>
       <p className={styles.privacy}>
-        Your photo goes to TypeSafe, whose Jev model reads it. This site doesn&apos;t store or log it.
+        Your photo goes to TypeSafe, whose Jev model reads it.{" "}
+        {saves
+          ? "Generating a sprite sends it to an image model too, and saves it with the result on this computer only."
+          : "This site doesn't store or log it."}
       </p>
       <button
         type="button"
@@ -87,11 +95,15 @@ export function Matcher() {
         ) : null}
         {state.step === "done" ? (
           <ol className={styles.matches} aria-label="Closest matches">
-            {state.matches.map(({ id, pick, alike, reasons, sprite }, place) => (
-              <li key={id} className={styles.match}>
+            {state.matches.map(({ id, pick, alike, reasons, sprite, mannequin }, place) => (
+              <li key={id} className={mannequin ? `${styles.match} ${styles.withMannequin}` : styles.match}>
                 <div className={styles.stage}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- pixel art, already tiny */}
                   <img src={sprite} alt={`Match ${place + 1}`} />
+                  {mannequin ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- pixel art, already tiny
+                    <img src={mannequin} alt={`Mannequin ${id}`} />
+                  ) : null}
                 </div>
                 <div>
                   <p className={styles.score}>
@@ -102,12 +114,21 @@ export function Matcher() {
                       <li key={reason}>{reason}</li>
                     ))}
                   </ul>
+                  {state.testFlow ? (
+                    <label className={styles.pick}>
+                      <input type="radio" name="mannequin" checked={selected === id} onChange={() => setSelected(id)} />
+                      Use mannequin {id}
+                    </label>
+                  ) : null}
                 </div>
               </li>
             ))}
           </ol>
         ) : null}
       </div>
+      {state.step === "done" && state.testFlow ? (
+        <Generator photo={state.body} mannequin={selected} start={state.testFlow} />
+      ) : null}
     </>
   );
 }
@@ -118,9 +139,9 @@ async function match(file: File): Promise<State> {
   if (body.size > MAX_UPLOAD_BYTES) return { step: "error", message: MESSAGES["too-large"] };
   try {
     const response = await fetch("/api/match", { method: "POST", body });
-    const reply = (await response.json()) as { matches: MatchResult[] } | { error: MatchError };
+    const reply = (await response.json()) as MatchReply | { error: MatchError };
     return "matches" in reply
-      ? { step: "done", matches: reply.matches }
+      ? { step: "done", body, ...reply }
       : { step: "error", message: MESSAGES[reply.error] };
   } catch {
     return { step: "error", message: MESSAGES.failed };

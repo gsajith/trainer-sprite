@@ -147,6 +147,174 @@
   list-style: none;
 }
 
+/* The local test flow. */
+.withMannequin {
+  grid-template-columns: 20rem 1fr;
+}
+
+.withMannequin .stage {
+  gap: 0.5rem;
+}
+
+.withMannequin:has(:checked) {
+  outline: 2px solid currentColor;
+}
+
+.pick,
+.choices label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.generator {
+  margin-top: 2rem;
+}
+
+.generator h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.actions p {
+  margin: 0;
+}
+
+.secondary {
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pending,
+.result {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: light-dark(#f1f1ee, #242424);
+}
+
+.result p {
+  margin: 0 0 1rem;
+}
+
+.pictures {
+  display: grid;
+  grid-template-columns: 20rem 1fr;
+  gap: 1rem;
+}
+
+.pictures figure {
+  margin: 0;
+}
+
+/* The cleaned sprite, at 4 times for a trainer and 10 times for an overworld sprite. */
+.pictures figure:first-child {
+  grid-row: span 2;
+}
+
+.pictures img {
+  width: 100%;
+  max-width: 10rem;
+}
+
+.pictures figure:first-child img {
+  max-width: 20rem;
+}
+
+.pictures .pixels {
+  image-rendering: pixelated;
+}
+
+.earlier {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.earlier li {
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: light-dark(#f1f1ee, #242424);
+}
+
+.earlier p {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+.beforeAfter {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 16rem));
+  gap: 1rem;
+}
+
+.beforeAfter figure {
+  margin: 0;
+}
+
+.beforeAfter img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Drawn to the raw picture's scale. A trainer's canvas is 960 of its 1024 pixels, an overworld's all of them. */
+.trainer,
+.overworld {
+  image-rendering: pixelated;
+}
+
+.trainer {
+  padding: 3.125%;
+}
+
+.secondary:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  .withMannequin,
+  .pictures {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .waiting {
     animation: none;

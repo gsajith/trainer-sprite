@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { ACCESS_COOKIE, hasAccess } from "@/lib/access";
+import { spriteFolder } from "@/lib/generator";
 import { Matcher } from "./matcher";
 import { Unlock } from "./unlock";
 
@@ -12,7 +13,7 @@ export default async function MatchPage() {
   return (
     <main>
       <h1>Match</h1>
-      {open ? <Matcher /> : <Unlock />}
+      {open ? <Matcher saves={!!spriteFolder()} /> : <Unlock />}
     </main>
   );
 }

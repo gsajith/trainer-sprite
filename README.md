@@ -32,7 +32,17 @@ vercel env run -e development -- npm run migrate
 vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-reference-sprites.py "<examples folder>" "<kept list>"
 ```
 
-The kept list is a text file with one sprite number per line, and the matcher picks from those only. To pick from all of them, load again without the list. A running server keeps the sprites it has read, so restart it, or redeploy, after a load.
+The kept list is a text file with one sprite number per line, and the matcher picks from those only. The script prints the database host it writes to, and any host but the dev one needs `--yes`. Check that line: `vercel env run -e production` can't read a sensitive `DATABASE_URL`, and the one in `.env.local` is used instead. To pick from all of them, load again without the list. A running server keeps the sprites it has read, so restart it, or redeploy, after a load.
+
+### From match to sprite, on the dev server only
+
+With `SPRITE_FOLDER` set, the page goes on to generate a sprite from the photo and the chosen mannequin. Every new picture costs $0.04 to $0.08.
+
+```sh
+SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
+```
+
+The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
 
 ## Test
 
@@ -58,7 +68,9 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 | `DATABASE_URL` | The Match tab, `npm run migrate`, `scripts/load-reference-sprites.py` and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
-| `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py`, passed on the command line. Each run spends money. |
+| `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
+| `SPRITE_FOLDER` | Turns on generating from the Match tab, on the dev server only. Never set it on the Vercel project. |
+| `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a model. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
 
