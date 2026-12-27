@@ -322,10 +322,14 @@ def self_test():
             assert has(page, red) and has(page, green) and not has(page, blue) and page.height < 200, page.size
         assert has(pages["raw-grid-trainer"], magenta) is False and all(size(page) < MOST_BYTES for page in pages.values())
         # A picture drawn after the measuring brings the full pictures back.
+        kept = (new / "second/checks.json").read_text()
+        (new / "second/checks.json").write_text("{}")
+        assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"], "measured, but its sprites are gone"
+        (new / "second/checks.json").write_text(kept)
         late = new / "raw/01_a_trainer_2.png"
         late.write_bytes((new / "raw/01_a_trainer_1.png").read_bytes())
         assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"]
-        checks = json.loads((new / "second/checks.json").read_text())  # cleaned, but not measured
+        checks = json.loads(kept)  # cleaned, but not measured
         (new / "second/checks.json").write_text(json.dumps(checks | dict.fromkeys(("01_a_trainer_2", "02_a_trainer_1"), checks["01_a_trainer_1"])))
         assert list(grids("trainer", ["b", "a"], runs)) == ["raw-grid-trainer"], "the failed try was drawn again"
         late.rename(new / "raw/02_a_trainer_1.png")
