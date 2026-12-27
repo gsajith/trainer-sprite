@@ -34,6 +34,7 @@ import sprites as s
 from build import CANVAS, picture
 from mannequin import PAPER, PICKS, draw, on_canvas, strays
 from measure import runs
+from folders import outside_repo, refuses_repo
 
 KIND = "trainer"
 MARKS = json.loads((Path(__file__).parent / "mannequin_all.json").read_text())
@@ -242,10 +243,11 @@ def main(examples, out):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--examples", type=Path)
-    p.add_argument("--out", type=Path)
+    p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
     if args.self_test:
+        refuses_repo(p, "--out")
         sys.exit(self_test())
     if not args.examples or not args.out:
         p.error("--examples and --out are needed")
