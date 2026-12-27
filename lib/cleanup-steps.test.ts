@@ -5,7 +5,7 @@ const step = (name: string) => stepsOf("overworld").find((one) => one.name === n
 
 test("the presets are found again, and any change to what runs is none of them", () => {
   for (const kind of ["trainer", "overworld"] as const)
-    for (const preset of ["raw", "light", "full"] as const) expect(presetOf(presetSettings(preset, kind), kind)).toBe(preset);
+    for (const preset of ["raw", "light", "full", "standard"] as const) expect(presetOf(presetSettings(preset, kind), kind)).toBe(preset);
   const full = presetSettings("full", "trainer");
   expect(presetOf({ ...full, lit: false }, "trainer")).toBeUndefined();
   expect(presetOf({ ...full, colors: 12 }, "trainer")).toBeUndefined();
@@ -13,12 +13,11 @@ test("the presets are found again, and any change to what runs is none of them",
   expect(presetOf({ ...full, distance: 40 }, "trainer")).toBe("full");
 });
 
-test("the standard cleanup is the approved mix for a trainer, and the full one for overworld", () => {
-  const standard = presetSettings("standard", "trainer");
-  expect(inWords(standard, "trainer")).toBe("size=nearest inside, background, shades, resize fewest=68 most=80, ratio, merge distance=16, ladder, skin, limit colors=16, outline");
-  expect(readSettings(standard, "trainer")).toEqual(standard);
-  expect(presetOf(standard, "trainer")).toBe("standard");
-  expect(presetOf(presetSettings("standard", "overworld"), "overworld")).toBe("full");
+test("the standard cleanup of each type is the approved mix", () => {
+  const standard = { trainer: presetSettings("standard", "trainer"), overworld: presetSettings("standard", "overworld") };
+  expect(inWords(standard.trainer, "trainer")).toBe("size=nearest inside, background, shades, resize fewest=68 most=80, ratio, merge distance=16, ladder, skin, limit colors=16, outline");
+  expect(inWords(standard.overworld, "overworld")).toBe("size=grid, background, shades, mirror, resize fewest=26 most=32, heads, ratio, merge distance=16, ladder, skin, limit colors=16, outline, lit darker=51");
+  for (const kind of ["trainer", "overworld"] as const) expect(readSettings(standard[kind], kind)).toEqual(standard[kind]);
 });
 
 test("a step waits for the one it needs, and for that one's needs", () => {

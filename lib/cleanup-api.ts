@@ -12,6 +12,8 @@ export type Cleaned = {
   colors: number;
   /** Columns and rows of the figure on the drawn grid, before any resize. */
   drawn: [columns: number, rows: number];
+  /** The height the resize step aimed for. The figure has fewer rows when its width didn't fit. */
+  wanted_rows: number;
   /** Where the figure is in the raw picture: left, top, right, bottom. */
   raw_box: [number, number, number, number];
   rules: Record<string, boolean | null>;

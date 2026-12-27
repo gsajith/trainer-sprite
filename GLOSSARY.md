@@ -21,7 +21,7 @@ The picture of a person a visitor uploads. It is user data and is never stored.
 _Avoid_: Image, selfie, input
 
 **Sprite**:
-The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors for a trainer sprite and 15 for an overworld sprite, not counting the transparent background. Always our own generated art.
+The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors, not counting the transparent background. Always our own generated art.
 _Avoid_: Avatar, character, output
 
 **Kind**:

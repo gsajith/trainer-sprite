@@ -1,6 +1,7 @@
 {
   "standard": {
-    "trainer": { "size": "nearest", "inside": true, "background": true, "shades": true, "resize": true, "fewest": 68, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true }
+    "trainer": { "size": "nearest", "inside": true, "background": true, "shades": true, "resize": true, "fewest": 68, "most": 80, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true },
+    "overworld": { "size": "grid", "background": true, "shades": true, "mirror": true, "resize": true, "fewest": 26, "most": 32, "heads": true, "ratio": true, "merge": true, "distance": 16, "ladder": true, "skin": true, "limit": true, "colors": 16, "outline": true, "lit": true, "darker": 51 }
   },
   "steps": [
     { "name": "background", "label": "Remove the background", "about": "The flat color around the figure becomes clear.", "presets": ["light", "full"] },
@@ -16,7 +17,7 @@
       "numbers": [{ "name": "rows", "label": "Rows", "trainer": [16, 80, 200], "overworld": [12, 29, 100] }] },
     { "name": "shades", "label": "Read in 64 shades", "about": "Cuts the picture to 64 shades. With the drawn grid, small marks in a trainer's face count for more.", "presets": ["full"] },
     { "name": "mirror", "label": "Mirror the grid", "about": "Finds the middle of the figure, puts columns in mirrored pairs and makes both pupils the same.", "kinds": ["overworld"], "needs": ["size=grid"], "presets": ["full"] },
-    { "name": "resize", "label": "Resize to fit", "about": "Drops or repeats whole rows and columns until the height is between these rows.", "presets": ["full"],
+    { "name": "resize", "label": "Resize to fit", "about": "Keeps the height the model drew, or goes to the nearest of these limits. It gets smaller than that only when the width doesn't fit.", "presets": ["full"],
       "numbers": [
         { "name": "fewest", "label": "Fewest rows", "trainer": [20, 68, 80], "overworld": [16, 26, 32] },
         { "name": "most", "label": "Most rows", "trainer": [20, 78, 80], "overworld": [16, 31, 32] }

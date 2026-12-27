@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Cleaned, RawPicture } from "@/lib/cleanup-api";
-import { type Favourites, filledIn, hasTarget, inWords, missing, PRESETS, presetOf, presetsOf, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
+import { type Favourites, filledIn, hasTarget, inWords, missing, PRESET_NAMES, presetOf, PRESETS, presetSettings, type Settings, SIZE, type Step, stepsOf } from "@/lib/cleanup-steps";
 import { type Mode, MODES } from "@/lib/generate-api";
 import styles from "./cleanup.module.css";
 
@@ -128,7 +128,7 @@ function Switches({ kind, settings, change, picture, favourites }: {
   return (
     <section className={styles.switches} aria-label="Cleanup steps">
       <div className={styles.presets} role="group" aria-label="Presets">
-        {presetsOf(kind).map((preset) => (
+        {PRESET_NAMES.map((preset) => (
           <button key={preset} type="button" aria-pressed={now === preset} onClick={() => change(presetSettings(preset, kind))}>
             {PRESETS[preset]}
           </button>
@@ -356,6 +356,7 @@ function Column({ name, made: { result, error, busy }, children }: { name: strin
           <>
             <span>{result.figure[0]} x {result.figure[1]}</span>
             <span>{result.colors.toLocaleString("en-US")} colors</span>
+            {result.figure[1] < result.wanted_rows ? <span>{result.wanted_rows} rows would be too wide</span> : null}
           </>
         ) : busy ? <span>Cleaning</span> : null}
       </figcaption>

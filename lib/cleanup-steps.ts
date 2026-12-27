@@ -21,10 +21,7 @@ export type Settings = Record<string, boolean | number | string>;
 
 export const PRESETS = { raw: "Raw", light: "Light", full: "Full", standard: "Standard" };
 export type Preset = keyof typeof PRESETS;
-/** The standard cleanup of a sprite type, where it isn't the full one. */
-const STANDARD: Partial<Record<Mode, Settings>> = list.standard;
-
-export const presetsOf = (kind: Mode) => (Object.keys(PRESETS) as Preset[]).filter((preset) => preset !== "standard" || STANDARD[kind]);
+export const PRESET_NAMES = Object.keys(PRESETS) as Preset[];
 
 // TypeScript reads a JSON array of numbers as number[], and the lists of names as string[].
 const STEPS = list.steps.filter(({ name }) => name !== "size") as unknown as Step[];
@@ -37,7 +34,7 @@ export const stepsOf = (kind: Mode) => STEPS.filter(({ kinds }) => !kinds || kin
 export const hasTarget = (settings: Settings) => settings.size !== "none" && settings.size !== "grid";
 
 export function presetSettings(preset: Preset, kind: Mode): Settings {
-  if (preset === "standard") return STANDARD[kind] ? filledIn(STANDARD[kind], kind) : presetSettings("full", kind);
+  if (preset === "standard") return filledIn<boolean | number | string>(list.standard[kind], kind);
   const steps = stepsOf(kind);
   return Object.fromEntries([
     ["size", SIZE.preset[preset]],
@@ -71,7 +68,7 @@ export function inWords(settings: Settings, kind: Mode): string {
 }
 
 export const presetOf = (settings: Settings, kind: Mode) =>
-  presetsOf(kind).find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
+  PRESET_NAMES.find((preset) => inWords(presetSettings(preset, kind), kind) === inWords(settings, kind));
 
 /** With the Raw preset's value for whatever is missing: a page opened before a step was added doesn't have it. */
 export const filledIn = <T>(settings: Record<string, T>, kind: Mode) => ({ ...presetSettings("raw", kind), ...settings });

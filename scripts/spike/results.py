@@ -245,7 +245,7 @@ def join(calls, checks, key, verdicts, sprite, sizes):
                 raise SystemExit(f"verdict missing for {verdict['id']}")
             row |= {"ratio_error": check["ratio_error"], "width": check["figure"][0], "rows": check["figure"][1],
                     "colors": check["colors"], "right_height": check["right_height"],
-                    "right_ratio": check["right_ratio"], "right_colors": check["colors"] <= COLORS[c["type"]],
+                    "right_ratio": check["right_ratio"], "right_colors": check["colors"] <= COLORS,
                     **{k: verdict[k] == "yes" for k in judged_by_eye},
                     **measure(c["type"], check, verdict, sprite(stem), sizes(stem)), "note": verdict["note"]}
             if c["type"] == "trainer" and "pose_copied" in verdict:  # not in a verdicts.csv from before issue #53
@@ -385,7 +385,7 @@ def self_test():
 
     assert result()["passes"], result()
     assert not result(status="no-image")["passes"]
-    assert not any(result(check=c)["passes"] for c in ({"right_height": False}, {"colors": 16}, {"right_ratio": False}))
+    assert not any(result(check=c)["passes"] for c in ({"right_height": False}, {"colors": 17}, {"right_ratio": False}))
     assert not any(result(**{k: "no"})["passes"] for k in VERDICTS if k != "raw_two_eyes")
     assert not result(no_symbol="no")["passes"]
     marks.pop("no_symbol")  # an older verdicts.csv

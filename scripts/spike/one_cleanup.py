@@ -26,7 +26,7 @@ def rules(sprite, kind, settings, found):
     """Each rule of score.py: whether the sprite meets it, or None where this can't tell."""
     small, figure = settings["size"] != "none", crop(sprite)
     low, high = BLACK_SHARE[kind]
-    said = {"height": found["right_height"], "proportions": found["right_ratio"], f"{COLORS[kind]} colors": found["colors"] <= COLORS[kind],
+    said = {"height": found["right_height"], "proportions": found["right_ratio"], f"{COLORS} colors": found["colors"] <= COLORS,
             "outline": low <= black_share(figure) <= high if small else False, "skin shades": None}
     if kind == "trainer":
         return said | {"heads high": None, EYES: None}  # these start from a chin marked by eye
@@ -139,11 +139,11 @@ def self_test():
             block[8:12, 8:12, :3] = 0
             assert shrink(block, 1, 1, "average")[0, 0, 0] == 192 and shrink(block, 1, 1, "common")[0, 0, 0] == 200
 
-            # The standard cleanup is what the script does unasked. A tall trainer fills the canvas.
+            # The standard cleanup is what the script does unasked, and it keeps the drawn height when that is allowed.
             found = make(file, kind, preset("standard", kind), Path(tmp, "out"))
-            assert found["fits"] and found["colors"] <= COLORS[kind] and found["right_height"] and found["right_ratio"], (kind, "standard", found)
+            assert found["fits"] and found["colors"] <= COLORS and found["right_height"] and found["right_ratio"], (kind, "standard", found)
             assert found["rules"][f"{preset('standard', kind)['colors']} colors"], (kind, "the limit isn't the rule's", found)
-            assert kind == "overworld" or found["figure"][1] == 80, found
+            assert kind == "overworld" or abs(found["figure"][1] - 72) <= 1, found
 
             # The presets are the script's modes.
             for name, settings in (("light", preset("light", kind)), ("full", preset("full", kind)), ("standard", None)):
