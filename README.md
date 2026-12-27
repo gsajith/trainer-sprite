@@ -104,6 +104,17 @@ RESEND_API_KEY= npm run dev
 
 Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
 
+## Support mail
+
+Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards at most 20 messages in the 24 hours after the first, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
+
+To turn it on:
+
+1. In Resend, open the domain, turn on receiving, add the MX record it shows to the domain's DNS and press "I've added the record".
+2. Under API Keys, create a key with full access. A sending-only key such as `RESEND_API_KEY` can't read received mail.
+3. Under Webhooks, press "Add Webhook", enter `https://<the site>/api/support-mail`, choose only the event `email.received` and add it. The webhook's details page shows its signing secret.
+4. Set the five settings the route needs (see Environment variables) for Production on the Vercel project, then redeploy.
+
 ## Test
 
 ```sh
@@ -136,9 +147,13 @@ The site needs the first three for the Match tab and all of the first four for t
 | `BETTER_AUTH_SECRET` | Signs the sign-in cookies and keys the hashes that count sign-in emails. At least 32 random characters. A new value signs everybody out. Sign-in is hidden until this, `DATABASE_URL` and `BETTER_AUTH_URL` are set, and in production `RESEND_API_KEY` too. |
 | `BETTER_AUTH_URL` | The address that sign-in links and Google lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
-| `EMAIL_FROM` | The sender of the sign-in emails, on a domain verified in Resend. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
+| `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
+| `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
+| `SUPPORT_EMAIL` | `app/api/support-mail`: the public support address. Only mail to it is forwarded. |
+| `SUPPORT_FORWARD_TO` | `app/api/support-mail`: where support mail goes. Private, so mark it sensitive in Vercel. Never the support address itself, which would loop. |
+| `EMAIL_FROM` | The sender of the sign-in emails and of forwarded support mail, on a domain verified in Resend. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
