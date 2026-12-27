@@ -42,7 +42,8 @@ PARALLEL = 4  # calls at once per model
 SHEETS = {"trainer": "trainer/trainer-sheet-80.png", "overworld": "overworld/overworld-sheet-32.png"}
 BLOCK = {"trainer": 12, "overworld": 32}  # the size of one sprite pixel the prompt asks for
 # How many times each model's example sheet is enlarged: the most it takes without shrinking it, as
-# far as its input token count shows. GPT Image takes 1,536 patches of 32 pixels and Muse about
+# far as its input token count shows. Found by sending sheets of different sizes and looking for the
+# size where the count stops growing. GPT Image takes 1,536 patches of 32 pixels and Muse about
 # 10,000 of 16. Google bills every picture the same, so its limit is a guess. Seedream reports no
 # tokens. These sheets are 3 by 2, which fits a square limit better, except one.
 SCALE = {

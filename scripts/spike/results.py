@@ -26,7 +26,7 @@ verdicts.csv has one row per picture. The VERDICTS columns and raw_pupils take y
   finer       yes when parts of the figure use smaller blocks than the outline
   tones       most tones in one color region, empty when they can't be counted
 """
-import argparse, csv, json, random
+import argparse, csv, json, math, random
 from pathlib import Path
 from statistics import mean, median
 
@@ -98,10 +98,13 @@ def boxes(text):
     return tuple(int(v) for v in text.split()) if text else None
 
 
-def head_centre(figure, chin_row):
-    """Middle of the head's silhouette, in half columns: the median of the rows above the chin."""
-    middles = [(xs[0] + xs[-1]) / 2 for xs in map(np.flatnonzero, figure[:chin_row]) if len(xs)]
-    return round(2 * median(middles)) / 2
+def head_centres(figure, chin_row):
+    """Middle of the head's silhouette, in half columns: the median of the rows above the chin.
+
+    A median halfway between two half columns fits both, so both come back.
+    """
+    twice = 2 * median((xs[0] + xs[-1]) / 2 for xs in map(np.flatnonzero, figure[:chin_row]) if len(xs))
+    return [math.floor(twice) / 2, math.ceil(twice) / 2]
 
 
 def symmetry(figure, chin_row, centre, item):
@@ -146,10 +149,12 @@ def measure(kind, check, verdict, sprite):
            "drawn_rows": drawn, "right_grid": within(drawn, DRAWN[kind]),
            "finer": verdict["finer"], "tones": verdict["tones"]}
     if kind == "overworld":
-        centre = head_centre(figure, chin)
+        item = boxes(verdict["item"])
+        # Between two centres that fit the head equally well, take the one the body mirrors best about.
+        share, centre = max((symmetry(figure, chin, c, item), c) for c in head_centres(figure, chin))
         # With the background still there, or a second figure, the silhouette isn't one body.
         clear = verdict["background_removed"] == verdict["one_person"] == "yes"
-        share = symmetry(figure, chin, centre, boxes(verdict["item"])) if clear else None
+        share = share if clear else None
         row |= {"centre": centre, "symmetry": share and round(share, 3),
                 "right_symmetry": clear and share >= SYMMETRY, "raw_pupils": verdict["raw_pupils"] == "yes",
                 "right_pupils": pupils(sprite, boxes(verdict["left_pupil"]), boxes(verdict["right_pupil"]), centre)}
@@ -262,6 +267,13 @@ def self_test():
     moved = sprite.copy()
     moved[8:10, 11:21] = 20, 20, 20, 255
     assert result(picture=moved)["right_pupils"] and not result(picture=moved, left_pupil="12 8 1 2")["right_pupils"]
+
+    # Half the head's rows are centred on 15.5 and half on 16, so the body decides: 15.5, then 16.
+    between = sprite.copy()
+    between[2:9, 21] = 200, 150, 120, 255
+    assert result(picture=between)["centre"] == 15.5 and result(picture=between)["right_pupils"]
+    between[16:30, 21] = 200, 150, 120, 255
+    assert result(picture=between)["centre"] == 16 and not result(picture=between)["right_pupils"]
 
     probe = call | {"type": "probe"}
     assert join([probe, call | {"type": "traits"}], {}, {}, [], None) == []
