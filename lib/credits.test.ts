@@ -1,11 +1,13 @@
 import { PGlite } from "@electric-sql/pglite";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Stripe from "stripe";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { buyPack } from "@/app/actions";
 import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
-import { SiteHeader } from "@/app/site-header";
+import { AccountMenu } from "@/app/account";
+import { whoIsHere } from "@/app/who";
 import { creditBalance } from "./credits";
 import { setQuery } from "./match-store";
 import { SCHEMA } from "./test-schema";
@@ -48,7 +50,10 @@ const back = async (checkout: object = {}, next = "/match?a=1", id = PAID.id) =>
   const response = await comeBack(new Request(`${SITE}/api/credits/return?session_id=${id}&next=${encodeURIComponent(next)}`));
   return `${response.status} ${response.headers.get("location")}`;
 };
-const header = async () => renderToStaticMarkup(await SiteHeader());
+const header = async () => {
+  const account = await whoIsHere();
+  return account ? renderToStaticMarkup(createElement(AccountMenu, { account })) : "";
+};
 
 beforeEach(async () => {
   await db.exec(SCHEMA);
@@ -166,20 +171,20 @@ test("when Stripe refuses, the log gets its reason without its message, which ca
 });
 
 test("the header shows the balance and the button, but no button on the sign-in pages", async () => {
-  expect(await header()).toContain("<span>0 credits</span>");
+  expect(await header()).toContain(">0 credits</button>");
   await report();
-  expect(await header()).toContain("<span>10 credits</span>");
+  expect(await header()).toContain(">10 credits</button>");
   await spend(9);
-  expect(await header()).toContain("<span>1 credit</span>");
-  expect(await header()).toContain("Buy 10 credits for $3");
+  expect(await header()).toContain(">1 credit</button>");
+  expect(await header()).toContain("10 credits for $3");
   page = "/sign-in/link";
-  expect(await header()).not.toContain("Buy");
+  expect(await header()).not.toContain("for $3");
 });
 
 test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("without %s nothing is for sale", async (name) => {
   vi.stubEnv(name, "");
   expect(await header()).toContain("0 credits");
-  expect(await header()).not.toContain("Buy");
+  expect(await header()).not.toContain("for $3");
   expect(await buyPack("/")).toBeNull();
   expect(await report()).toBe(503);
   expect(await back()).toBe("303 /match?a=1");
@@ -188,7 +193,7 @@ test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("wi
 
 test("without the database the header leaves the balance out", async () => {
   setQuery(async () => Promise.reject(new Error("no answer")));
-  expect(await header()).not.toContain("credits</span>");
+  expect(await header()).not.toContain("credits</button>");
   expect(consoleError).toHaveBeenCalledWith("credits not shown: no answer from the database");
 });
 

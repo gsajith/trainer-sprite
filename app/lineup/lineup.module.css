@@ -1,0 +1,639 @@
+/* The site's one look: a scene of sky and grass with a row of people, and a box of paper below it for the words and buttons.
+   Every line and corner is made of --px, the size of one drawn pixel. */
+
+/* Registered, so that they can move: the scale of a pair's sprite, */
+@property --size {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 2;
+}
+
+/* and how large the pair is, next to its size in the row. */
+@property --grown {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
+.page {
+  /* The font's own pixels, so that a headline's edges stay sharp. */
+  --step: calc(1px * var(--em, 1) / var(--dots));
+  --dots: 1;
+  container-type: inline-size;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  max-width: none; /* this and the next two undo globals.css */
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  overflow: clip;
+  color: var(--ink);
+  background: var(--sky-high);
+  font: 500 1rem/1.45 system-ui, sans-serif;
+}
+
+@media (min-resolution: 2dppx) {
+  .page {
+    --dots: 2;
+  }
+}
+
+@media (min-resolution: 3dppx) {
+  .page {
+    --dots: 3;
+  }
+}
+
+/* Set on the parts, not on .page: a container query can't change its own container. */
+.header,
+.words,
+.row,
+.floor {
+  --gap: var(--gap-s);
+  --photo: var(--photo-s);
+  --mini: var(--mini-s);
+  --yours: var(--yours-s);
+  --others-size: var(--others-s);
+  --away: var(--away-s);
+  --title: round(min(var(--title-s), 11.5cqi), var(--step));
+  --row: calc(max(var(--photo), var(--mini) * 80px) + var(--drop));
+  --px: calc(var(--mini) * 1px);
+  /* A frame's width for its height, so that a small phone keeps the full height. */
+  --shape: 0.65;
+  /* What the layout leaves for the box: around the row, and around the finished pair. */
+  --rest: 21.25rem;
+  --foot: 10rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: env(safe-area-inset-top) 1.25rem 0;
+}
+
+.name,
+.words h1,
+.primary,
+.second,
+.quiet {
+  font-family: var(--pixel-font);
+  font-synthesis: none;
+  font-weight: 600;
+  letter-spacing: 0;
+  -webkit-font-smoothing: none;
+}
+
+.name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 1.4167rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The headline stays near the row. On a tall screen the rest goes to the sky above it, and some to the grass. */
+.words {
+  /* Room for this many, so the row stays put from state to state. */
+  --lines: 2;
+  --free: calc(100dvh - var(--row) - var(--rest));
+  --near: round(clamp(2.5rem, (var(--free) - var(--title) * var(--lines)) / 2, 6.5rem), 1px);
+  --grass: max(0px, (var(--free) - var(--title) - var(--near) - 10rem) * 0.4);
+  display: grid;
+  align-content: end;
+  min-height: round(max(var(--title) * var(--lines) + 3.25rem, var(--free) - var(--grass)) + 1.25rem - var(--near), 1px);
+  padding: 0.25rem 1.25rem var(--near);
+  text-align: center;
+}
+
+.words:focus {
+  outline: none; /* the page moves the focus here when a button goes away, and nothing here can be pressed */
+}
+
+/* Headline, pair and buttons are one block in the middle of the screen. */
+.page[data-done="true"] .words {
+  --tall: calc(var(--row) * var(--yours) / var(--mini));
+  min-height: round(max(0px, (100dvh + var(--title) + var(--under) - var(--tall) - var(--foot)) / 2 - 3.75rem - var(--under)), 1px);
+  padding-bottom: var(--under);
+}
+
+.words h1 {
+  margin: 0;
+  font-size: var(--title);
+  line-height: round(up, 1em, 1px);
+  text-wrap: balance;
+}
+
+/* A whole sentence. */
+.words h1[data-long="true"] {
+  font-size: round(var(--title) * 0.64, var(--step));
+  line-height: round(up, 1.15em, 1px);
+}
+
+/* The scene shares the row's place in the grid and hangs on its feet. */
+.land {
+  position: relative;
+  z-index: -1;
+  grid-area: 3 / 1;
+  align-self: end;
+  height: 0;
+}
+
+.land > canvas {
+  position: absolute;
+  left: 0;
+  image-rendering: pixelated;
+}
+
+.row {
+  display: flex;
+  grid-area: 3 / 1;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: calc(var(--row) * var(--grown));
+  overflow-x: clip; /* only sideways: a sticker edge goes on below the feet */
+}
+
+.page[data-done="true"] .row {
+  --grown: calc(var(--yours) / var(--mini));
+}
+
+/* Two pairs fill the width, so the photos shrink until they fit. */
+.words,
+.row {
+  --peek: calc(var(--mini) * 40px * (1 - var(--overlap)));
+  --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
+}
+
+/* A page without people keeps the path and the trees. */
+.page[data-empty="true"] :is(.words, .row) {
+  --row: 5rem;
+}
+
+/* One whole example beside the visitor's place, as wide as the frames here are. */
+@container (width < 48rem) {
+  .page[data-beside="true"] .row > * {
+    --frame: calc(round((var(--photo) - 15 * var(--px)) * 2 / 3, 2px) + 8 * var(--px));
+    transform: translateX(round((var(--frame) + var(--peek) + var(--gap)) / 2, 1px));
+  }
+}
+
+.people {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.people[data-left="true"] {
+  justify-content: flex-end;
+}
+
+/* A sprite's figure takes about 40 of its 80 columns, so its box hangs over by 20 on each side. */
+.pair {
+  --size: var(--mini);
+  /* A whole number all through a move. It goes up as the photo arrives, so the sprite never covers a face on the way. */
+  --whole: round(down, var(--size) + 0.1, 1);
+  --figure: calc(var(--whole) * 40px);
+  --grown: 1;
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+}
+
+.you {
+  z-index: 1;
+}
+
+.page[data-done="true"] .you {
+  --size: var(--yours);
+  --grown: calc(var(--yours) / var(--mini));
+}
+
+/* They stay on the path, whose edge follows the pair in the middle. */
+.page[data-done="true"] .people {
+  padding-bottom: calc(var(--drop) * var(--yours) / var(--mini));
+}
+
+.page[data-done="true"] .people .pair {
+  --size: var(--others-size);
+  --grown: var(--others);
+  margin-bottom: round(var(--drop) * var(--grown) * -1, 1px);
+}
+
+/* A box of paper: a dark outline with stepped corners and a hard shadow. */
+.photo,
+.floor,
+.menu,
+.primary,
+.second {
+  --steps: polygon(
+    0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0,
+    calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)),
+    100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%,
+    calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))
+  );
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  background: none;
+  border: 0;
+}
+
+.photo,
+.floor,
+.menu {
+  filter: drop-shadow(var(--px) calc(2 * var(--px)) 0 var(--shade));
+}
+
+:is(.photo, .floor, .menu, .primary, .second)::before,
+:is(.photo, .floor, .menu, .primary, .second)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--line);
+  clip-path: var(--steps);
+}
+
+:is(.photo, .floor, .menu, .primary, .second)::after {
+  inset: var(--px);
+  background: var(--paper);
+}
+
+/* A photo in a frame, wider below. It grows with its pair, and its lines grow in whole pixels. */
+.photo {
+  --px: max(1px, round(var(--mini) * var(--grown) * 1px, 1px));
+  --tall: round(var(--photo) * var(--grown), 2px);
+  flex: none;
+  width: calc(round((var(--tall) - 15 * var(--px)) * 2 / 3, 2px) + 8 * var(--px));
+  height: var(--tall);
+  margin-bottom: round(var(--drop) * var(--grown), 1px);
+  padding: calc(4 * var(--px)) calc(4 * var(--px)) calc(11 * var(--px));
+}
+
+.photo[data-opens="true"] {
+  cursor: pointer;
+}
+
+/* Always its full height. A wide photo loses its sides, and a very narrow one gets plain sides. */
+.print {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  overflow: hidden;
+  background: var(--fold);
+}
+
+.print > img {
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  translate: -50%;
+}
+
+.sprite {
+  position: relative;
+  flex: none;
+  width: var(--figure);
+  height: calc(var(--whole) * 80px);
+  margin-left: calc(var(--figure) * -1 * var(--overlap));
+}
+
+.sprite > * {
+  /* A scaled sprite's pixels end on the screen's own, or on halves of a pixel where the screen has only whole ones. */
+  --art: round(var(--whole) * var(--scale, 1) * 1px, 1px / max(var(--dots), 2));
+  --sprite: calc(var(--art) * 80);
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: block;
+  width: var(--sprite);
+  height: var(--sprite);
+  margin-left: calc(var(--sprite) / -2);
+  color: var(--shade);
+  image-rendering: pixelated;
+}
+
+.sprite > .spot {
+  left: calc(var(--px) * 6);
+  display: grid;
+  align-content: end;
+  justify-items: center;
+  gap: calc(var(--px) * 3);
+  width: auto;
+  margin: 0;
+}
+
+/* After a reload there is no photo, so the sprite stands alone. */
+.you[data-alone="true"] .photo {
+  display: none;
+}
+
+.you[data-alone="true"] .sprite {
+  margin: 0;
+}
+
+/* From waiting to done, all of it as one move, once the blocks have become the sprite. */
+.words,
+.row,
+.row > *,
+.pair {
+  transition: var(--move) var(--moves);
+  transition-property: min-height, padding, margin, transform, --size, --grown;
+}
+
+.page[data-done="true"] :is(.words, .row, .row > *, .pair) {
+  transition-delay: var(--reveal);
+}
+
+/* The box under the scene. */
+.floor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: start;
+  justify-self: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: min(100% - 2rem, 34rem);
+  min-height: 13.5rem;
+  margin: calc(var(--px) * 12) 0 calc(1.25rem + env(safe-area-inset-bottom));
+  padding: 1.125rem 1rem 0.625rem;
+}
+
+.page[data-done="true"] .floor {
+  min-height: 0;
+}
+
+/* Only words, or nothing at all. */
+.page .floor:not(:has(a, button)) {
+  min-height: 5rem;
+  padding-bottom: 1.125rem;
+}
+
+.page .floor:not(:has(a, button, .text:not(:empty))) {
+  visibility: hidden;
+}
+
+:is(.floor, .menu)::after {
+  box-shadow:
+    inset 0 0 0 var(--px) var(--paper),
+    inset 0 0 0 calc(2 * var(--px)) var(--fold);
+}
+
+.text {
+  max-width: 26rem;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* It is there before its words are, so that a screen reader hears them arrive. */
+.text:empty {
+  margin-bottom: -0.75rem;
+}
+
+/* One red button per screen, and yellow for another real choice. What else there is to do is a line of text. */
+.primary,
+.second {
+  display: inline-grid;
+  place-items: center;
+  min-width: min(17rem, 100%);
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  font-size: 1.4167rem;
+  line-height: 1.4;
+  color: var(--on-coral);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.second {
+  color: var(--on-coin);
+}
+
+.primary::after {
+  background: var(--coral);
+  box-shadow: inset 0 calc(-2 * var(--px)) 0 var(--coral-dark);
+}
+
+.second::after {
+  background: var(--coin);
+  box-shadow: inset 0 calc(-2 * var(--px)) 0 var(--sand);
+}
+
+:is(.primary, .second):not(:disabled):active {
+  transform: translateY(var(--px));
+}
+
+:is(.primary, .second):not(:disabled):active::after {
+  box-shadow: none;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-size: 1.25rem;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: var(--px);
+  text-underline-offset: 0.25em;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.header .quiet {
+  margin-right: -0.75rem;
+}
+
+:is(.primary, .second, .quiet, .google):disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.page :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.also .quiet {
+  padding: 0 0.625rem;
+}
+
+.privacy {
+  max-width: 34rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.privacy summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  margin: 0 auto;
+  line-height: 2.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  list-style: none;
+  cursor: pointer;
+}
+
+.privacy summary::-webkit-details-marker {
+  display: none;
+}
+
+.form {
+  display: grid;
+  gap: 0.75rem;
+  width: min(20rem, 100%);
+  margin-bottom: 0.5rem;
+}
+
+.form label {
+  font-weight: 600;
+}
+
+.form input:not([type="hidden"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 0.875rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--fold);
+  border: var(--px) solid var(--field);
+  border-radius: 0;
+}
+
+/* Google's rules for this button ask for its own mark on a neutral ground, by day and at night. */
+.google {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  width: min(20rem, 100%);
+  min-height: 3.25rem;
+  margin-bottom: 0.5rem;
+  font: inherit;
+  color: light-dark(#1f1f1f, #e3e3e3);
+  background: light-dark(#ffffff, #131314);
+  border: var(--px) solid var(--field);
+  cursor: pointer;
+}
+
+/* Under the header's right end, above everything. The browser closes it on Escape and on a press elsewhere. */
+.menu {
+  position: fixed;
+  inset: calc(3.25rem + env(safe-area-inset-top)) 1rem auto auto;
+  width: min(20rem, 100% - 2rem);
+  margin: 0;
+  padding: 1rem;
+  overflow: visible;
+  color: var(--ink);
+}
+
+.menu:popover-open {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+.email {
+  max-width: 100%;
+  line-height: 2.75rem;
+  color: inherit;
+  text-underline-offset: 0.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page[data-hop="true"] .people .sprite {
+    animation: hop var(--hop) steps(2, jump-none) infinite;
+    animation-delay: calc(var(--hop) / 8 * (var(--turn) + 4));
+  }
+
+  .spot > :first-child {
+    animation: bob 3s steps(1) infinite;
+  }
+}
+
+@keyframes hop {
+  0%,
+  12%,
+  100% {
+    transform: none;
+  }
+  6% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(calc(var(--px) * 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .words,
+  .row,
+  .row > *,
+  .pair {
+    transition: none;
+  }
+}
+
+@container (min-width: 48rem) {
+  .header,
+  .words,
+  .row,
+  .floor {
+    --gap: var(--gap-w);
+    --photo: var(--photo-w);
+    --mini: var(--mini-w);
+    --yours: var(--yours-w);
+    --others-size: var(--others-w);
+    --away: var(--away-w);
+    --title: round(var(--title-w), var(--step));
+  }
+
+  .header {
+    padding-inline: 2rem;
+  }
+
+  .words {
+    --lines: 1;
+  }
+}
+
+.page[data-done="true"] .row > .people {
+  transform: translateX(calc(var(--away) - var(--gap)));
+}
+
+.page[data-done="true"] .row > .people[data-left="true"] {
+  transform: translateX(calc(var(--gap) - var(--away)));
+}

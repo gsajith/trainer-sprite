@@ -6,7 +6,35 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { PACK } from "@/lib/pack";
 import { buyPack } from "./actions";
-import styles from "./site-header.module.css";
+import styles from "./lineup/lineup.module.css";
+
+/** Who is here. `credits` is missing when the database didn't answer, because 0 would look like lost credits. */
+export type Account = "guest" | { email: string; credits?: number; canBuy: boolean };
+
+/** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
+export const BEFORE_BUYING = "credits-before";
+
+export const inCredits = (count: number) => (count === 1 ? "1 credit" : `${count} credits`);
+
+/** At the right of the header. A member's credits open a small menu with their address, which leads to their account, a pack and the way out. */
+export function AccountMenu({ account }: { account: Account }) {
+  if (account === "guest") return <SignInLink className={styles.quiet} />;
+  const { email, credits, canBuy } = account;
+  return (
+    <>
+      <button type="button" className={styles.quiet} popoverTarget="account">
+        {credits === undefined ? "Account" : inCredits(credits)}
+      </button>
+      <div id="account" popover="auto" className={styles.menu}>
+        <Link href="/account" className={styles.email} title={email}>
+          {email}
+        </Link>
+        {canBuy ? <BuyPack credits={credits} className={styles.second} /> : null}
+        <SignOut />
+      </div>
+    </>
+  );
+}
 
 /** The page to come back to, or null on the sign-in pages, whose address can hold a sign-in link's token. */
 function usePage(): string | null {
@@ -17,18 +45,18 @@ function usePage(): string | null {
 }
 
 /** Leads back to the page it is on. */
-export function SignInLink({ label = "Sign in" }: { label?: string }) {
+export function SignInLink({ label = "Sign in", className }: { label?: string; className: string }) {
   const page = usePage();
   if (!page) return null;
   return (
-    <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={styles.action}>
+    <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={className}>
       {label}
     </Link>
   );
 }
 
 /** Goes to Stripe to pay for a pack, and from there back to the page it is on. */
-export function BuyPack() {
+export function BuyPack({ credits, className }: { credits?: number; className: string }) {
   const page = usePage();
   const router = useRouter();
   const [state, setState] = useState<"ready" | "opening" | "failed">("ready");
@@ -43,7 +71,10 @@ export function BuyPack() {
   async function buy(from: string) {
     setState("opening");
     const checkout = await buyPack(from).catch(() => null);
-    if (checkout) return window.location.assign(checkout);
+    if (checkout) {
+      if (credits !== undefined) sessionStorage.setItem(BEFORE_BUYING, String(credits));
+      return window.location.assign(checkout);
+    }
     setState("failed");
     router.refresh(); // shows the way in, in case the sign-in has ended
   }
@@ -51,15 +82,17 @@ export function BuyPack() {
   if (!page) return null;
   return (
     <>
-      <span role="alert">{state === "failed" ? "Checkout didn't open. Try again." : null}</span>
-      <button type="button" className={styles.action} disabled={state === "opening"} onClick={() => buy(page)}>
-        {state === "opening" ? "Opening checkout" : `Buy ${PACK.credits} credits for ${PACK.price}`}
+      <div role="alert" className={styles.text}>
+        {state === "failed" ? "Checkout didn't open. Try again." : null}
+      </div>
+      <button type="button" className={className} disabled={state === "opening"} onClick={() => buy(page)}>
+        {state === "opening" ? "Opening checkout" : `${inCredits(PACK.credits)} for ${PACK.price}`}
       </button>
     </>
   );
 }
 
-export function SignOut({ email }: { email: string }) {
+function SignOut() {
   const router = useRouter();
   const [state, setState] = useState<"ready" | "leaving" | "failed">("ready");
 
@@ -72,11 +105,10 @@ export function SignOut({ email }: { email: string }) {
 
   return (
     <>
-      <span role="alert">{state === "failed" ? "Signing out didn't work. Try again." : null}</span>
-      <Link href="/account" className={`${styles.action} ${styles.email}`} title={email}>
-        {email}
-      </Link>
-      <button type="button" className={styles.action} disabled={state === "leaving"} onClick={signOut}>
+      <div role="alert" className={styles.text}>
+        {state === "failed" ? "Signing out didn't work. Try again." : null}
+      </div>
+      <button type="button" className={styles.quiet} disabled={state === "leaving"} onClick={signOut}>
         Sign out
       </button>
     </>

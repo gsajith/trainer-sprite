@@ -1,29 +1,33 @@
 import { cookies, headers } from "next/headers";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
-import { canSignIn, member } from "@/lib/auth/auth";
-import { canBuy, creditBalance } from "@/lib/credits";
+import { canSignIn } from "@/lib/auth/auth";
+import { canBuy } from "@/lib/credits";
+import { examplePairs, screensOpen } from "@/lib/pairs";
 import { hasFreeSprite, newestRun } from "@/lib/runs";
 import { siteGenerator } from "@/lib/sprite-generator";
-import { Unlock } from "./match/unlock";
+import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
+import { Unlock } from "./unlock";
+import { whoIsHere } from "./who";
 
 export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings
-  const open = siteGenerator() && hasAccess(jar.get(ACCESS_COOKIE)?.value);
-  const browser = jar.get(VISITOR_COOKIE)?.value;
-  const [last, spendable] = open ? await Promise.all([lastRun(browser), credits(browser)]) : [undefined, GUEST];
-  return (
-    <main>
-      <h1>trainer-sprite</h1>
-      {!siteGenerator() ? (
-        <p>Sprites aren&apos;t available yet.</p>
-      ) : open ? (
-        <SpriteMaker last={last} {...spendable} forSale={canBuy() && canSignIn()} />
-      ) : (
+  const request = await headers();
+  // Whose photos may be public isn't decided yet, so only a dev server with PAIRS_FOLDER has people in the row.
+  const pairs = screensOpen(request) ? (await examplePairs()).pairs : [];
+  if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
+  if (!hasAccess(jar.get(ACCESS_COOKIE)?.value))
+    return (
+      <Lineup pairs={pairs} you={{}} title="There's a spot for you">
         <Unlock />
-      )}
-    </main>
-  );
+      </Lineup>
+    );
+  const browser = jar.get(VISITOR_COOKIE)?.value;
+  const [last, account] = await Promise.all([lastRun(browser), whoIsHere()]);
+  const credits = typeof account === "object" ? account.credits : 0;
+  // Nothing when the database doesn't answer, so the page promises nothing.
+  const usesCredit = !!credits && !(await hasFreeSprite(freeSpriteKey(browser ?? "", request)).catch(() => true));
+  return <SpriteMaker pairs={pairs} last={last} account={account} usesCredit={usesCredit} forSale={canBuy() && canSignIn()} />;
 }
 
 /** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */
@@ -33,19 +37,4 @@ async function lastRun(browser: string | undefined) {
     console.error("last run not shown: no answer from the database");
     return undefined;
   });
-}
-
-const GUEST = { credits: null, usesCredit: false };
-
-/** What a member can spend, and whether the next drawing would use a credit. Nothing when the database doesn't answer, so the page promises nothing. */
-async function credits(browser = "") {
-  const request = await headers();
-  const who = await member(request);
-  if (!who) return GUEST;
-  try {
-    const [credits, free] = await Promise.all([creditBalance(who.id), hasFreeSprite(freeSpriteKey(browser, request))]);
-    return { credits, usesCredit: credits > 0 && !free };
-  } catch {
-    return { credits: 0, usesCredit: false }; // the header logs it
-  }
 }

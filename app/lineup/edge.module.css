@@ -1,0 +1,15 @@
+/* Twice, to win over the parent's own rules for the sprite. */
+.edge.edge {
+  --wide: calc((80 + 2 * var(--edge)) * var(--art));
+  position: absolute;
+  bottom: calc(var(--edge) * var(--art) * -1);
+  left: 50%;
+  width: var(--wide);
+  height: var(--wide);
+  margin-left: calc(var(--wide) / -2);
+  image-rendering: pixelated;
+}
+
+.edge[data-shadow="true"] {
+  filter: drop-shadow(var(--art) calc(2 * var(--art)) 0 var(--cast));
+}

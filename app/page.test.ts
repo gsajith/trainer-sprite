@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
@@ -10,20 +10,25 @@ import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
-import { MoreSprites } from "./sprite-maker";
+import { type Account } from "./account";
+import { shown } from "./sprite-maker";
+import { SpriteScreen, type State } from "./sprite-screen";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
   headers: async () => new Headers(),
 }));
-let signedIn: { id: string } | null = null;
+let signedIn: { id: string; email: string } | null = null;
 vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
-const BUTTON = /<button type="button"[^>]*>Make my sprite<\/button>/;
+/** The home page with a chosen photo, which only a browser can have. */
+const screen = (state: State, more: { usesCredit?: boolean; account?: Account }) =>
+  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onMake: () => {}, ...more }));
+const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
 
 beforeEach(async () => {
   await db.exec(SCHEMA);
@@ -41,7 +46,7 @@ test("a reload shows the run in progress, then its sprite, then still its sprite
   expect(await page()).toMatch(BUTTON);
   const run = randomUUID();
   await startRun(run, browserKey("this browser"), randomUUID());
-  expect(await page()).toContain("This takes about half a minute.");
+  expect(await page()).toContain("About half a minute");
   await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
   for (let visit = 0; visit < 2; visit++) expect(await page()).toContain(`src="data:image/png;base64,${btoa("small")}"`);
 });
@@ -50,7 +55,7 @@ test("a reload after a failure says why", async () => {
   const run = randomUUID();
   await startRun(run, browserKey("this browser"), randomUUID());
   await endRun(run, { problem: "no-person", cost: 0 }, "a fingerprint");
-  expect(await page()).toContain("There&#x27;s no person in that photo.");
+  expect(await page()).toContain("There&#x27;s no one in that photo");
 });
 
 test("another browser sees nothing of it", async () => {
@@ -78,8 +83,11 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
 
 test("the button names the credit when the next drawing would use one", async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
-  const label = async () => (await page()).match(/Make my sprite[^<]*/)![0];
-  signedIn = { id: "ada" };
+  const label = async () => {
+    const { usesCredit, account } = ((await Home()) as ReactElement<{ usesCredit: boolean; account: Account }>).props;
+    return screen({ step: "ready" }, { usesCredit, account }).match(/Make my sprite[^<]*/)![0];
+  };
+  signedIn = { id: "ada", email: "ada" };
   expect(await label()).toBe("Make my sprite"); // the free one is left
   vi.stubEnv("DAILY_BUDGET_USD", "0");
   expect(await label()).toBe("Make my sprite, 1 credit");
@@ -88,13 +96,33 @@ test("the button names the credit when the next drawing would use one", async ()
   expect(await label()).toBe("Make my sprite, 1 credit");
   signedIn = null;
   expect(await label()).toBe("Make my sprite");
-  signedIn = { id: "ada" };
+  signedIn = { id: "ada", email: "ada" };
   await db.exec("update credit_purchases set refunded = now()");
   expect(await label()).toBe("Make my sprite"); // it would be refused, not paid
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
-  const html = renderToStaticMarkup(createElement(MoreSprites, { guest: true }));
-  expect(html).toMatch(/10 more sprites cost \$3\. <a [^>]*href="\/sign-in\?next=%2F">Sign in to buy<\/a>/);
-  expect(renderToStaticMarkup(createElement(MoreSprites, { guest: false }))).toContain("Buy 10 credits for $3");
+  const html = screen({ step: "error", error: "free-used" }, { account: "guest" });
+  expect(html).toMatch(/You&#x27;ve already used your free sprite\..*10 credits for \$3\..*<a [^>]*href="\/sign-in\?next=%2F">Sign in to buy<\/a>/);
+  const member = screen({ step: "error", error: "free-used" }, { account: { email: "ada", credits: 0, canBuy: false } });
+  expect(member).toMatch(/<button[^>]*>10 credits for \$3<\/button>/);
+  expect(member).not.toContain("Sign in to buy");
+});
+
+test("a member can draw the same photo again and a guest can't", () => {
+  const done: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
+  expect(screen(done, { account: { email: "ada", credits: 9, canBuy: true }, usesCredit: true })).toContain("Make another, 1 credit");
+  expect(screen(done, { account: "guest" })).not.toContain("Make another");
+});
+
+test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
+  const member: Account = { email: "ada", credits: 9, canBuy: true };
+  const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
+  expect(done).not.toContain("blob:photo");
+  expect(done).toContain("Make my sprite, 1 credit");
+  const failed = screen(shown({ run: "1", state: "failed", error: "no-person" }, false), { account: member, usesCredit: true });
+  expect(failed).not.toContain("no one in that photo");
+  expect(failed).toContain("blob:photo");
+  expect(failed).toContain("Make my sprite, 1 credit");
+  expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
 });

@@ -1,0 +1,102 @@
+import type { ReactNode } from "react";
+import type { Account } from "../account";
+import { AccountDeleted, AccountView } from "../account/account-view";
+import { Lineup } from "../lineup/lineup";
+import type { Pair } from "@/lib/pairs";
+import type { SpriteError } from "@/lib/sprite-api";
+import { Confirm } from "../sign-in/link/confirm";
+import { signInProblem } from "../sign-in/problem";
+import { SignInForm } from "../sign-in/sign-in-form";
+import NoSprite from "../sprite/[run]/not-found";
+import { SpriteView } from "../sprite/[run]/sprite-view";
+import type { State } from "../sprite-screen";
+import { Unlock } from "../unlock";
+
+/** What the made-up states are made of. */
+export type Sample = { pairs: Pair[]; sprite: string; scaled: string };
+
+/** One state of the site: the home page's own, or else another page. */
+export type Screen = { id: string; name: string } & (
+  | { page: (sample: Sample) => ReactNode }
+  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string }
+);
+
+const EMAIL = "ada@example.com";
+const member = (credits: number): Account => ({ email: EMAIL, credits, canBuy: true });
+const guest: Account = "guest";
+const RUN = "00000000-0000-4000-8000-000000000000";
+const UNTIL = "January 26, 2027";
+
+const ready = (): State => ({ step: "ready" });
+const drawing = (): State => ({ step: "drawing", chosen: true });
+const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
+const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
+
+export const GROUPS: { name: string; screens: Screen[] }[] = [
+  {
+    name: "Home",
+    screens: [
+      { id: "empty", name: "Empty", state: ready, account: guest },
+      { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true },
+      { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true },
+      { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
+      { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
+      { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true },
+      { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
+      { id: "done", name: "Done", state: done, account: guest, photo: true },
+      { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
+      { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
+    ],
+  },
+  {
+    name: "Credits",
+    screens: [
+      { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true },
+      { id: "no-credits", name: "Member, no credits", state: problem("free-used"), account: member(0), photo: true },
+      { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true },
+      { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, next: "member-done" },
+      { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
+      { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true },
+      { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true },
+    ],
+  },
+  {
+    name: "Problems",
+    screens: [
+      { id: "no-person", name: "No person", state: problem("no-person"), account: guest, photo: true },
+      { id: "several-people", name: "Several people", state: problem("several-people"), account: guest, photo: true },
+      { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true },
+      { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true },
+      { id: "failed-credit", name: "Drawing failed, credit back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done" },
+      { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest },
+      { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest },
+      { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest },
+      { id: "too-many-failed", name: "Too many failed today", state: problem("too-many-failed"), account: member(10), photo: true, usesCredit: true },
+      { id: "locked", name: "Access ended", state: problem("locked"), photo: true },
+    ],
+  },
+  {
+    name: "Sign in",
+    screens: [
+      { id: "sign-in", name: "Sign in", page: () => <Lineup title="Sign in"><SignInForm key="ready" google next="/" problem={null} /></Lineup> },
+      { id: "sign-in-sent", name: "Link sent", page: () => <Lineup title="Sign in"><SignInForm key="sent" google next="/" problem={null} sent={EMAIL} /></Lineup> },
+      { id: "sign-in-problem", name: "Link expired", page: () => <Lineup title="Sign in"><SignInForm key="problem" google next="/" problem={signInProblem("link")} /></Lineup> },
+      { id: "sign-in-link", name: "Opened the link", page: () => <Confirm email={EMAIL} current={null} token="" next="/" /> },
+    ],
+  },
+  {
+    name: "Other pages",
+    screens: [
+      { id: "sprite", name: "Sprite page, its maker", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine account={guest} /> },
+      { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
+      { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
+      { id: "account", name: "Account", page: ({ sprite }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made) => ({ run: made, sprite, made }))} /> },
+      { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },
+      { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
+      { id: "code", name: "Access code", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="There's a spot for you"><Unlock /></Lineup> },
+      { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" /> },
+    ],
+  },
+];
+
+export const SCREENS = GROUPS.flatMap((group) => group.screens);

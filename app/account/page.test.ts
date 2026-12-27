@@ -16,6 +16,9 @@ vi.mock("@/lib/auth/auth", () => ({ member: async () => signedIn, auth: () => ({
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  usePathname: () => "/account",
+  useSearchParams: () => new URLSearchParams(),
   redirect: (to: string) => {
     throw new Error(`redirect to ${to}`);
   },
@@ -70,7 +73,7 @@ test("the page lists this member's finished sprites of the last 30 days, newest 
   await db.query("update sprite_runs set started = now() - interval '31 days' where id = $1", [old]);
   await db.query("update sprite_runs set started = now() - interval '29 days' where id = $1", [first]);
   const html = await page();
-  expect([...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href)).toEqual([`/sprite/${second}`, `/sprite/${first}`]);
+  expect([...html.matchAll(/href="(\/sprite[^"]+)"/g)].map(([, href]) => href)).toEqual([`/sprite/${second}`, `/sprite/${first}`]);
   expect(html).toContain(`src="data:image/png;base64,${btoa("small")}"`);
   expect(html).toContain("You have 9 credits.");
 });

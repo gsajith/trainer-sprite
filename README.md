@@ -45,6 +45,18 @@ vercel env run -e development -- uv run --managed-python --python 3.12 scripts/l
 
 That loads the example sheet and the grey mannequins, from the folder the next section describes. It prints the database host, and any host but the dev one needs `--yes`.
 
+## Screens
+
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+
+It exists on a dev server only, and only with `PAIRS_FOLDER` set. That folder lies outside this repo, because whose photos may be public isn't decided yet. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the row on the home page has only the visitor's place, as in production.
+
+```sh
+PAIRS_FOLDER="<pairs folder>" npm run dev
+```
+
+To open it on a phone, share the server on a private network and put this computer's name there in `PHONE_HOST`.
+
 ## Match tab
 
 `/match` takes a photo and shows the three closest reference trainers. It is private: no page links to it, and it asks for an access code. Its settings come from the Vercel project, so start the server with them:
@@ -74,7 +86,7 @@ SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
 
 The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. Pictures cost at most $2.00 a day. To change that for one day, write the dollars to `generated/calls/2026-01-31/limit.json`, with that day's date. It takes up to 10. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
 
-A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. The person cut out of the photo and the mannequin are both on a key color, magenta, or green for pink or purple clothes. `scripts/spike/key_tint.py` takes that color out by its tint before the cleanup, here and on `/cleanup`. `scripts/spike/ways.json` lists this way, K, and four older ones on white, and the page has a switch for them. Some tries fail, with a third or tangled leg, a missing hand or missing feet: 4 of 12 in a test with three photos, and 3 of the 6 with a hard pose, a kick or a crouch. Draw those again: it is free. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
+A trainer sprite is drawn twice, by the chosen hosted model and by an open local model, so one upload gives four pictures: raw and cleaned for each. The local model runs on a PC with a graphics card, not on the Mac, and costs nothing. `scripts/spike/one_local.py` asks it through the command that `LOCAL_SPRITE_COMMAND` names, and its header says how that command is called. The picture starts from a grey mannequin, and a photo adapter on the model looks at the photo. By default that is one plain standing mannequin for every photo, almost all drawn over, so the pose comes from the photo. The person cut out of the photo and the mannequin are both on a key color, magenta, or green for pink or purple clothes. `scripts/spike/key_tint.py` takes that color out by its tint before the cleanup, here and on `/cleanup`. `scripts/spike/ways.json` lists this way, K, and four older ones on white, and the page has a switch for them. When the figure of a raw picture reaches an edge of it, as when the feet are cut off, the page says so under that picture, and `/cleanup` does too. Some tries fail, with a third or tangled leg, a missing hand or missing feet: 4 of 12 in a test with three photos, and 3 of the 6 with a hard pose, a kick or a crouch. Draw those again: it is free. Cutting the person out of the photo needs macOS and the `swift` command. The model, its ids and its setup live with that command, outside this repo. One picture takes about a minute: 35 seconds to load the model and 8 to 15 to draw. While the PC is busy with something else, the page says so and tries again every minute, 10 times. When the PC is off or the variable isn't set, the local side says that and the hosted pair still shows.
 
 ### Tuning the cleanup, on the dev server only
 
@@ -114,7 +126,7 @@ The emailed link opens a page that names the account, and its button signs in. T
 RESEND_API_KEY= npm run dev
 ```
 
-The address in the header leads to `/account`: the member's credits, their sprites of the last 30 days and a button that deletes the account. A member's sprites are those they started while signed in, free or paid, in any browser. What a browser made before signing in stays with that browser and isn't listed. The page needs no access code, so nobody is kept from deleting their account.
+The email address in the menu at the top leads to `/account`: the member's credits, their sprites of the last 30 days and a button that deletes the account. A member's sprites are those they started while signed in, free or paid, in any browser. What a browser made before signing in stays with that browser and isn't listed. The page needs no access code, so nobody is kept from deleting their account.
 
 Deleting (`lib/account.ts`) removes the member with their sessions, Google account, emailed links and packs, in one transaction, and empties their runs. It is refused when they have more credits than the confirmation named. A drawing that is still running keeps its cost and no picture. A payment that arrives later adds nothing, and nobody is refunded by it. Stripe and Resend keep their own records.
 
@@ -188,6 +200,8 @@ The site needs the first three for the Match tab and all of the first five for t
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
+| `PAIRS_FOLDER` | The people in the row and the `/screens` page, on the dev server only (see Screens). |
+| `PHONE_HOST` | With `PAIRS_FOLDER`: this computer's name on a private network, to open the dev server from a phone. Goes in `.env.local` or the command only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
