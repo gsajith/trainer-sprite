@@ -19,12 +19,14 @@
   uv run clean.py --self-test
       checks the steps on synthetic figures
 
-Order matters: key, make the figure small, repair the face, then set shades, colors and outline.
+Order matters: key, make the figure small, repair the face, then set shades, colors and outline. The standard
+trainer has its colors limited before the shades are set, and once more after the outline.
 Nothing interpolates, because every blended pixel would become a color of its own.
 
 A figure keeps the height the model drew, or goes to the nearest one allowed. It is
 read on the grid the model drew it on, then loses or repeats whole rows and columns. A trainer
-keeps its pose and proportions, and its face loses lines last. An overworld figure loses mirrored
+keeps its pose and proportions. The standard one loses no lines in the face, unless the model drew it in over
+FACE_LARGER times the rows, and in the full cleanup the face loses lines last. An overworld figure loses mirrored
 pairs of columns, with the head and the body at the reference sprites' proportions. snap.py and
 face.py hold those steps, and shade.py the shades and the outline.
 """
@@ -757,10 +759,10 @@ def style_test():
     # A beige top is no shade of the skin it touches, at the shoulders or lower down.
     cells = np.full((78, 30, 4), 255, np.uint8)
     cells[..., :3], cells[8:24, 9:21, :3], cells[24:50, :, :3], cells[50:, :, :3] = HAIR, (249, 186, 137), (236, 204, 167), (60, 90, 150)
-    for beige in (False, True):
-        done = style(cells, "trainer", None, preset("standard", "trainer") | {"beige": beige})
+    for beige, skin in ((False, True), (True, True), (True, False)):  # the ladder alone gives it a skin shade too
+        done = style(cells, "trainer", None, usable(preset("standard", "trainer") | {"beige": beige, "skin": skin}, "trainer"))
         kept = near(done[15, 15], (249, 186, 137), 10) and near(done[[26, 40], 15], (236, 204, 167), 10).all()
-        assert kept == beige, (beige, done[[15, 26, 40], 15])  # without the switch, face and top end up in one color
+        assert kept == beige, (beige, skin, done[[15, 26, 40], 15])  # without the switch, face and top end up in one color
 
     # Two greys 17 apart are 14 apart on the console's steps. So the merge at 16 joins them only when the limit runs before it.
     greys = np.full((78, 30, 4), 255, np.uint8)
