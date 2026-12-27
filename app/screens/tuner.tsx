@@ -1,0 +1,347 @@
+"use client";
+
+import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { COLORS, type Colors, LOOK, textPairs } from "@/lib/look";
+import type { Pair } from "@/lib/pairs";
+import { Lineup } from "../lineup/lineup";
+import lineup from "../lineup/lineup.module.css";
+import { type Action, GROUPS, SCREENS } from "./states";
+import styles from "./tuner.module.css";
+
+/** What only this page has: the frame around the screen, and the font until branding picks one. */
+const VIEW = { theme: "auto" as "auto" | "light" | "dark", width: "full" as "full" | "320" | "390" | "768", font: "Bricolage", wait: 6 };
+const START = { ...LOOK, ...VIEW };
+type Values = typeof START;
+type Key = Exclude<keyof Values, "colors">;
+
+type Row = { key: Key; name: string } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
+const SECTIONS: { name: string; rows: Row[] }[] = [
+  {
+    name: "Row",
+    rows: [
+      { key: "people", name: "People", min: 0, max: 8 },
+      { key: "row", name: "On a phone, the row", options: { "one example beside you": "beside", "you in the middle": "middle", swipes: "swipe" } },
+      { key: "gap", name: "Space between, phone", min: 0, max: 96, unit: "px" },
+      { key: "gapWide", name: "Space between, desktop", min: 0, max: 160, unit: "px" },
+    ],
+  },
+  {
+    name: "Photo and sprite",
+    rows: [
+      { key: "photo", name: "Photo height, phone", min: 100, max: 320, step: 4, unit: "px" },
+      { key: "photoWide", name: "Photo height, desktop", min: 140, max: 440, step: 4, unit: "px" },
+      { key: "mini", name: "Sprite, phone", min: 1, max: 4, unit: "x" },
+      { key: "miniWide", name: "Sprite, desktop", min: 1, max: 5, unit: "x" },
+      { key: "yours", name: "Yours when done, phone", min: 1, max: 5, unit: "x" },
+      { key: "yoursWide", name: "Yours when done, desktop", min: 1, max: 6, unit: "x" },
+      { key: "side", name: "Sprite stands", options: { right: "right", left: "left" } },
+      { key: "overlap", name: "Sprite over the photo", min: 0, max: 100, step: 5, unit: "%" },
+      { key: "drop", name: "Sprite in front by", min: 0, max: 60, unit: "px" },
+      { key: "shape", name: "Photo shape", options: { "3:4": "3 / 4", "4:5": "4 / 5", square: "1 / 1" } },
+      { key: "corner", name: "Photo corners", min: 0, max: 40, unit: "px" },
+    ],
+  },
+  {
+    name: "Waiting",
+    rows: [
+      { key: "waiting", name: "Blocks", options: { shuffle: "shuffle", "build up": "build", rain: "rain" } },
+      { key: "tick", name: "One change every", min: 40, max: 600, step: 10, unit: "ms" },
+      { key: "loop", name: "Build up takes", min: 1000, max: 12000, step: 250, unit: "ms" },
+      { key: "block", name: "Block size", options: { "4": 4, "5": 5, "8": 8, "10": 10 } },
+      { key: "blockColors", name: "Block colors", options: { "from the photo": "photo", "our own": "colors" } },
+      { key: "hop", name: "The others hop", flag: true },
+      { key: "hopTime", name: "One round of hops", min: 1000, max: 8000, step: 100, unit: "ms" },
+      { key: "reveal", name: "Sprite appears over", min: 0, max: 3000, step: 50, unit: "ms" },
+      { key: "wait", name: "Pretend wait here", min: 1, max: 30, unit: "s" },
+    ],
+  },
+  {
+    name: "Done",
+    rows: [
+      { key: "fade", name: "The others fade by", min: 0, max: 100, step: 5, unit: "%" },
+      { key: "primary", name: "Main button", options: { Download: "download", "Make another": "another" } },
+    ],
+  },
+  {
+    name: "Type",
+    rows: [
+      { key: "font", name: "Font", options: { Bricolage: "Bricolage", Figtree: "Figtree", System: "System" } },
+      { key: "title", name: "Headline, phone", min: 24, max: 64, unit: "px" },
+      { key: "titleWide", name: "Headline, desktop", min: 32, max: 120, unit: "px" },
+    ],
+  },
+];
+const PARTS = { wall: "Wall", floor: "Floor", ink: "Text", action: "Button", actionInk: "Button text" };
+
+const darkQuery = "(prefers-color-scheme: dark)";
+const onSystem = (change: () => void) => {
+  const query = matchMedia(darkQuery);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+};
+
+/** The real screen with every value on a control. The address holds the state and what was changed. */
+export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: Record<string, string> }) {
+  const [id, setId] = useState("empty");
+  const [values, setValues] = useState<Values>(START);
+  const [past, setPast] = useState<Values[]>([]);
+  const [own, setOwn] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const [bare, setBare] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const view = useRef<HTMLElement>(null);
+  const systemDark = useSyncExternalStore(onSystem, () => matchMedia(darkQuery).matches, () => false);
+  const dark = values.theme === "auto" ? systemDark : values.theme === "dark";
+  const scheme = dark ? "dark" : "light";
+  const screen = SCREENS.find((one) => one.id === id) ?? SCREENS[0];
+
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    setId(query.get("state") ?? "empty");
+    setValues(read(query.get("look")));
+    setBare(query.has("bare"));
+    setOpen(matchMedia("(min-width: 60rem)").matches);
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => history.replaceState(null, "", address(id, values, bare)), 200); // Safari refuses over 100 in 10 seconds
+    return () => clearTimeout(timer);
+  }, [ready, id, values, bare]);
+
+  // Only after a press on this page, so that a link to a waiting state stays there.
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setTimeout(() => {
+      setPlaying(false);
+      setId("done");
+    }, values.wait * 1000);
+    return () => clearTimeout(timer);
+  }, [playing, values.wait]);
+
+  // The open controls take a third of a phone, so the row moves into what is left.
+  useEffect(() => {
+    if (open) view.current?.querySelector(`.${lineup.row}`)?.scrollIntoView({ block: "center" });
+  }, [open]);
+
+  function show(next: string) {
+    setId(next);
+    setPlaying(false);
+  }
+  function play() {
+    setId("waiting");
+    setPlaying(true);
+  }
+  /** A drag on one slider is one step to undo. */
+  function change(next: Partial<Values>, step = true) {
+    if (step) setPast((all) => [...all.slice(-49), values]);
+    setValues({ ...values, ...next });
+  }
+  function press({ to }: Action) {
+    if (to === "pick") picker.current?.click();
+    else if (to === "sprite") Object.assign(document.createElement("a"), { href: you.sprite, download: "trainer-sprite.png" }).click();
+    else if (to === "waiting") play();
+    else show(to);
+  }
+  async function copy() {
+    const link = new URL(address(id, values, false), location.href).href;
+    // The clipboard needs https, which the address on the phone doesn't have.
+    if (navigator.clipboard) await navigator.clipboard.writeText(link);
+    else prompt("Copy this link", link);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  const { primary, second, also } = screen;
+  const swap = second && values.primary === "another";
+  const button = (action: Action | undefined, className: string) =>
+    action ? (
+      <button key={action.label} type="button" className={className} onClick={() => press(action)}>
+        {action.label}
+      </button>
+    ) : null;
+  const colors = values.colors;
+
+  return (
+    <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
+      <main ref={view} className={styles.view} hidden={!ready}>
+        <div className={styles.screen} style={{ maxWidth: values.width === "full" ? undefined : `${values.width}px`, "--font": fonts[values.font] } as CSSProperties}>
+          <Lineup
+            key={`${scheme}${JSON.stringify(colors)}`}
+            look={values}
+            pairs={pairs}
+            you={{ photo: screen.photo ? (own ?? you.photo) : undefined, sprite: screen.sprite ? you.sprite : undefined, busy: screen.busy }}
+            account={screen.account ? button({ label: screen.account, to: screen.account === "Sign in" ? "member" : "pack" }, lineup.quiet) : null}
+            title={screen.title}
+            text={screen.text}
+            problem={screen.problem}
+            onFrame={primary?.to === "pick" ? () => press(primary) : undefined}
+          >
+            {screen.code ? (
+              <form className={lineup.code} onSubmit={(event) => (event.preventDefault(), show("empty"))}>
+                <label htmlFor="code">Access code</label>
+                <input id="code" type="password" autoComplete="off" />
+                <button className={lineup.primary}>Open</button>
+              </form>
+            ) : null}
+            {button(swap ? second : primary, lineup.primary)}
+            {button(swap ? primary : second, lineup.second)}
+            {also ? <div className={lineup.also}>{also.map((action) => button(action, lineup.quiet))}</div> : null}
+            {screen.privacy ? (
+              <p className={lineup.privacy}>
+                Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
+              </p>
+            ) : null}
+          </Lineup>
+        </div>
+      </main>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (own) URL.revokeObjectURL(own);
+          setOwn(URL.createObjectURL(file)); // stays in the browser
+          show(screen.account?.endsWith("credits") ? "member-chosen" : "chosen");
+        }}
+      />
+      {bare ? null : (
+        <aside className={styles.tools} aria-label="Controls">
+          <div className={styles.bar}>
+            <select aria-label="State" value={screen.id} onChange={(event) => show(event.target.value)}>
+              {GROUPS.map((group) => (
+                <optgroup key={group.name} label={group.name}>
+                  {group.screens.map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {one.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <button type="button" onClick={play}>
+              Play
+            </button>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? "Hide" : "Tune"}
+            </button>
+          </div>
+          {open ? (
+            <div className={styles.panel}>
+              <div className={styles.bar}>
+                <button type="button" disabled={!past.length} onClick={() => (setValues(past.at(-1)!), setPast(past.slice(0, -1)))}>
+                  Undo
+                </button>
+                <button type="button" onClick={() => change(START)}>
+                  Reset all
+                </button>
+                <button type="button" onClick={copy}>
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+              </div>
+              <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
+              <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
+              {SECTIONS.map((section) => (
+                <details key={section.name} open={section.name === "Photo and sprite"}>
+                  <summary>{section.name}</summary>
+                  {section.rows.map((row) => {
+                    const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);
+                    const changed = values[row.key] !== START[row.key];
+                    if ("options" in row) return <Choice key={row.key} name={row.name} changed={changed} value={values[row.key]} options={row.options} onChange={set} />;
+                    if ("flag" in row)
+                      return (
+                        <label key={row.key} className={styles.flag} data-changed={changed}>
+                          {row.name}
+                          <input type="checkbox" checked={!!values[row.key]} onChange={(event) => set(event.target.checked)} />
+                        </label>
+                      );
+                    return <Slider key={row.key} row={row} changed={changed} value={values[row.key] as number} onStart={() => setPast((all) => [...all.slice(-49), values])} onChange={(value) => set(value, false)} />;
+                  })}
+                </details>
+              ))}
+              <details>
+                <summary>Colors, {scheme}</summary>
+                <Choice
+                  name="Set"
+                  value={Object.entries(COLORS).find(([, set]) => JSON.stringify(set) === JSON.stringify(colors))?.[0]}
+                  options={Object.fromEntries(Object.keys(COLORS).map((name) => [name, name]))}
+                  onChange={(name) => change({ colors: COLORS[name as keyof typeof COLORS] })}
+                />
+                {Object.entries(PARTS).map(([part, name]) => (
+                  <label key={part} className={styles.flag}>
+                    {name}
+                    <input
+                      type="color"
+                      value={colors[scheme][part as keyof typeof PARTS]}
+                      onChange={(event) => change({ colors: { ...colors, [scheme]: { ...colors[scheme], [part]: event.target.value } } })}
+                    />
+                  </label>
+                ))}
+                {textPairs(colors[scheme]).map(({ name, ratio }) => (
+                  <p key={name} className={styles.ratio} data-fails={ratio < 4.5}>
+                    {name}: {ratio.toFixed(1)}, {ratio < 4.5 ? "too faint, needs 4.5" : "readable"}
+                  </p>
+                ))}
+              </details>
+            </div>
+          ) : null}
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function Slider({ row, value, changed, onStart, onChange }: { row: Row; value: number; changed: boolean; onStart: () => void; onChange: (value: number) => void }) {
+  if (!("min" in row)) return null;
+  return (
+    <label className={styles.slider} data-changed={changed}>
+      <span>{row.name}</span>
+      <b>
+        {value}
+        {row.unit}
+      </b>
+      <input type="range" aria-label={row.name} aria-valuetext={`${value} ${row.unit ?? ""}`} min={row.min} max={row.max} step={row.step ?? 1} value={value} onPointerDown={onStart} onKeyDown={(event) => event.key.startsWith("Arrow") && !event.repeat && onStart()} onChange={(event) => onChange(event.target.valueAsNumber)} />
+    </label>
+  );
+}
+
+function Choice<T extends string | number>({ name, value, options, changed, onChange }: { name: string; value: unknown; options: Record<string, T>; changed?: boolean; onChange: (value: T) => void }) {
+  return (
+    <div className={styles.choice} role="group" aria-label={name} data-changed={changed}>
+      <span>{name}</span>
+      <div>
+        {Object.entries(options).map(([label, option]) => (
+          <button key={label} type="button" aria-pressed={value === option} onClick={() => onChange(option)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function address(id: string, values: Values, bare: boolean): string {
+  const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(START[key as keyof Values])));
+  const query = new URLSearchParams({ state: id });
+  if (Object.keys(changed).length) query.set("look", JSON.stringify(changed));
+  if (bare) query.set("bare", "");
+  return `/screens?${query}`;
+}
+
+/** Only values this page has, so a link from an older version still opens. */
+function read(look: string | null): Values {
+  try {
+    const saved = Object.entries(JSON.parse(look ?? "{}") as Partial<Values & { colors: Colors }>);
+    return { ...START, ...Object.fromEntries(saved.filter(([key, value]) => key in START && typeof value === typeof START[key as keyof Values])) };
+  } catch {
+    return START;
+  }
+}

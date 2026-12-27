@@ -1,0 +1,330 @@
+.page {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  min-height: 100%;
+  color: var(--ink);
+  background: var(--wall);
+  font: 500 1.0625rem/1.4 var(--font, system-ui, sans-serif);
+}
+
+/* Set on the parts, not on .page: a container query can't change its own container. */
+.header,
+.words,
+.row,
+.floor {
+  --gap: var(--gap-s);
+  --photo: var(--photo-s);
+  --mini: var(--mini-s);
+  --yours: var(--yours-s);
+  --title: min(var(--title-s), 11.5cqi);
+  --row: calc(max(var(--photo), var(--yours) * 80px) + var(--drop));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+  padding: env(safe-area-inset-top) 1.25rem 0;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.words {
+  display: grid;
+  align-content: center;
+  gap: 0.375rem;
+  /* Room for two lines and a text, so the row stays put from state to state. A tall screen has more. */
+  min-height: max(var(--title) * 2 + 3.25rem, 100dvh - var(--row) - 22rem);
+  padding: 0.25rem 1.25rem 1.25rem;
+  text-align: center;
+}
+
+.words h1 {
+  margin: 0;
+  font-size: var(--title);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.words p {
+  margin: 0;
+  text-wrap: balance;
+}
+
+/* The feet of the row stand on the floor. */
+.row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--gap);
+  min-width: 0;
+  min-height: var(--row);
+  overflow: clip;
+  background: linear-gradient(to top, var(--floor) var(--drop), transparent 0);
+}
+
+/* Two pairs fill the width, so the photos shrink until they fit. */
+[data-row="beside"] .row {
+  --peek: calc(var(--mini) * 40px * (1 - var(--overlap)));
+  --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
+}
+
+.row > * {
+  transition: transform 0.5s cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+[data-beside="true"] .row > * {
+  transform: translateX(calc((var(--photo) * var(--shape) + var(--peek) + var(--gap)) / 2));
+}
+
+[data-row="swipe"] .row {
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+
+.people {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.people[data-left="true"] {
+  justify-content: flex-end;
+}
+
+[data-row="swipe"] .people {
+  flex: none;
+}
+
+/* A sprite's figure takes about 40 of its 80 columns, so its box hangs over by 20 on each side. */
+.pair {
+  --size: var(--mini);
+  --sprite: calc(var(--size) * 80px);
+  --figure: calc(var(--size) * 40px);
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  scroll-snap-align: center;
+}
+
+.you {
+  z-index: 1;
+}
+
+[data-done="true"] .you {
+  --size: var(--yours);
+}
+
+.photo {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--photo);
+  aspect-ratio: var(--shape);
+  margin-bottom: var(--drop);
+  object-fit: cover;
+  border-radius: var(--corner);
+}
+
+.frame {
+  border: 3px dashed color-mix(in srgb, var(--ink) 55%, transparent);
+}
+
+.frame[data-opens="true"] {
+  cursor: pointer;
+}
+
+.sprite {
+  position: relative;
+  flex: none;
+  width: var(--figure);
+  height: var(--sprite);
+  margin-left: calc(var(--figure) * -1 * var(--overlap));
+}
+
+.sprite > * {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: block;
+  width: var(--sprite);
+  height: var(--sprite);
+  margin-left: calc(var(--sprite) / -2);
+  color: color-mix(in srgb, var(--ink) 34%, var(--wall));
+  image-rendering: pixelated;
+}
+
+[data-side="left"] .pair {
+  flex-direction: row-reverse;
+}
+
+[data-side="left"] .sprite {
+  margin: 0 calc(var(--figure) * -1 * var(--overlap)) 0 0;
+}
+
+/* After a reload there is no photo, so the sprite stands alone. */
+.you[data-alone="true"] .photo {
+  display: none;
+}
+
+.you[data-alone="true"] .sprite {
+  margin: 0;
+}
+
+.people .pair {
+  transition: opacity 0.4s;
+}
+
+[data-done="true"] .people .pair {
+  opacity: var(--fade);
+}
+
+.floor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+  background: var(--floor);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-hop="true"] .people .sprite {
+    animation: hop var(--hop) steps(2, jump-none) infinite;
+    animation-delay: calc(var(--hop) / 8 * (var(--turn) + 4));
+  }
+}
+
+@keyframes hop {
+  0%,
+  12%,
+  100% {
+    transform: none;
+  }
+  6% {
+    transform: translateY(-12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row > *,
+  .people .pair {
+    transition: none;
+  }
+}
+
+@container (min-width: 48rem) {
+  .page .row > * {
+    transform: none;
+  }
+
+  .page .row {
+    --photo: var(--photo-w);
+  }
+
+  .header,
+  .words,
+  .row,
+  .floor {
+    --gap: var(--gap-w);
+    --photo: var(--photo-w);
+    --mini: var(--mini-w);
+    --yours: var(--yours-w);
+    --title: var(--title-w);
+  }
+
+  .header {
+    padding-inline: 2rem;
+  }
+
+  .words {
+    min-height: max(var(--title) + 3.5rem, 100dvh - var(--row) - 19rem);
+  }
+}
+
+/* One filled button per screen. What else there is to do is outlined or a line of text. */
+.primary,
+.second,
+.quiet {
+  min-height: 3.375rem;
+  padding: 0 1.75rem;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 0.875rem;
+  cursor: pointer;
+}
+
+.primary {
+  min-width: min(16rem, 100%);
+  color: var(--action-ink);
+  background: var(--action);
+}
+
+.second {
+  min-width: min(16rem, 100%);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.quiet {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.page :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.also {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.privacy {
+  max-width: 34rem;
+  margin: 0;
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.code {
+  display: grid;
+  gap: 0.75rem;
+  width: min(20rem, 100%);
+}
+
+.code label {
+  font-weight: 600;
+}
+
+.code input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 3.375rem;
+  padding: 0 1rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--wall);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+}
