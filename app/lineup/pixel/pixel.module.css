@@ -39,6 +39,17 @@
   -webkit-font-smoothing: none;
 }
 
+/* The headline stays near the row. On a tall screen the rest goes to the sky above it, and some to the grass. */
+.page:not([data-done="true"]) .words {
+  --lines: 2;
+  --free: calc(100dvh - var(--row) - var(--rest));
+  --near: round(clamp(2.5rem, (var(--free) - var(--title) * var(--lines)) / 2, 6.5rem), 1px);
+  --grass: max(0px, (var(--free) - var(--title) - var(--near) - 10rem) * 0.4);
+  align-content: end;
+  min-height: round(max(var(--title) * var(--lines) + 3.25rem, var(--free) - var(--grass)) + 1.25rem - var(--near), 1px);
+  padding-bottom: var(--near);
+}
+
 .page h1 {
   font-weight: 600;
   line-height: round(up, 1em, 1px);
@@ -243,5 +254,9 @@
 @container (min-width: 48rem) {
   .page :is(.header, .words, .row, .floor) {
     --title: round(var(--title-w), var(--step));
+  }
+
+  .page:not([data-done="true"]) .words {
+    --lines: 1;
   }
 }
