@@ -409,7 +409,7 @@ def self_test():
         traits["pink_or_purple_clothing"], args.type, args.only_photo = False, None, None
         STOP_USD = limit
 
-        # 336 calls would cost $37. The limit holds whatever the gateway says they cost, and when
+        # 336 calls would cost $34. The limit holds whatever the gateway says they cost, and when
         # it returns pictures we can't read, even though a second run tries those again.
         args.tries = 6
         for i, bad in enumerate([{}, {"cost": None}, {"cost": "NaN"}, {"cost": "-1"}, {"picture": "AAAA"},

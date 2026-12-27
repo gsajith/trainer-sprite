@@ -31,7 +31,7 @@ verdicts.csv has one row per picture. The VERDICTS and ADDED columns and raw_pup
   finer       yes when parts of the figure use smaller blocks than the outline
   tones       most tones in one color region, empty when they can't be counted
 """
-import argparse, csv, json, math, random
+import argparse, contextlib, csv, io, json, math, random, tempfile
 from pathlib import Path
 from statistics import median
 
@@ -289,6 +289,26 @@ def self_test():
     assert "| Heads high, cleaned | 0 of 1 | 2 of 2 |" in table and "| All rules | 0 of 1 | 1 of 2 |" in table, table
     assert "| No symbol or logo | not judged | 1 of 2 |" in table and "| Median heads, raw | 2 | 2 |" in table, table
     assert against(new, []) == []
+
+    # An earlier run read back from its file counts the same as when it was measured. A failed call
+    # still counts in the cost and in the number tried.
+    ran = [result(), result(no_symbol="no"), result(status="no-image")]
+    with tempfile.TemporaryDirectory() as tmp:
+        with (file := Path(tmp) / "results.csv").open("w", newline="") as f:
+            table = csv.DictWriter(f, list(dict.fromkeys(k for r in ran for k in r)))
+            table.writeheader()
+            table.writerows(ran)
+        read = read_results(file)
+    printed = []
+    for rows in (ran, read):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            tables(rows + [r | {"model": "b/n", "passes": False} for r in rows], {"overworld-01": 0.5}, [], ["n", "gone", "m"])
+        printed.append(out.getvalue())
+    assert printed[0] == printed[1], printed
+    lines = [line for line in printed[0].splitlines() if line.startswith("|")][2:]
+    assert [line.split(" ")[1] for line in lines] == ["n", "gone", "m"] and "no results" in lines[1], lines
+    assert "| 1 of 3 | 2.0, 2.0 | 28 to 28 | $0.0100 | 1.0 | $0.030 |" in lines[2] and lines[0].endswith("| none passed |"), lines
+    assert len({line.count("|") for line in printed[0].splitlines() if line.startswith("|")}) == 1, "a row has too few cells"
 
     # Heads high: 28 rows with the chin 14 down is 2.0; 10 down is 2.8; 18 down is 1.56, shown as 1.6.
     assert result()["heads"] == 2 and result()["raw_heads"] == 2

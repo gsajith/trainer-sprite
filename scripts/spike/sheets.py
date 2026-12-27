@@ -83,8 +83,8 @@ def sheet(kind, models, run, cleaned, examples, results, heads, boxes):
                         tile = sprite_tile(cleaned, stem, side, zoom)
                     tiles.append((tile, labels(kind, row, step)))
             lines.append((f"photo {photo}  {model}", tiles))
-    # Raw figures differ in width, so each column is as wide as its widest tile.
-    widths = [max([400 if c == 0 else 300] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
+    # Raw figures differ in width, so each column is as wide as its widest tile or label.
+    widths = [max([(400, 360, 300, 360)[c]] + [t[c][0].width for _, t in lines if t[c][0]]) for c in range(4)]
     tall = [max([side * zoom] + [t.height for t, _ in tiles if t]) for _, tiles in lines]
     head = 3 * HEAD
     top = HEAD + side * zoom + HEAD + GAP
