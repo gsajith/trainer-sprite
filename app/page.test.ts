@@ -15,6 +15,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
 }));
 
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}) }));
+
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 const BUTTON = /<button type="button"[^>]*>Make my sprite<\/button>/;
