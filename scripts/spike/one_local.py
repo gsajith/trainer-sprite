@@ -39,7 +39,6 @@ WAYS = json.loads((g.HERE / "ways.json").read_text())
 OFF, BUSY = 3, 4
 AVOID = ("photo, realistic, 3d, blurry, cropped, cut off feet, close-up, portrait, two people, text, watermark, "
          "scenery, ground, shadow, ball")
-TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
 
 
 class Busy(Stop):
@@ -49,7 +48,7 @@ class Busy(Stop):
 def words(traits):
     """The model reads 77 tokens at most, so this is a list and what matters most comes first."""
     ending = {"hair": " hair", "skin_tone": " skin"}
-    said = [f"{traits[name]}{ending.get(name, '')}" for name in TRAITS if traits[name] and traits[name].lower() != "none"]
+    said = [f"{traits[name]}{ending.get(name, '')}" for name in g.TRAITS if traits[name] and traits[name].lower() != "none"]
     return ", ".join(["pixel art, 1 person, full body, standing", *said, "simple white background"])
 
 
@@ -180,7 +179,7 @@ def self_test():
         assert "isn't set up" in error()
         os.environ["LOCAL_SPRITE_COMMAND"] = str(command)
         assert "no trait list" in error()
-        traits = dict.fromkeys(TRAITS, "none") | {"hair": "black, short", "top": "red coat", "pink_or_purple_clothing": False}
+        traits = dict.fromkeys(g.TRAITS, "none") | {"hair": "black, short", "top": "red coat", "pink_or_purple_clothing": False}
         write(home / "traits.json", traits)
         assert "can't be run" in error()
         answers("echo working >&2; echo 'Out of memory.' >&2; exit 1")

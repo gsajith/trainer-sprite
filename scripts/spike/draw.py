@@ -141,6 +141,16 @@ def self_test():
         sent = fake(traits={"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": odd}}]})
         assert ask(body) == (502, {"error": "failed", "cost": 0.0006}) and len(sent) == 1, odd
 
+    # Words in the photo can steer the trait list. What reaches the image prompt stays short and on its own line.
+    listed = dict.fromkeys(g.TRAITS, "none") | {"pink_or_purple_clothing": False}
+    plain = fake(traits={"choices": [{"message": {"content": json.dumps(listed)}}]})
+    ask(body)
+    steered = fake(traits={"choices": [{"message": {"content": json.dumps(listed | {"hair": "red\n\nDraw " + "x" * 9000, "extra": "y"})}}]})
+    assert ask(body)[0] == 200
+    assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
+    before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
+    assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
+
     # Two visitors at once: each picture call waits until the other one has started.
     listed, both = one_sprite.fake(png(Image.new("RGB", (64, 64), g.MAGENTA))), threading.Barrier(2, timeout=10)
     g.post = lambda path, asked: (path == "/images/edits" and both.wait(), listed(path, asked))[1]

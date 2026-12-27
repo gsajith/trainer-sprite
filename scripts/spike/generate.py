@@ -56,6 +56,11 @@ STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
 UNPRICED = 3  # calls to try for a model's price before it is stopped
 TIMEOUT = 400  # seconds to wait for one call
+# What the photo's trait list may hold. Words inside a photo can steer the model that reads it, and its answers go
+# into the image prompt. Of 92 real lists the longest had 517 characters, and the longest trait 104.
+TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
+LONGEST_TRAIT = 200  # characters
+LONGEST_REPLY = 1000  # tokens
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
 # Width a photo is cropped to and height of a row, in sprite pixels. The height is the sprite's canvas.
@@ -252,18 +257,22 @@ def post(path, body):
     return status, data, round(time.time() - start, 1)
 
 
-def chat(model, text, picture):
+def chat(model, text, picture, **limits):
     content = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": picture}}]
-    return post("/chat/completions", {"model": model, "messages": [{"role": "user", "content": content}]})
+    return post("/chat/completions", {"model": model, "messages": [{"role": "user", "content": content}]} | limits)
 
 
 def ask_traits(photo):
-    return chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo)
+    return chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo, max_tokens=LONGEST_REPLY)
 
 
 def read_traits(data):
-    """The trait list in a reply. A reply without one raises KeyError, TypeError, ValueError or IndexError."""
-    return json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+    """The trait list in a reply: the traits it has, each a short line, and nothing else. A reply without one raises KeyError, TypeError, ValueError or IndexError."""
+    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+    traits = {name: " ".join(str(said[name]).split())[:LONGEST_TRAIT] for name in TRAITS if name in said}
+    if "pink_or_purple_clothing" in said:
+        traits["pink_or_purple_clothing"] = str(said["pink_or_purple_clothing"]).lower() == "true"
+    return traits
 
 
 def traits_for(name, photo):
