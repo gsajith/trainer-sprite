@@ -28,6 +28,7 @@ from folders import outside_repo, refuses_repo
 from PIL import Image
 
 MANNEQUINS = {"trainer": "style/mannequins-all/kept", "overworld": "style/mannequins-v2"}
+HIGHEST_LIMIT = 10  # dollars a limit.json can allow
 
 
 class Stop(Exception):
@@ -44,6 +45,17 @@ def write(path, value):
 def check_hold(a):
     if (a.folder / "generated/HOLD").exists():
         raise Stop("A file named HOLD in the generated folder stops all new pictures.")
+
+
+def limit_for(day):
+    """The most to spend that day. A file that can't be read as an amount stops the run, never the limit."""
+    path = day / "limit.json"
+    if not path.exists():
+        return g.STOP_USD
+    said = path.read_text().strip()
+    if not re.fullmatch(r"\d{1,3}(\.\d{1,2})?", said, re.ASCII) or float(said) > HIGHEST_LIMIT:
+        raise Stop(f"limit.json in today's call folder must hold dollars from 0 to {HIGHEST_LIMIT}, like 4 or 2.50.")
+    return float(said)
 
 
 def draw(a, day):
@@ -111,12 +123,14 @@ def make(a):
         except BlockingIOError:
             return {"error": "Another sprite is being made. Wait for it to finish.", "cost": 0}
         g.args = argparse.Namespace(out=day)
-        if (day / "limit.json").exists():
-            g.STOP_USD = float((day / "limit.json").read_text())
         g.calls[:] = g.read_log("calls.jsonl")
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
         before = g.spent()
+        try:
+            g.STOP_USD = limit_for(day)
+        except Stop as stop:
+            return {"error": str(stop), "cost": 0}
         # The page counts the most this run could cost until it ends in a known way, not when it is
         # killed, interrupted or crashes.
         write(day / "spent.json", before + g.MOST_PER_TRAITS_CALL + g.most_for(a.model))
@@ -229,9 +243,12 @@ def self_test():
         assert "limit" in make(a)["error"] and not sent
         g.STOP_USD = limit
         # That day's own limit counts instead, until the file is gone.
-        write(day / "limit.json", g.spent() + 0.01)
+        (day / "limit.json").write_text(f"{g.spent():.2f}")
         assert "limit" in make(a)["error"] and not sent
-        write(day / "limit.json", g.spent() + 1)
+        for odd in ("nan", "inf", "-1", "1_0", "1e1", "$5", "", "11"):
+            (day / "limit.json").write_text(odd)
+            assert "limit.json" in make(a)["error"] and not sent, odd
+        (day / "limit.json").write_text(f"{g.spent() + 1:.2f}\n")
         gateway(fake(buf.getvalue()))
         assert "id" in make(a) and len(sent) == 1
         (day / "limit.json").unlink()

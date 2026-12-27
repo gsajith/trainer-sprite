@@ -127,7 +127,7 @@ def hold(key, again=False):
             raise SystemExit(f"HOLD: {args.out / 'HOLD'} exists, so no more calls. Delete it and run again to go on.")
         # A model that billed more than its listed most is held at that bill from then on.
         most = max(most_for(key[2]), billed(key[2]) or 0)
-        if spent() + sum(held.values()) + most > STOP_USD:
+        if not spent() + sum(held.values()) + most <= STOP_USD:  # so a total that isn't a number stops it too
             print("SPEND LIMIT, not calling", *key, flush=True)
             return None
         held[key] = most

@@ -70,7 +70,7 @@ export function Matcher({ saves }: { saves: boolean }) {
       <p className={styles.privacy}>
         Your photo goes to TypeSafe, whose Jev model reads it.{" "}
         {saves
-          ? "Generating a sprite sends it to an image model too, and saves it with the result on this computer only."
+          ? "Generating a sprite also sends it to an image model and to the PC that runs the local one. It is saved with the result on this computer only."
           : "This site doesn't store or log it."}
       </p>
       <button

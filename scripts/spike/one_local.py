@@ -12,7 +12,7 @@ The model runs on another computer, behind the command that LOCAL_SPRITE_COMMAND
 
   COMMAND --job job.json --photo photo.png --start start.png --out out.png
 
-It exits 0 with the picture written. Otherwise it says why in one line on stderr, with 3 when the computer doesn't
+It keeps no copy of the photo. It exits 0 with the picture written. Otherwise it says why in one line on stderr, with 3 when the computer doesn't
 answer and 4 when it is busy with something else. The page tries again by itself after a 4. DIR and the results are those of
 one_sprite.py, which reads the trait list from the photo, so that one runs first.
 
@@ -32,6 +32,7 @@ from PIL import Image
 
 SIDE = 768  # the model was trained on sprite pixels of 8 by 8
 LONGEST = 300  # seconds a picture may take, loading the model included
+STOPPING = 10  # seconds the command then gets to tell the other computer to stop
 SETTINGS = {"size": SIDE, "steps": 28, "guidance": 7, "style_strength": 1.0, "redraw": 0.85}
 WAYS = json.loads((g.HERE / "ways.json").read_text())
 OFF, BUSY = 3, 4
@@ -109,7 +110,10 @@ def draw(a, home, raw, seed):
             _, said = pc.communicate(timeout=LONGEST)
         except subprocess.TimeoutExpired:
             pc.terminate()  # not killed, so it can tell the PC to stop and give it back
-            pc.communicate()
+            try:
+                pc.communicate(timeout=STOPPING)
+            except subprocess.TimeoutExpired:
+                pc.kill()
             raise Stop(f"The PC took longer than {LONGEST} seconds, so this picture was given up.")
         why = said.strip().split("\n")[-1][:300] or "It gave no reason."
         if pc.returncode == OFF:
@@ -187,11 +191,14 @@ def self_test():
         assert "isn't a picture" in error()
         answers("exit 0")
         assert "isn't a picture" in error()
-        global LONGEST
-        longest, LONGEST = LONGEST, 0.5
+        global LONGEST, STOPPING
+        longest, stopping, LONGEST, STOPPING = LONGEST, STOPPING, 0.5, 0.5
         answers(f"trap 'touch {folder}/released; exit 143' TERM; sleep 5 & wait")
         assert "took longer" in error() and (folder / "released").exists()
-        LONGEST = longest
+        answers("trap '' TERM; for i in $(seq 100); do sleep 0.1; done")
+        began = time.monotonic()
+        assert "took longer" in error() and time.monotonic() - began < 5
+        LONGEST, STOPPING = longest, stopping
 
         answers(f"""while [ $# -gt 0 ]; do case $1 in
             --job) cp "$2" '{folder}/job.json';; --photo) cp "$2" '{folder}/seen.png';; --start) cp "$2" '{folder}/start.png';; --out) cp '{folder}/answer.png' "$2";;
