@@ -9,14 +9,17 @@ export class JevError extends SafeError {
   }
 }
 
+/** The sides as fractions of the picture, from its top left corner. */
+export type Box = { top: number; bottom: number; left: number; right: number };
+
 export type Picture = { format: "jpeg" | "png"; base64: string };
 
-/** Asks multiple choice questions about pictures. Anywhere in the state or a question, a picture's name stands for the picture. */
-export async function askJev(
+/** Asks questions about pictures. A choice question gets probabilities and a box question a box. Anywhere in the state or a question, a picture's name stands for the picture. */
+export async function callJev(
   pictures: Record<string, Picture>,
   state: Record<string, string>,
   questions: Record<string, object>,
-): Promise<Record<string, Likely>> {
+): Promise<Record<string, { probabilities: Likely } | { box: Box }>> {
   const response = await fetch("https://api.typesafe.ai/v1/systemone", {
     method: "POST",
     headers: {
@@ -36,6 +39,11 @@ export async function askJev(
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new JevError(response.status);
-  const { answers } = (await response.json()) as { answers: Record<string, { probabilities: Likely }> };
+  return (await response.json()).answers;
+}
+
+/** The same call for multiple choice questions alone. */
+export async function askJev(...asked: Parameters<typeof callJev>): Promise<Record<string, Likely>> {
+  const answers = (await callJev(...asked)) as Record<string, { probabilities: Likely }>;
   return Object.fromEntries(Object.entries(answers).map(([name, { probabilities }]) => [name, probabilities]));
 }
