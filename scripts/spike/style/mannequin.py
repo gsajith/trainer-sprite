@@ -132,7 +132,7 @@ def on_canvas(kind, figure):
     side, feet = CANVAS[kind][:2]
     h, w = figure.shape[:2]
     canvas = np.zeros((side, side, 4), np.uint8)
-    y, x = min(feet + 1, side) - h, (side - w) // 2
+    y, x = max(min(feet + 1, side) - h, 0), (side - w) // 2
     canvas[y:y + h, x:x + w] = figure
     return canvas
 
