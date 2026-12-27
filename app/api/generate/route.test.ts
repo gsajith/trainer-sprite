@@ -24,7 +24,7 @@ console.log("a line of the script's log");
 if (at("model").startsWith("bytedance")) {
   console.log(JSON.stringify({ error: "The model answered 400: refused", cost: 0.0006 }));
 } else {
-  const id = "20261227-0410" + String(process.hrtime.bigint()).slice(-9);
+  const id = "20261227-" + String(process.hrtime.bigint()).padStart(20, "0");
   writeFileSync(home + "/" + id + "-raw.png", "raw");
   writeFileSync(home + "/" + id + "-sprite.png", "sprite");
   const result = { id, mode: at("type"), model: at("model"), mannequin: at("mannequin"), cost: 0.0742, billed: true, seconds: 17, time: "2026-12-27T04:10:00-05:00", problem: null };
@@ -125,9 +125,11 @@ test("a failed call shows the error and its cost, and isn't tried again", async 
 });
 
 test("refuses without access, and choices or photos it can't use, before anything is counted", async () => {
-  for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "../../bin/uv" }])
+  for (const bad of [{ mode: "back" }, { model: "toString" }, { mannequin: "9.9" }, { mannequin: "overworld-1A" }, { mannequin: "../../bin/uv" }])
     expect((await send({ ...SUNBURST, ...bad })).status).toBe(400);
   expect((await send(SUNBURST, new Uint8Array(4_000_001))).status).toBe(415);
+  const headers = { "sec-fetch-site": "same-site" }; // what a page on another localhost port sends
+  expect((await POST(new Request(`http://site/api/generate?${new URLSearchParams(SUNBURST)}`, { method: "POST", body: new Uint8Array(PHOTO), headers }))).status).toBe(403);
   jar.clear();
   expect((await send()).status).toBe(401);
   expect(runs()).toEqual([]);

@@ -39,8 +39,14 @@ def write(path, value):
     part.replace(path)
 
 
+def check_hold(a):
+    if (a.folder / "generated/HOLD").exists():
+        raise Stop("A file named HOLD in the generated folder stops all new pictures.")
+
+
 def draw(a, day):
     """The logged call of the picture."""
+    check_hold(a)
     home = a.folder / "generated" / a.photo
     photo = g.shrink(home / "photo.jpg")
     listed = day / f"traits-{a.photo}.json"
@@ -61,6 +67,7 @@ def draw(a, day):
         raise Stop(f"{a.model} reported no price for {g.UNPRICED} calls today, so it is stopped until tomorrow.")
     tries = [c["try"] for c in before if (c["photo"], c["type"]) == (a.photo, a.type)]
     count = len(g.calls)
+    check_hold(a)  # again, because the trait list took a while
     g.run_job((a.model, a.photo, a.type, pictures, g.build_prompt(a.type, traits, a.model), max(tries, default=0) + 1))
     if len(g.calls) == count:
         raise Stop(f"Today's spend limit of ${g.STOP_USD:.2f} is reached.")
@@ -85,8 +92,6 @@ def make(a):
         # If this run is killed, the page keeps counting the most it could have cost.
         write(day / "spent.json", before + g.MOST_PER_TRAITS_CALL + g.most_for(a.model))
         try:
-            if (generated / "HOLD").exists():
-                raise Stop("A file named HOLD in the generated folder stops all new pictures.")
             call = draw(a, day)
             if call["status"] != 200:
                 raise Stop(f"The model answered {call['status']}: {call['error']}")
@@ -207,6 +212,15 @@ def self_test():
         (folder / "generated/HOLD").touch()
         assert "HOLD" in make(a)["error"]
         (folder / "generated/HOLD").unlink()
+
+        # A HOLD that comes during the trait list still stops the picture.
+        (home / "traits.json").unlink()
+        (day / "traits-abc.json").unlink()
+        drawing = fake(buf.getvalue())
+        gateway(lambda path, body: ((folder / "generated/HOLD").touch(), drawing(path, body))[1])
+        assert "HOLD" in make(a)["error"] and [path for path, _ in sent] == ["/chat/completions"]
+        (folder / "generated/HOLD").unlink()
+        sent.clear()
         with (calls / "running").open("w") as running:
             fcntl.flock(running, fcntl.LOCK_EX)
             assert "Another" in make(a)["error"]
