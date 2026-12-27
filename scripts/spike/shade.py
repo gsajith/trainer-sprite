@@ -172,8 +172,11 @@ def edge_sides(cells):
     return {name: (solid & ~np.roll(solid, step, axis))[1:-1, 1:-1] for name, (axis, step) in side.items()}
 
 
-def outline(cells, kind):
-    """One pixel around the figure: black, or where the light falls the fill's own darker shade."""
+def outline(cells, kind, black=True, lit_edges=True):
+    """One pixel around the figure: black, or where the light falls the fill's own darker shade.
+
+    Without black only the lit pixels change, and without lit_edges all of them are black.
+    """
     side = edge_sides(cells)
     edge = np.any(list(side.values()), axis=0)
     shadow = side["right"] | side["bottom"]
@@ -182,8 +185,9 @@ def outline(cells, kind):
     shades = np.unique(cells[inside][:, :3], axis=0).astype(float)
     out = cells.copy()
     for y, x in np.argwhere(edge):
-        out[y, x, :3] = INK
-        if not lit[y, x]:
+        if black:
+            out[y, x, :3] = INK
+        if not (lit_edges and lit[y, x]):
             continue
         if kind == "trainer":
             out[y, x, :3] = RIM

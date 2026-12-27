@@ -23,6 +23,7 @@ SIZES = np.arange(5, 45, 0.1)  # block sizes to try, in pixels
 SHADES = 64  # shades the raw figure is read in
 ALIKE = 28  # RGB distance at which two shades mostly stop counting as the same
 LIKE = 12  # most two pixels of one drawn color differ on a channel
+ENOUGH = 150  # pixels to read of one block: more change nothing and take seconds
 EMPTY = (255, 0, 255)
 LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
@@ -200,8 +201,11 @@ def mirrored_columns(rgb, mask, size, middle, pupils, rows):
     return columns, eyes
 
 
-def snap(rgb, mask):
-    """The figure at one cell per drawn block, and its eyes. rgb and mask are cut to the figure."""
+def snap(rgb, mask, read=None):
+    """The figure at one cell per drawn block, and its eyes. rgb and mask are cut to the figure.
+
+    read colors the blocks between the lines: read_blocks, unless own_colors is given.
+    """
     tall, wide = mask.shape
     size = block_size(rgb, mask)
     middle = mirror_line(rgb, mask)
@@ -216,7 +220,7 @@ def snap(rgb, mask):
 
     columns, eyes = mirrored_columns(rgb, mask, size, middle, pupils, rows)
     middle = (len(columns) - 1) / 2
-    cells = read_blocks(rgb, mask, rows, columns)
+    cells = (read or read_blocks)(rgb, mask, rows, columns)
     return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
 
 
@@ -253,8 +257,11 @@ def own_colors(rgb, mask, rows, columns):
         block = centre(*rows[r:r + 2]), centre(*columns[c:c + 2])
         drawn = rgb[block][mask[block]].astype(int)
         if len(drawn) > mask[block].size / 2:
-            like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
-            cells[r, c] = (*np.round(drawn[like[like.sum(axis=1).argmax()]].mean(axis=0)), 255)
+            drawn = drawn[::1 + len(drawn) // ENOUGH]
+            if (drawn.max(axis=0) - drawn.min(axis=0)).max() > LIKE:  # most blocks are of one color
+                like = np.abs(drawn[:, None] - drawn[None]).max(axis=2) <= LIKE
+                drawn = drawn[like[like.sum(axis=1).argmax()]]
+            cells[r, c] = (*np.round(drawn.mean(axis=0)), 255)
     return cells
 
 

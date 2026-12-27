@@ -44,6 +44,10 @@ SPRITE_FOLDER="<sprite folder>" vercel env run -e development -- npm run dev
 
 The folder holds `examples/pairs/`, `style/mannequins-all/kept/` and `style/mannequins-v2/`, and lies outside this repo. Photos and results are saved in its `generated/` folder, one folder per photo. A file named `HOLD` in there stops all new pictures. `scripts/spike/one_sprite.py` does the work and needs `uv`. The gateway token from `vercel env run` lasts 12 hours, so restart the server when pictures fail with a 401. In production this step doesn't exist, whatever is set.
 
+### Tuning the cleanup, on the dev server only
+
+With `SPRITE_FOLDER` set as above, `/cleanup` lists every raw picture in the folder: the Match tab's own and those in the `raw/` of each `model-test-*` folder and of `issue-46-cleanup`. Each step of the cleanup has a switch, and the presets are the two modes of `scripts/spike/clean.py`. The steps are listed in `scripts/spike/steps.json`, which the page and the script both read. It calls no model and costs nothing. Results are kept in the folder's `cleanup-cache/`, which can be deleted at any time. In production this page doesn't exist either.
+
 ## Test
 
 ```sh
@@ -69,7 +73,7 @@ The site needs the first three for the Match tab, and says it isn't set up witho
 | `MATCH_ACCESS_CODE` | Opens the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The Match tab's calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`. |
 | `AI_GATEWAY_TOKEN` | `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
-| `SPRITE_FOLDER` | Turns on generating from the Match tab, on the dev server only. Never set it on the Vercel project. |
+| `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a model. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
