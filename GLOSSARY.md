@@ -24,6 +24,14 @@ _Avoid_: Image, selfie, input
 The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors, not counting the transparent background. Always our own generated art.
 _Avoid_: Avatar, character, output
 
+**Run**:
+One drawing, from its start to its sprite or the reason there is none. It has an id and is running, done or failed.
+_Avoid_: Job, task, generation
+
+**Fingerprint**:
+A keyed hash of a photo, kept beside its sprite to recognize the same photo. It can't show the photo.
+_Avoid_: Photo hash, checksum
+
 **Kind**:
 Which view of the person a sprite shows. Only `front` exists: the front-facing battle sprite. Back and overworld kinds come later.
 _Avoid_: Type, variant

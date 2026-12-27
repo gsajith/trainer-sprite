@@ -6,6 +6,10 @@
   composes: primary from "./match/match.module.css";
 }
 
+.secondary {
+  composes: secondary from "./match/match.module.css";
+}
+
 .error {
   composes: error from "./match/match.module.css";
 }
@@ -21,6 +25,10 @@
   width: 320px;
   max-width: 100%;
   image-rendering: pixelated;
+}
+
+.result p {
+  margin: 0;
 }
 
 .result a {

@@ -17,7 +17,9 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. Nothing is stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, counts it against the limits (10 a day per visitor, 25 for everyone) and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+
+Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. "Draw again" makes a new one, which counts like any other. A failed run stays for a day. There is no daily job yet, so old rows go when somebody next opens the page or starts a drawing.
 
 `api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
 
@@ -27,7 +29,7 @@ The home page shrinks the photo in the browser, which also drops its location. `
 SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 ```
 
-With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
@@ -92,6 +94,17 @@ uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" 
 
 It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes a PNG, JPEG or WebP of up to 2048 x 2048 pixels with no side over 2560, and the function up to 4.5 MB. `requirements.txt` holds the library versions for the function, and the self-test of `finish.py` fails when a script's header has others. That test also compares the sprites of a few drawn pictures with checksums in the file. After a wanted change to the cleanup, copy the new ones from its message.
 
+## Support mail
+
+Resend receives mail for the site's domain and calls `app/api/support-mail` for each message. The route checks Resend's signature, reads the message back and sends it on to the owner with its attachments. Replying goes to the sender. Mail to any other address on the domain is ignored. It forwards at most 20 messages in the 24 hours after the first, because sent and received mail share one Resend quota with the sign-in emails. A message over that limit is only in the Resend dashboard, and the log gives its id. When Resend won't send a message on, such as one with a program attached, the owner gets a short notice instead.
+
+To turn it on:
+
+1. In Resend, open the domain, turn on receiving, add the MX record it shows to the domain's DNS and press "I've added the record".
+2. Under API Keys, create a key with full access. A sending-only key such as `RESEND_API_KEY` can't read received mail.
+3. Under Webhooks, press "Add Webhook", enter `https://<the site>/api/support-mail`, choose only the event `email.received` and add it. The webhook's details page shows its signing secret.
+4. Set the five settings the route needs (see Environment variables) for Production on the Vercel project, then redeploy.
+
 ## Test
 
 ```sh
@@ -109,7 +122,7 @@ Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull req
 
 ## Environment variables
 
-The site needs the first three for the Match tab and all of the first four for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
+The site needs the first three for the Match tab and all of the first five for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
 
 | Name | Used by |
 | --- | --- |
@@ -117,10 +130,16 @@ The site needs the first three for the Match tab and all of the first four for t
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
+| `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`. At least 32 random characters. A new value makes the site forget which photos it has drawn, and nothing else. |
 | `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
 | `LOCAL_SPRITE_COMMAND` | With `SPRITE_FOLDER`: the path of the command that has the PC draw with the local model. Goes in `.env.local` only. |
+| `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
+| `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
+| `SUPPORT_EMAIL` | `app/api/support-mail`: the public support address. Only mail to it is forwarded. |
+| `SUPPORT_FORWARD_TO` | `app/api/support-mail`: where support mail goes. Private, so mark it sensitive in Vercel. Never the support address itself, which would loop. |
+| `EMAIL_FROM` | `app/api/support-mail`: the sender of forwarded mail, on a domain verified in Resend. |
 | `ORCA_ROOT_PATH` | `scripts/worktree-setup.sh`, set by Orca: the main checkout's path. Optional. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | The address of the functions in `api/`. Vercel sets it while the project exposes its system environment variables. Without it the home page says that sprites aren't available. |
 | `VERCEL_OIDC_TOKEN` | Nothing. The Vercel CLI writes it to `.env.local`. |
