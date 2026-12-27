@@ -15,7 +15,7 @@ def assigned_twice(tree):
         else:
             continue
         for name in (part for target in targets for part in ast.walk(target)):
-            if isinstance(name, ast.Name) and name.id.isupper():
+            if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store) and name.id.isupper():
                 if name.id in seen:
                     yield name.id, node.lineno
                 seen.add(name.id)

@@ -98,11 +98,12 @@ test("fails on a file that does not parse, though no script imports it", () => {
 test("fails on a module constant assigned twice", () => {
   const { status, stderr } = run({
     "a.py": tested,
-    "module.py": "TINT = 45\nA, B = 1, 2\nx = 1\nx = 2\nB: int = 3\nTINT = 0.16\n",
+    "module.py": "TINT = 45\nA, B = 1, 2\nx = 1\nx = 2\nB: int = 3\nTINT = 0.16\nTABLE = {}\nTABLE[\"a\"] = 1\n",
   });
   expect(stderr).toContain("spike/module.py:6: TINT is assigned twice");
   expect(stderr).toContain("spike/module.py:5: B is assigned twice");
   expect(stderr).not.toContain("x is assigned");
+  expect(stderr).not.toContain("TABLE is assigned");
   expect(status).toBe(1);
 });
 
