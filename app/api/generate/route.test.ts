@@ -75,6 +75,11 @@ test("doesn't exist in production, or without the sprite folder", async () => {
   expect(runs()).toEqual([]);
 });
 
+test("answers only to a localhost name, even when the origin matches", async () => {
+  expect((await send(SUNBURST, undefined, { host: "evil.example", origin: "http://evil.example" })).status).toBe(404);
+  expect(runs()).toEqual([]);
+});
+
 test("one click makes one sprite, and saves it with the photo", async () => {
   const response = await send();
   expect(response.status).toBe(200);
