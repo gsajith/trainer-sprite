@@ -191,7 +191,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <div className={styles.frame} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties}>
         <div ref={view} className={styles.view} data-view hidden={!ready}>
-          <div className={styles.screen} onClickCapture={(event) => stay(event, "page" in screen)}>
+          <div className={styles.screen} onClickCapture={(event) => stay(event, "page" in screen && !screen.live)}>
             <Tuning value={{ look: values, night, style: font }}>
               {"page" in screen ? (
                 screen.page(sample)
