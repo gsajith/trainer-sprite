@@ -148,7 +148,7 @@ A refund, of a part too, or a lost dispute takes back what is unspent of that pa
 
 The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address and id, or the hash for a guest's browser, and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
 
-To change the price, make a new price in Stripe, set `STRIPE_PRICE_ID` to it and change the button's price in `lib/pack.ts`. The credits in a pack are in that file too. A checkout that is already open keeps the number it started with.
+The packs are in `lib/pack.ts`: 10 credits, 30 and 100, with what the page says each costs. What Stripe charges is the price that the pack's own setting names. To change one, make a new price in Stripe, set the pack's `STRIPE_PRICE_ID` setting to it and change the file. Unless all three settings are there, no pack is for sale. A checkout that is already open keeps the number it started with.
 
 To buy a pack locally, let the [Stripe command line](https://docs.stripe.com/stripe-cli) pass the webhooks on. It needs the sandbox's key, and prints the signing secret to start the server with:
 
@@ -166,7 +166,7 @@ The runs leave their rows in the dev database: a member and a pack from the firs
 
 `.github/local-checks` runs both on a pull request's head, in a copy of the commit with a server of its own, so the dev server here can keep running. A failed check is reported in a public comment, so it prints only our own messages without their values, and the kind and code of any other error (`scripts/public-lines.ts`). The full output, with secrets taken out, is in the file that `git rev-parse --git-path buy-pack.log` names. They take about two minutes, and are skipped when the branch changes no file that `scripts/buy-pack-check.ts` lists: payments, sign-in, cookies, their tables, the home page's way to a pack and the packages.
 
-To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
+To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the five `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -229,8 +229,8 @@ The site needs the first three for the Match tab and all of the first six for th
 | `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
-| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this, the next two and `TYPESAFE_API_KEY`. |
-| `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this, the next four and `TYPESAFE_API_KEY`. |
+| `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_30`, `STRIPE_PRICE_ID_100` | The Stripe prices of the packs of 10, 30 and 100 credits. Their products need a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `SHOT_BROWSER` | `npm run buy-pack`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |

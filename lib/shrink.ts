@@ -16,8 +16,12 @@ export function sendSize(width: number, height: number): { width: number; height
 
 export const NOT_A_PHOTO = "That file can't be read as a photo. Try a JPEG or PNG.";
 
+/** Photos that have been through `shrink`. Another time would cost quality and change their bytes, by which the server knows the same photo again. */
+export const small = new WeakSet<Blob>();
+
 /** A smaller, upright JPEG with no location data, or why there is none. */
 export async function shrink(file: File): Promise<Blob | "not-a-photo" | "refused"> {
+  if (small.has(file)) return file;
   const picture = await createImageBitmap(file).catch(() => null);
   if (!picture) return "not-a-photo";
   const size = sendSize(picture.width, picture.height);

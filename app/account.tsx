@@ -56,7 +56,7 @@ export function SignInLink({ label = "Sign in", buying, className }: { label?: R
 }
 
 /** Goes to Stripe to pay for a pack, and from there back to `back`, or else the page it is on. A guest's pack stays in this browser. */
-export function BuyPack({ guest = false, back, credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { guest?: boolean; back?: string; credits?: number; className: string; label?: ReactNode }) {
+export function BuyPack({ guest = false, back, credits, className, label = `${inCredits(PACK.credits)} for $${PACK.dollars}` }: { guest?: boolean; back?: string; credits?: number; className: string; label?: ReactNode }) {
   const here = usePage();
   const page = back ?? here;
   const router = useRouter();

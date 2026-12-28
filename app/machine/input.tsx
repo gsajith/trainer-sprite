@@ -63,7 +63,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
   const making = isMaking(stage);
   const price = (
     <span>
-      {PACK.credits} <span className={styles.unseen}>coins </span>for {PACK.price}
+      {PACK.credits} <span className={styles.unseen}>coins </span>for ${PACK.dollars}
     </span>
   );
   const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink buying label={price} className={styles.buyKey} />;
