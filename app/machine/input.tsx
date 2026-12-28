@@ -37,7 +37,7 @@ type Props = {
   children?: ReactNode;
 };
 
-/** The machine before the sprite: it takes a photo and a coin, and grows into the other one while the sprite is drawn. */
+/** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
 export function Input({ account, sign, stage, photo, old, left, spending, forSale, problem, main, mainKey, onPick, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
