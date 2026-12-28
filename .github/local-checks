@@ -8,3 +8,5 @@ screens: npm run screens
 buy-pack: node scripts/buy-pack-check.ts
 # Skips itself when the branch changes no CSS or outline file. Needs a Chromium in Playwright's cache.
 outline: npm run outline -s
+# Skips itself when the branch changes no CSS or other file that sizes a sprite. Needs the same Chromium.
+sprite-fit: npm run sprite-fit -s

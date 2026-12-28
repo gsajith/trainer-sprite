@@ -22,7 +22,7 @@ async function group(shape: Shape): Promise<[Shape, Pair]> {
 // On the dev server only. Every state of the site by its own link, with nothing sent to a model.
 export default async function ScreensPage() {
   if (!screensOpen(await headers())) notFound();
-  const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square"];
+  const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square", "large-tall", "large-upright"];
   const [examples, ...groups] = await Promise.all([examplePairs(), ...shapes.map(group)]);
   return <Tuner {...examples} groups={Object.fromEntries(groups)} fonts={FONTS} />;
 }

@@ -2,7 +2,7 @@
 import sharp from "sharp";
 import type { Size } from "./sprite-size";
 
-/** One person's canvas, the largest of each shape for a group (issue #166), and two larger ones for many people (issue #203). */
+/** One person's canvas, the largest of each shape for a group (issue #166), two larger ones for many people (issue #203), and two that are taller than wide (issue #229). */
 export const CANVASES = {
   person: { width: 80, height: 80 },
   square: { width: 96, height: 96 },
@@ -10,6 +10,8 @@ export const CANVASES = {
   tall: { width: 96, height: 136 },
   "large-wide": { width: 256, height: 128 },
   "large-square": { width: 192, height: 192 },
+  "large-tall": { width: 128, height: 192 },
+  "large-upright": { width: 160, height: 192 },
 } satisfies Record<string, Size>;
 export type Shape = keyof typeof CANVASES;
 
@@ -46,6 +48,8 @@ const PEOPLE: Record<Shape, Part[]> = {
   tall: [...child(0, 92, RED), ...adult(31, 44, 92, BLUE), ...child(37, 0, GREEN), ...child(74, 92, YELLOW)],
   "large-wide": [...row(7, 37, 0, 0, 128), ...[19, 56, 93, 130, 167, 204].flatMap((x, i) => child(x, 84, COLORS[(i + 2) % 4]))],
   "large-square": [...row(4, 40, 38, 0, 100), ...row(4, 52, 0, 92, 100), ...[29, 81, 133].flatMap((x, i) => child(x, 148, COLORS[(i + 1) % 4]))],
+  "large-tall": [...row(3, 47, 0, 0, 100), ...row(2, 47, 23, 92, 100), ...[0, 106].flatMap((x, i) => child(x, 148, COLORS[(i + 1) % 4]))],
+  "large-upright": [...row(4, 42, 0, 0, 100), ...row(3, 42, 21, 92, 100), ...[0, 138].flatMap((x, i) => child(x, 148, COLORS[(i + 2) % 4]))],
 };
 
 const drawn = (parts: Part[], round = 0) => parts.map(([fill, x, y, width, height]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${width}" height="${height}" rx="${round}"/>`).join("");
