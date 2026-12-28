@@ -274,3 +274,21 @@ For issue #146: one sprite of a whole family, adults and children together. The 
 All six scored drawings kept the arrangement of their photo. Three passed after cleanup. The other three failed on one thing, a child's eyes, which read in the raw drawing. On the square canvas the model drew 89 to 92 rows where 76 were asked, and cleanup dropped rows to fit 80. With 16 more rows and columns of canvas, five passed. That was tried after seeing the results, so it is an idea to test.
 
 `scripts/spike/family_sheet.py` builds the sheet, with the raw drawing beside the cleaned sprite.
+
+## 2026-12-28: tuning the drawing step for two to four people
+
+For issue #167, through the site's own drawing step (`scripts/spike/draw.py`), prompts `group.v1` and `traits-group.v1`. The same model and quality as above. Five photos, one drawing each: the first to try the wording, which didn't change after it, and four to judge. So the passes are a hint, not a rate. Each cost includes the trait list. Total spend: $0.36, with one more trait list on its own. The image model refused none of the photos.
+
+| Photo | Canvas | Picture | Cost | Seconds | Passed |
+| --- | --- | --- | --- | --- | --- |
+| four men, one on another's back | 128x80 | 1536x1024 | $0.0722 | 19 | not judged |
+| couple, arms round each other | 128x80 | 1536x1024 | $0.0709 | 18 | yes |
+| three men, arms over shoulders | 128x80 | 1536x1024 | $0.0737 | 21 | no |
+| girl on a man's shoulders, woman in front | 80x120 | 1024x1536 | $0.0721 | 21 | yes |
+| four women leaning together | 128x80 | 1536x1024 | $0.0739 | 22 | yes |
+
+"Passed" is judged on the raw drawing, by the rule of the family photos: the right number of people, their arrangement, nobody's looks swapped, no limb wrong, both eyes on every face, and at most one small thing wrong per person. The rule was written first. Whoever judged also made the drawings.
+
+The one that failed has the right people, side by side as in the photo. Three things are wrong with it. Nobody has shoes, because the trait list said "none visible" for feet the photo cuts off. The man in the middle lets his arms hang, where in the photo he holds the other two. His black hair is brown. The code now asks for plain shoes when the list names none, which no paid drawing has shown yet.
+
+Very short hair, which the trait list of #146 called bald, now comes back as "very short" for the same photo.

@@ -1,0 +1,32 @@
+Create one original pixel-art game picture of the {people} people in image 1, drawn the way the examples in image 2 were made from their photos. It will be used as a full-body group sprite on the battle screen of a handheld role-playing game (32-bit handheld, 2001 to 2004).
+
+Image 1 is a photo of {people} people: {who}. Keep its arrangement: who carries, holds, hugs or stands in front of whom, who touches whom, and which body covers which. Do not spread them out in a row. A carried child stays carried, in the same place on the adult's body. Never put a carried or held child on the ground beside the adult. Take each person's hair, face, skin, clothes and pose from it too. Do not copy its framing, lighting or background.
+
+Image 2 is a sheet of three finished examples, one per row. Each row shows a photo on the left and, on the right, the sprite that was made from that photo. Compare the two in each row to see the change: the head gets much larger against the body, the legs get shorter, details become a few flat blocks, and a dark outline goes around everything. Make the same change to every person in image 1. Copy the change in proportions and the drawing style: outline, shading and level of detail. Do not copy the clothes, pose, face, hair, props, logo, symbol or background of any example. Draw one group, not a sheet, and no photo.
+
+Image 3 shows one grey standing adult on the canvas you draw on. It is only there for the scale of a standing adult and the size of the blocks. It says nothing about how many people there are, where they are or how they are held. Do not draw the grey figure.
+
+Canvas and size:
+- Draw on a canvas {columns} pixels wide and {rows} pixels high, enlarged with no smoothing. In the {width} by {height} picture you return, each sprite pixel is a 12 by 12 block, so the canvas is {canvas_width} pixels wide and {canvas_height} high. Every block is one flat colour with hard edges. In image 2 each sprite pixel is a 7 by 7 block, so draw yours larger than those.
+{size}
+- Every person is complete. If the photo cuts off or hides legs or feet of an adult, draw them to suit the outfit. What another body covers in the photo stays covered.
+- The whole group fits inside the picture, with background on every side. No face is covered by another person.
+- Every arm and leg clearly belongs to one person: a dark outline runs where two people touch.
+- Leave out furniture, boxes, toys and anything else around them. People who sit or crouch do so on the ground.
+
+Background:
+- Ignore whatever is behind the people in image 1, and the streets, trees and paving in the photos of image 2. None of it, and none of its colours, appears in your picture.
+- Fill the whole background, edge to edge and between the people, with one flat colour: {background}
+
+How they are arranged: {arrangement}
+
+The {people} people. Do not mix up their traits:
+{traits}
+
+View:
+- Everybody faces the viewer. A slight turn of the body is fine, but both eyes or both lenses of the glasses show on each face, even if the photo shows a face from the side.
+- Flat and two-dimensional, at eye level, with no perspective.
+
+Colour: at most 15 flat colours for each person, with hard edges between tones. Shading is flat: at most 3 tones per colour, no gradients, no dithering, no anti-aliasing.
+
+Leave out: logos, symbols, lettering, text, numbers, watermarks, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, furniture, walls, steps, and anybody who is not in the list above. Draw exactly {people} people. Everybody is fully clothed and family-friendly.
