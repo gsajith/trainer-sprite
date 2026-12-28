@@ -2,7 +2,7 @@
 import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { SpriteReply } from "@/lib/sprite-api";
+import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
@@ -105,7 +105,7 @@ test("a second failure right after the first gives its credit back too", async (
   expect(page.screen().state).toEqual({ step: "error", error: "failed", creditBack: true });
 });
 
-test.each([[true, "1"], [false, null]])("a refused start gave no coin back, so the press after it is for what the page says: %s", async (usesCredit, sent) => {
+test.each([[true, "1"], [false, null]])("a refused start gave nothing back, so the press after it is for what the page says: %s", async (usesCredit, sent) => {
   answer = () => ({ error: "too-many" });
   const page = await open({ usesCredit, left: 0 });
   await page.press();
@@ -132,18 +132,18 @@ test.each<[string, Home, Home, string | null, (run: string) => SpriteReply]>([
   expect(starts()).toEqual([sent, sent, sent]);
 });
 
-test("a start that is refused after a failure forgets the coin that came back before it", async () => {
+test.each<SpriteError>(["free-used", "too-many"])("a start that is refused after a failure forgets what came back before it: %s", async (error) => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ usesCredit: true, left: 1 });
   await page.press();
   await page.hear();
   expect(page.screen().cameBack).toBe(true);
-  answer = () => ({ error: "too-many" });
+  answer = () => ({ error });
   await page.press();
-  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error: "too-many" } });
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error } });
 });
 
-test("once the page is read again, what it says counts, not the credit that came back", async () => {
+test("once the page is read again, what it says counts, not what came back", async () => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ usesCredit: true, left: 1 });
   await page.press();
@@ -151,6 +151,8 @@ test("once the page is read again, what it says counts, not the credit that came
   await page.hear();
   await page.refresh({ usesCredit: false, left: 0 }); // another tab has spent it
   expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", creditBack: true } });
+  answer = () => ({ error: "failed" });
   await page.press();
+  expect(page.screen().cameBack).toBe(false); // nor does it count again while the page is read once more
   expect(starts()).toEqual(["1", null]);
 });
