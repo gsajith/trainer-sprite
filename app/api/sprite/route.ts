@@ -4,23 +4,27 @@ import { after } from "next/server";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
+import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { guestKey } from "@/lib/guest";
-import { checkedPhoto } from "@/lib/photo";
-import { endRun, findRun, isRunId, startRun } from "@/lib/runs";
+import { JevError } from "@/lib/jev";
+import { checkedPhoto, cropTo } from "@/lib/photo";
+import { FLAWS } from "@/lib/photo-check";
+import { beforeStart, endRun, findRun, isRunId, startRun } from "@/lib/runs";
+import { SafeError } from "@/lib/safe-error";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
 import { type Made, siteGenerator } from "@/lib/sprite-generator";
 import { readUpTo } from "@/lib/upload";
 
-// Seconds, and it covers the drawing after the reply. The steps' own limits: 40 for the match, 200 for the
-// drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
+// Seconds, and it covers the drawing after the reply. The steps' own limits: 20 for the photo's check, 20 for the
+// match, 200 for the drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
 export const maxDuration = 300;
 
 const reply = (status: number, body: SpriteReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status: number, error: SpriteError) => reply(status, { error });
 
 /**
- * Starts a drawing and replies at once. The page asks GET how it goes, so leaving the page loses nothing.
+ * Checks the photo, starts a drawing and replies. The page asks GET how it goes, so leaving the page loses nothing.
  * The body is the photo itself. It is held until its drawing ends, sent to the models and dropped: never stored, never logged (ADR 0002).
  */
 export async function POST(request: Request) {
@@ -43,26 +47,56 @@ export async function POST(request: Request) {
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
   const mayPay = request.headers.get("x-credit") === "1"; // the next coin was a credit when the key was pressed
+  const anyway = request.headers.get("x-anyway") === "1"; // the visitor has seen the warnings and goes on
+  const address = freeSpriteKey(browser, request.headers);
 
   try {
-    // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const owner = await member(request.headers);
     const payers = mayPay ? [owner?.id, guestKey(jar)].filter((payer) => payer !== undefined) : [];
-    const instead = await startRun(run, visitor, freeSpriteKey(browser, request.headers), again ? undefined : print, owner?.id, payers);
-    if (instead === "free-used") return fail(403, instead);
-    if (instead === "too-many" || instead === "too-many-failed") return fail(429, instead);
-    if (instead) return reply(200, instead);
+    const wanted = [run, visitor, address, again ? undefined : print, owner?.id, payers] as const;
+    const early = await beforeStart(...wanted);
+    if (early) return instead(early);
+
+    // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
+    const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address }).catch(unchecked);
+    if (answer instanceof Response) return answer;
+    if (!("verdict" in answer)) return reply(429, { error: "photo-limit", wait: answer.wait });
+    const { verdict, checked } = answer;
+    // Neither reply says what was found, so nobody can try out what passes.
+    if ("refused" in verdict) return reply(422, { error: "refused", checked });
+    if (verdict.flaws.length && !anyway) return reply(200, { warning: FLAWS[verdict.flaws[0]], checked });
+
+    // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
+    const other = await startRun(...wanted);
+    if (other) return instead(other);
+
+    after(async () => {
+      // The run has to end whatever happens here, so a place in the photo that makes no sense isn't cut out.
+      const one = verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
+      const made = await generate(one ?? photo, "front");
+      console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
+      await keep(run, made, print);
+    });
+    return reply(202, { run, state: "running", checked });
   } catch {
     console.error("sprite failed: no answer from the database");
     return fail(502, "failed");
   }
+}
 
-  after(async () => {
-    const made = await generate(photo, "front");
-    console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
-    await keep(run, made, print);
-  });
-  return reply(202, { run, state: "running" });
+/** The reply when there is another answer than a new drawing. */
+function instead(answer: NonNullable<Awaited<ReturnType<typeof startRun>>>): Response {
+  if (typeof answer === "object") return reply(200, answer);
+  return fail(answer === "free-used" ? 403 : 429, answer);
+}
+
+/** Without a check nothing is drawn. */
+function unchecked(error: unknown): Response {
+  // Other errors can quote a setting that was pasted in wrongly, so only their kind is logged.
+  console.error("check failed:", error instanceof SafeError ? error.message : error instanceof Error ? error.name : "unknown");
+  // Jev refused the photo itself, so sending it again won't help.
+  if (error instanceof JevError && (error.status === 400 || error.status === 413)) return fail(415, "not-a-photo");
+  return fail(502, "unchecked");
 }
 
 /** How a run is going. */

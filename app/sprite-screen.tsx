@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { Pair } from "@/lib/pairs";
-import { type SpriteError, type SpriteRun } from "@/lib/sprite-api";
+import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
 import { type Account, inCredits } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
@@ -15,17 +15,22 @@ import { Output } from "./machine/output";
 export type State =
   /** `added` is how many credits a payment just brought. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
   | { step: "ready"; added?: number; earlierFailed?: boolean }
-  // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
+  /** The photo is on its way and is looked at. Nothing is used up yet. */
+  | { step: "checking" }
+  /** It may not work out, and the visitor decides. */
+  | { step: "warned"; warning: Warning }
+  // Without a run only on /screens. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
-  | { step: "error"; error: SpriteError; creditBack?: boolean };
+  | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
 
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
-  "no-person": { title: "There's no one in that photo", text: "Try another one." },
-  "several-people": { title: "One person at a time", text: "Choose a photo with one person, or crop this one." },
-  refused: { title: "We couldn't use that photo", text: "Try another one." },
+  // Every refusal says the same, so that nobody can try out what passes (issue #26).
+  refused: { title: "We couldn't use that photo", text: "Try a clear photo of one adult." },
   failed: { title: "That didn't work" },
+  unchecked: { title: "That didn't work", text: "Please try again." },
+  "photo-limit": { title: "No more photos right now" },
   locked: { title: "Your access has ended", text: "Enter the code again." },
   unavailable: { title: "Sprites aren't available yet" },
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
@@ -35,7 +40,26 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-many-failed": { title: "Too many of your drawings failed today, please try again tomorrow." },
 };
 /** With these the photo is the trouble, so the way on is another one. */
-const PHOTO_PROBLEMS: SpriteError[] = ["no-person", "several-people", "refused", "too-large", "not-a-photo"];
+const PHOTO_PROBLEMS: SpriteError[] = ["refused", "too-large", "not-a-photo"];
+
+const WARNINGS: Record<Warning, { title: string; text: string }> = {
+  "several-people": { title: "There's more than one person", text: "We're not good at drawing more than one person yet." },
+  "not-whole": { title: "We can't see all of you", text: "We recommend full body photos. Otherwise we don't know your full outfit." },
+  unclear: { title: "This photo may be hard to draw", text: "We recommend a bright, sharp photo of you standing and facing the camera." },
+};
+
+/** What the strip above the keys says. */
+function said(state: State): { title: string; text?: string; warns?: boolean } | undefined {
+  if (state.step === "warned") return { ...WARNINGS[state.warning], warns: true };
+  if (state.step !== "error") return undefined;
+  const { title, text } = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
+  return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
+}
+
+function inWords(seconds: number): string {
+  const [count, unit] = seconds < 3600 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
 
 type Props = {
   pairs: Pair[];
@@ -71,17 +95,25 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const [old, setOld] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
   const drawing = state.step === "drawing";
+  const checking = state.step === "checking";
+  const ours = (state.step === "drawing" || state.step === "done") && state.chosen; // a drawing of the chosen photo
   const [stage, setStage] = useMove({
-    answer: state.step === "error" ? "failed" : state.step === "ready" ? undefined : !state.chosen ? "earlier" : state.step === "done" ? state : undefined,
+    answer: state.step === "error" ? "failed" : state.step !== "drawing" && state.step !== "done" ? undefined : !state.chosen ? "earlier" : state.step === "done" ? state : undefined,
     waits: drawing && state.chosen && !!photo,
     saveKey,
     words,
     onNew,
   });
+  // The coin goes in once the photo is found fine, not at the press.
+  const [step, setStep] = useState(state.step);
+  if (step !== state.step) {
+    setStep(state.step);
+    if (step === "checking" && ours) setStage("pressed");
+  }
   // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
   const another = state.step === "done" && !state.chosen && !!photo;
   const pick = () => picker.current?.click();
-  const take = (file: File | undefined) => file && !drawing && !stage && onPhoto(file);
+  const take = (file: File | undefined) => file && !drawing && !checking && !stage && onPhoto(file);
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
@@ -148,27 +180,22 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
 
   // An answer that comes while the machine is still on its way waits for it, and so does everything it says.
   const output = stage ? isOutput(stage) : state.step === "done" && !another;
-  const problem = state.step === "error" && !making ? state : undefined;
+  const error = state.step === "error" && !making ? state.error : undefined;
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
-    const draw = {
-      label: "Make my sprite",
-      costs: !!had,
-      press: () => {
-        setStage("pressed");
-        make();
-      },
-    };
-    if (problem?.error === "locked") return { label: "Enter the code", press: () => location.reload() };
-    if (problem?.error === "unavailable" || problem?.error === "too-many-failed") return undefined;
-    return photo && !(problem && PHOTO_PROBLEMS.includes(problem.error)) ? draw : { label: "Choose a photo", press: pick };
+    if (checking) return { label: "One moment..." };
+    const draw = { label: state.step === "warned" ? "Continue anyway" : "Make my sprite", costs: !!had, press: make };
+    if (error === "locked") return { label: "Enter the code", press: () => location.reload() };
+    if (error === "unavailable" || error === "too-many-failed") return undefined;
+    return photo && !(error && PHOTO_PROBLEMS.includes(error)) ? draw : { label: "Choose a photo", press: pick };
   };
   let news: string | undefined;
-  if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
+  if (checking) news = "One moment...";
+  else if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
-  if (stage || output || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
+  if (stage || output || checking || state.step === "warned" || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
     return (
       <Machine account={account} news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
         {output && state.step === "done" ? (
@@ -197,8 +224,10 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             left={had}
             spending={making && !!had}
             forSale={forSale}
-            problem={problem && { title: PROBLEMS[problem.error].title, text: [PROBLEMS[problem.error].text, problem.creditBack && "Your coin is back."].filter(Boolean).join(" ") }}
+            busy={checking || making}
+            problem={making ? undefined : said(state)}
             main={main()}
+            other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}
             onPick={pick}
           >
@@ -231,7 +260,7 @@ function Privacy() {
     <div className={styles.privacy}>
       <details>
         <summary>How photos are handled</summary>
-        We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made. The outside services that help make it also receive the photo, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
+        We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made, or right away if we can&apos;t use it. The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
       </details>
       {/* In a new tab, because leaving this page loses the chosen photo. */}
       <nav aria-label="Policies">

@@ -37,9 +37,10 @@ export const hostedGenerator: Generator = async (photo) => {
   const picture = { format: "jpeg", base64: photo.toString("base64") } as const;
   let cost = LOOK_COST;
   try {
-    const answers = await lookAt(picture);
-    const people = top(answers.people);
-    if (people !== "1") return { problem: people === "0" ? "no-person" : "several-people", cost };
+    const seen = await lookAt(picture);
+    if (top(seen.people) === "0") return { problem: "refused", cost }; // the check found somebody, so this is rare
+    // The visitor went on with a photo of several, or somebody walks by in the back. One is drawn, so no sprite of two may match.
+    const answers = { ...seen, people: { "1": 1 } };
 
     cost += LOOK_COST;
     const [best] = await findMatches(picture, answers);
@@ -60,7 +61,7 @@ export const hostedGenerator: Generator = async (photo) => {
   }
 };
 
-const PROBLEMS: SpriteProblem[] = ["no-person", "several-people", "refused", "failed"];
+const PROBLEMS: SpriteProblem[] = ["refused", "failed"];
 
 /** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, or the problem it names. */
 export const fakeGenerator: Generator = async () => {

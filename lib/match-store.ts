@@ -58,6 +58,12 @@ export async function take({ name, most, hours }: Limit, who = "everyone"): Prom
   return rows.length > 0;
 }
 
+/** Seconds until a used-up limit opens again. */
+export async function waitFor({ name, hours }: Limit, who = "everyone"): Promise<number> {
+  const [row] = await run("select ceil(extract(epoch from since + make_interval(hours => $2) - now()))::int as wait from match_limits where key = $1", [`${name}:${who}`, hours]);
+  return Math.max(1, Number(row?.wait ?? 1));
+}
+
 /** No window is longer than a day, so an older row counts for nothing and its hash needn't be kept. */
 export const deleteOldLimits = () => run("delete from match_limits where since < now() - interval '1 day'", []);
 

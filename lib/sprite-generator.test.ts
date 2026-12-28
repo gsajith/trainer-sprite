@@ -57,14 +57,20 @@ test("a photo of one person becomes a sprite, drawn with the matched mannequin, 
   expect(Buffer.from(send.mock.calls[3][1]!.body as Uint8Array).toString()).toBe("raw");
 });
 
-test.each([
-  ["0", "no-person"],
-  ["2", "several-people"],
-  ["more", "several-people"],
-])("with %s people nothing is drawn", async (count, problem) => {
-  people = count;
-  expect(await hostedGenerator(photo, "front")).toEqual({ problem, cost: 0.00025 });
+test("without a person nothing is drawn", async () => {
+  people = "0";
+  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "refused", cost: 0.00025 });
   expect(calls()).toEqual(["systemone"]);
+});
+
+// The visitor has been warned by now, and a passer-by counts here too.
+test.each(["2", "more"])("with %s people one is drawn, and no sprite of two is considered", async (count) => {
+  people = count;
+  expect(await hostedGenerator(photo, "front")).toHaveProperty("sprite");
+  const { questions } = JSON.parse(String(send.mock.calls[1][1]!.body)) as { questions: { pick: { criteria: object } } };
+  const pairs = ALL.filter((sprite) => sprite.people !== "1").map(({ id }) => id);
+  expect(pairs).not.toHaveLength(0);
+  for (const id of Object.keys(questions.pick.criteria)) expect(pairs).not.toContain(id);
 });
 
 test("a refusal says so, with its cost", async () => {
@@ -97,6 +103,7 @@ test("the site has a generator only with its own provider key, and never a fake 
   expect(siteGenerator()).toBe(hostedGenerator);
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", ""); // where the Python functions are
   expect(siteGenerator()).toBeUndefined();
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
   vi.stubEnv("SPRITE_FAKE", "1");
   expect(siteGenerator()).toBe(fakeGenerator);
   vi.stubEnv("AI_GATEWAY_TOKEN", "");

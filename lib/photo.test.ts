@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { expect, test } from "vitest";
-import { checkedPhoto } from "./photo";
+import { checkedPhoto, cropTo } from "./photo";
 import { LONGEST } from "./shrink";
 
 const picture = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: "#875" } });
@@ -37,4 +37,27 @@ test("a small file that decodes to a huge picture is refused", async () => {
   claims.writeUInt16BE(65500, size);
   claims.writeUInt16BE(65500, size + 2);
   expect(await checkedPhoto(claims)).toBeNull();
+});
+
+// A red person of 100 by 500 pixels in a photo of 1000 by 800.
+const crowd = await picture(1000, 800)
+  .composite([{ input: await sharp({ create: { width: 100, height: 500, channels: 3, background: "#f00" } }).png().toBuffer(), left: 850, top: 250 }])
+  .jpeg()
+  .toBuffer();
+
+test.each([
+  ["with some room, and more to the sides than a narrow person needs", { left: 0.85, right: 0.95, top: 0.3125, bottom: 0.9375 }, [280, 550]],
+  ["as far as the photo goes", { left: 0, right: 1, top: 0, bottom: 1 }, [1000, 800]],
+  ["with sides Jev takes, even around a dot", { left: 1, right: 1, top: 1, bottom: 1 }, [280, 280]],
+])("one person is cut out %s", async (_, box, size) => {
+  const { width, height } = await sharp(await cropTo(crowd, box)).metadata();
+  expect([width, height]).toEqual(size);
+});
+
+test("the person who was cut out is whole", async () => {
+  const cut = sharp(await cropTo(crowd, { left: 0.85, right: 0.95, top: 0.3125, bottom: 0.9375 }));
+  const { data, info } = await cut.raw().toBuffer({ resolveWithObject: true });
+  let red = 0;
+  for (let i = 0; i < data.length; i += info.channels) if (data[i] > 200 && data[i + 1] < 60) red++;
+  expect(red / (100 * 500)).toBeCloseTo(1, 1);
 });

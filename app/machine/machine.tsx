@@ -119,5 +119,5 @@ function Bar({ full }: { full: boolean }) {
 const times = ({ flip, flipGap, swap, optionsAt, options, back }: Look) =>
   ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--back": back / 100 }) as CSSProperties;
 
-const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "sign", "signText", "signGlow", "buy", "off", "onOff", "coral", "leaf"] satisfies (keyof Palette)[];
+const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "sign", "signText", "signGlow", "buy", "warn", "off", "onOff", "coral", "leaf"] satisfies (keyof Palette)[];
 const COLORS = Object.fromEntries(NAMES.map((name) => [`--m-${name}`, both(name)]));

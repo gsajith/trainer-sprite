@@ -70,7 +70,7 @@ test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names t
 });
 
 // No company or model names and no mention of AI. The names are those docs/spend-paths.md gives.
-const BANNED = /\b(AI|models?|credits?|Google|TypeSafe|Jev|Resend|Stripe)\b/i;
+const BANNED = /\b(AI|models?|credits?|Google|OpenAI|Azure|TypeSafe|Jev|Resend|Stripe)\b/i;
 // Where Google may stand: the way to sign in, and this one sentence of the privacy page.
 const ALLOWED = /If you sign in with Google, Google knows that you signed in here\.|sign in with Google/gi;
 
@@ -99,8 +99,8 @@ test("a reload shows the run in progress, then its sprite, then still its sprite
 test("a reload after a failure says why", async () => {
   const run = randomUUID();
   await startRun(run, browserKey("this browser"), randomUUID());
-  await endRun(run, { problem: "no-person", cost: 0 }, "a fingerprint");
-  expect(await page()).toContain("There&#x27;s no one in that photo");
+  await endRun(run, { problem: "refused", cost: 0 }, "a fingerprint");
+  expect(await page()).toContain("We couldn&#x27;t use that photo");
 });
 
 test("another browser sees nothing of it", async () => {
@@ -190,7 +190,7 @@ test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left
   const onMake = vi.fn();
   for (const state of [{ step: "ready" }, { step: "error", error: "failed" }] as State[]) {
     expect(screen(state, { left, onMake }).includes("Costs 1 coin")).toBe(names);
-    vi.mocked(Input).mock.lastCall![0].main!.press();
+    vi.mocked(Input).mock.lastCall![0].main!.press!();
   }
   expect(onMake).toHaveBeenCalledTimes(2);
 });
@@ -225,8 +225,8 @@ test("a drawing started earlier isn't taken for the chosen photo's, which can st
   const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
   expect(done).not.toContain("blob:photo");
   expect(done).toContain("Make my sprite, 1 coin");
-  const failed = screen(shown({ run: "1", state: "failed", error: "no-person" }, false), { account: member, usesCredit: true });
-  expect(failed).not.toContain("no one in that photo");
+  const failed = screen(shown({ run: "1", state: "failed", error: "refused" }, false), { account: member, usesCredit: true });
+  expect(failed).not.toContain("use that photo");
   expect(failed).toContain("blob:photo");
   expect(failed).toContain("Make my sprite, 1 coin");
   expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays

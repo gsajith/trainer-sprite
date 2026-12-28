@@ -123,6 +123,22 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
   return free === "none-left" ? "free-used" : free;
 }
 
+/**
+ * What a start would answer now without drawing, or null when it would draw. The photo's check costs money and comes
+ * before the start, so it is only made on a null. The start itself still decides. It takes what the start takes, all of it needed or not.
+ */
+export async function beforeStart(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = []): Promise<SpriteRun | "free-used" | "too-many" | null> {
+  await deleteExpired(); // gives back what a drawing whose server died still holds
+  const found =
+    (fingerprint && (await first("fingerprint = $1 order by started desc", [fingerprint]))) ||
+    (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
+  if (found) return found;
+  if (await hasFreeSprite(freeFor, visitor)) return null;
+  const left = async ({ left }: Source, whose: string | string[]) => (await sql(`select $2::text from (${left}) left_over`, [whose, visitor])).length > 0;
+  if (payers.length && (await left(credit(), payers))) return null;
+  return (await left(FREE, freeFor)) ? "too-many" : "free-used";
+}
+
 /** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. */
 export async function hasFreeSprite(freeFor: string, visitor?: string): Promise<boolean> {
   const [{ free }] = await sql(
