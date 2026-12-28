@@ -16,14 +16,15 @@ All keys are read on the server only.
 Every photo is checked before a free sprite or a credit is taken (`lib/checked.ts`). A photo that is turned away, or that the visitor doesn't go on with, takes neither and costs at most one call to Jev, $0.00025. An unsafe one never gets to Jev.
 
 - **10 an hour and 30 a day per browser**, told apart by the site's own cookie.
-- **30 an hour and 90 a day per address**, because a cookie is easy to clear. More than for a browser, because people share an address.
+- **30 an hour and 90 a day per browser of a member with a credit**, one that is unspent when the check starts. Credits that a browser holds without an account (issue #157) don't raise the limit.
+- **30 an hour and 90 a day per address**, members too, because a cookie is easy to clear. More than for a browser without credits, because people share an address.
 - **40,000 a day for the whole site**, so $10 a day at most. `DAILY_CHECKS` sets another number, 0 stops every check, and so does a value that isn't a number. Then only a photo that was checked in the last 24 hours can still be drawn. Whoever has 445 addresses can use these up for everyone, and then no new photo gets a drawing until the day is over.
 - **Our page has the same photo checked once a day.** The answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only. A script can leave it out and gets a new check, which counts toward the limits and can come out differently.
 - **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it. Only a member whose failed drawings have reached the day's limit hears so after a check.
 
 The limits are counted before the calls, each in one SQL statement (ADR 0003). A check that fails counts too. When either service gives no answer in 10 seconds, nothing is drawn or taken. We don't know how many safety checks a day the gateway allows. Past that they would fail, and nobody would get a new drawing.
 
-They bound the drawings as well: a browser starts at most 30 different photos a day, whatever its credits.
+They bound the drawings as well: a browser starts at most 30 different photos a day, or 90 while its member has a credit.
 
 We don't stop somebody's checks after a few refusals. That would bound trying small edits of a refused photo until one passes. But the limits above already do, and an honest visitor who picks a few wrong photos would be locked out for a day.
 
