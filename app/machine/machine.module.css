@@ -662,16 +662,11 @@ button.frame:active .plus {
   left: 6px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   padding: 4px 9px;
   font-size: 0.875rem;
   white-space: nowrap;
   translate: none;
-}
-
-.back {
-  width: 10px;
-  height: 14px;
 }
 
 .options {
@@ -757,6 +752,69 @@ button.frame:active .plus {
 /* The page's own ring is as dark as the screen by day. */
 .screen :focus-visible {
   outline-color: var(--m-lit);
+}
+
+/* Under a mouse every button rises 2px and its shadow grows as much, so the shadow's lower edge stays put. A press wins. */
+@media (hover: hover) {
+  /* Not `transform`, which turns the keys over. */
+  .key:not([aria-disabled="true"]):hover:not(:active),
+  .plus:hover:not(:active),
+  .choice button:not([aria-pressed="true"]):hover:not(:active) {
+    translate: 0 -2px;
+  }
+
+  .key:not([aria-disabled="true"]):hover:not(:active) {
+    box-shadow: 0 9px 0 var(--m-rim);
+  }
+
+  .plus:hover:not(:active) {
+    box-shadow: 0 8px 0 var(--m-rim);
+  }
+
+  .choice button:not([aria-pressed="true"]):hover:not(:active) {
+    box-shadow: 0 6px 0 var(--m-sign);
+  }
+
+  /* `translate` places this one. */
+  .change:hover:not(:active) {
+    box-shadow: 0 2px 0 var(--m-rim);
+    transform: translateY(-2px);
+  }
+
+  .change:hover .chevron {
+    transform: translateX(-1px);
+  }
+
+  .key,
+  .plus,
+  .choice button {
+    position: relative;
+  }
+
+  /* Keeps the pointer on a risen button's lowest 2px, or it would fall and rise again without end. */
+  .key:hover::after,
+  .plus:hover::after,
+  .choice button:hover::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 -8px;
+    border-radius: inherit;
+  }
+
+  .change:hover::before {
+    bottom: -12px;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .key,
+  .plus,
+  .change,
+  .choice button,
+  .chevron {
+    transition: 0.14s ease-out;
+    transition-property: translate, transform, box-shadow;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
