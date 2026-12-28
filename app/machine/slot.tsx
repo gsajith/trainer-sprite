@@ -98,7 +98,7 @@ export function Slot({ left, spending, buy, look }: Props) {
     <div className={styles.slot} data-gulp={spending && step === "gulp"} onClick={turn}>
       <span className={styles.hole} />
       {empty ? (
-        <div className={styles.buy}>{buy ?? <Count count={0} />}</div>
+        <div className={styles.buy} data-buy>{buy ?? <Count count={0} />}</div>
       ) : (
         <>
           <span className={styles.arrow} />
