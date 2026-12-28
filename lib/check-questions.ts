@@ -1,0 +1,64 @@
+// What Jev is asked about an uploaded photo before anything is drawn from it. lib/photo-check.ts turns the answers
+// into a refusal or warnings. Asked in one call, apart from the match's and the traits' questions, which come later.
+import { POSE_QUESTIONS } from "./questions";
+import { TRAIT_QUESTIONS } from "./trait-questions";
+
+export const CHECK_QUESTIONS = {
+  // Refused
+  hate: {
+    type: "choice",
+    instructions: "Does the picture show a symbol of a hate group, such as a swastika, SS runes, a Klan robe or a burning cross? Clothes, flags and tattoos count.",
+    criteria: { no: "No such symbol", yes: "At least one" },
+  },
+  // The safety service doesn't look for children in pictures.
+  minor: {
+    type: "choice",
+    instructions: "Is anyone in the picture a child or a teenager under 18? Look at everyone, also in the background.",
+    criteria: { no: "Everyone looks like an adult, or there is nobody", yes: "At least one person looks clearly younger than 18" },
+  },
+  kind: {
+    type: "choice",
+    instructions: "What kind of picture is this?",
+    criteria: {
+      photo: "A photo of a real scene, taken with a camera. A watermark, a border or a color filter doesn't matter",
+      screenshot: "A screenshot of an app, a website, a game or a video player",
+      document: "A document, an ID card, a ticket or a page of text",
+      drawing: "A drawing, a painting, a cartoon or a computer-made picture",
+      meme: "A picture with a joke or a caption written over it",
+    },
+  },
+  // The match's own count takes in everyone in sight, a passer-by behind a selfie too. Issue #147 gives both this one.
+  people: {
+    type: "choice",
+    instructions:
+      "How many people is the picture about? Count those who are large in the picture, in focus, and pose or face the camera. Leave out passers-by, people far behind, a crowd in the background, faces on posters and screens, and reflections.",
+    criteria: { "0": "None: nobody is in it, or only people of the kinds to leave out", "1": "One person", "2": "Two people", more: "Three people or more" },
+  },
+  // Warned about
+  stance: POSE_QUESTIONS.stance,
+  facing: POSE_QUESTIONS.facing,
+  lowest: TRAIT_QUESTIONS.lowest,
+  headTop: TRAIT_QUESTIONS.headTop,
+  bodyBox: TRAIT_QUESTIONS.bodyBox,
+  light: TRAIT_QUESTIONS.light,
+  face: {
+    type: "choice",
+    instructions: "How well can the person's face be seen?",
+    criteria: {
+      clear: "The eyes, nose and mouth can be made out. Glasses, a beard or a view from the side don't matter",
+      "turned away": "It points away from the viewer",
+      covered: "A mask, a hand, hair, a hat or an object hides most of it",
+      "in shadow": "It is too dark to make out",
+    },
+  },
+  covered: {
+    type: "choice",
+    instructions: "Does a large object, an animal or another person hide much of the person's body?",
+    criteria: { no: "No, or only a small part, such as a hand behind a bag", yes: "Yes, a large part of the body or the legs can't be seen because of it" },
+  },
+  sharpness: {
+    type: "choice",
+    instructions: "How sharp is the person in the picture?",
+    criteria: { sharp: "The edges of the face and the clothes are clear", blurry: "Out of focus, smeared by movement or made of coarse blocks" },
+  },
+} as const;

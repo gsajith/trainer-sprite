@@ -23,7 +23,8 @@ export function siteGenerator(): Generator | undefined {
   if (!canFingerprint()) return undefined;
   if (process.env.NODE_ENV !== "production" && process.env.SPRITE_FAKE) return fakeGenerator;
   // The address is where the Python functions are, and Vercel sets it. Vercel also gives every deployment a token of its own that the gateway takes too. Only the key that was set on purpose counts.
-  return isSetUp() && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
+  // And nothing is drawn from a photo that couldn't be checked.
+  return isSetUp() && process.env.OPENAI_API_KEY && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
 }
 
 /** Dollars for each question to Jev about a photo, from docs/cost-log.md: the match's two at the price from 2027-01-01, rounded up. */
@@ -37,9 +38,10 @@ export const hostedGenerator: Generator = async (photo) => {
   const picture = { format: "jpeg", base64: photo.toString("base64") } as const;
   let cost = LOOK_COST;
   try {
-    const answers = await lookAt(picture);
-    const people = top(answers.people);
-    if (people !== "1") return { problem: people === "0" ? "no-person" : "several-people", cost };
+    const seen = await lookAt(picture);
+    if (top(seen.people) === "0") return { problem: "no-person", cost };
+    // The visitor went on with a photo of several, or somebody walks by in the back. One is drawn, so no sprite of two may match.
+    const answers = { ...seen, people: { "1": 1 } };
 
     cost += LOOK_COST;
     const [best] = await findMatches(picture, answers);
@@ -60,7 +62,7 @@ export const hostedGenerator: Generator = async (photo) => {
   }
 };
 
-const PROBLEMS: SpriteProblem[] = ["no-person", "several-people", "refused", "failed"];
+const PROBLEMS: SpriteProblem[] = ["no-person", "refused", "failed"];
 
 /** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, or the problem it names. */
 export const fakeGenerator: Generator = async () => {

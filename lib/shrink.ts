@@ -1,6 +1,6 @@
 // The classifier takes sides of 280 to 1568 pixels and charges by the pixel, so photos are sent under the largest size.
 export const LONGEST = 1152;
-const SHORTEST = 280;
+export const SHORTEST = 280;
 
 /** The size to send a photo at, or null when it is too long and thin to fit. */
 export function sendSize(width: number, height: number): { width: number; height: number } | null {

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { eraseMember } from "@/lib/account";
 import { addPack, creditBalance } from "@/lib/credits";
+import { photoVerdict } from "@/lib/checked";
 import { run } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { MOST_SPRITE_COST } from "@/lib/sprite-generator";
@@ -120,6 +121,15 @@ test("payments, paid starts and a drawing that ends wait for an account that is 
   });
   expect(ended).toEqual(Array.from({ length: CONNECTIONS }, (_, n) => ["let go", "deleted", "drawn"][n] ?? (n % 2 ? "paid" : "free-used")));
   expect(await db.sql("select (select count(*)::int from members) as members, (select count(*)::int from credit_purchases) as packs, count(*)::int as runs, count(visitor)::int + count(sprite)::int + count(fingerprint)::int as kept, min(cost)::float as cost from sprite_runs")).toEqual([{ members: 0, packs: 0, runs: 1, kept: 0, cost: 0.07 }]);
+});
+
+test("20 photos of one browser get its ten checks", async () => {
+  Object.assign(process.env, { PHOTO_FINGERPRINT_SECRET: "a value for tests, longer than 32 characters", SPRITE_FAKE: "1" });
+  const found = await rounds(async (round) => {
+    const answers = await db.atOnce((n) => photoVerdict(Buffer.from("unused"), `print ${n}`, null, { browser: `browser ${round}`, address: `address ${round}` }));
+    return answers.filter((answer) => "verdict" in answer).length;
+  });
+  expect(found).toEqual(all(10));
 });
 
 // The proof that the checks above can fail: with one connection, or statements that wait for each other, this one would too.
