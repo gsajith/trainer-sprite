@@ -153,8 +153,8 @@ says = 'plain English is counted too high'
 [[break]]
 name = "a word that takes more tokens in the prompt than in the reply is counted as plain English"
 file = "scripts/spike/generate.py"
-old = 'odd = not value.isascii() or '
-new = 'odd = '
+old = 'odd = re.search(r"[^ -~]|  ", value)'
+new = 'odd = False'
 says = 'counted too low'
 
 [[break]]
@@ -220,6 +220,13 @@ file = "scripts/spike/group.py"
 old = 'return {name: text for name, (text, _) in values.items()}'
 new = 'return {name: g.plain(one[name], g.LONGEST_TRAIT) for name in values}'
 says = 'a value of a group takes more tokens than it may'
+
+[[break]]
+name = "a control character of a value goes into the prompt"
+file = "scripts/spike/generate.py"
+old = '[^!-~]+'
+new = '\s+'
+says = "a value isn't one plain line"
 
 [[break]]
 name = "a value that is no string goes into the prompt"

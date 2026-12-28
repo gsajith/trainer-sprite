@@ -305,15 +305,15 @@ def object_in(text):
 
 
 def plain(value, longest):
-    """One short line without accents or other scripts, whose characters can cost a token each."""
-    return " ".join(unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode().split())[:longest]
+    """One short line of printable ASCII: no accents or other scripts, whose characters can cost a token each."""
+    return re.sub(r"[^!-~]+", " ", unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()).strip()[:longest]
 
 
 def tokens(value, longest):
     """About the most tokens a value takes in the prompt (token_counts.json has what OpenAI's o200k counts). The reply's own limit is
     in tokens too, so plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it
     did in the reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes."""
-    odd = not value.isascii() or re.search(r"[^\S ]|  ", value)
+    odd = re.search(r"[^ -~]|  ", value)
     first, _, rest = plain(value, longest).partition("\n" if odd else " ")
     return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
                for text, more in ((first, 0 if odd else 1), (rest, 4)))

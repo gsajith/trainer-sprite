@@ -283,6 +283,7 @@ def written_test():
         text, count = g.written(value, 200)
         whole = g.plain(value, 200)
         assert whole.startswith(text) and count == g.tokens(value, len(text)) <= most and (text == whole or g.tokens(value, len(text) + 2) > most), (value, text)  # a space takes none
+    assert g.written("\x00 red\x1b[2J\x08\x7f\r\n \u2028 caf\u00e9\t", 200)[0] == "red [2J cafe", "a value isn't one plain line"
     for odd in (None, True, 3, ["red"], {"a": "red"}):
         try:
             g.written(odd, 200)
