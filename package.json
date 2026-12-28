@@ -11,7 +11,8 @@
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
     "at-once": "vitest run --config scripts/at-once.config.ts",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "buy-pack": "node scripts/buy-pack.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "20.5.3",
@@ -24,6 +25,7 @@
     "eslint-config-next": "16.5.3",
     "happy-dom": "21.0.4",
     "husky": "9.1.7",
+    "playwright-core": "1.66.1",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
