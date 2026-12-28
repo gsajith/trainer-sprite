@@ -126,6 +126,9 @@
   font-size: var(--title);
   line-height: round(up, 1em, 1px);
   text-wrap: balance;
+  /* An edge in the sky's color, one drawn pixel of the scene wide: it keeps the letters clear of the trees and the stars, and can't be seen on plain sky. */
+  -webkit-text-stroke: 8px var(--sky);
+  paint-order: stroke fill;
 }
 
 /* A whole sentence. */

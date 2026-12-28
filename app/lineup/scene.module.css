@@ -88,7 +88,7 @@
 
 /* On a narrow window the two move out, so that they never meet under the links in the middle. */
 .scene > .corner {
-  --out: min(-17.5 * var(--art), 50vw - 92px - 103.25 * var(--art));
+  --out: min(-17.5 * var(--art), 50% - 92px - 103.25 * var(--art));
   top: max(100svh - 55 * var(--art), 100lvh - 64 * var(--art)); /* its cut-off foot stays below the window, also once the bars are gone */
   left: var(--out);
   width: calc(120 * var(--art));
@@ -113,6 +113,7 @@
     z-index: 1;
     bottom: 0;
     height: 16px;
+    pointer-events: none;
     background-color: var(--lawn);
     mask: linear-gradient(transparent, transparent);
   }

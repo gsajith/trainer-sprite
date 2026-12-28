@@ -2,7 +2,7 @@
 
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
-  | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin" | "flower"
+  | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
   | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff",
   string
@@ -31,7 +31,6 @@ const DAY: Palette = {
   coin: "#ffd24a",
   coinDark: "#c9952b",
   onCoin: "#22284f",
-  flower: "#f7a8c4",
   rim: "#131a3a",
   ink: "#131a3a",
   lit: "#ffffff",
@@ -74,7 +73,6 @@ const NIGHT: Palette = {
   coin: "#ffe27a",
   coinDark: "#c79a3f",
   onCoin: "#12153a",
-  flower: "#8fe0b0",
   rim: "#0c0e2a",
   ink: "#0c0e2a",
   lit: "#ffffff",
