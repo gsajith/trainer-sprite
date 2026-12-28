@@ -409,6 +409,7 @@ test.each(["the photo is made ready", "the checkout is asked for", "Stripe's pag
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const stop = vi.fn();
   vi.stubGlobal("stop", stop);
+  buyPack.mockClear();
   let go = () => {};
   const held = new Promise<void>((resolve) => (go = resolve));
   if (when === "the photo is made ready") vi.mocked(shrink).mockImplementationOnce(async (file) => (await held, file));
@@ -423,6 +424,7 @@ test.each(["the photo is made ready", "the checkout is asked for", "Stripe's pag
   await act(async () => go());
   await act(() => vi.advanceTimersByTimeAsync(100));
   expect(assign).toHaveBeenCalledTimes(left);
+  expect(buyPack).toHaveBeenCalledTimes(when === "the photo is made ready" ? 0 : 1);
   expect(stop).toHaveBeenCalledTimes(left); // only a browser that is on its way has to be stopped
   expect(sessionStorage.length).toBe(0);
   expect(screen()).toMatchObject({ buying: false, checkout: {}, state: { step: "ready" } });
