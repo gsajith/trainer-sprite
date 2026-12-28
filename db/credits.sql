@@ -16,9 +16,9 @@ alter table credit_purchases alter column member_id drop not null;
 alter table credit_purchases add column if not exists browser text;
 -- The address the guest paid with, in lower case. Emptied when the pack moves to a member, is refunded or has nothing left.
 alter table credit_purchases add column if not exists email text;
--- One holder, never two or none.
+-- Never two holders. None once the member's account is deleted (lib/account.ts): the bare row keeps the payment from counting again.
 alter table credit_purchases drop constraint if exists credit_purchases_one_holder;
-alter table credit_purchases add constraint credit_purchases_one_holder check ((member_id is null) <> (browser is null));
+alter table credit_purchases add constraint credit_purchases_one_holder check (member_id is null or browser is null);
 
 -- A drawing holds the credit it was made with, as it holds a free sprite (match.sql). So there is no balance to keep:
 -- it is what lib/credits.ts counts. Which pack the credit is from, null for a free sprite. It stays when the credit goes back.

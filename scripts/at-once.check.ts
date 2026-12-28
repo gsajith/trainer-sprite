@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { eraseMember } from "@/lib/account";
-import { addPack, creditBalance } from "@/lib/credits";
+import { addPack, claimPacks, creditBalance } from "@/lib/credits";
 import { run } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { MOST_SPRITE_COST } from "@/lib/sprite-generator";
@@ -89,6 +89,45 @@ test("20 browsers of a member with ten credits get ten drawings", async () => {
   expect(await creditBalance("ada")).toBe(0);
 });
 
+test("a guest's pack gives ten drawings while two browsers, its account and the sign-ins that move it come at the same moment", async () => {
+  await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
+  const found = await rounds(async (round) => {
+    await db.sql("truncate sprite_runs, credit_purchases");
+    await startRun(randomUUID(), "first", "address"); // the free sprite
+    const paid = { id: `cs_test_${round}`, payment_status: "paid", customer_details: { email: "ada@example.com" }, metadata: { site: "trainer-sprite", credits: "10", browser: `guest ${round}` } };
+    await addPack(paid as unknown as Parameters<typeof addPack>[0]);
+    // Of 20 connections one or two sign in, one reports the payment again, and the rest start a drawing: every other one with the browser alone.
+    const starts = await db.atOnce(async (n) => {
+      if (n % 9 === 0) return void (await claimPacks("ada"));
+      if (n === 1) return void (await addPack(paid as unknown as Parameters<typeof addPack>[0]));
+      return startRun(randomUUID(), `browser ${round}.${n}`, "address", undefined, undefined, [n % 2 ? `guest ${round}` : "ada"]);
+    });
+    // Some came before the pack had moved, or found it gone, so what is left is started now.
+    const more = await started((n) => `browser ${round}.later.${n}`, () => "address", "ada");
+    expect([await creditBalance("ada"), await creditBalance(`guest ${round}`)]).toEqual([0, 0]);
+    return starts.filter((instead) => instead === null).length + more;
+  });
+  expect(found).toEqual(all(10));
+});
+
+test("a guest's payment reported over and over while its account is deleted leaves no credits behind", async () => {
+  const found = await rounds(async (round) => {
+    await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
+    const paid = { id: `cs_test_${round}`, payment_status: "paid", customer_details: { email: "ada@example.com" }, metadata: { site: "trainer-sprite", credits: "10", browser: "guest" } };
+    const pay = () => addPack(paid as unknown as Parameters<typeof addPack>[0]);
+    await pay();
+    await claimPacks("ada");
+    let deleted = false;
+    await db.atOnce(async (n) => {
+      if (n === 0) return eraseMember({ id: "ada", email: "ada@example.com" }).finally(() => (deleted = true));
+      do await pay();
+      while (!deleted);
+    });
+    return (await creditBalance("ada")) + (await creditBalance("guest"));
+  });
+  expect(found).toEqual(all(0));
+});
+
 test("payments, paid starts and a drawing that ends wait for an account that is being deleted, and none is left over or fails on it", async () => {
   await db.sql(`insert into members (id, name, email, "emailVerified", "updatedAt") values ('ada', '', 'ada@example.com', true, now())`);
   const pay = (id: string) => addPack({ id, payment_status: "paid", client_reference_id: "ada", metadata: { site: "trainer-sprite", credits: "10" } } as unknown as Parameters<typeof addPack>[0]);
@@ -119,7 +158,7 @@ test("payments, paid starts and a drawing that ends wait for an account that is 
     return n % 2 ? pay(`cs_test_${n}`).then(() => "paid") : startRun(randomUUID(), `browser ${n}`, "address", undefined, "ada", ["ada"]);
   });
   expect(ended).toEqual(Array.from({ length: CONNECTIONS }, (_, n) => ["let go", "deleted", "drawn"][n] ?? (n % 2 ? "paid" : "free-used")));
-  expect(await db.sql("select (select count(*)::int from members) as members, (select count(*)::int from credit_purchases) as packs, count(*)::int as runs, count(visitor)::int + count(sprite)::int + count(fingerprint)::int as kept, min(cost)::float as cost from sprite_runs")).toEqual([{ members: 0, packs: 0, runs: 1, kept: 0, cost: 0.07 }]);
+  expect(await db.sql("select (select count(*)::int from members) as members, (select count(*)::int from credit_purchases where member_id is not null) as packs, count(*)::int as runs, count(visitor)::int + count(sprite)::int + count(fingerprint)::int as kept, min(cost)::float as cost from sprite_runs")).toEqual([{ members: 0, packs: 0, runs: 1, kept: 0, cost: 0.07 }]);
 });
 
 // The proof that the checks above can fail: with one connection, or statements that wait for each other, this one would too.

@@ -15,10 +15,11 @@ const SENT = "sprite-run";
 
 const failed = (error: SpriteError): State => ({ step: "error", error });
 
-type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: boolean; left?: number; forSale: boolean };
+/** `credits` are those this visitor can spend here, in their account or as a guest. */
+type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean };
 
 /** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }: Props) {
+export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
@@ -35,7 +36,6 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const chosen = drawing && state.chosen;
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
-  const credits = typeof account === "object" ? account.credits : undefined;
   // Until the page has been read again its props are from while the credit or free sprite that came back was gone. So the next one is of the same kind.
   // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
   const returned = refreshing ? cameBack : undefined;

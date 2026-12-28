@@ -52,7 +52,7 @@ beforeEach(async () => {
       insert into sessions (id, "expiresAt", token, "updatedAt", "userId") values ('${who} 1', now() + interval '1 day', '${who} 1', now(), '${who}'), ('${who} 2', now() + interval '1 day', '${who} 2', now(), '${who}');
       insert into accounts (id, "accountId", "providerId", "userId", "updatedAt") values ('${who}', 'google ${who}', 'google', '${who}', now());
       insert into verifications (id, identifier, value, "expiresAt") values ('link ${who}', 'magic-link:${who}', '{"email":"${who.toUpperCase()}@example.com"}', now() + interval '5 minutes');
-      insert into credit_purchases (checkout_session, member_id, credits) values ('cs_test_${who}', '${who}', 10)`);
+      insert into credit_purchases (checkout_session, member_id, credits) values ('cs_test_${who === "ada" ? 1 : 2}', '${who}', 10)`);
   await db.exec(`insert into verifications (id, identifier, value, "expiresAt") values ('google', 'a sign-in on its way', 'not an address', now() + interval '5 minutes')`);
   await db.exec("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'the first', 'png', 'an address without a free sprite', 1)");
   setQuery(query);
@@ -92,7 +92,7 @@ test("a guest is sent to sign in, and can't delete anything", async () => {
   expect(await everything()).toEqual(before);
 });
 
-test("deleting leaves nothing of the member but bare runs, and everybody else's as it was", async () => {
+test("deleting leaves nothing of the member but bare runs and a bare pack, and everybody else's as it was", async () => {
   await draw("bob", true);
   await draw();
   const others = await everything();
@@ -106,7 +106,8 @@ test("deleting leaves nothing of the member but bare runs, and everybody else's 
   expect({ ...left, sprite_runs: theirs, free_spend: [] }).toEqual({
     ...others,
     free_spend: [],
-    ...Object.fromEntries(["members", "sessions", "accounts", "verifications", "credit_purchases"].map((table) => [table, others[table].filter((row) => !/ada/i.test(JSON.stringify(row)))])),
+    ...Object.fromEntries(["members", "sessions", "accounts", "verifications"].map((table) => [table, others[table].filter((row) => !/ada/i.test(JSON.stringify(row)))])),
+    credit_purchases: expect.arrayContaining([others.credit_purchases[1], { ...others.credit_purchases[0], member_id: null }]),
   });
   expect(bare).toHaveLength(4);
   for (const row of bare) expect(row).toMatchObject({ problem: "gone", made_by: null, credit_from: null, sprite: null, scaled: null, fingerprint: null });

@@ -79,8 +79,8 @@ async function savePack({ id, client_reference_id, customer_details, metadata }:
 /** Moves what guests bought with this member's address to the member, unless the address was never checked. One statement empties the address and the browser, so a pack moves once and that browser alone can't spend it any more. */
 export const claimPacks = (member: string) =>
   run(
-    `update credit_purchases p set member_id = m.id, browser = null, email = null from members m
-     where m.id = $1 and m."emailVerified" and p.member_id is null and p.email = lower(m.email)`,
+    `with m as (select id, email from members where id = $1 and "emailVerified" for key share) -- waits for an account that is being deleted
+     update credit_purchases p set member_id = m.id, browser = null, email = null from m where p.member_id is null and p.email = lower(m.email)`,
     [member],
   );
 

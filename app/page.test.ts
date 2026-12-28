@@ -5,6 +5,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
+import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
@@ -125,10 +126,32 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
   expect(visit(`${VISITOR_COOKIE}=${first.value}`).value).toBe(first.value);
 });
 
+test("a visit keeps a guest's credits in the browser for longer, and gives no such cookie to others", () => {
+  const visit = (value: string) => proxy(new NextRequest("http://site/", { headers: { cookie: `coins=${value}` } })).cookies.get("coins");
+  const value = newGuestValue();
+  expect(visit(value)).toMatchObject({ value, httpOnly: true, sameSite: "lax", maxAge: 400 * 24 * 60 * 60 });
+  expect(visit("1")).toBeUndefined();
+  expect(proxy(new NextRequest("http://site/")).cookies.get("coins")).toBeUndefined();
+});
+
 const ADA_BUYS = (credits: number) =>
   `insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', ${credits})`;
 const useFreeSprite = () => db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
-const props = async () => ((await Home()) as ReactElement<{ usesCredit: boolean; left?: number }>).props;
+const props = async () => ((await Home()) as ReactElement<{ usesCredit: boolean; left?: number; credits?: number }>).props;
+
+test("a guest's credits show in the browser that bought them, whoever is signed in there", async () => {
+  await db.exec(ADA_BUYS(10));
+  const value = newGuestValue();
+  await db.query("insert into credit_purchases (checkout_session, browser, credits) values ('cs_live_2', $1, 3)", [keyOfGuest(value)]);
+  await useFreeSprite();
+  jar.set(guestCookie(), value);
+  expect(await props()).toMatchObject({ credits: 3, left: 3, usesCredit: true });
+  signedIn = { id: "ada", email: "ada" };
+  expect(await props()).toMatchObject({ credits: 13, left: 13, usesCredit: true });
+  signedIn = null;
+  jar.set(guestCookie(), newGuestValue());
+  expect(await props()).toMatchObject({ credits: 0, left: 0, usesCredit: false });
+});
 
 test("the count is how many sprites the server would let the visitor make now", async () => {
   await db.exec(ADA_BUYS(10));
@@ -185,13 +208,16 @@ test.each([true, false])("on the other screens a button that draws names the cre
   expect(onMake).toHaveBeenCalledTimes(2);
 });
 
-test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
+test("without sprites left everybody can buy, and a guest reads where the coins go and how to use them anywhere", () => {
   const text = (html: string) => html.replace(/<span class="[^"]*">coins <\/span>/, "coins ");
-  const guest = text(screen({ step: "error", error: "free-used" }, { account: "guest", left: 0 }));
-  expect(guest).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*href="\/sign-in\?next=%2F"><span>10 coins for \$3<\/span><\/a>/);
-  const member = text(screen({ step: "error", error: "free-used" }, { account: { email: "ada", credits: 0, canBuy: false }, left: 0 }));
-  expect(member).toMatch(/<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
-  expect(member).not.toContain("/sign-in?");
+  const none = (account: Account) => text(screen({ step: "error", error: "free-used" }, { account, left: 0 }));
+  const NOTE = /Coins stay in this browser\. <a [^>]*href="\/sign-in\?next=%2F">Sign in<\/a> with the email you paid with to use them anywhere\./;
+  const member = none({ email: "ada", credits: 0, canBuy: false });
+  for (const html of [none("guest"), member]) expect(html).toMatch(/You&#x27;ve already used your free sprite\..*<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
+  expect(none("guest")).toMatch(NOTE);
+  expect(member).not.toContain("Coins stay in this browser");
+  expect(screen({ step: "ready" }, { account: "guest", left: 1 })).not.toContain("Coins stay in this browser");
+  expect(screen({ step: "ready" }, { account: "guest", left: 0, forSale: false })).not.toContain("Coins stay in this browser");
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {

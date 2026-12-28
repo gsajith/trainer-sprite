@@ -10,6 +10,7 @@ import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { AccountMenu } from "@/app/account";
 import { whoIsHere } from "@/app/who";
 import { ACCESS_COOKIE, accessToken } from "./access";
+import { eraseMember } from "./account";
 import { claimPacks, creditBalance, RECEIPT } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
@@ -259,6 +260,18 @@ test("a guest's pack that has moved to an account stays there when the payment i
   expect([await creditBalance("ada"), await creditBalance(await here())]).toEqual([6, 0]);
   await giveMoneyBack({}, {}, paid);
   expect(await creditBalance("ada")).toBe(0);
+});
+
+test("a guest's payment that is reported again after its account was deleted gives nothing, to the browser or to a new account", async () => {
+  const paid = paidBy(await guestBuys());
+  await back(paid);
+  await claimPacks("ada");
+  await eraseMember(ADA);
+  await back(paid);
+  await report(paid);
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada again', '', 'ada@example.com', true)`);
+  await claimPacks("ada again");
+  expect([await creditBalance(await here()), await creditBalance("ada"), await creditBalance("ada again")]).toEqual([0, 0, 0]);
 });
 
 test("what a guest bought with a test card is worth nothing beside the live key", async () => {
