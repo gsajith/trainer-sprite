@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isTestCheckout, printable, refusal } from "./buy-pack.ts";
+import { errorLines, isTestCheckout, printable, refusal } from "./buy-pack.ts";
 
 test("only a test key on localhost may run", () => {
   expect(refusal("sk_test_x", "http://localhost:3000")).toBeNull();
@@ -18,4 +18,22 @@ test("only Stripe's own test checkout gets the card", () => {
 test("an error line loses addresses, emails and keys", () => {
   const line = printable(new Error("goto http://localhost:1/sign-in/link?token=abc for a.b+c@resend.dev with sk_test_123 failed\nCall log: secret"));
   expect(line).toBe("goto <address> for <email> with <key> failed");
+});
+
+test("the server's errors name what broke, and nothing private", () => {
+  const output = [
+    '\u001b[31m⨯\u001b[39m Error [NeonDbError]: column "refunded" of relation "credit_purchases" does not exist',
+    "    at async run (lib/match-store.ts:51:3)",
+    "Error: Cookies can only be modified in a Server Action or Route Handler.",
+    "Error: Cookies can only be modified in a Server Action or Route Handler.",
+    "",
+    "no answer from postgresql://owner:npg_pass@ep-one.neon.tech/db?sslmode=require",
+    "coins=Zm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm9vYmFyZm8; code hunter2 refused for ada@example.com, sk_test_123",
+  ].join("\n");
+  expect(errorLines(output, { MATCH_ACCESS_CODE: "hunter2" })).toEqual([
+    '⨯ Error [NeonDbError]: column "refunded" of relation "credit_purchases" does not exist',
+    "Error: Cookies can only be modified in a Server Action or Route Handler.",
+    "no answer from <address>",
+    "coins=<token>; code <setting> refused for <email>, <key>",
+  ]);
 });
