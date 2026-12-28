@@ -34,6 +34,7 @@ A pack leaves about $1.74 of its $3. If all ten drawings cost the most one can, 
 Where these come from:
 
 - **Gateway.** Measured: $0.0738 for the picture (`openai/gpt-image-2.6-sunburst`) and $0.0006 for the trait list (`google/gemini-3.1-flash-lite`). The gateway [adds no markup](https://vercel.com/docs/ai-gateway/pricing). List prices per million tokens: the picture model [$5 for text in, $8 for pictures in, $30 out](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), the trait model [$0.25 in, $1.50 out](https://ai-gateway.vercel.sh/v1/models).
+- **Large groups.** The site doesn't send a photo of several people yet. Measured with 21 people: $0.0765 for the picture and $0.0042 for a trait list that reaches its limit of 2,500 tokens. So a drawing of a large group costs about $0.08, more than 40 people about as much as 20. The most a drawing can cost stays $0.105.
 - **Jev.** Two calls for a drawing and one for the check, each counted at $0.00025. It costs [$0.042 per million input tokens, and half that through 2026-12-31](https://docs.typesafe.ai/models). The numbers here use the full price.
 - **Safety check.** OpenAI calls the model [free](https://developers.openai.com/api/docs/models/omni-moderation-latest). What the gateway bills for it is not found.
 - **Hosting.** The two numbers are rounded up from the sums under "Hosting".
