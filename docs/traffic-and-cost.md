@@ -1,0 +1,237 @@
+# Traffic and cost
+
+What each outside service costs, which limit breaks first on a busy day, and what lifts it. `docs/spend-paths.md` says what one request can cost and what bounds it. This page multiplies that by visitors.
+
+Provider prices and limits were read on 2026-12-27 and each has its link. "Measured" means from `docs/cost-log.md`, from the live home page or from the dev database. "Assumed" is a guess to replace once there is real traffic. "Not found" means the provider's public docs don't say. "Not known" is a fact of our account that only its dashboard shows.
+
+The photo safety check and `DAILY_CHECKS` land with pull request #153. Until it merges, a photo has no check of its own, and the rows marked #153 don't apply.
+
+## Before launch day
+
+For Gautham. An agent can't do these, except where it says so.
+
+| What | Why | Price |
+| --- | --- | --- |
+| Decide `DAILY_BUDGET_USD` | At $2 the free sprites are gone after about 105 visitors, and everybody else hears that the server is overloaded. The table under "What each daily cap allows" has the choices | The cap itself, per day |
+| Raise the gateway's team budget and the production key's budget to fit | At either one all drawing stops, paid too. They have to cover the daily cap times the days left in the month, plus about $0.75 for each pack sold | What is drawn |
+| Check that the gateway has bought credits, and whether auto top-up is on | Not known. The free tier has [only some models and lower rate limits](https://vercel.com/docs/ai-gateway/pricing). At an empty balance drawing stops too | What is drawn |
+| Check the database's plan, and leave Free if it is on it | Not known. Free stops all drawing at [5 GB sent in a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings | Launch has [no monthly minimum](https://neon.com/docs/introduction/plans#price), then [$0.106 per CU-hour](https://neon.com/docs/introduction/plans#compute) |
+| Move email to Pro | Free sends and receives [100 a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits). An agent then has to raise our own cap in `lib/auth/email.ts` | [$20 a month for 50,000](https://resend.com/pricing) |
+| Look up Jev's rate limits and balance | Not known. Every drawing needs it, and it has no fallback | [Higher limits are on custom plans](https://docs.typesafe.ai/models#rate-limits), price not found |
+| Look at hosting's Spend Management | Not known. A budget that pauses takes the whole site down when it is reached, and without one nothing stops the bill | [No cost](https://vercel.com/docs/spend-management) |
+| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | Production still has the sandbox key, so nobody can pay with real money. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
+| Check that the Google app is published | Not known. See "Google sign-in" | None found |
+
+## What one visitor costs
+
+| What they do | Gateway | Jev | Hosting, at most | Together |
+| --- | --- | --- | --- | --- |
+| Looks only | $0 | $0 | $0.0001 | $0.0001 |
+| Uploads a photo that is refused, today | $0 | $0.00025 | $0.0001 | $0.0004 |
+| The same, with #153 | $0 expected | $0 when unsafe, else $0.00025 | $0.0001 | $0.0004 |
+| Makes the free sprite | $0.0744 | $0.0005, with #153 $0.00075 | $0.002 | $0.077 |
+| Buys a pack and uses all ten | $0.744 | $0.005, with #153 $0.0075 | $0.02 | $0.77, and Stripe keeps $0.49 of the $3 |
+
+A pack leaves about $1.74 of its $3. If all ten drawings cost the most one can, it leaves about $1.43.
+
+Where these come from:
+
+- **Gateway.** Measured: $0.0738 for the picture (`openai/gpt-image-2.6-sunburst`) and $0.0006 for the trait list (`google/gemini-3.1-flash-lite`). The gateway [adds no markup](https://vercel.com/docs/ai-gateway/pricing). List prices per million tokens: the picture model [$5 for text in, $8 for pictures in, $30 out](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), the trait model [$0.25 in, $1.50 out](https://ai-gateway.vercel.sh/v1/models).
+- **Jev.** Two calls for a drawing and one for the check, each counted at $0.00025. It costs [$0.042 per million input tokens, and half that through 2026-12-31](https://docs.typesafe.ai/models). The numbers here use the full price.
+- **Safety check, #153.** OpenAI calls the model [free](https://developers.openai.com/api/docs/models/omni-moderation-latest). What the gateway bills for it is not found.
+- **Hosting.** The two numbers are rounded up from the sums under "Hosting".
+- **Stripe.** [2.9% and $0.30](https://stripe.com/pricing) for a domestic card, and [3.5% more](https://stripe.com/managed-payments) for Managed Payments: $0.492 of $3. The surcharge for foreign cards, and whether the fee also counts the sales tax, are not found.
+
+## One day of traffic
+
+### Assumptions
+
+All assumed. Change one here, and redo the sums with the formulas below. V is the visitors in a day.
+
+| Name | Share of visitors |
+| --- | --- |
+| Uploads a photo | 30% |
+| Of those photos, refused | 20%, so 24% of V want a free sprite and could have one |
+| Buys one pack and uses it the same day | 1%, so 0.1 paid drawings per visitor |
+| Signs in by email | 1% |
+| Writes to support | 0.1%, and each message counts twice at Resend, received and sent on |
+| Falls in the busiest hour | 15% |
+
+Every visitor counts as new, with an address of their own. The access code is off. The database rows count one day, with nothing used earlier that month. The private Match tab isn't counted: at most $0.25 a day.
+
+- Free drawings: 0.24 x V, but no more than the daily cap allows.
+- Paid drawings: 0.1 x V.
+- Photo checks (#153): free drawings / 0.8 + paid drawings. Once the daily cap is reached, a visitor without a credit is answered before the check, so they cost none.
+- Gateway: drawings x $0.0744. Jev: drawings x $0.0005 + checks x $0.00025.
+- Hosting: V x $0.0001 + drawings x $0.002.
+- Emails: 0.01 x V + 2 x 0.001 x V.
+
+### With the daily cap as it is
+
+`DAILY_BUDGET_USD` is believed unset in Production, so $2, to confirm. That is about 25 free sprites whatever V is.
+
+| | 1,000 | 10,000 | 100,000 |
+| --- | --- | --- | --- |
+| Drawings, free and paid | 25 + 100 | 25 + 1,000 | 25 + 10,000 |
+| Photo checks, #153 | 131 | 1,031 | 10,031 |
+| Gateway | $9.30 | $76.26 | $745.86 |
+| Jev, with the checks | $0.10 | $0.77 | $7.52 |
+| Safety check, #153 | $0 expected | $0 expected | $0 expected |
+| Hosting, at most | $0.35 | $3.05 | $30.05 |
+| Database | See "Database" | See "Database" | See "Database" |
+| Email, wanted | 12 | 120 | 1,200 |
+| Email, cost on Free | $0 | $0 | $0 |
+| Google sign-in, daily job | $0 | $0 | $0 |
+| Stripe's fees, out of $30, $300 and $3,000 of sales | $4.92 | $49.20 | $492.00 |
+| **First limit that breaks** | The daily cap, at about 105 visitors | The same, at about 105 | The same, at about 105 |
+| **Next** | None in this table | Our cap on sign-in mail, at 8,000 visitors | Sign-in mail at 8,000, support mail at 20,000, then the database at about 29,000 if it is on Free |
+
+### If the daily cap let everybody draw
+
+| | 1,000 | 10,000 | 100,000 |
+| --- | --- | --- | --- |
+| Drawings, free and paid | 240 + 100 | 2,400 + 1,000 | 24,000 + 10,000 |
+| Photo checks, #153 | 400 | 4,000 | 40,000 |
+| Gateway | $25.30 | $252.96 | $2,529.60 |
+| Jev, with the checks | $0.27 | $2.70 | $27.00 |
+| Hosting, at most | $0.78 | $7.80 | $78.00 |
+| Email and Stripe | As above | As above | As above |
+| `DAILY_BUDGET_USD` it takes | $19 | $185 | $1,850 |
+| **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
+| **Next** | | The database at about 8,700, if it is on Free | The database, then `DAILY_CHECKS` (#153) at 100,000 |
+
+Two limits aren't ranked in these tables. The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
+
+At 100,000 visitors with everybody drawing, the busiest hour starts about 85 drawings a minute, and about 35 run at the same moment.
+
+### What each daily cap allows
+
+A start reserves $0.1055 until its drawing has ended, so the cap also bounds how many free drawings run at once.
+
+| `DAILY_BUDGET_USD` | Free sprites a day | Used up at | Free drawings at once |
+| --- | --- | --- | --- |
+| $2 | 25 | 105 visitors | 18 |
+| $5 | 65 | 270 | 47 |
+| $20 | 265 | 1,100 | 189 |
+| $50 | 665 | 2,800 | 473 |
+| $100 | 1,330 | 5,500 | 947 |
+| $200 | 2,670 | 11,000 | 1,895 |
+
+## Our own caps
+
+The limits per browser, per address and per recipient are in `docs/spend-paths.md`. They stop one visitor, not the site.
+
+| Cap for the whole site | Now | What raises it | What a visitor sees at it |
+| --- | --- | --- | --- |
+| Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Our server is overloaded right now." Paid drawings go on |
+| Photo checks a day, #153 | 40,000 unless set | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Nobody gets a new drawing |
+| Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
+| Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |
+| Matches on the private tab | 500 a day | The code, `app/api/match/route.ts` | "That's the limit for now. Try again later." |
+| Tries at the access code | 100 in 24 hours, right ones too | The code, `app/match/actions.ts` | "Too many tries. Try again later." Matters only while the code is on |
+
+With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 20 support messages that each count as received and as sent. That is more than the free plan's 100, so the last ones fail.
+
+A changed setting counts [only after a redeploy](https://vercel.com/docs/environment-variables).
+
+## Each service at its limit
+
+"Closed" means nobody can draw. "Slow" means that some requests fail or wait, and a later try works.
+
+| Service | Limit on today's plan | At the limit |
+| --- | --- | --- |
+| Gateway, budgets | Set, amount kept off this page. The gateway answers [402 until the period resets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) | **Closed**, paid too. "That didn't work", and the credit or free sprite comes back (to one address only a few times a day). With #153 the photo's check fails already, with nearly the same words |
+| Gateway, credits | Balance and auto top-up not known | **Closed**, the same way |
+| Gateway, rate | The free tier has [lower limits per model](https://vercel.com/docs/ai-gateway/rate-limits), numbers not found. With bought credits only the provider's limits apply | **Slow**. A 429 fails that drawing, and our code doesn't try again |
+| Picture model | OpenAI's limits [vary by tier and account](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst). What the gateway gets is not found | **Slow**, the same way |
+| Trait model | Not found for calls through the gateway | **Slow**, the same way. Without the list nothing is drawn |
+| Safety check, #153 | OpenAI's own customers get [250 to 5,000 requests a minute](https://developers.openai.com/api/docs/models/omni-moderation-latest) by tier. What the gateway gets is not found | **Slow**: "That didn't work. Please try again." **Closed** if there is a daily limit |
+| Jev | Requests and tokens per second, [shown in its console only](https://docs.typesafe.ai/models#rate-limits). Not known. Balance, recharge and spend limit not known | **Slow** at the rate, **closed** without credit. Our code doesn't try again |
+| Stripe | [100 requests a second, 25 per endpoint](https://docs.stripe.com/rate-limits). A purchase takes about two | "Checkout didn't open. Try again." Drawing goes on. A webhook that fails is [sent again for up to three days](https://docs.stripe.com/webhooks) |
+| Email | [100 a day and 3,000 a month, sent and received together, and 10 requests a second](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Sign-in links don't come, and the page doesn't say so. Drawing goes on |
+| Google sign-in | A [rate limit on new users](https://support.google.com/cloud/answer/9028764), shown in its console only | Google shows its own error. Email links still work |
+| Database | Depends on the plan, not known. See "Database" | **Closed**, and nobody can sign in or see a sprite |
+| Hosting | [No fixed number of functions at once](https://vercel.com/docs/functions/limitations) | A paused project shows [503 to everyone](https://vercel.com/docs/errors/deployment_paused): the whole site is **closed** |
+| Daily job | [100 jobs per project](https://vercel.com/docs/cron-jobs/usage-and-pricing), we have one | Nothing visible. Every start of a drawing cleans up expired sprites too |
+
+### Database
+
+It is Neon Postgres, bought through Vercel's marketplace. The plan, the largest size it may grow to and any spending limit are not known: check the dashboard.
+
+What a drawing takes, measured on the dev database: the example sheet is 1.24 MB, and each drawing reads it anew as text, about 1.7 MB. A finished sprite adds about 16 KB for 30 days.
+
+| | Free | Launch |
+| --- | --- | --- |
+| Data sent | [5 GB a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings. Then the database stops until the next month | [500 GB, then $0.09 per GB](https://neon.com/docs/introduction/plans#public-network-transfer). 34,000 drawings send about 58 GB |
+| Compute | [100 CU-hours a month, up to 2 CU](https://neon.com/docs/introduction/plans#plan-overview). At 2 CU all the time that is 50 hours | [$0.106 per CU-hour, up to 16 CU](https://neon.com/docs/introduction/plans#plan-overview). A day costs $0.64 at 0.25 CU and $40.70 at 16 CU |
+| Storage | [1 GB](https://neon.com/docs/introduction/plans#storage), about 60,000 sprites. Then writes fail, so no drawing starts | [$0.35 per GB and month](https://neon.com/docs/introduction/plans#storage) |
+
+Which size a busy day needs was not measured. If the dev and production databases are in one Neon project, they share these allowances. That is not known either.
+
+Keeping the example sheet in the server's memory, as `lib/match-store.ts` already does with the reference sprites, would remove nearly all of the data sent. It is a small code change, not made here.
+
+### Hosting
+
+Pro costs [$20 a month and includes $20 of usage](https://vercel.com/docs/plans/pro-plan). The home page was served from `iad1` when read, so its prices are used: [$0.128 per CPU-hour, $0.0106 per GB-hour, $0.15 per GB sent, $0.06 per GB between the network and a function, $2 per million requests](https://vercel.com/docs/pricing/regional-pricing/iad1), and [$0.60 per million function calls](https://vercel.com/docs/functions/usage-and-pricing).
+
+- **Looking.** Measured: 22 files and 0.36 MB, for the live page as it was read plus the machine's three examples. That is $0.0001. The function's part is under $0.00001, with 0.1 s of CPU and 0.3 s of running assumed.
+- **Drawing.** About 47 seconds of functions: 25 for the site's own, 21 for `api/draw.py` and 1 for `api/finish.py`. At [2 GB, the default](https://vercel.com/docs/functions/limitations#memory-size-limits), that is $0.0003. Assumed: 2 s of CPU ($0.0001), 25 calls and 6 MB moved between functions ($0.0013 at most). Together under $0.002.
+
+These are the most it costs. With [Flat Rate CDN](https://vercel.com/docs/pricing/flat-rate-cdn), Pro includes 1 million requests and 1 TB a month, about 45,000 visitors, and one day over that isn't billed. Whether it is on is not known. Neither is Fluid compute. The prices above are Fluid's.
+
+`api/finish.py` cleans one picture at a time per server. When many end at once and Vercel puts them on one server, a picture waits up to 20 seconds and gets one more try. After that a drawing that is paid for fails. This was never tested under load.
+
+### Google sign-in
+
+Whether the app is published or in testing is not known. An app in testing lets in [only up to 100 listed users](https://support.google.com/cloud/answer/15549945). The same page makes an exception for apps that ask only for the name, email address and profile. The site asks for just those (`email`, `profile`, `openid`), so by Google's docs a visitor could sign in even in testing. Publish it anyway, and try it before launch with an account that isn't on the list.
+
+## What lifts each limit
+
+| Limit | What lifts it | Price | How long | Who |
+| --- | --- | --- | --- | --- |
+| Free sprites a day | `DAILY_BUDGET_USD` and a redeploy | About $0.075 a sprite | One redeploy, not measured | Gautham |
+| Gateway budgets | The gateway's Budgets page | None | [Within a few minutes](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) | Gautham |
+| Gateway credits | Buy some, or turn on auto top-up with a monthly limit | What is drawn, and [payment fees may apply](https://vercel.com/docs/ai-gateway/pricing) | Not found | Gautham |
+| Gateway and provider rates | Bought credits, then [ask Vercel's sales](https://vercel.com/docs/ai-gateway/rate-limits) | Not found | Not found | Gautham |
+| Photo checks a day, #153 | `DAILY_CHECKS` and a redeploy | At most $0.00025 a check | One redeploy, not measured | Gautham |
+| Jev's rate | [A request form](https://docs.typesafe.ai/models#rate-limits) | Not found | Not found | Gautham |
+| Sign-in and support mail | Resend Pro first, then the caps in the code | [$20 a month for 50,000, then $0.90 per 1,000 if turned on](https://resend.com/pricing) | Plan change not found. The code needs a pull request | Gautham for the plan, an agent for the code |
+| Database | Launch, in Vercel's storage settings | See "Database" | [When the database next restarts](https://neon.com/docs/introduction/plans) | Gautham |
+| Database, data sent | Keep the example sheet in memory | None | A small pull request | An agent |
+| Hosting | Raise the budget, and [resume a paused project by hand](https://vercel.com/docs/errors/deployment_paused) | The usage | A few minutes | Gautham |
+| Stripe's rate | [Ask Stripe's support](https://docs.stripe.com/rate-limits) | Not found | Not found | Gautham |
+
+## Where the money stops
+
+If every cap in our code failed, only the provider's own limit would be left.
+
+| Service | Its own limit | Set? |
+| --- | --- | --- |
+| Gateway: pictures, traits, safety check | A monthly budget for the team and one for the production key. The request that crosses one [can still finish](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets), so drawings running at that moment go over it | Both set, amounts kept off this page |
+| Jev | Not found in its docs | Not known, check the dashboard |
+| Hosting | [Spend Management](https://vercel.com/docs/spend-management). It stops the bill only when set to pause, and checks every few minutes. It doesn't count the gateway or the database | Not known, check the dashboard |
+| Database | A [spending limit](https://neon.com/docs/introduction/spending-limits) on Launch and Scale, which can take 1 to 2 hours to notice. Free can't cost anything. Whether it works for a database bought through Vercel is not found | Not known, check the dashboard |
+| Email | Free can't cost anything. On Pro, [sending past the quota is off until turned on](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Free, so nothing to set |
+| Stripe | None needed, as it takes its fee out of a sale. A refund [doesn't return the fee](https://stripe.com/pricing) | Not needed |
+| Google sign-in | No price found | Not needed |
+
+## Settings
+
+Every setting the site reads, and the service it belongs to. Only the ones in bold move a limit or a cost.
+
+| Setting | For |
+| --- | --- |
+| **`DAILY_BUDGET_USD`** | Free sprites a day |
+| **`DAILY_CHECKS`**, #153 | Photo checks a day |
+| `AI_GATEWAY_TOKEN` | Gateway: the picture, the trait list and, with #153, the safety check |
+| `TYPESAFE_API_KEY` | Jev. Also signs the access cookie, the hashes and the calls to the Python functions |
+| `DATABASE_URL` | Database |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Stripe |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Sign-in mail |
+| `RESEND_RECEIVING_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SUPPORT_EMAIL`, `SUPPORT_FORWARD_TO` | Support mail |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in |
+| `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Sign-in, which runs on our own server and database and costs nothing more |
+| `CRON_SECRET` | The daily job, one function call a day |
+| `MATCH_ACCESS_CODE`, `PHOTO_FINGERPRINT_SECRET` | Our own code, no service |
+| `VERCEL_PROJECT_PRODUCTION_URL`, `NODE_ENV` | Set by Vercel and Next.js |
+| `SPRITE_FAKE`, `SPRITE_FAKE_PICTURE`, `SPRITE_FOLDER`, `PAIRS_FOLDER`, `PHONE_HOST`, `LOCAL_SPRITE_COMMAND`, `VERCEL_OIDC_TOKEN`, `CHECK_FAKE` (#153) | Dev server only |
