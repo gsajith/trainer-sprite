@@ -333,13 +333,13 @@ def large_group_test(ask, fake, body):
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
     # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. Our own English counts as
     # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers.
-    assert [lg.tokens(text) for text in ("brown", "Red top", "a 1200!", "1e+15")] == [1, 2, 5, 4]
+    assert [lg.tokens(text, 99) for text in ("brown", "red brown", "caf\u00e9 brown", "red  brown", "red\nbrown", "a 1200!", "1e+15")] == [3, 3, 5, 5, 5, 5, 5], "a word that can take more than it did in the reply is counted too low"
     ours = 0  # the longest of the prompt without what the list says
     for value in ("word " * 99, "?! " * 99, "Zq" * 99, 1e15, 9):
         prompt, _ = drawn(reply(60, [{name: value for name in group.TRAITS}] * 60, arrangement="?" * 999), (90, 90))
         told = prompt.split("Do not mix up their traits:\n")[1].split("\n\nView:")[0]
         values, people = re.findall(r"(?m)^- [^:]+: (.*)$", told), told.count("Person ")
-        one = lg.LABELS + 14 * lg.tokens(f" {values[0]}")
+        one = lg.LABELS + 14 * lg.tokens(values[0], 999)
         assert len(values) == 14 * people and len(set(values)) == 1, "the list isn't cut between two people"
         assert people * one + group.LONGEST_ARRANGEMENT <= lg.LONGEST_LIST < (people + 1) * one + group.LONGEST_ARRANGEMENT, "the list isn't as long as it may be"
         ours = max(ours, (len(prompt) - len(told) - group.LONGEST_ARRANGEMENT) / 4)

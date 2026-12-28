@@ -73,24 +73,23 @@ def read_traits(data):
         number = count and max(count, len(listed))
 
     arrangement = value_of("arrangement", text)
-    arrangement = plain(arrangement, LONGEST_ARRANGEMENT) if isinstance(arrangement, str) else ""
-    people, left = [], LONGEST_LIST - tokens(arrangement)
+    arrangement = arrangement if isinstance(arrangement, str) else ""
+    people, left = [], LONGEST_LIST - tokens(arrangement, LONGEST_ARRANGEMENT)
     for one in listed:
         if not all(isinstance(one.get(name), str) for name in TRAITS):
             continue
-        one = {name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS}
-        if NO_SHOES.fullmatch(one["shoes"]):
+        if NO_SHOES.fullmatch(plain(one["shoes"], g.LONGEST_TRAIT)):
             one["shoes"] = SHOES
-        left -= LABELS + sum(tokens(f" {value}") for value in one.values())
+        left -= LABELS + sum(tokens(one[name], g.LONGEST_TRAIT) for name in TRAITS)
         if left < 0:
             break
-        people.append(one)
+        people.append({name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS})
 
     try:
         pink = true(value_of("pink_or_purple_clothing", text))
     except KeyError:
         pink = True  # green suits more clothes than magenta when nobody can say
-    return Listed(number or EXACT, number is not None, people, arrangement or "as in image 1.", pink)
+    return Listed(number or EXACT, number is not None, people, plain(arrangement, LONGEST_ARRANGEMENT) or "as in image 1.", pink)
 
 
 def plain(value, longest):
@@ -98,10 +97,14 @@ def plain(value, longest):
     return line(unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode(), longest)
 
 
-def tokens(text):
-    """About how many tokens this plain text takes, on the high side for English (compared with OpenAI's o200k). Letters without
-    sense take up to twice this, but the reply's own limit is in tokens too, and stops those long before LONGEST_LIST."""
-    return len(re.findall(r"[A-Za-z][a-z]{0,4}|\s(?=[0-9])|[0-9]{1,3}|[^\sA-Za-z0-9]", text))
+def tokens(value, longest):
+    """About the most tokens a value takes in the prompt (compared with OpenAI's o200k). The reply's own limit is in tokens too, so
+    plain English can count as what it takes, five letters to a token. Two letters count as one where a word can take more
+    than it did in the reply: at the start of a value, and all through one with accents or odd spaces, which plain() changes."""
+    odd = not value.isascii() or re.search(r"[^\S ]|  ", value)
+    first, _, rest = plain(value, longest).partition("\n" if odd else " ")
+    return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
+               for text, more in ((first, 1), (rest, 4)))
 
 
 def described(n, one):
