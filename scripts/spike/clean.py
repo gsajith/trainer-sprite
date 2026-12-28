@@ -48,6 +48,7 @@ from snap import DARK, Eyes, bend, face_weight, fit, free_lines, own_colors, rea
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+SPECK = 0.05  # of one person's pixels. A piece this small is no figure
 ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
 MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
@@ -113,8 +114,12 @@ def usable(settings, kind):
     return settings
 
 
-def key_background(rgb):
-    """True where the figure is. The key is read from the border: models miss the exact hex."""
+def figures(rgb, people=1):
+    """Which separate figure each pixel is of, 0 for none, the numbers of the figures from the largest down, and the background's
+    color and how even it is at the border.
+
+    The key is read from the border: models miss the exact hex. people is how many there are in the picture.
+    """
     border = np.concatenate([rgb[:8].reshape(-1, 3), rgb[-8:].reshape(-1, 3),
                              rgb[:, :8].reshape(-1, 3), rgb[:, -8:].reshape(-1, 3)])
     key = np.median(border, axis=0)
@@ -133,14 +138,21 @@ def key_background(rgb):
         edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
         near = np.isin(labels, edge[edge > 0])
     flat = float((np.abs(border.astype(int) - key).max(axis=1) < 28).mean())
-    # Join gaps of a few pixels, then keep the largest piece: specks would move the crop.
+    # Gaps of a few pixels are joined.
     labels, n = ndimage.label(ndimage.binary_dilation(~near, iterations=3))
+    labels[near] = 0
     if n == 0:
-        return ~near, key, flat, 0
+        return labels, [], key, flat
     sizes = ndimage.sum(~near, labels, range(1, n + 1))
-    keep = labels == 1 + int(np.argmax(sizes))
-    others = int((np.sort(sizes)[:-1] > 0.05 * sizes.max()).sum())
-    return ~near & keep, key, flat, others
+    order = np.argsort(-sizes, kind="stable")
+    # Specks are no figures. They would move the crop. The largest figure can be several people, so for a group more pieces pass.
+    return labels, 1 + order[sizes[order] > SPECK * sizes.max() / people], key, flat
+
+
+def key_background(rgb):
+    """True where the largest figure is, the background color, how even that is, and how many other figures there are."""
+    labels, order, key, flat = figures(rgb)
+    return labels == order[0] if len(order) else np.zeros(labels.shape, bool), key, flat, max(0, len(order) - 1)
 
 
 def touched(mask):
@@ -317,10 +329,11 @@ def shrink(rgba, rows, columns, how):
     return out
 
 
-def style(rgba, kind, skin=None, settings=None, kept=...):
+def style(rgba, kind, skin=None, settings=None, kept=..., faces=None):
     """The colors and the outline: with the full settings the reference sprites', in at most the colors of the limit step.
 
     With kept, rgba is the figure as it was drawn, and kept the rows and columns of it that make the sprite.
+    faces says which cells of rgba are faces, and then skin is the colors of all their skins, one per row.
     """
     settings = settings or preset("full", kind)
     if not any(settings[step] for step in ("merge", "ladder", "skin", "limit", "outline", "lit")):
@@ -341,7 +354,8 @@ def style(rgba, kind, skin=None, settings=None, kept=...):
     drawn_skin = face_skin(drawn) if early and skin is None else skin
     rgba = few_enough(rgba)
     skin = face_skin(rgba) if skin is None else skin
-    face = face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
+    face = faces[kept] if faces is not None else face_weight(rgba[..., 3] > 0) > 1 if kind == "trainer" else None
+    drawn_face = faces if faces is not None else face_weight(drawn[..., 3] > 0) > 1 if early else None
 
     def settled(cells):
         return settle_skin(cells, kind, skin, settings["beige"]) if settings["skin"] and skin is not None else cells
@@ -363,7 +377,7 @@ def style(rgba, kind, skin=None, settings=None, kept=...):
     # which are mostly shades of the outline: making room for every one of those costs the hair its color.
     for colors in range(settings["colors"], max(0, settings["colors"] - ROOM), -1):
         if early:  # by the pixels of the whole drawing, or the lines that go could tip the choice between two close shades
-            done = fewest_colors(drawn, colors, face_weight(drawn[..., 3] > 0) > 1, drawn_skin, settings["greys"], together)[kept]
+            done = fewest_colors(drawn, colors, drawn_face, drawn_skin, settings["greys"], together)[kept]
             done = lined(shaded(merged(done)))
         else:  # dropping colors moves pixels to shades beside them, so the skin is settled once more
             done = settled(lined(settled(fewest_colors(rgba, colors, face, greys=settings["greys"], together=together))))
@@ -393,7 +407,7 @@ def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False, together=F
 
     Drops one of the two closest colors until few enough are left. Nothing is averaged, so what stays
     is still on its ladder. A color weighs the fourth root of its pixel count, so a few eye whites
-    outlast one of many near-equal shades of cloth. The color closest to skin, when given, always stays.
+    outlast one of many near-equal shades of cloth. The color closest to skin, or to each of several skins, always stays.
     With greys, a color with hardly a tint gets one step for all three channels, so black cloth turns neither navy nor brown.
     With together, the colors that stay are chosen as a set (closest_set) and not by dropping one after the other.
     """
@@ -402,7 +416,7 @@ def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False, together=F
     if face is not None:  # glasses and eyes are few pixels, but they are what a face is known by
         counts = counts + FACE_COLORS * np.bincount(index.reshape(-1), face[opaque], len(palette))
     palette, target = palette.astype(float), np.arange(len(palette))
-    stays = None if skin is None else np.linalg.norm(palette - skin, axis=1).argmin()
+    stays = [] if skin is None else sorted({int(np.linalg.norm(palette - one, axis=1).argmin()) for one in np.atleast_2d(skin)})
     if len(palette) > colors:
         target = (closest_set if together else merged_pairs)(palette, counts, colors, stays)
     five = np.round(palette * 31 / 255).astype(int)
@@ -415,11 +429,10 @@ def fewest_colors(rgba, colors=15, face=None, skin=None, greys=False, together=F
     return out
 
 
-def merged_pairs(palette, counts, colors, stays=None):
+def merged_pairs(palette, counts, colors, stays=()):
     """For each color the one it becomes, when one of the two closest goes until this many are left."""
     weight, target = counts ** 0.25, np.arange(len(palette))
-    if stays is not None:
-        weight[stays] = 1e9
+    weight[list(stays)] = 1e9
     alive = list(range(len(palette)))
     # A red lens is close to brown skin in color, but it is another thing.
     other = np.array([[1 if same_material(a, b) else 3 for a in palette] for b in palette])
@@ -435,7 +448,7 @@ def merged_pairs(palette, counts, colors, stays=None):
     return target
 
 
-def closest_set(palette, counts, colors, stays=None):
+def closest_set(palette, counts, colors, stays=()):
     """For each color the one it becomes, among the colors that as a set leave the figure closest to its own.
 
     A small thing in a color of its own keeps it, where dropping one color after the other never takes an early step back.
@@ -443,7 +456,7 @@ def closest_set(palette, counts, colors, stays=None):
     spots = lab(palette) * (LIGHTNESS, 1, 1)
     # What it costs to draw each color (row) in each other (column).
     cost = np.linalg.norm(spots[:, None] - spots[None], axis=2) ** 1.5 * (counts ** 0.6)[:, None]
-    chosen = [] if stays is None else [int(stays)]
+    chosen = list(stays)
     while len(chosen) < colors:  # first, one at a time, the color that helps most
         total = np.minimum(cost[:, chosen].min(axis=1, initial=np.inf)[:, None], cost).sum(axis=0)
         total[chosen] = np.inf
@@ -452,7 +465,7 @@ def closest_set(palette, counts, colors, stays=None):
     while True:  # then the best swap of a chosen color for another, until none helps
         swaps = []
         for i in range(len(chosen)):
-            if chosen[i] != stays:
+            if chosen[i] not in stays:
                 total = np.minimum(cost[:, chosen[:i] + chosen[i + 1:]].min(axis=1, initial=np.inf)[:, None], cost).sum(axis=0)
                 swaps.append((total.min(), i, int(total.argmin())))
         best, i, other = min(swaps, default=(np.inf, 0, 0))
