@@ -321,7 +321,7 @@ test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET", "TYP
   expect(network).not.toHaveBeenCalled();
 });
 
-// Each of them checked first that Stripe says the pack is paid. Another way to a pack needs the same check, and a place here.
+// Both have the checkout from Stripe itself, signed or asked for, so nobody can make one up. Another caller has to as well, and gets a place here.
 test("only Stripe's webhook and the buyer's return add a pack", () => {
   const files = ["app", "lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => `${folder}/${name}`));
   const named = (file: string) => readFileSync(file, "utf8").match(/\baddPack\b/g)?.length ?? 0;

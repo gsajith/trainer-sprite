@@ -10,7 +10,7 @@ import { parseEnv } from "node:util";
 // The same order as Next.js: the environment first, then .env.local. Without a database the site still starts.
 const database = process.env.DATABASE_URL ?? (existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")).DATABASE_URL : undefined);
 if (database) {
-  const missing = await lacking(database).catch(() => console.warn("Columns not checked: no answer from the database.")); // its error can quote the address
+  const missing = await lacking(database).catch((error) => console.warn(`Columns not checked: ${error.message}`));
   if (missing?.length) {
     console.error(`The database lacks ${missing.join(", ")}: run npm run migrate, with DATABASE_URL set to it.`);
     process.exit(1);
@@ -19,8 +19,13 @@ if (database) {
 
 async function lacking(address) {
   const [{ neon }, { missingColumns }] = await Promise.all([import("@neondatabase/serverless"), import("./columns.mjs")]);
-  const sql = neon(address, { fetchOptions: { signal: AbortSignal.timeout(10_000) } });
-  return missingColumns((text) => sql.query(text));
+  return missingColumns(async (text) => {
+    try {
+      return await neon(address, { fetchOptions: { signal: AbortSignal.timeout(10_000) } }).query(text);
+    } catch {
+      throw new Error("no answer from the database"); // the original can quote the address
+    }
+  });
 }
 
 const port = await new Promise((resolve) => {

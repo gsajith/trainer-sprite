@@ -7,10 +7,10 @@ test("a purchase is run for payments, sign-in and cookies, not for docs, tests a
   for (const file of ["README.md", "docs/adr/0003.md", "lib/credits.test.ts", "app/sign-in/form.module.css", "app/lineup/lineup.tsx", "scripts/spike/generate.py"]) expect(counts(file), file).toBe(false);
 });
 
-// So a new file can't stay off the list in buy-pack-check.ts.
+// So a new file can't stay off the list in buy-pack-check.ts. lib/auth/expired only clears old sign-in rows.
 test("every file that uses payments, sign-in or cookies counts", () => {
   const files = ["app", "lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => `${folder}/${name}`));
-  const uses = files.filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && /from "(stripe|better-auth[^"]*|[^"]*\/(credits|guest|auth))"|\bcookies(\(\)|\.[gs]et\()/.test(readFileSync(file, "utf8")));
+  const uses = files.filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && /from "(stripe|better-auth[^"]*|[^"]*\/(credits|guest|auth|auth\/(?!expired)[^"]*))"|\bcookies(\(\)|\.[gs]et\()/.test(readFileSync(file, "utf8")));
   expect(uses.length).toBeGreaterThan(10);
   expect(uses.filter((file) => !counts(file))).toEqual([]);
 });
