@@ -53,7 +53,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 ## Screens
 
-`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite, drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite and its photo, both drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 
@@ -111,7 +111,7 @@ A folder named `hard/` beside a folder of raw pictures holds drawings that once 
 - `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites, and `--jobs 3` to run three cleanups at once, which helps little unless other work keeps the computer busy.
 - `scripts/spike/lost_tint.py --before DIR --after DIR` lists the sprites where more than 40 pixels turn from a color into grey or black. For a color fix, the list goes in the approval message.
 - `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has, and `scripts/spike/marks.md` what is ok for eyes, glasses and mouths. With `--raw DIR` it names the pictures without a mark.
-- `scripts/spike/group_sheet.py --out DIR --step finish|blind|sheet` makes the results sheet for photos of several people (issue #146). It cleans one wide picture of everybody, figure by figure, or one picture per person, writes a tile per person in random order for judging, and then a page that reads at 390 px wide. The script's header lists the files it needs.
+- `scripts/spike/group_sheet.py --out DIR --step finish|blind|sheet` makes the results sheet for photos of several people (issue #146), with its own cleanup from before the finish step had one. It cleans one wide picture of everybody, figure by figure, or one picture per person, writes a tile per person in random order for judging, and then a page that reads at 390 px wide. The script's header lists the files it needs.
 - `scripts/spike/family_sheet.py --out DIR --step finish|sheet` does the same for family photos, where people overlap and are cleaned as one figure. It shows each raw drawing beside its cleaned sprite, and once more on a roomier canvas.
 
 The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`.
@@ -127,7 +127,11 @@ The sheet scripts label each test picture with the words in `scripts/spike/pictu
 
 ## Finish step
 
-`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it. To judge a result by eye, run the same step on a picture file:
+`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it.
+
+It can also turn a raw picture of two to four people into one group sprite, which the site doesn't ask for yet. `finish(raw, people)` in `lib/finish.ts` says how many there are, and the shape of the picture says which canvas: 144x96 pixels for a wide one, 96x96 for a square one, 96x136 for a tall one. `scripts/spike/clean_group.py` cleans every separate figure on its own and puts it back where it was drawn. People who touch are one figure. It finds the faces by their eyes. When a drawing has more rows or columns than the canvas, everybody shrinks alike, and no row or column that goes runs through a face it found, unless the canvas has no room for the faces.
+
+To judge a result by eye, run the same step on a picture file, with `--people 3` for a picture of three:
 
 ```sh
 uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" --type trainer --out "<folder outside this repo>"

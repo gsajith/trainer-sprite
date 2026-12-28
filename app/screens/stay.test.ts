@@ -37,7 +37,7 @@ test("the tuning page puts that guard on its screen", () => {
   const you = { photo: "data:,", sprite: "data:," };
   let tree: ReactNode;
   // Called inside a render, so that its hooks work and what it returns can be read.
-  renderToStaticMarkup(createElement(() => ((tree = Tuner({ pairs: [], you, groups: { wide: "", square: "", tall: "" }, fonts: {} })), null)));
+  renderToStaticMarkup(createElement(() => ((tree = Tuner({ pairs: [], you, groups: { wide: you, square: you, tall: you }, fonts: {} })), null)));
   const event = click(["button", "[data-buy]"]);
   guards(tree).forEach((guard) => guard(event));
   expect(event.stopPropagation).toHaveBeenCalled();

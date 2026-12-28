@@ -17,12 +17,20 @@ A visitor who is signed in to an account.
 _Avoid_: Customer, subscriber
 
 **Photo**:
-The picture of a person a visitor uploads. It is user data and is never stored.
+The picture of a person, or of several, a visitor uploads. It is user data and is never stored.
 _Avoid_: Image, selfie, input
 
+**Group photo**:
+A photo that is about two or more people, families included. People in the background don't count.
+_Avoid_: Team photo, party
+
 **Sprite**:
-The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors, not counting the transparent background. Always our own generated art.
+The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors, not counting the transparent background. A group sprite is larger and has more colors. Always our own generated art.
 _Avoid_: Avatar, character, output
+
+**Group sprite**:
+The one trainer sprite made from a group photo, with everybody in it: 144x96, 96x96 or 96x136 pixels, by the shape of the raw image, and at most 16 colors for each person.
+_Avoid_: Team sprite, party
 
 **Run**:
 One drawing, from its start to its sprite or the reason there is none. It has an id and is running, done or failed.
@@ -53,7 +61,7 @@ What an image model returns, before the finish step. Never shown to a visitor.
 _Avoid_: Sprite, draft
 
 **Finish step**:
-The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent.
+The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent. For a group sprite it is told how many people there are, and it keeps everybody where they were drawn.
 _Avoid_: Post-processing, pixelation
 
 **Heads-high**:
