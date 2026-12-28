@@ -24,6 +24,14 @@ test("sends the picture with the key api/finish.py expects, and gives both PNGs 
   expect(options!.headers).toMatchObject({ Authorization: "Bearer 6a4dab5902c10166f1d437ad1047a56eeec62d6dc254e137f03a1789beba33e7" });
 });
 
+test("says how many people the picture shows, and asks for one person as it always did", async () => {
+  const send = vi.fn<typeof fetch>(async () => Response.json({ sprite: "", scaled: "", figure: [100, 90], problem: null }));
+  vi.stubGlobal("fetch", send);
+  await finish(raw, 3);
+  await finish(raw, 1);
+  expect(send.mock.calls.map(([url]) => url)).toEqual(["https://site.example/api/finish?people=3", "https://site.example/api/finish"]);
+});
+
 test("a refusal is an error that says why", async () => {
   vi.stubGlobal("fetch", answer(422, { error: "no figure in the picture" }));
   await expect(finish(raw)).rejects.toThrow("finish: 422 no figure in the picture");
