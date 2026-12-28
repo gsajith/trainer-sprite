@@ -827,6 +827,14 @@ test.each([["1", [422, 429]], ["0", [429, 429]], ["lots", [429, 429]]])("DAILY_C
   expect([(await press()).status, (await press()).status]).toEqual(statuses);
 });
 
+test("while DAILY_CHECKS stops every check nobody hears a time to wait, and nobody's own limit is used", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  vi.stubEnv("DAILY_CHECKS", "0");
+  for (let i = 0; i <= 10; i++) expect(await (await press()).json()).toEqual({ error: "photo-limit" });
+  vi.stubEnv("DAILY_CHECKS", "");
+  expect((await press()).status).toBe(422);
+});
+
 /** The route with the real check, whose services answer as given. Nothing can be drawn. */
 async function withServices(answer: (host: string) => Response) {
   vi.stubEnv("SPRITE_FAKE", "");

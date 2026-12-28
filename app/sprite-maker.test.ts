@@ -208,6 +208,20 @@ test("while the photo is looked at the page says so, and only then draws", async
   expect(page.screen().state).toMatchObject({ step: "drawing", chosen: true });
 });
 
+test("after a lost answer the page asks for longer than the check of a photo can take", async () => {
+  const page = await open({ usesCredit: false, left: 1 });
+  fetch.mockRejectedValueOnce(new TypeError("the connection is gone"));
+  await page.press();
+  const unknown = async () => {
+    fetch.mockResolvedValueOnce({ status: 404, json: async () => ({ error: "failed" }) });
+    await page.hear();
+  };
+  for (let seconds = 2; seconds <= 22; seconds += 2) await unknown(); // the check can take 20
+  expect(page.screen().state.step).toBe("drawing");
+  await unknown();
+  expect(page.screen().state).toMatchObject({ step: "error", error: "failed" });
+});
+
 test("a limit says how long it lasts", async () => {
   answer = () => ({ error: "photo-limit", wait: 700 });
   expect(await ask(photo, false)).toEqual({ step: "error", error: "photo-limit", wait: 700 });

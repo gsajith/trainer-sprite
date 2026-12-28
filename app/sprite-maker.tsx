@@ -188,8 +188,8 @@ export async function ask(file: File, mayPay: boolean, anyway = false): Promise<
 async function look(run: string, looks: number): Promise<SpriteReply | undefined> {
   try {
     const response = await fetch(`/api/sprite?run=${run}`);
-    // Unknown at first can mean that the server is still reading the photo.
-    if (response.status >= 500 || (response.status === 404 && looks < 5)) return undefined;
+    // Unknown at first can mean that the server is still checking the photo, which takes up to 20 seconds. The page looks every 2.
+    if (response.status >= 500 || (response.status === 404 && looks < 12)) return undefined;
     const reply = (await response.json()) as SpriteReply;
     return "state" in reply && reply.state === "running" ? undefined : reply;
   } catch {

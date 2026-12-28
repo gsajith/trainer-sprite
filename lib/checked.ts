@@ -14,19 +14,22 @@ export const MOST_CHECKS = 40_000;
 const inTotal = (): Limit => ({ name: "check-site", most: Math.floor(Number(process.env.DAILY_CHECKS || MOST_CHECKS)) || 0, hours: DAY });
 
 type Visitor = { browser: string; address: string };
-type Checked = { verdict: Verdict; checked: string } | { wait: number };
+type Checked = { verdict: Verdict; checked: string } | { wait?: number };
 
 /**
  * `known` is what the browser sent along as the answer it got for this photo. `print` is the photo's fingerprint, which
  * covers the visitor, so an answer counts for one photo in one browser. At a limit there is no verdict, and `wait` says how
- * many seconds it lasts. Throws when a service gives no answer.
+ * many seconds it lasts, unless nobody knows. Throws when a service gives no answer.
  */
 export async function photoVerdict(photo: Buffer, print: string, known: string | null, { browser, address }: Visitor): Promise<Checked> {
   const before = known && opened(known, print);
   if (before) return { verdict: before, checked: known };
 
+  const site = inTotal();
+  if (site.most < 1) return { wait: undefined }; // until the setting changes, so it uses up nobody's own limit
+
   // Counted before the calls, never after (ADR 0003). A check that then fails still counts, because it can have cost something.
-  for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[inTotal()], undefined]] as const)
+  for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[site], undefined]] as const)
     for (const limit of limits)
       if (!(await take(limit, who))) return { wait: await waitFor(limit, who) };
 
