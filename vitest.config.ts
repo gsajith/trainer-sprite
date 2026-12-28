@@ -20,5 +20,11 @@ const fileLimit: Reporter = {
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  test: { include: ["{app,lib,scripts}/**/*.test.{ts,tsx}"], reporters: [...configDefaults.reporters, ...(process.env.CI ? [fileLimit] : [])] },
+  test: {
+    include: ["{app,lib,scripts}/**/*.test.{ts,tsx}"],
+    // The first test of a file often waits for its database to start, which took over the usual 5 seconds on a busy machine.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    reporters: [...configDefaults.reporters, ...(process.env.CI ? [fileLimit] : [])],
+  },
 });

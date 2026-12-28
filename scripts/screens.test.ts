@@ -14,12 +14,12 @@ test("pictures with the same pixels don't differ, however they are compressed", 
 });
 
 test("one pixel that is one shade off is found, and where", async () => {
-  expect(await difference(await picture(9), await picture(9, [[2, 1]]))).toBe("1 pixels, within 1 x 1 at 2,1");
-  expect(await difference(await picture(9), await picture(9, [[2, 1], [5, 3]]))).toBe("2 pixels, within 4 x 3 at 2,1");
+  expect(await difference(await picture(9), await picture(9, [[2, 1]]))).toEqual({ pixels: 1, where: "within 1 x 1 at 2,1" });
+  expect(await difference(await picture(9), await picture(9, [[2, 1], [5, 3]]))).toEqual({ pixels: 2, where: "within 4 x 3 at 2,1" });
 });
 
 test("pictures of another size differ", async () => {
-  expect(await difference(await picture(9), await picture(10))).toBe("9 x 5 on main, 10 x 5 here");
+  expect(await difference(await picture(9), await picture(10))).toEqual({ pixels: Infinity, where: "9 x 5 on main, 10 x 5 here" });
 });
 
 const states = ["empty", "done"];
@@ -28,9 +28,14 @@ test("a branch names what may differ", () => {
   expect(mayDiffer("# why\ndone # the new key\n\nsaved-files\n", "# why\n", states)).toEqual(["done", "saved-files"]);
 });
 
-test("a list left over from a merged pull request allows nothing, even with a state that is gone", () => {
+test("a line left over from a merged pull request allows nothing, even beside a new one or for a state that is gone", () => {
   expect(mayDiffer("done\n", "done\n", states)).toEqual([]);
   expect(mayDiffer("gone\n", "gone\n", states)).toEqual([]);
+  expect(mayDiffer("# other words\ndone\nempty\n", "# words\ndone\n", states)).toEqual(["empty"]);
+});
+
+test("a state that changes again has a new reason", () => {
+  expect(mayDiffer("done # a wider key\n", "done # a new key\n", states)).toEqual(["done"]);
 });
 
 test("a misspelled state is an error", () => {

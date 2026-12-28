@@ -84,13 +84,12 @@ const HOME: Record<string, string | null> = {
 
 let schemaColumns: string[];
 
-// One database for both tests. It starts in a second or two, and on a busy machine in more than a test's 5 seconds.
 beforeAll(async () => {
   const db = new PGlite();
   await db.exec(SCHEMA);
   const { rows } = await db.query<{ column: string }>("select table_name || '.' || column_name as column from information_schema.columns where table_schema = 'public'");
   schemaColumns = rows.map((row) => row.column).sort();
-}, 60_000);
+});
 
 test("every column of the database has an entry", () => {
   const listed = Object.entries(COLUMNS).flatMap(([table, columns]) => Object.keys(columns).map((column) => `${table}.${column}`));

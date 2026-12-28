@@ -24,8 +24,11 @@ export const FILES = "saved-files";
 /** Before local-check.sh's 25 minutes are over, because its alarm would leave the servers running. */
 const LIMIT = 20 * 60_000;
 const AT_ONCE = 6;
-/** How many more times a picture that differs is taken on both sides. */
+/** How many more times a picture that differs in a few pixels is taken on both sides. Any more pixels are a change. */
 const AGAIN = 3;
+const FEW = 100;
+/** All that npm and Next.js need from this shell. The end of their log can land in a public comment, so they get no keys. */
+const PASSED_ON = /^(PATH|HOME|USER|LANG|LC_\w+|TMPDIR|SSL_CERT_\w+|NODE_EXTRA_CA_CERTS|npm_config_\w+|(https?|no)_proxy)$/i;
 /** Phones show two device pixels or more for one of the page's. */
 const SIZES = [
   { width: 320, height: 568, scale: 2 },
@@ -40,28 +43,32 @@ type Scheme = (typeof SCHEMES)[number];
 
 const names = (list: string) => list.split("\n").map((line) => line.replace(/#.*/, "").trim()).filter(Boolean);
 
-/** The states this branch may change. A list equal to main's is left over from a merged pull request, and allows nothing. */
+/**
+ * The states this branch may change: the lines of the list that main's list doesn't have. A line that main has too
+ * is left over from a merged pull request, so a branch that changes the same state again gives the line a new reason.
+ */
 export function mayDiffer(ours: string, theirs: string, states: string[]): string[] {
-  const unknown = names(ours).filter((name) => ![...states, FILES].includes(name));
-  if (ours === theirs) return [];
+  const old = theirs.split("\n").map((line) => line.trim());
+  const allowed = names(ours.split("\n").filter((line) => !old.includes(line.trim())).join("\n"));
+  const unknown = allowed.filter((name) => ![...states, FILES].includes(name));
   if (unknown.length) throw new Error(`${LIST} names states that don't exist: ${unknown.join(", ")}`);
-  return names(ours);
+  return allowed;
 }
 
-/** How two pictures differ, in words, or undefined when every pixel is the same. */
-export async function difference(a: Buffer, b: Buffer): Promise<string | undefined> {
+/** How many pixels differ between two pictures, and where, or undefined when every pixel is the same. */
+export async function difference(a: Buffer, b: Buffer): Promise<{ pixels: number; where: string } | undefined> {
   if (a.equals(b)) return undefined;
   const [one, other] = await Promise.all([a, b].map((png) => sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
   const { width, height } = one.info;
-  if (width !== other.info.width || height !== other.info.height) return `${width} x ${height} on main, ${other.info.width} x ${other.info.height} here`;
-  let [count, left, top, right, bottom] = [0, width, height, 0, 0];
+  if (width !== other.info.width || height !== other.info.height) return { pixels: Infinity, where: `${width} x ${height} on main, ${other.info.width} x ${other.info.height} here` };
+  let [pixels, left, top, right, bottom] = [0, width, height, 0, 0];
   for (let i = 0; i < width * height; i++) {
     if (one.data.readUInt32LE(i * 4) === other.data.readUInt32LE(i * 4)) continue;
     const [x, y] = [i % width, Math.floor(i / width)];
-    count++;
+    pixels++;
     [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
   }
-  return count ? `${count} pixels, within ${right - left + 1} x ${bottom - top + 1} at ${left},${top}` : undefined;
+  return pixels ? { pixels, where: `within ${right - left + 1} x ${bottom - top + 1} at ${left},${top}` } : undefined;
 }
 
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "pipe"] });
@@ -81,8 +88,8 @@ async function serve(name: Side["name"], folder: string, started: ChildProcess[]
   const log = path.join(folder, ".dev-server.log");
   const output = openSync(log, "w");
   const run = (command: string, args: string[]) => {
-    // Both sides show the public example photos and ask no database, whatever this shell names.
-    const child = spawn(command, args, { cwd: folder, stdio: ["ignore", output, output], env: { ...process.env, PAIRS_FOLDER: "", PHONE_HOST: "", DATABASE_URL: "", PORT: "0" } });
+    const passed = Object.entries(process.env).filter(([key]) => PASSED_ON.test(key));
+    const child = spawn(command, args, { cwd: folder, stdio: ["ignore", output, output], env: { ...Object.fromEntries(passed), PORT: "0" } as unknown as NodeJS.ProcessEnv });
     started.push(child);
     return child;
   };
@@ -159,12 +166,30 @@ const repaint = (page: Page) =>
     await drawn();
   });
 
+/** The whole screen, which scrolls inside the window: a picture of each part, one below the other. The last one repeats some of the part before it. */
+async function parts(page: Page): Promise<Buffer> {
+  const scroll = (top: number) =>
+    page.evaluate(async (top) => {
+      const view = document.querySelector("[data-view]")!;
+      view.scrollTo({ top, behavior: "instant" });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return { whole: view.scrollHeight, part: view.clientHeight };
+    }, top);
+  const { whole, part } = await scroll(0);
+  const shots: Buffer[] = [];
+  for (let top = 0; top < whole; top += part) {
+    await scroll(top);
+    shots.push(await page.screenshot({ animations: "disabled" }));
+  }
+  return shots.length > 1 ? sharp(shots, { join: { across: 1 } }).png().toBuffer() : shots[0];
+}
+
 /** The picture once two in a row are equal. */
 async function shoot(page: Page): Promise<Buffer> {
   let last: Buffer | undefined;
   for (let i = 0; i < 20; i++) {
     await repaint(page);
-    const next = await page.screenshot({ animations: "disabled" });
+    const next = await parts(page);
     if (last?.equals(next)) return next;
     last = next;
     await sleep(100);
@@ -250,7 +275,8 @@ async function compare(main: Side, branch: Side, only: string[]): Promise<Set<st
   const wanted = (name: string) => !skipped.includes(name) && (!only.length || only.includes(name));
 
   if (skipped.length) console.log(`Skipped, because ${LIST} says they may differ: ${skipped.join(", ")}`);
-  else if (names(ours).length) console.log(`Skipped none: ${LIST} is the same as on main, so it is left over from an earlier change.`);
+  const left = names(ours).filter((name) => !skipped.includes(name));
+  if (left.length) console.log(`Compared all the same, because main's list has the same line from an earlier change: ${left.join(", ")}`);
   const added = now.filter((state) => !old.includes(state));
   if (added.length) console.log(`Not compared, because main doesn't have them: ${added.join(", ")}`);
 
@@ -261,13 +287,14 @@ async function compare(main: Side, branch: Side, only: string[]): Promise<Set<st
   await shootAll([main, branch], both.filter(wanted), async (state, name, shots, again) => {
     const found = await difference(shots[0], shots[1]);
     if (!found) return;
+    const what = `${name}: ${found.pixels === Infinity ? "" : `${found.pixels} pixels, `}${found.where}`;
     // The same code can still draw a pixel another way once in a while. Only a picture that main never gives is a change.
     const taken = [shots];
-    for (let i = 0; i < AGAIN && !differing.has(state); i++) {
+    for (let i = 0; found.pixels <= FEW && i < AGAIN && !differing.has(state); i++) {
       taken.push(await again());
-      for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return console.log(`Equal after ${i + 2} tries, ${name}: ${found}`);
+      for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return console.log(`Equal after ${i + 2} tries, ${what}`);
     }
-    report(state, `${name}: ${found}`);
+    report(state, what);
     [main, branch].forEach((side, i) => keep(name, side, shots[i]));
   });
 

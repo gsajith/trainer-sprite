@@ -1,3 +1,4 @@
 # work-issue's look-proof.sh runs this in two commits, to prove that a look is unchanged. It writes one .png per
-# state of /screens, size and theme to $LOOK_OUT.
+# state of /screens, size and theme to $LOOK_OUT. The pictures show no motion and no hovered or pressed key, so
+# a change to one of those still has to be shown.
 node scripts/screens.ts --shots "$LOOK_OUT"
