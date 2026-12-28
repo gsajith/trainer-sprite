@@ -1,0 +1,3 @@
+# Checks that stay off GitHub Actions. work-issue's local-check.sh runs them on the commit.
+# Needs .env.local with the dev database.
+at-once: npm run at-once

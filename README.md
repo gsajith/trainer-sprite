@@ -178,7 +178,7 @@ npm test
 npm run build
 ```
 
-`npm test` has one database connection, so it can't show that an index or a lock holds when requests come at the same moment. This does, with 20 connections to the dev database that `.env.local` names, in a schema of its own that it removes again. It takes 10 seconds and GitHub doesn't run it:
+`npm test` has one database connection, so it can't show that an index or a lock holds when requests come at the same moment. This does, with 20 connections to the dev database that `.env.local` names, in a schema of its own that it removes again. It takes 10 seconds and GitHub doesn't run it. `.github/local-checks` lists it, so it runs on a pull request's head before the merge:
 
 ```sh
 npm run at-once

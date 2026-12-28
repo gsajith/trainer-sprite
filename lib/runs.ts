@@ -2,7 +2,7 @@
 import { unspentCredits } from "./credits";
 import { deleteOldLimits, run as sql, type Statement } from "./match-store";
 import { SafeError } from "./safe-error";
-import { FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
+import { FREE_HASH_DAYS, FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
 import { type Made, MOST_SPRITE_COST } from "./sprite-generator";
 
 /** Failed drawings that give an address its free sprite back, per day. Each one can cost money. */
@@ -66,7 +66,7 @@ export async function deleteExpired(): Promise<number> {
   await sql(`update sprite_runs r set problem = 'failed', ${GIVE_BACK} where ${DEAD}`, []);
   await deleteOldLimits();
   // The hashes have to go within 90 days, so this leaves room for a job that runs late or fails a few times.
-  await sql("update sprite_runs set free_for = null, free_slot = null, free_browser = null where free_for is not null and started < now() - interval '85 days'", []);
+  await sql(`update sprite_runs set free_for = null, free_slot = null, free_browser = null where free_for is not null and started < now() - interval '${FREE_HASH_DAYS} days'`, []);
   return (await sql(`update sprite_runs set ${EMPTIED} where visitor is not null and not (${LIVE}) returning id`, [])).length;
 }
 
