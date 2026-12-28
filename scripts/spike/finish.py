@@ -48,7 +48,7 @@ class Finished(NamedTuple):
 def finish(raw, kind, people=1):
     """The bytes of a raw picture to the PNGs of a sprite and its scaled copy, in memory only. people is how many the picture shows.
 
-    The number for five or more comes from a model's list, and can be too low. It never decides who stays.
+    The number for five or more comes from a model's list, and can be too low. Whoever has eyes stays whatever it says.
     """
     if not 1 <= people <= MOST_COUNTED:
         raise ValueError(f"{people} people")

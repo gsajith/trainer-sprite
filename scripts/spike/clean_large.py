@@ -10,7 +10,8 @@
 
 Everybody is read as one scene on one grid, wherever they stand, so nobody can be put in the wrong place or left out. The scene
 then comes down to its size as a whole. Rows and columns that show least go, and an eye that went with them is put back.
-people only sets the size and what counts as a speck. The number that comes with a drawing can be too low, so nobody is dropped for it.
+people only sets the size and what counts as a speck. The number that comes with a drawing can be too low, so whoever has eyes stays
+whatever it says.
 
 A picture whose blocks can't be found, or that takes too long, is scaled down in a plain way. So nearly any picture gives a sprite.
 """
@@ -31,10 +32,9 @@ KEYS = ((255, 0, 255), (0, 255, 0))  # the backgrounds asked for (generate.py)
 NEAR_KEY = 60  # on each channel. The models miss the exact color by less
 KEY_RIM = 90  # and this far off is still background, as in clean.py
 JOINED = 3  # pixels a figure's parts may be apart, and that an outline may be blended with the background
-LEAST_KEY = 0.002  # of the picture. With less of a key than this, another background may be there
 OTHER_KEY = 0.6  # of the border has to be of one color for that to be the background
 MOST_FACES = 500  # people whose eyes are looked after
-MANY_PEOPLE = 100  # a larger number doesn't make a speck any smaller
+DUST = 0.001  # of the largest figure. Nobody is that small, whoever else is in the picture
 SIZES = np.arange(3, 45, 0.1)  # block sizes to try, in pixels. The more people, the finer a model draws
 MOST_CELLS = 4 * FINEST  # that many blocks take 1.1 GB of the function's 2
 EYE = 20 * FACE  # how much more a cell of an eye counts than one of a coat when lines go
@@ -62,9 +62,11 @@ def background(rgb):
     """
     apart = [np.abs(rgb.astype(np.int16) - np.array(key, np.int16)).max(axis=2) for key in KEYS]
     asked = min(range(len(KEYS)), key=lambda n: -np.count_nonzero(apart[n] < NEAR_KEY))
-    if (apart[asked] < NEAR_KEY).mean() < LEAST_KEY:
+    there = apart[asked] < NEAR_KEY
+    if np.concatenate([there[0], there[-1], there[:, 0], there[:, -1]]).mean() < 0.5:
         labels, _, _, flat = figures(rgb)
-        if flat >= OTHER_KEY:
+        # Another even color along the border, and more of it than of the key, which is then only on somebody's clothes.
+        if flat >= OTHER_KEY and (labels == 0).mean() > there.mean():
             return labels == 0
     near = apart[asked] < KEY_RIM
     red, green, blue = np.moveaxis(rgb.astype(np.int16), 2, 0)
@@ -74,13 +76,30 @@ def background(rgb):
 
 
 def scene(rgb, people):
-    """Which pixels are of somebody. A speck is measured against one person's share of them all: the largest figure can be everybody."""
+    """The number of the figure each pixel is of, 0 for none, and the numbers of those that are specks unless they have eyes.
+
+    A speck is measured against one person's share of all the pixels, because the largest figure can be everybody. The share is
+    taken from twice the number of people, which can be too low, and is no more than the largest figure.
+    """
     solid = ~background(rgb)
     labels, _ = ndimage.label(ndimage.binary_dilation(solid, iterations=JOINED))
     labels[~solid] = 0
     sizes = np.bincount(labels.ravel())
     sizes[0] = 0  # the background
-    return (sizes > SPECK * sizes.sum() / min(people, MANY_PEOPLE))[labels]
+    labels[(sizes <= DUST * sizes.max())[labels]] = 0
+    return labels, np.flatnonzero(sizes <= SPECK * min(sizes.sum() / (2 * people), sizes.max()))
+
+
+def without_specks(cells, lines, labels, specks, pairs):
+    """The cells without the specks in which no eyes were found."""
+    rows, columns = lines
+    middle = [np.minimum((part[:, :-1] + part[:, 1:]) // 2, most - 1) for part, most in ((rows, labels.shape[0]), (columns, labels.shape[1]))]
+    of = labels[middle[0].T, middle[1]]  # the figure of each cell
+    seen = [of[top:bottom, left:round(2 * x - left)].ravel() for _, x, _, top, left, bottom in pairs]
+    gone = np.setdiff1d(specks[specks > 0], np.concatenate([*seen, [0]]))
+    cells = cells.copy()
+    cells[np.isin(of, gone)] = 0
+    return cells
 
 
 def thinned(cells, weight, count):
@@ -160,8 +179,9 @@ def size_in(room, tall, wide):
     return max(1, round(tall * scale)), max(1, round(wide * scale))
 
 
-def cleaned_cells(rgb, mask, people, room, in_time):
+def cleaned_cells(rgb, labels, specks, people, room, in_time):
     """The sprite's cells from the blocks the model drew. in_time is called between the steps, and raises TooSlow."""
+    mask = labels > 0
     lines = free_lines(rgb, mask, SIZES)
     in_time()
     cells = (len(lines[0]) - 1) * (len(lines[1]) - 1)
@@ -176,8 +196,9 @@ def cleaned_cells(rgb, mask, people, room, in_time):
         return covered(cells.shape[:2], [face_at(cells, *pair) for pair in eye_pairs(cells, most)], mouths=True)
 
     shades = int(np.clip(256 * FINEST // cells, 64, 256))  # more would need gigabytes
-    cells = crop(read_blocks(rgb, mask, *lines, rarity=RARITY, shades=shades, faces=mouths, quick=True))
+    cells = read_blocks(rgb, mask, *lines, rarity=RARITY, shades=shades, faces=mouths, quick=True)
     in_time()
+    cells = crop(without_specks(cells, lines, labels, specks, eye_pairs(cells, 2 * MOST_FACES)))
     found = eye_pairs(cells, most)
     faces = [face_at(cells, *pair) for pair in found]
     pairs = []
@@ -214,14 +235,15 @@ def cleaned_large(image, people):
         if time.monotonic() > end:
             raise TooSlow
 
-    mask = scene(rgb, people)
+    labels, specks = scene(rgb, people)
+    mask = labels > 0
     if not mask.any():
         raise NoFigure("no figure in the picture")
     ys, xs = np.flatnonzero(mask.any(axis=1)), np.flatnonzero(mask.any(axis=0))
     box = np.s_[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
-    rgb, mask = rgb[box], mask[box]
+    rgb, mask, labels = rgb[box], mask[box], labels[box]
     try:
-        cells, plain = cleaned_cells(rgb, mask, people, room, in_time), False
+        cells, plain = cleaned_cells(rgb, labels, specks, people, room, in_time), False
     except Exception as error:  # whatever it is, a sprite comes back. Its message could hold something of the picture
         print("scaled down in a plain way:", type(error).__name__, file=sys.stderr)
         cells, plain = plain_cells(rgb, mask, room), True
@@ -290,6 +312,13 @@ def self_test():
                 gone.append(n)
         return gone
 
+    def clear_at(sprite, cells, points):
+        """Those of these cells of the scene, each a column and a row, where the sprite has nobody, not even a column aside."""
+        ys, xs = np.where(cells[..., 3] > 0)
+        scale = len(sprite) / (ys.max() + 1 - ys.min())
+        spots = [(int((y - ys.min()) * scale), int((x - xs.min()) * scale)) for x, y in points]
+        return [point for point, (y, x) in zip(points, spots) if not sprite[y, max(0, x - 1):x + 2, 3].any()]
+
     def eyes_lost(sprite, cells, places, tall=60):
         """Whose two eyes aren't both there, and equally wide."""
         ys, xs = np.where(cells[..., 3] > 0)
@@ -332,10 +361,30 @@ def self_test():
     touching = in_rows(20, 1, step=22)
     apart = [*touching, (touching[-1][0] + 34, 62)]
     raw, cells = people_drawn((2304, 1152), 4, apart)
-    raw[700:724, 1000:1024] = (40, 90, 200)
+    raw[700:722, 1000:1022] = (40, 90, 200)
     sprite = finished(raw, 21)
     assert not (gone := missing(sprite, cells, apart)), ("apart from the others", gone)
     assert np.array_equal(sprite, finished(raw, 21, "WEBP")), "another sprite of the same picture as a WebP"
+
+    # Fourteen small children apart from 20 tall people stay, though the number is far too low and each is less than its speck.
+    tall_ones = in_rows(20, 1, down=0)
+    raw, cells = people_drawn((2304, 1152), 4, [(left, 250) for left, _ in tall_ones], tall=240)
+    child = f.person(20, *f.CLOTHES[3], np.random.default_rng(1))[:, 5:17]
+    spots = [(490 + n % 5 * 15, 60 + n // 5 * 40) for n in range(14)]
+    for left, top in spots:
+        cells[top:top + 20, left:left + 12] = np.dstack([child, np.full((20, 12), 255)])
+        raw[top * 4:top * 4 + 80, left * 4:left * 4 + 48] = child.repeat(4, 0).repeat(4, 1)
+    assert not (gone := clear_at(finished(raw, 5), cells, [(left + 6, top + 10) for left, top in spots])), ("children taken for specks", gone)
+    # And 200 people who stand apart are no specks of one another.
+    crowd = [(2 + n % 40 * 14, 20 + n // 40 * 24) for n in range(200)]
+    raw, cells = people_drawn((2304, 1152), 4, crowd, fine=3)
+    assert not (gone := clear_at(finished(raw, 5), cells, [(left + 4, foot - 10) for left, foot in crowd])), ("of 200 people", gone)
+
+    # On another background than the one asked for that goes, and the green clothes of somebody don't.
+    raw, cells = people_drawn((1536, 768), 5, in_rows(14, 1), key=(250, 250, 250))
+    raw[250:290, 500:520] = (30, 230, 50)
+    sprite, usual = finished(raw, 14), crop(cells)
+    assert abs((sprite[..., 3] > 0).mean() - (usual[..., 3] > 0).mean()) < 0.05, "a white background stayed, or people went with it"
 
     # Somebody in green on green keeps it, though a blend with the background has the same tint.
     raw, cells = people_drawn((1536, 768), 10, in_rows(5, 1), key=KEYS[1])
