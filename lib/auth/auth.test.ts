@@ -8,6 +8,7 @@ import { POST as makeSprite } from "@/app/api/sprite/route";
 import { openLink } from "@/app/sign-in/link/actions";
 import LinkPage from "@/app/sign-in/link/page";
 import { ACCESS_COOKIE, accessToken, visitorKey } from "@/lib/access";
+import { claimPacks, creditBalance } from "@/lib/credits";
 import { setQuery } from "@/lib/match-store";
 import { startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
@@ -287,6 +288,48 @@ test("Google makes no account from an address it hasn't checked", async () => {
   expect(response.headers.get("location")).toMatch("/sign-in?error=google&error=address_not_checked");
   expect(signsIn(response)).toBe(false);
   expect(await rows("members")).toEqual([]);
+});
+
+/** A pack that a guest's browser holds, bought with this address. */
+const guestPack = (id: string, email: string) =>
+  db.query("insert into credit_purchases (checkout_session, browser, email, credits) values ($1, 'a browser', $2, 10)", [`cs_test_${id}`, email]);
+
+test.each([["the emailed link", async () => void (await click(await emailedLink("ADA@example.com")))], ["Google", async () => void (await withGoogle())]])(
+  "signing in with %s moves the unspent credits bought as a guest with that address, once, and no others",
+  async (_, signsIn) => {
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+    await guestPack("ada", ADA);
+    await guestPack("bob", "bob@example.com");
+    await db.query("insert into sprite_runs (id, visitor, sprite, credit_from, credit_slot) values (gen_random_uuid(), 'x', 'png', 'cs_test_ada', 1)");
+    await signsIn();
+    const [{ id }] = await rows("members");
+    expect([await creditBalance(String(id)), await creditBalance("a browser")]).toEqual([9, 10]);
+    expect(await rows("credit_purchases")).toMatchObject([{ checkout_session: "cs_test_bob" }, { checkout_session: "cs_test_ada", member_id: id, browser: null, email: null }]);
+    await signsIn();
+    expect(await creditBalance(String(id))).toBe(9);
+  },
+);
+
+test("asking for a link, or a Google account whose address wasn't checked, moves nothing", async () => {
+  await guestPack("ada", ADA);
+  const link = await emailedLink();
+  await look(link);
+  await withGoogle({ email_verified: false });
+  expect(await rows("credit_purchases")).toMatchObject([{ member_id: null, browser: "a browser", email: ADA }]);
+  await db.query(`insert into members (id, name, email, "emailVerified") values ('ada', '', $1, false)`, [ADA]);
+  await claimPacks("ada");
+  expect(await rows("credit_purchases")).toMatchObject([{ member_id: null }]);
+});
+
+test("a sign-in goes on when its credits can't be moved, and the next one moves them", async () => {
+  await guestPack("ada", ADA);
+  const link = await emailedLink();
+  setQuery(async () => Promise.reject(new Error(`lost while reading ${ADA}`)));
+  expect(await click(link)).toBe("/match?a=1");
+  expect(consoleError).toHaveBeenCalledWith("credits bought as a guest not moved: no answer from the database");
+  setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
+  await click(await emailedLink());
+  expect(await rows("credit_purchases")).toMatchObject([{ browser: null }]);
 });
 
 test("signing in gives no second allowance of sprites", async () => {

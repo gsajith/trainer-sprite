@@ -12,8 +12,17 @@ export const canBuy = () => !!process.env.STRIPE_SECRET_KEY && !!process.env.STR
 const stripe = () =>
   new Stripe(process.env.STRIPE_SECRET_KEY!, { httpClient: Stripe.createFetchHttpClient(), timeout: 10_000, maxNetworkRetries: 1 });
 
-/** Where the member pays for one pack. Paying and backing out both lead back to `page`, a path on this site. */
-export async function openCheckout(member: { id: string; email: string }, page: string): Promise<string> {
+/** What a guest's receipt says, under "Summary". It is the only text of ours that Managed Payments puts there. */
+export const RECEIPT = "Sign in to SpriteBooth with this email to use your coins anywhere.";
+
+/** Per address. A guest needs no account to have us ask Stripe, on the way to its page and on the way back. */
+export const GUEST_CHECKOUTS = { name: "guest-checkout", most: 40, hours: 1 };
+
+/** Who pays: a member, or a guest by their browser's key (lib/guest.ts). Stripe asks a guest for their address. */
+export type Buyer = { id: string; email: string } | { browser: string };
+
+/** Where the buyer pays for one pack. Paying and backing out both lead back to `page`, a path on this site. */
+export async function openCheckout(buyer: Buyer, page: string): Promise<string> {
   const site = process.env.BETTER_AUTH_URL; // the only address where they are signed in
   const { url } = await stripe().checkout.sessions.create({
     mode: "payment",
@@ -21,9 +30,9 @@ export async function openCheckout(member: { id: string; email: string }, page: 
     // https://docs.stripe.com/payments/managed-payments/update-checkout#remove-unsupported-parameters
     managed_payments: { enabled: true },
     line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }],
-    client_reference_id: member.id,
-    customer_email: member.email,
-    metadata: { site: SITE, credits: PACK.credits },
+    ...("browser" in buyer
+      ? { metadata: { site: SITE, credits: PACK.credits, browser: buyer.browser }, payment_intent_data: { description: RECEIPT } }
+      : { metadata: { site: SITE, credits: PACK.credits }, client_reference_id: buyer.id, customer_email: buyer.email }),
     integration_identifier: "credit-pack-qhzvtkwm", // names this checkout in Stripe's dashboard
     success_url: `${site}/api/credits/return?session_id={CHECKOUT_SESSION_ID}&next=${encodeURIComponent(page)}`,
     cancel_url: `${site}${page}`,
@@ -42,7 +51,7 @@ export function signedEvent(body: string, signature: string): Stripe.Event | nul
   }
 }
 
-/** Gives a paid pack to its member. The webhook and the buyer's return both call this, and a checkout counts once. */
+/** Gives a paid pack to its buyer. The webhook and the buyer's return both call this, and a checkout counts once. */
 export async function addPack(checkout: Stripe.Checkout.Session): Promise<void> {
   if (checkout.payment_status === "paid") await savePack(checkout, false);
 }
@@ -54,28 +63,41 @@ export async function takePackBack(payment: string | Stripe.PaymentIntent | null
   for (const checkout of data) await savePack(checkout, true);
 }
 
-/** Stripe can report a refund before the purchase, or either one again, so the order and the count don't matter. A deleted member, or one from another database, gets nothing. The lock makes it wait for an account that is being deleted, instead of failing on it. */
-async function savePack({ id, client_reference_id, metadata }: Stripe.Checkout.Session, refunded: boolean) {
+/** Stripe can report a refund before the purchase, or either one again, so the order and the count don't matter. It never changes who holds a pack that is there already. A deleted member, or one from another database, gets nothing. The lock makes it wait for an account that is being deleted, instead of failing on it. */
+async function savePack({ id, client_reference_id, customer_details, metadata }: Stripe.Checkout.Session, refunded: boolean) {
   if (metadata?.site !== SITE) return;
+  const guest = metadata.browser; // openCheckout put it there, and a buyer can't change it
+  const [holder, found] = guest ? ["browser", "(values ($2::text)) guest (id)"] : ["member_id", "members where id = $2 for key share"];
   await run(
-    `insert into credit_purchases as p (checkout_session, member_id, credits, refunded)
-     select $1, id, $3, case when $4::boolean then now() end from members where id = $2 for key share
-     on conflict (checkout_session) do update set refunded = coalesce(p.refunded, excluded.refunded)`,
-    [id, client_reference_id, Number(metadata.credits), refunded],
+    `insert into credit_purchases as p (checkout_session, ${holder}, credits, refunded, email)
+     select $1, id, $3, case when $4::boolean then now() end, $5::text from ${found}
+     on conflict (checkout_session) do update set refunded = coalesce(p.refunded, excluded.refunded), email = case when excluded.refunded is null then p.email end`,
+    [id, guest ?? client_reference_id, Number(metadata.credits), refunded, guest && !refunded ? (customer_details?.email?.toLowerCase() ?? null) : null],
   );
 }
 
+/** Moves what guests bought with this member's address to the member, unless the address was never checked. One statement empties the address and the browser, so a pack moves once and that browser alone can't spend it any more. */
+export const claimPacks = (member: string) =>
+  run(
+    `update credit_purchases p set member_id = m.id, browser = null, email = null from members m
+     where m.id = $1 and m."emailVerified" and p.member_id is null and p.email = lower(m.email)`,
+    [member],
+  );
+
+/** Whether a holder in $1 has the pack p. A holder is a member's id or a guest's key (lib/guest.ts), and a key is twice as long as an id, so none is ever both. */
+export const HELD = "coalesce(p.member_id, p.browser) = any($1::text[])";
+
 /**
- * The credits that member $1 can spend, a row for each: its pack, its number there and when it was bought. Packs count
+ * The credits that the holders $1 can spend, a row for each: its pack, its number there and when it was bought. Packs count
  * only while the server has a key of the same kind, so what a test card bought is worth nothing on a server with the live key.
  */
 export const unspentCredits = () =>
   `select p.checkout_session as pack, n, p.bought from credit_purchases p, generate_series(1, p.credits) n
-   where p.member_id = $1 and p.refunded is null and starts_with(p.checkout_session, '${process.env.STRIPE_SECRET_KEY?.includes("_test_") ? "cs_test_" : "cs_live_"}')
+   where ${HELD} and p.refunded is null and starts_with(p.checkout_session, '${process.env.STRIPE_SECRET_KEY?.includes("_test_") ? "cs_test_" : "cs_live_"}')
      and not exists (select from sprite_runs where credit_from = p.checkout_session and credit_slot = n)`;
 
-export async function creditBalance(member: string): Promise<number> {
-  const [row] = await run(`select count(*) as balance from (${unspentCredits()}) unspent`, [member]);
+export async function creditBalance(...holders: string[]): Promise<number> {
+  const [row] = await run(`select count(*) as balance from (${unspentCredits()}) unspent`, [holders]);
   return Number(row.balance);
 }
 

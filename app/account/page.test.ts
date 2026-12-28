@@ -34,7 +34,7 @@ const everything = async () => Object.fromEntries(await Promise.all(TABLES.map(a
 
 const start = async (member?: string, mayPay = false) => {
   const run = randomUUID();
-  expect(await startRun(run, `browser of ${run}`, mayPay ? "an address without a free sprite" : randomUUID(), undefined, member, mayPay)).toBeNull();
+  expect(await startRun(run, `browser of ${run}`, mayPay ? "an address without a free sprite" : randomUUID(), undefined, member, mayPay ? [member!] : [])).toBeNull();
   return run;
 };
 const PICTURE = { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.07 };
@@ -113,6 +113,12 @@ test("deleting leaves nothing of the member but bare runs, and everybody else's 
   expect(JSON.stringify(left)).not.toMatch(/ada/i);
   expect(signOut).toHaveBeenCalled();
   for (const run of runs) await expect(startRun(run, "another browser", randomUUID())).rejects.toThrow("the run could not start");
+});
+
+test("deleting forgets the address on what they bought as a guest too, and leaves those credits in their browser", async () => {
+  await db.query("insert into credit_purchases (checkout_session, browser, email, credits) values ('cs_test_guest', 'a browser', 'ada@example.com', 10), ('cs_test_other', 'a browser', 'bob@example.com', 10)");
+  await goneTo(deleteAccount(ADA.email, 10));
+  expect(await query("select browser, email from credit_purchases where browser is not null order by checkout_session", [])).toEqual([{ browser: "a browser", email: null }, { browser: "a browser", email: "bob@example.com" }]);
 });
 
 test("a drawing that ends after its account was deleted keeps its cost and no picture", async () => {

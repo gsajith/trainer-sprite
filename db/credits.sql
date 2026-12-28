@@ -1,4 +1,4 @@
--- What a member buys (lib/credits.ts). Applied after auth.sql, so each statement has to be safe to run again.
+-- What a member or a guest buys (lib/credits.ts). Applied after auth.sql, so each statement has to be safe to run again.
 
 -- One row per paid Stripe Checkout session. Its key makes a payment that is reported again add nothing.
 create table if not exists credit_purchases (
@@ -9,6 +9,16 @@ create table if not exists credit_purchases (
 );
 -- When a refund or a lost dispute took the pack's unspent credits back.
 alter table credit_purchases add column if not exists refunded timestamptz;
+
+-- A guest's pack belongs to the browser that opened its checkout, until they sign in with the address they paid with.
+alter table credit_purchases alter column member_id drop not null;
+-- A hash of that browser's cookie (lib/guest.ts), null for a member's pack.
+alter table credit_purchases add column if not exists browser text;
+-- The address the guest paid with, in lower case. Emptied when the pack moves to a member, is refunded or has nothing left.
+alter table credit_purchases add column if not exists email text;
+-- One holder, never two or none.
+alter table credit_purchases drop constraint if exists credit_purchases_one_holder;
+alter table credit_purchases add constraint credit_purchases_one_holder check ((member_id is null) <> (browser is null));
 
 -- A drawing holds the credit it was made with, as it holds a free sprite (match.sql). So there is no balance to keep:
 -- it is what lib/credits.ts counts. Which pack the credit is from, null for a free sprite. It stays when the credit goes back.

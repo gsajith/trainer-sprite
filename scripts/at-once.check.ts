@@ -29,7 +29,7 @@ beforeEach(async () => {
 
 /** Starts a run on every connection and counts those that may draw. */
 const started = async (visitor: (n: number) => string, address: (n: number) => string, member?: string) =>
-  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n), undefined, member, !!member))).filter((instead) => instead === null).length;
+  (await db.atOnce((n) => startRun(randomUUID(), visitor(n), address(n), undefined, member, member ? [member] : []))).filter((instead) => instead === null).length;
 
 /** What each round gave. */
 async function rounds(play: (round: number) => Promise<number>) {
@@ -116,7 +116,7 @@ test("payments, paid starts and a drawing that ends wait for an account that is 
     await (n === 1 ? held : halfway).promise;
     if (n === 1) return eraseMember({ id: "ada", email: "ada@example.com" }).then(() => "deleted");
     if (n === 2) return endRun(drawing, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.07 }, "a fingerprint").then(() => "drawn");
-    return n % 2 ? pay(`cs_test_${n}`).then(() => "paid") : startRun(randomUUID(), `browser ${n}`, "address", undefined, "ada", true);
+    return n % 2 ? pay(`cs_test_${n}`).then(() => "paid") : startRun(randomUUID(), `browser ${n}`, "address", undefined, "ada", ["ada"]);
   });
   expect(ended).toEqual(Array.from({ length: CONNECTIONS }, (_, n) => ["let go", "deleted", "drawn"][n] ?? (n % 2 ? "paid" : "free-used")));
   expect(await db.sql("select (select count(*)::int from members) as members, (select count(*)::int from credit_purchases) as packs, count(*)::int as runs, count(visitor)::int + count(sprite)::int + count(fingerprint)::int as kept, min(cost)::float as cost from sprite_runs")).toEqual([{ members: 0, packs: 0, runs: 1, kept: 0, cost: 0.07 }]);

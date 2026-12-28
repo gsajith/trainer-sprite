@@ -5,6 +5,7 @@ import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } f
 import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
 import { fromElsewhere } from "@/lib/generator";
+import { guestKey } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { endRun, findRun, isRunId, startRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
@@ -46,7 +47,8 @@ export async function POST(request: Request) {
   try {
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const owner = await member(request.headers);
-    const instead = await startRun(run, visitor, freeSpriteKey(browser, request.headers), again ? undefined : print, owner?.id, mayPay);
+    const payers = mayPay ? [owner?.id, guestKey(jar)].filter((payer) => payer !== undefined) : [];
+    const instead = await startRun(run, visitor, freeSpriteKey(browser, request.headers), again ? undefined : print, owner?.id, payers);
     if (instead === "free-used") return fail(403, instead);
     if (instead === "too-many" || instead === "too-many-failed") return fail(429, instead);
     if (instead) return reply(200, instead);
