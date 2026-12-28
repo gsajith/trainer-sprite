@@ -1,0 +1,5 @@
+# The states of /screens that this branch changes on purpose, by their id in app/screens/states.tsx, one per
+# line with a reason: `done # the save key is wider (#190)`. scripts/screens.ts skips them and compares the
+# rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
+#
+# A line that main has too is left over from a merged pull request and skips nothing. Take those out.
