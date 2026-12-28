@@ -20,7 +20,7 @@ export type Stage =
 export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "turn"].includes(stage!);
 /** Whether the machine with the sprite is on screen, the one it grows into. */
 export const isOutput = (stage?: Stage) => stage === "arrive" || stage === "unturn";
-/** Whether the machine that takes the photo has the other one's size. */
+/** Whether the machine that takes the photo has grown to show the photo beside one box. The finished sprite's machine is taller still, for the options. */
 export const isOpen = (stage?: Stage) => ["opening", "waiting", "turn", "unarrive"].includes(stage!);
 
 /** How long a stage lasts. Waiting has no end of its own. */

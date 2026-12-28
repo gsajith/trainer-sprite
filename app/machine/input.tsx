@@ -8,7 +8,6 @@ import { useLook } from "../lineup/lineup";
 import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
-import { NoOptions } from "./output";
 import { reshape } from "./reshape";
 import { Slot } from "./slot";
 
@@ -38,7 +37,7 @@ type Props = {
   children?: ReactNode;
 };
 
-/** The machine before the sprite: it takes a photo and a coin, and grows into the other one while the sprite is drawn. */
+/** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
 export function Input({ account, sign, stage, photo, old, left, spending, forSale, problem, main, mainKey, onPick, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
@@ -59,7 +58,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       sign={sign}
       stage={stage}
       screen={
-        <div ref={screen} className={`${styles.screen} ${styles.row}`}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={making} onPick={onPick} />
           <Examples />
           {stage === "waiting" ? (
@@ -70,7 +69,6 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
               <span className={styles.squares} />
             </div>
           ) : null}
-          <NoOptions />
         </div>
       }
       keys={

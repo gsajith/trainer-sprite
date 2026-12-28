@@ -63,6 +63,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
       { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },
       { id: "member-chosen-fails", name: "Member, photo chosen, the drawing will fail", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "failed-credit" },
+      { id: "member-998", name: "Member, 998 left", state: ready, account: member(998), photo: true, usesCredit: true, left: 998, next: "member-done" },
+      { id: "member-1010", name: "Member, 1010 left", state: ready, account: member(1010), photo: true, usesCredit: true, left: 1010, next: "member-done" },
       { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },

@@ -26,6 +26,7 @@ export function reshape(screen: HTMLElement, open: boolean, time: number) {
   const before = screen.dataset.open;
   if (before === String(open)) return;
   const parts = [...screen.children].filter((part): part is HTMLElement => part instanceof HTMLElement && "part" in part.dataset);
+  screen.getAnimations().forEach((move) => move.finish()); // the flip from the finished sprite can still be shrinking it, which would spoil the measuring
   const from = { height: screen.offsetHeight, parts: parts.map(box) };
   screen.dataset.open = String(open);
   if (before === undefined) return; // as it came in
