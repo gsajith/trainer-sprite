@@ -150,20 +150,16 @@ const settled = (page: Page) =>
       !document.querySelector("a[download][aria-disabled=true]"),
   );
 
-/**
- * The night sky (app/lineup/scene.tsx) leaves out the stars near the words and pictures, where those are when it
- * paints. A font, a photo or an outline that comes after its last painting leaves one star more or less, so the
- * same code can give two pictures. Another size and back makes it paint again, now that everything is in place.
- */
-const repaint = (page: Page) =>
+/** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
+const stylePictures = (page: Page) =>
   page.evaluate(async () => {
-    const screen = document.querySelector("main");
-    if (!screen) return; // no sky, as beside the chest
-    const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    screen.style.width = "calc(100% - 2px)"; // an odd number would put what is centered between two pixels, and it can stay blurred
-    await drawn();
-    screen.style.width = "";
-    await drawn();
+    const urls = [...document.querySelectorAll("*")].flatMap((element) =>
+      [undefined, "::before", "::after"].flatMap((part) => {
+        const { backgroundImage, borderImageSource, maskImage } = getComputedStyle(element, part);
+        return [...`${backgroundImage} ${borderImageSource} ${maskImage}`.matchAll(/url\("(.+?)"\)/g)].map(([, url]) => url);
+      }),
+    );
+    await Promise.all([...new Set(urls)].map((src) => Object.assign(new Image(), { src }).decode().catch(() => {})));
   });
 
 /** The whole screen, which scrolls inside the window: a picture of each part, one below the other. The last one repeats some of the part before it. */
@@ -188,7 +184,7 @@ async function parts(page: Page): Promise<Buffer> {
 async function shoot(page: Page): Promise<Buffer> {
   let last: Buffer | undefined;
   for (let i = 0; i < 20; i++) {
-    await repaint(page);
+    await stylePictures(page);
     const next = await parts(page);
     if (last?.equals(next)) return next;
     last = next;

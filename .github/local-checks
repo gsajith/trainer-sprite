@@ -6,3 +6,5 @@ at-once: npm run at-once
 screens: npm run screens
 # Skips itself when the branch changes no file of payments, sign-in or cookies. Stripe's sandbox only.
 buy-pack: node scripts/buy-pack-check.ts
+# Skips itself when the branch changes no CSS or outline file. Needs a Chromium in Playwright's cache.
+outline: npm run outline -s

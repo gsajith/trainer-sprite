@@ -30,10 +30,12 @@ jobs:
       - run: npm test
       # Vercel builds only main (vercel.json), so this is a pull request's only build.
       - run: npm run build
-      # Until launch, the home page tells search engines to stay away.
+      # Until launch, the home page tells search engines to stay away. Without its settings, as here, it stays closed.
       - run: |
           npx --no next start --port 3111 &
-          curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3111 | grep '<meta name="robots" content="noindex'
+          curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3111 > home.html
+          grep '<meta name="robots" content="noindex' home.html
+          grep 'available yet</h1>' home.html
 
   self-tests:
     runs-on: ubuntu-latest

@@ -5,6 +5,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "node scripts/dev.mjs",
+    "access-cookie": "node scripts/access-cookie.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
@@ -12,6 +13,7 @@
     "test": "vitest run",
     "at-once": "vitest run --config scripts/at-once.config.ts",
     "screens": "node scripts/screens.ts",
+    "outline": "node scripts/outline-check.ts",
     "migrate": "node scripts/migrate.mjs",
     "buy-pack": "node scripts/buy-pack.ts"
   },
@@ -19,6 +21,7 @@
     "@commitlint/cli": "20.5.3",
     "@commitlint/config-conventional": "20.5.3",
     "@electric-sql/pglite": "0.6.4",
+    "@next/env": "16.5.3",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
