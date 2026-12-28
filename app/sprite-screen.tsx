@@ -260,12 +260,13 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             mainKey={mainKey}
             onPick={pick}
           >
-            {buying && account === "guest" ? (
-              <p className={machine.browser}>
-                Coins stay in this browser. <SignInLink /> to use them everywhere.
-              </p>
-            ) : null}
-            <Privacy short={buying && account === "guest"} />
+            <Privacy>
+              {buying && account === "guest" ? (
+                <p className={machine.browser}>
+                  Coins stay in this browser. <SignInLink /> to use them everywhere.
+                </p>
+              ) : null}
+            </Privacy>
           </Input>
         )}
         {input}
@@ -289,16 +290,17 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   );
 }
 
-/** `short` leaves out the part about photos, where another line needs its place. */
-function Privacy({ short }: { short?: boolean }) {
+/** The children stand in the place of the part about photos, which keeps its room unseen. So the page stays as tall as it was, and the machine, which it centers, where it was. */
+function Privacy({ children }: { children?: ReactNode }) {
   return (
     <div className={styles.privacy}>
-      {short ? null : (
-        <details>
+      <div className={machine.shared}>
+        <details inert={!!children}>
           <summary>How photos are handled</summary>
           We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made, or right away if we can&apos;t use it. The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
         </details>
-      )}
+        {children}
+      </div>
       {/* In a new tab, because leaving this page loses the chosen photo. */}
       <nav aria-label="Policies">
         <a href="/privacy" target="_blank">

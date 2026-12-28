@@ -232,6 +232,7 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
   const keys = (account: Account) => screen({ step: "ready" }, { account, left: 0, buying: true });
   expect(keys("guest")).toMatch(/Coins stay in this browser\. <a href="\/sign-in\?next=%2F">Sign in<\/a> to use them everywhere\./);
   expect(keys({ email: "ada", credits: 0, canBuy: true })).not.toContain("this browser");
+  expect(keys("guest")).toMatch(/<details inert="">.*<\/details><p/); // it stays under that line, or the page gets shorter and the machine moves
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) expect(keys(account)).toMatch(/10 coins.*\$3.*30 coins.*\$7.*instead of \$9.*Save \$2.*100 coins.*\$20.*instead of \$30.*Save \$10/);
 });
 

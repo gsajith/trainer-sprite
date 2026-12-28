@@ -401,6 +401,7 @@ button.slot {
 /* The pack keys. On a phone one line each, so that the machine stays as tall as it was. */
 .packs {
   gap: 14px;
+  min-height: 173px; /* the two keys that stood there and their gap */
 }
 
 .pack.pack {
@@ -646,11 +647,29 @@ button.frame:active .plus {
   background: var(--m-leaf);
 }
 
+/* One place for the part about photos and for the line that covers it. */
+.shared {
+  display: grid;
+}
+
+.shared > * {
+  grid-area: 1 / 1;
+}
+
+.shared > [inert] {
+  visibility: hidden;
+}
+
 .browser {
+  align-self: center;
   margin: 0;
   font: 500 0.9375rem/1.4 var(--label-font);
   text-align: center;
   text-wrap: balance;
+}
+
+[open] + .browser {
+  align-self: start;
 }
 
 .browser a {
