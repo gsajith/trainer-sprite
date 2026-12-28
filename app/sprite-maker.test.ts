@@ -1,12 +1,158 @@
-import { expect, test, vi } from "vitest";
-import { ask } from "./sprite-maker";
+// @vitest-environment happy-dom
+import { act, type ComponentProps, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
+import { ask, SpriteMaker } from "./sprite-maker";
+import { SpriteScreen } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", () => ({ shrink: async (file: Blob) => file }));
+vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
+/** Each time the page is read again, which lasts until `refreshed`. */
+const refreshes: (() => void)[] = [];
+const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
+const refreshed = async () => refreshes.splice(0).forEach((end) => end());
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });
+/** What the server says when it is asked how the drawing goes. */
+let outcome: (run: string) => SpriteReply;
+const started = (run: string): SpriteReply => ({ run, state: "running" });
+/** What it says to a start. */
+let answer = started;
+const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+  const sent = new Headers(init?.headers).get("x-run");
+  const reply: SpriteReply = sent ? answer(sent) : outcome(url.split("run=")[1]);
+  return { status: 200, json: async () => reply };
+});
+/** The `x-credit` of every start so far. */
+const starts = () => fetch.mock.calls.flatMap(([, init]) => (init?.method === "POST" ? [new Headers(init.headers).get("x-credit")] : []));
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", fetch);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fetch.mockClear();
+  answer = started;
+});
+afterEach(async () => {
+  await act(refreshed); // React counts a transition that never ends in the next test too
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 test.each([[true, "1"], [false, null]])("a start may use a credit only when the press was for one: %s", async (mayPay, sent) => {
-  vi.stubGlobal("sessionStorage", { setItem: () => {}, removeItem: () => {} });
-  const fetch = vi.fn(async (_url: string, init: RequestInit) => Response.json({ run: new Headers(init.headers).get("x-run"), state: "running" }));
-  vi.stubGlobal("fetch", fetch);
-  expect(await ask(new File(["a photo"], "me.jpg"), mayPay)).toMatchObject({ step: "drawing", chosen: true });
-  expect(new Headers(fetch.mock.lastCall![1].headers).get("x-credit")).toBe(sent);
+  expect(await ask(photo, mayPay)).toMatchObject({ step: "drawing", chosen: true });
+  expect(starts()).toEqual([sent]);
+});
+
+type Home = Pick<ComponentProps<typeof SpriteMaker>, "usesCredit" | "left">;
+/** The home page in a browser, with a photo chosen. */
+async function open(home: Home) {
+  const root = createRoot(document.createElement("div"));
+  const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
+  const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
+  await show(home);
+  const choose = () => act(async () => screen().onPhoto(photo));
+  await choose();
+  return {
+    screen,
+    choose,
+    press: () => act(async () => screen().onMake()),
+    /** The page has been read again. */
+    refresh: async (now: Home) => {
+      await show(now);
+      await act(refreshed);
+    },
+    /** The page asks how the drawing went. */
+    hear: () => act(() => vi.advanceTimersByTimeAsync(2000)),
+  };
+}
+
+test.each([[true, "1"], [false, null]])("the page's press may use a credit only when that is the next coin: %s", async (usesCredit, sent) => {
+  const page = await open({ usesCredit, left: 2 });
+  await page.press();
+  expect(starts()).toEqual([sent]);
+});
+
+// What the page said before the first press, and what it says when it was read while that drawing ran.
+const AFTER_A_FAILURE: [string, Home, Home, (string | null)[]][] = [
+  ["paid drawing is for the credit that came back", { usesCredit: true, left: 1 }, { usesCredit: false, left: 0 }, ["1", "1"]],
+  ["paid drawing is for a credit when more are left", { usesCredit: true, left: 2 }, { usesCredit: true, left: 1 }, ["1", "1"]],
+  ["paid drawing is for the free sprite that came back meanwhile", { usesCredit: true, left: 1 }, { usesCredit: false, left: 1 }, ["1", null]],
+  ["free drawing is for the free sprite that came back", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, [null, null]],
+];
+test.each(AFTER_A_FAILURE.flatMap((one) => [[...one, false] as const, [...one, true] as const]))("a press right after a failed %s (%o, %o, %o, with another photo: %s)", async (_name, before, during, sent, another) => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open(before);
+  await page.press();
+  await page.refresh(during);
+  await page.hear();
+  expect(page.screen()).toMatchObject({ cameBack: true, state: { step: "error", creditBack: before.usesCredit } });
+  if (another) await page.choose();
+  await page.press();
+  expect(starts()).toEqual(sent);
+});
+
+test("a second failure right after the first gives its credit back too", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.refresh({ usesCredit: false, left: 0 });
+  await page.hear();
+  await page.press();
+  await page.hear();
+  expect(page.screen().state).toEqual({ step: "error", error: "failed", creditBack: true });
+});
+
+test.each([[true, "1"], [false, null]])("a refused start gave nothing back, so the press after it is for what the page says: %s", async (usesCredit, sent) => {
+  answer = () => ({ error: "too-many" });
+  const page = await open({ usesCredit, left: 0 });
+  await page.press();
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error" } });
+  await page.press();
+  expect(starts()).toEqual([sent, sent]);
+});
+
+test.each<[string, Home, Home, string | null, (run: string) => SpriteReply]>([
+  ["free drawing, then a server error", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, null, () => ({ error: "failed" })],
+  ["paid drawing, then a server error", { usesCredit: true, left: 1 }, { usesCredit: false, left: 0 }, "1", () => ({ error: "failed" })],
+  ["free drawing, then a saved sprite", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, null, () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," })],
+])("a start that took nothing leaves what came back: a failed %s", async (_name, before, during, sent, nothing) => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open(before);
+  await page.press();
+  await page.refresh(during);
+  await page.hear();
+  answer = nothing;
+  await page.press();
+  expect(page.screen().cameBack).toBe(true);
+  await page.choose();
+  await page.press();
+  expect(starts()).toEqual([sent, sent, sent]);
+});
+
+test.each<SpriteError>(["free-used", "too-many"])("a start that is refused after a failure forgets what came back before it: %s", async (error) => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.hear();
+  expect(page.screen().cameBack).toBe(true);
+  answer = () => ({ error });
+  await page.press();
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error } });
+});
+
+test("once the page is read again, what it says counts, not what came back", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.refresh({ usesCredit: false, left: 0 });
+  await page.hear();
+  await page.refresh({ usesCredit: false, left: 0 }); // another tab has spent it
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", creditBack: true } });
+  answer = () => ({ error: "failed" });
+  await page.press();
+  expect(page.screen().cameBack).toBe(false); // nor does it count again while the page is read once more
+  expect(starts()).toEqual(["1", null]);
 });

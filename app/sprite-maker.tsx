@@ -21,6 +21,8 @@ type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: b
 export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
+  const [cameBack, setCameBack] = useState<"credit" | "free sprite">();
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -34,11 +36,18 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
   const credits = typeof account === "object" ? account.credits : undefined;
+  // Until the page has been read again its props are from while the credit or free sprite that came back was gone. So the next one is of the same kind.
+  // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
+  const returned = refreshing ? cameBack : undefined;
+  const nextIsCredit = returned ? returned === "credit" && (usesCredit || left === 0) : usesCredit;
 
   /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
-  const settle = useCallback((next: State) => {
+  const settle = useCallback((next: State, coin?: typeof cameBack) => {
     const waiting = document.activeElement === words.current;
-    flushSync(() => setState(next));
+    flushSync(() => {
+      setState(next);
+      setCameBack(coin);
+    });
     if (waiting) saveKey.current?.focus();
   }, []);
 
@@ -75,10 +84,11 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         if (gone) return;
         if (!next) return again();
         const now = shown(before && !("run" in next) ? before : next, chosen);
-        // A run that ended without a sprite gave its credit back. A refused start never took one.
+        // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         refresh();
-        settle(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
+        const gaveBack = "run" in next && next.state === "failed" && paid !== undefined;
+        settle(now.step === "error" ? { ...now, creditBack: gaveBack && paid } : now, gaveBack ? (paid ? "credit" : "free sprite") : undefined);
       }, 2000);
     };
     again();
@@ -91,8 +101,10 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   async function make(file: File) {
     flushSync(() => setState({ step: "drawing", chosen: true }));
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
-    const next = await ask(file, usesCredit);
-    settle(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
+    const next = await ask(file, nextIsCredit);
+    // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
+    const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
+    settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
     refresh(); // the start can have used a credit
   }
 
@@ -102,9 +114,9 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       account={account}
       state={state}
       photo={photo?.url}
-      usesCredit={usesCredit}
+      usesCredit={nextIsCredit}
       left={left}
-      refreshing={refreshing}
+      cameBack={!!returned}
       forSale={forSale}
       words={words}
       mainKey={mainKey}
