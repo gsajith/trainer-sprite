@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from clean import BLACK, CANVASES, HAIR, SKIN, WHITE, NoFigure, clean, cleaned, crop, drifting, overworld_figure, trainer_figure
 from clean_group import MOST_PEOPLE, canvas_for, cleaned_group
@@ -287,6 +287,26 @@ def group_test():
         _, sprite, _ = finished(raw, 2)
         left, expected = crop(sprite), drawn if stays else crop(drawn[:, :60])
         assert alike(left[:, :52], drawn[:, :52]) and np.array_equal(left[..., 3], expected[..., 3]), (side, "the wrong things stayed")
+
+    # A loop too thin to fill a block goes too, and nobody goes with it.
+    raw, drawn = drawn_group(wide, 10, [(10, 0, 30), (40, 0, 28)])
+    loop, file = Image.open(io.BytesIO(raw)), io.BytesIO()
+    ImageDraw.Draw(loop).ellipse((850, 200, 1450, 800), outline=(40, 90, 200), width=2)
+    loop.save(file, "PNG")
+    assert alike(crop(finished(file.getvalue(), 2)[1]), drawn), "a thin loop changed the sprite"
+
+    # Each ring is a figure whose box is nearly the whole picture, and reading all of those takes too long.
+    rings = np.full((1024, 1024, 3), (255, 0, 255), np.uint8)
+    for edge in range(20, 160, 40):
+        rings[edge:-edge, edge:-edge] = (40, 90, 200)
+        rings[edge + 20:-edge - 20, edge + 20:-edge - 20] = (255, 0, 255)
+    file = io.BytesIO()
+    Image.fromarray(rings).save(file, "PNG")
+    try:
+        finish(file.getvalue(), "trainer", 4)
+        raise AssertionError("figures inside one another")
+    except Refused as why:
+        assert str(why) == "figures inside one another", why
 
     for people in (0, MOST_PEOPLE + 1):
         try:

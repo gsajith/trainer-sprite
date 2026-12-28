@@ -15,7 +15,7 @@ from finish import Refused, finish
 from served import MOST_BYTES, ServerOnly
 
 ONE_AT_A_TIME = threading.Lock()  # requests can share an instance, and two large pictures its memory
-MOST_WAIT = 20  # seconds for the lock. The slowest pictures found take 24, and vercel.json stops a request at 60
+MOST_WAIT = 20  # seconds for the lock. The slowest pictures found take 24, or 31 for several people, and vercel.json stops a request at 60
 
 
 class handler(ServerOnly):

@@ -27,6 +27,7 @@ CANVASES = {
 MAX_RATIO_ERROR = 0.1  # more than for one person: drawn blocks aren't quite square, and here they all stay
 MOST_PEOPLE = 4
 MOST_FIGURES = 8  # what is separate can also be a dog or a bag. More than this is no picture of four people
+MOST_TO_READ = 2  # times the picture, the boxes around all figures together. Rings inside one another took over a minute
 COLORS = 16  # per person
 ONE_SKIN = 30  # RGB distance within which two people get the same skin color
 SURE = 0.45  # a pair of dark marks that scores less is no face
@@ -137,7 +138,10 @@ def grid(rgb, mask, size=None):
 
 
 def read(rgb, mask, people, size=None):
-    """A figure of at most this many people, at one cell per drawn block, with its faces. size is as in grid."""
+    """A figure of at most this many people, at one cell per drawn block, with its faces, or None when it is too thin to fill a block.
+
+    size is as in grid.
+    """
     ys, xs = np.where(mask)
     left, top = int(xs.min()), int(ys.min())
     box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
@@ -152,6 +156,8 @@ def read(rgb, mask, people, size=None):
     cells = read_blocks(rgb[box], mask[box], *bend(rgb[box], mask[box], rows, columns), rarity=RARITY, shades=shades, faces=mouths)
     # The outermost lines can leave a row or a column with too little of the figure in it.
     used = [np.flatnonzero(cells[..., 3].any(axis=axis)) for axis in (1, 0)]
+    if not len(used[0]):
+        return None
     (first, last), (start, end) = ((int(lines[on[0]]), int(lines[on[-1] + 1])) for lines, on in zip((rows, columns), used))
     cells = crop(cells)
     faces = find_faces(cells, most)
@@ -213,9 +219,14 @@ def cleaned_group(image, people):
     labels, order, _, _ = figures(rgb)
     if not len(order):
         raise NoFigure("no figure in the picture")
-    order, drawn = order[:MOST_FIGURES], []
+    order, drawn, boxes = order[:MOST_FIGURES], [], ndimage.find_objects(labels)
+    if sum(np.prod([side.stop - side.start for side in boxes[number - 1]]) for number in order) > MOST_TO_READ * labels.size:
+        raise NoFigure("figures inside one another")
     for number in order:
-        drawn.append(read(rgb, labels == number, max(1, people - len(order) + 1), np.mean(block(drawn[0])) if drawn else None))
+        at = read(rgb, labels == number, max(1, people - len(order) + 1), np.mean(block(drawn[0])) if drawn else None)
+        drawn += [at] if at else []
+    if not drawn:
+        raise NoFigure("no figure in the picture")
     sizes, places, (tall, wide) = laid_out(drawn, canvas)
 
     sprite = np.zeros((canvas.height, canvas.width, 4), np.uint8)
