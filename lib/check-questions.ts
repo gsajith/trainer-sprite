@@ -56,6 +56,16 @@ export const CHECK_QUESTIONS = {
     instructions: "Does a large object, an animal or another person hide much of the person's body?",
     criteria: { no: "No, or only a small part, such as a hand behind a bag", yes: "Yes, a large part of the body or the legs can't be seen because of it" },
   },
+  angle: {
+    type: "choice",
+    instructions: "From what angle was the picture taken? Judge the camera, not how the person stands, leans or lies.",
+    criteria: {
+      usual: "From about the person's height, or somewhat above or below, such as a selfie held up high. A slight tilt counts as this too",
+      above: "From steeply above, looking down: the head looks far too large for the feet",
+      below: "From steeply below, looking up: the feet or legs look far too large for the head",
+      turned: "The whole picture lies on its side or stands upside down, the ground and the background too",
+    },
+  },
   sharpness: {
     type: "choice",
     instructions: "How sharp is the person in the picture?",

@@ -10,7 +10,7 @@ const asked = () => send.mock.calls.map(([url]) => new URL(String(url)).host);
 const SAFE = { sexual: false, "self-harm": false, "self-harm/intent": false, "self-harm/instructions": false, violence: false, "violence/graphic": false, "sexual/minors": false, hate: false };
 let found: object;
 /** What Jev sees. A good photo, until a test changes something. */
-const GOOD = { hate: "no", minor: "no", kind: "photo", people: "1", stance: "standing", facing: "front", lowest: "feet", headTop: "inside", face: "clear", covered: "no", light: "normal", sharpness: "sharp" };
+const GOOD = { hate: "no", minor: "no", kind: "photo", people: "1", stance: "standing", facing: "front", lowest: "feet", headTop: "inside", face: "clear", covered: "no", light: "normal", sharpness: "sharp", angle: "usual" };
 let seen: Partial<Record<keyof typeof GOOD, string>>;
 let box: { top: number; bottom: number; left: number; right: number };
 let services: Record<string, () => Response | Promise<Response>>;
@@ -76,6 +76,7 @@ test.each<[object, string[]]>([
   ...["wide", "running", "jumping"].map((stance) => [{ stance }, []] as [object, string[]]),
   [{ facing: "back", face: "turned away" }, ["back"]],
   ...["turned away", "covered", "in shadow"].map((face) => [{ face }, ["face"]] as [object, string[]]),
+  ...["above", "below", "turned"].map((angle) => [{ angle }, ["angle"]] as [object, string[]]),
   [{ covered: "yes" }, ["covered"]],
   [{ light: "dark" }, ["dark"]],
   [{ light: "tinted" }, ["colors"]],
