@@ -263,7 +263,7 @@ The standard cleanup keeps only the largest separate figure, so `scripts/spike/g
 
 ## 2026-12-27: family photos
 
-For issue #146: one sprite of a whole family, with children who are carried, held or stand in front. The same model and quality as above. Seven photos, one drawing each: two family photos from Gautham and five free-licence ones from Wikimedia Commons, one of those to try the prompt. So the passes are a hint, not a rate. Each cost includes the trait list. Total spend: $0.52. The image model refused none of the photos.
+For issue #146: one sprite of a whole family, adults and children together. The same model and quality as above. Seven photos, one drawing each: two family photos from Gautham and five free-licence ones from Wikimedia Commons, one of those to try the prompt. So the passes are a hint, not a rate. Each cost includes the trait list. Total spend: $0.52. The image model refused none of the photos.
 
 | Canvas | Picture | Drawings | Cost each | Seconds |
 | --- | --- | --- | --- | --- |
@@ -271,6 +271,6 @@ For issue #146: one sprite of a whole family, with children who are carried, hel
 | 128x80 | 1536x1024 | 2 | $0.0726, $0.0734 | 18, 21 |
 | 80x120 | 1024x1536 | 1 | $0.0711 | 21 |
 
-All six scored drawings kept who holds whom. Three passed after cleanup. The other three failed on one thing, a child's eyes, which read in the raw drawing. On the square canvas the model drew 89 to 92 rows where 76 were asked, and cleanup dropped rows to fit 80. With 16 more rows and columns of canvas, five passed. That was tried after seeing the results, so it is an idea to test.
+All six scored drawings kept the arrangement of their photo. Three passed after cleanup. The other three failed on one thing, a child's eyes, which read in the raw drawing. On the square canvas the model drew 89 to 92 rows where 76 were asked, and cleanup dropped rows to fit 80. With 16 more rows and columns of canvas, five passed. That was tried after seeing the results, so it is an idea to test.
 
 `scripts/spike/family_sheet.py` builds the sheet, with the raw drawing beside the cleaned sprite.

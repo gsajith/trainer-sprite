@@ -75,7 +75,7 @@ def sheet(folder):
             page.append(f"<div class=art>{g.enlarged([sprite])}</div>{told(scores[drawing['id']], verdict)}")
             continue
         with Image.open(folder / "photos" / drawing["file"]) as photo, Image.open(folder / "raw" / f"{drawing['id']}.png") as raw:
-            small, family = ImageOps.contain(photo.convert("RGB"), (720, 560)), drawn(raw)
+            small, family = ImageOps.contain(ImageOps.exif_transpose(photo).convert("RGB"), (720, 560)), drawn(raw)
         family.thumbnail((2 * HALF, 1000))
         art = Image.fromarray(c.crop(sprite))
         page.append(f"<div class=art>{g.shown(small, round(small.width / 2))}</div><h3>Raw, then cleaned</h3>"
@@ -106,7 +106,9 @@ def self_test():
         for name in ("raw", "photos"):
             (folder / name).mkdir()
         Image.fromarray(raw).save(folder / "raw/a.png")
-        Image.new("RGB", (300, 200)).save(folder / "photos/x.jpg")
+        turned = Image.Exif()
+        turned[0x0112] = 6  # a phone held upright
+        Image.new("RGB", (300, 200)).save(folder / "photos/x.jpg", exif=turned)
         one = {"id": "a", "way": "together", "people": [0, 1], "canvas": [80, 80], "file": "x.jpg", "title": "Two", "cost": 0.1, "seconds": 20}
         drawings = [one, {"id": "fake", "people": [0, 1], "title": "Must fail", "must_fail": True}]
         scores = {"a": good, "a-roomy": good, "fake": good | {"arrangement": False}}
@@ -118,6 +120,7 @@ def self_test():
         Image.fromarray(g.sprite_of(folder, one)).save(folder / "sprites/fake.png")
         sheet(folder)
         page = (folder / "sheet.html").read_text()
+        assert "width:186px" in page, "the photo lies on its side"
         assert page.count(">Passes.<") == 2 and page.count(">Fails: ") == 1 and "&lt;b&gt;red" in page and "http" not in page
         (folder / "drawings.json").write_text(json.dumps([one | {"scored": False}]))
         sheet(folder)
