@@ -1,0 +1,120 @@
+/* The meadow, back to front in the order of the page. Every layer is fixed to the window by itself, because Safari on iPhone ignores background-attachment: fixed.
+   Heights are in svh and lvh, which stay the same while a phone's browser hides its bars. */
+.scene {
+  --art: 4px; /* one drawn pixel */
+  --ground: calc(round(50svh, 1px) + 60px); /* the line where the grass starts, row 72 of the 100 in the strip */
+  --strip: calc(var(--ground) - 72 * var(--art));
+  --meadow: url(./meadow/meadow.png);
+  --grass: url(./meadow/grass.png);
+  --fence: url(./meadow/fence.png);
+  --bushes: url(./meadow/meadow-front.png);
+  --corner-left: url(./meadow/front-l.png);
+  --corner-right: url(./meadow/front-r.png);
+  --stars: none;
+}
+
+.scene > * {
+  position: fixed;
+  z-index: -1;
+  inset-inline: 0;
+  image-rendering: pixelated;
+}
+
+@media (prefers-color-scheme: dark) {
+  .scene:not([data-night="false"]) {
+    --meadow: url(./meadow/meadow-night.png);
+    --grass: url(./meadow/grass-night.png);
+    --fence: url(./meadow/fence-night.png);
+    --bushes: url(./meadow/meadow-front-night.png);
+    --corner-left: url(./meadow/front-l-night.png);
+    --corner-right: url(./meadow/front-r-night.png);
+    --stars: url(./meadow/stars-night.png);
+  }
+}
+
+/* The same again, for /screens, which can show the night by day. */
+.scene[data-night="true"] {
+  --meadow: url(./meadow/meadow-night.png);
+  --grass: url(./meadow/grass-night.png);
+  --fence: url(./meadow/fence-night.png);
+  --bushes: url(./meadow/meadow-front-night.png);
+  --corner-left: url(./meadow/front-l-night.png);
+  --corner-right: url(./meadow/front-r-night.png);
+  --stars: url(./meadow/stars-night.png);
+}
+
+/* Plain colors, there before the pictures are. */
+.sky {
+  inset-block: 0;
+  background: linear-gradient(var(--sky) var(--ground), var(--lawn) 0);
+}
+
+.stars {
+  top: 0;
+  height: var(--strip);
+  background: var(--stars) 50% 100% / calc(160 * var(--art));
+}
+
+.meadow,
+.bushes {
+  top: var(--strip);
+  height: calc(100 * var(--art));
+  background: var(--meadow) 50% 0 / calc(480 * var(--art)) repeat-x;
+}
+
+.bushes {
+  background-image: var(--bushes);
+}
+
+.grass {
+  top: calc(var(--strip) + 100 * var(--art));
+  bottom: 0;
+  background: var(--grass) 50% 0 / calc(96 * var(--art));
+}
+
+/* It runs off the window's edge. */
+.scene > .fence {
+  top: calc(var(--ground) - 13 * var(--art));
+  left: calc(-16 * var(--art));
+  width: calc(49 * var(--art));
+  height: calc(19 * var(--art));
+  background: var(--fence) 0 0 / 100%;
+}
+
+.scene > .fence.right {
+  right: calc(-23 * var(--art));
+  left: auto;
+}
+
+/* On a narrow window the two move out, so that they never meet under the links in the middle. */
+.scene > .corner {
+  --out: min(-17.5 * var(--art), 50% - 92px - 103.25 * var(--art));
+  top: max(100svh - 55 * var(--art), 100lvh - 64 * var(--art)); /* its cut-off foot stays below the window, also once the bars are gone */
+  left: var(--out);
+  width: calc(120 * var(--art));
+  height: calc(64 * var(--art));
+  background: var(--corner-left) 0 0 / 100%;
+}
+
+.scene > .corner.right {
+  right: var(--out);
+  left: auto;
+  background-image: var(--corner-right);
+}
+
+/* Safari on iPhone cuts the layers off at its bars. Behind the top one it shows the page's own background, */
+:root:has(.scene) {
+  background: var(--sky);
+}
+
+/* and behind the bottom one the color of a fixed strip at the window's edge. It only takes one that lies above the page, and misses one of 4px on most loads. The mask keeps the strip itself out of sight. */
+@supports (-webkit-touch-callout: none) {
+  .scene > .edge {
+    z-index: 1;
+    bottom: 0;
+    height: 16px;
+    pointer-events: none;
+    background-color: var(--lawn);
+    mask: linear-gradient(transparent, transparent);
+  }
+}

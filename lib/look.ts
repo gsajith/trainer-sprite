@@ -43,11 +43,6 @@ export const LOOK = {
   /** From the visitor's photo to the next one. */
   away: 24,
   awayWide: 72,
-  /** At night: the stars and their light, in percent. */
-  stars: 33,
-  starlight: 45,
-  /** How many of them twinkle at any moment, at most. */
-  twinkle: 2,
   /** The machine on the home page: how long its coin takes to turn. */
   coinTurn: 900,
   /** From the press to the sprite, in milliseconds from the press: the sign shows the bar and the examples start to flip, then the machine starts to grow. */

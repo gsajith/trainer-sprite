@@ -12,8 +12,7 @@ import { SpriteView } from "./sprite/[run]/sprite-view";
 import { SpriteScreen, type State } from "./sprite-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
-// They paint on a canvas, which the fake DOM doesn't have.
-vi.mock("./lineup/scene", () => ({ Scene: () => null }));
+// These two paint on a canvas, which the fake DOM doesn't have.
 vi.mock("./lineup/edge", () => ({ Edge: () => null }));
 vi.mock("./machine/coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} }));
 
