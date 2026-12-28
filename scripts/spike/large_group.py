@@ -5,13 +5,13 @@ Its reply gives the count first and then the people, the nearest first, everybod
 people it got to are used, and the image model takes the rest from the photo alone. So any reply gives a picture, unless
 something else ended it, such as the provider's own filter.
 """
-import base64, io, json, re, unicodedata
+import base64, io, json, re
 from typing import NamedTuple
 
 from PIL import Image
 
 import generate as g
-from group import BACKGROUND, LONGEST_ARRANGEMENT, LONGEST_REPLY, NO_SHOES, SHOES, TRAITS, Canvas, filled, guide, line, text_of, true
+from group import BACKGROUND, LONGEST_ARRANGEMENT, LONGEST_REPLY, TRAITS, Canvas, filled, guide, person, true
 
 MORE = "more"  # how many people the site asks for: five or more, as the photo's check says it
 WIDE = Canvas(256, 128, 2304, 1152, 9)  # a photo wider than tall
@@ -61,8 +61,8 @@ def objects_in(text):
 
 
 def read_traits(data):
-    """What a reply says, as far as it can be read: what is missing is left to the photo. An error only without a reply (text_of)."""
-    text = text_of(data)
+    """What a reply says, as far as it can be read: what is missing is left to the photo. An error only without a reply (generate.py's text_of)."""
+    text = g.text_of(data)
     start = re.search(r'"people"\s*:\s*\[', text)
     listed, ended = objects_in(text[start.end():] if start else "")
 
@@ -74,38 +74,23 @@ def read_traits(data):
         number = count and max(count, len(listed))
 
     arrangement = value_of("arrangement", text)
-    arrangement = arrangement if isinstance(arrangement, str) else ""
-    people, left = [], LONGEST_LIST - tokens(arrangement, LONGEST_ARRANGEMENT)
+    arrangement, taken = g.written(arrangement if isinstance(arrangement, str) else "", LONGEST_ARRANGEMENT)
+    people, left = [], LONGEST_LIST - taken
     for one in listed:
-        if not all(isinstance(one.get(name), str) for name in TRAITS):
+        try:
+            traits, taken = person(one)
+        except (KeyError, ValueError):  # a trait is missing, or is neither a string nor null
             continue
-        if NO_SHOES.fullmatch(plain(one["shoes"], g.LONGEST_TRAIT)):
-            one["shoes"] = SHOES
-        left -= LABELS + sum(tokens(one[name], g.LONGEST_TRAIT) for name in TRAITS)
+        left -= LABELS + taken
         if left < 0:
             break
-        people.append({name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS})
+        people.append(traits)
 
     try:
         pink = true(value_of("pink_or_purple_clothing", text))
     except KeyError:
         pink = True  # green suits more clothes than magenta when nobody can say
-    return Listed(number or EXACT, number is not None, people, plain(arrangement, LONGEST_ARRANGEMENT) or "as in image 1.", pink)
-
-
-def plain(value, longest):
-    """One short line without accents or other scripts, whose characters can cost a token each."""
-    return line(unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode(), longest)
-
-
-def tokens(value, longest):
-    """About the most tokens a value takes in the prompt (compared with OpenAI's o200k). The reply's own limit is in tokens too, so
-    plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it did in the
-    reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes."""
-    odd = not value.isascii() or re.search(r"[^\S ]|  ", value)
-    first, _, rest = plain(value, longest).partition("\n" if odd else " ")
-    return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
-               for text, more in ((first, 0 if odd else 1), (rest, 4)))
+    return Listed(number or EXACT, number is not None, people, arrangement, pink)
 
 
 def described(n, one):

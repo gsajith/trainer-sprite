@@ -179,7 +179,7 @@ def fake(picture, cost="0.0741", traits_cost="0.0006"):
 
     def post(path, body):
         if path == "/chat/completions":
-            return 200, {"gateway": {"cost": traits_cost}, "choices": [{"message": {"content": json.dumps(traits)}}]}, 0.1
+            return 200, {"gateway": {"cost": traits_cost}, "choices": [{"message": {"content": json.dumps(traits)}, "finish_reason": "stop"}]}, 0.1
         return 200, {"gateway": {"cost": cost}, "data": [{"b64_json": data}]}, 1.0
 
     return post
@@ -288,7 +288,7 @@ def self_test():
             (day / "traits-abc.json").unlink(missing_ok=True)
 
         forget()
-        listing = {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": '{"hair": "red"}'}}]}
+        listing = {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": '{"hair": "red"}'}, "finish_reason": "stop"}]}
         gateway(lambda path, body: (200, listing, 0.1))
         assert "came back without" in make(a)["error"]
         gateway(fake(buf.getvalue()))
