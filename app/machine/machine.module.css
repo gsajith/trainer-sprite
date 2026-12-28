@@ -371,7 +371,7 @@ button.frame:active .plus {
   padding-right: 14px;
 }
 
-.lane:has([data-digits="2"], [data-digits="3"]) {
+.lane:has([data-digits]:not([data-digits="1"])) {
   padding-right: 8px;
 }
 
@@ -396,12 +396,16 @@ button.frame:active .plus {
   border-radius: 12px;
 }
 
-.count:is([data-digits="2"], [data-digits="3"]) {
+.count:not([data-digits="1"]) {
   padding-inline: 8px;
 }
 
 .count[data-digits="3"] {
   font-size: 34px;
+}
+
+.count[data-digits="4"] {
+  font-size: 28px; /* the widest, ×8888, just fits beside the coin */
 }
 
 .buy {
@@ -459,10 +463,11 @@ button.frame:active .plus {
   --art: round(1.6px, 1px / var(--dots)); /* whole pixels of the screen, so that the sprite stays sharp */
   --duo: clamp(11rem, 100dvh - 37rem, 17rem);
   --well: calc(90 * var(--art) + 6px); /* as wide as the largest sticker */
+  box-sizing: border-box; /* the move between the two animates their whole height */
 }
 
 .row[data-open="true"] {
-  grid-template: var(--duo) auto / minmax(0, 1fr) var(--well);
+  grid-template: var(--duo) / minmax(0, 1fr) var(--well);
   gap: 12px;
   height: auto;
   padding: 12px;
@@ -511,16 +516,6 @@ button.frame:active .plus {
   animation: fill 1.6s steps(4, jump-none) infinite;
 }
 
-.room {
-  display: none;
-}
-
-.row[data-open="true"] .room {
-  display: block;
-  grid-column: 1 / -1;
-  visibility: hidden;
-}
-
 /* On its way between the two, every part has its own measured place. */
 .row.row[data-moving] {
   box-sizing: border-box;
@@ -529,10 +524,6 @@ button.frame:active .plus {
 .row.row[data-moving] .frame {
   position: absolute;
   grid-area: auto;
-}
-
-.row.row[data-moving] .room {
-  display: none;
 }
 
 /* An example turns over like a card. Seen without depth, it only gets narrower and wider. */

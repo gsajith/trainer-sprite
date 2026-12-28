@@ -33,18 +33,22 @@ type Props = {
 export function Machine({ account, news, face, stage, onDrop, children }: Props) {
   const { look, night, colors, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const was = useRef<{ face: string; top: number; height: number }>(null);
+  const was = useRef<{ face: string; top: number; height: number; screen: number }>(null);
 
-  // The two machines aren't equally tall, so the second one starts where the first one stood.
+  // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the options. So the second one starts where the first one stood, as tall as it was.
   useLayoutEffect(() => {
     const machine = place.current!.querySelector<HTMLElement>("[data-machine]")!;
-    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight };
+    const screen = machine.querySelector<HTMLElement>("[data-screen]")!;
+    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight };
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
     const how = { duration: look.swap / 2, easing: "ease-out" };
-    place.current!.animate({ transform: [`translateY(${before.top - now.top}px)`, "none"] }, how);
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
+    screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
+    // Measured again, because the page centers the machine and has already moved it for the height it starts with.
+    const top = machine.getBoundingClientRect().top + scrollY;
+    place.current!.animate({ transform: [`translateY(${before.top - top}px)`, "none"] }, how);
   });
 
   return (
