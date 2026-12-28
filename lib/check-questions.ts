@@ -1,7 +1,7 @@
 // What Jev is asked about an uploaded photo before anything is drawn from it. lib/photo-check.ts turns the answers
 // into a refusal or warnings. Asked in one call, apart from the match's and the traits' questions, which come later.
 import { POSE_QUESTIONS } from "./questions";
-import { TRAIT_QUESTIONS } from "./trait-questions";
+import { PERSON, TRAIT_QUESTIONS } from "./trait-questions";
 
 export const CHECK_QUESTIONS = {
   // Refused
@@ -72,6 +72,9 @@ export const CHECK_QUESTIONS = {
     criteria: { sharp: "The edges of the face and the clothes are clear", blurry: "Out of focus, smeared by movement or made of coarse blocks" },
   },
 } as const;
+
+/** Sent instead of PERSON while group sprites are on. PERSON alone contradicts the questions that say to look at everyone. */
+export const PERSON_AMONG_ALL = `${PERSON} Except a question about the whole picture, or about anyone or everyone in it: that one is about all of them.`;
 
 /** What Jev is asked while group sprites are on (lib/groups.ts). */
 export const GROUP_CHECK_QUESTIONS = {

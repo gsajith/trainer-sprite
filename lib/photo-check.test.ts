@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checkPhoto } from "./photo-check";
 import { CHECK_QUESTIONS } from "./check-questions";
+import { PERSON } from "./trait-questions";
 
 const photo = Buffer.from("the pixels of the photo");
 const send = vi.fn<typeof fetch>();
@@ -149,12 +150,20 @@ test.each(FAILURES)("when %s the photo doesn't pass, and the error gives nothing
 describe("with group sprites on", () => {
   beforeEach(() => vi.stubEnv("GROUP_SPRITES", "1"));
 
+  const sent = async () => (await checkPhoto(photo), JSON.parse(String(send.mock.lastCall![1]!.body)));
+
   test("Jev is asked about clothes too, and without the setting it isn't", async () => {
     seen = { bare: "no" };
-    const questions = async () => (await checkPhoto(photo), JSON.parse(String(send.mock.lastCall![1]!.body)).questions);
-    expect(Object.keys(await questions())).toEqual([...Object.keys(CHECK_QUESTIONS), "bare"]);
+    expect(Object.keys((await sent()).questions)).toEqual([...Object.keys(CHECK_QUESTIONS), "bare"]);
     vi.stubEnv("GROUP_SPRITES", "");
-    expect(await questions()).toEqual(CHECK_QUESTIONS);
+    expect((await sent()).questions).toEqual(CHECK_QUESTIONS);
+  });
+
+  test("Jev is told to look at everyone for a child and for clothes, and without the setting it hears what it heard before", async () => {
+    seen = { bare: "no" };
+    expect((await sent()).state.person).toMatch(/Except .* everyone/);
+    vi.stubEnv("GROUP_SPRITES", "");
+    expect((await sent()).state.person).toBe(PERSON);
   });
 
   test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are, and nobody is picked out", async (people) => {

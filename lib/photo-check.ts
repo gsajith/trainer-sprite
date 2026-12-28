@@ -1,5 +1,5 @@
 // Decides whether a photo can become a sprite, before anything is drawn from it.
-import { CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "./check-questions";
+import { CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, PERSON_AMONG_ALL } from "./check-questions";
 import { groupsOn } from "./groups";
 import { type Box, callJev } from "./jev";
 import { isUnsafe } from "./moderation";
@@ -48,7 +48,8 @@ const SURE = 0.7;
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
   if (await isUnsafe(photo)) return { refused: "unsafe" };
   const name = "picture-photo";
-  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person: PERSON }, groupsOn() ? GROUP_CHECK_QUESTIONS : CHECK_QUESTIONS);
+  const [person, questions] = groupsOn() ? [PERSON_AMONG_ALL, GROUP_CHECK_QUESTIONS] : [PERSON, CHECK_QUESTIONS];
+  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person }, questions);
   return judge(answers);
 }
 

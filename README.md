@@ -21,7 +21,7 @@ The home page shrinks the photo in the browser, which also drops its location. `
 
 The check asks a moderation service whether the photo is safe and then Jev whether a sprite can be made of it. Some photos are refused. For others the visitor is warned and may go on: of several people, the one nearest the camera is cut out and drawn. The page hears only which of three warnings it is, and never why a photo was refused, because that would tell people how to get around it.
 
-`GROUP_SPRITES=1` changes the rules (`lib/groups.ts`), and anything else leaves them as they are. A child is then no refusal, unless somebody in the photo is naked, in underwear or bare-chested without swimwear. Several people are still a warning, in other words, and whoever goes on has the whole photo drawn, however many they are. It is off in production, because the generator still draws one person (issue #174).
+`GROUP_SPRITES=1` changes the rules (`lib/groups.ts`), and anything else leaves them as they are. A child is then no refusal, unless somebody in the photo is naked, in underwear or bare-chested without swimwear. Several people are still a warning, with a different second line, and whoever goes on has the whole photo drawn, however many they are. It is off in production, because the generator still draws one person (issue #174).
 
 Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
 
@@ -220,6 +220,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `DAILY_CHECKS` | How many photos may be checked in a day, for the whole site. 40,000 when it isn't set. 0 stops all checks, and then only a photo checked in the last 24 hours can still become a sprite. |
+| `GROUP_SPRITES` | `1` turns group sprites on: the photo check's other rules and the two texts that go with them (`lib/groups.ts`). Anything else is off. Leave it unset in Production until issue #178. |
 | `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
 | `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
