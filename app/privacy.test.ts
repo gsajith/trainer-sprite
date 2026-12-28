@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test, vi } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { SCHEMA } from "@/lib/test-schema";
 import PrivacyPage from "./privacy/page";
 import { SpriteScreen } from "./sprite-screen";
@@ -82,20 +82,23 @@ const HOME: Record<string, string | null> = {
   free_browser: LEFT_OUT, visitor: LEFT_OUT, fingerprint: LEFT_OUT, credit_from: LEFT_OUT, credit_slot: LEFT_OUT, made_by: LEFT_OUT,
 };
 
-async function schemaColumns() {
+let schemaColumns: string[];
+
+// One database for both tests. It starts in a second or two, and on a busy machine in more than a test's 5 seconds.
+beforeAll(async () => {
   const db = new PGlite();
   await db.exec(SCHEMA);
   const { rows } = await db.query<{ column: string }>("select table_name || '.' || column_name as column from information_schema.columns where table_schema = 'public'");
-  return rows.map((row) => row.column).sort();
-}
+  schemaColumns = rows.map((row) => row.column).sort();
+}, 60_000);
 
-test("every column of the database has an entry", async () => {
+test("every column of the database has an entry", () => {
   const listed = Object.entries(COLUMNS).flatMap(([table, columns]) => Object.keys(columns).map((column) => `${table}.${column}`));
-  expect(await schemaColumns()).toEqual(listed.sort());
+  expect(schemaColumns).toEqual(listed.sort());
 });
 
-test("every column of a drawing has an entry for the home page's text", async () => {
-  const columns = (await schemaColumns()).filter((column) => column.startsWith("sprite_runs."));
+test("every column of a drawing has an entry for the home page's text", () => {
+  const columns = schemaColumns.filter((column) => column.startsWith("sprite_runs."));
   expect(columns).toEqual(Object.keys(HOME).map((column) => `sprite_runs.${column}`).sort());
 });
 

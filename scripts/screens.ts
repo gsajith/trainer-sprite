@@ -81,8 +81,8 @@ async function serve(name: Side["name"], folder: string, started: ChildProcess[]
   const log = path.join(folder, ".dev-server.log");
   const output = openSync(log, "w");
   const run = (command: string, args: string[]) => {
-    // Both sides show the public example photos, whatever this shell names.
-    const child = spawn(command, args, { cwd: folder, stdio: ["ignore", output, output], env: { ...process.env, PAIRS_FOLDER: "", PHONE_HOST: "", PORT: "0" } });
+    // Both sides show the public example photos and ask no database, whatever this shell names.
+    const child = spawn(command, args, { cwd: folder, stdio: ["ignore", output, output], env: { ...process.env, PAIRS_FOLDER: "", PHONE_HOST: "", DATABASE_URL: "", PORT: "0" } });
     started.push(child);
     return child;
   };
@@ -111,7 +111,7 @@ async function serve(name: Side["name"], folder: string, started: ChildProcess[]
  * Without partial raster every tile is drawn whole, so a rounded corner has the same edge after every repaint.
  */
 const launch = ({ width, height, scale }: Size) =>
-  chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`, "--disable-partial-raster"] });
+  chromium.launch({ executablePath: process.env.SHOT_BROWSER || undefined, args: [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`, "--disable-partial-raster"] });
 
 /** A page as large as the browser's window. */
 async function open(browser: Browser, colorScheme: Scheme): Promise<Page> {
@@ -150,7 +150,8 @@ const settled = (page: Page) =>
  */
 const repaint = (page: Page) =>
   page.evaluate(async () => {
-    const screen = document.querySelector("main")!;
+    const screen = document.querySelector("main");
+    if (!screen) return; // no sky, as beside the chest
     const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
     screen.style.width = "calc(100% - 2px)"; // an odd number would put what is centered between two pixels, and it can stay blurred
     await drawn();

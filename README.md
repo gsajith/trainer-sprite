@@ -198,6 +198,10 @@ A text that people see and that isn't approved yet goes into the code with the m
 
 A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
+On GitHub the run also fails when one test file takes over 60 seconds, even with every test green (`vitest.config.ts`).
+
+`npm run screens` compares the look with main. It starts a dev server for this folder and one for main, takes a picture of every state of `/screens` at three widths by day and at night, and exits 1 when a pixel differs, or a file that the finished sprite's keys save. It takes about two minutes, needs no `.env.local` and is in `.github/local-checks` too. `npm run screens -- done sprite` compares only those states. A pull request that changes a look on purpose names the states in `scripts/screens-may-differ.txt`, and the rest is still compared. The pictures that differ are in `.screens/`, which git ignores: this repo is public, so don't commit them. It uses the same Chromium as `npm run buy-pack`. `.github/look-shots` takes the same pictures of one commit.
+
 GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
 ## Deploy
