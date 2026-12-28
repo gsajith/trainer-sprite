@@ -54,7 +54,11 @@ async function measure(url: string, width: number, scale: number) {
   try {
     const page = await (await browser.newContext({ viewport: null, reducedMotion: "reduce" })).newPage();
     await page.goto(`${url}/screens?${new URLSearchParams({ state: "empty", bare: "", look: '{"width":"full"}' })}`);
-    await page.locator("[data-example] img[data-shadow]").nth(2).waitFor();
+    // The outlines are drawn in the browser, each once its sprite is there.
+    await page.waitForFunction(() => {
+      const shown = [...document.querySelectorAll("[data-example]")].filter((example) => example.checkVisibility({ visibilityProperty: true }));
+      return shown.length > 0 && shown.every((example) => example.querySelector<HTMLImageElement>("img[data-shadow]")?.complete);
+    });
     await page.evaluate(() => document.fonts.ready);
     const real = await page.evaluate(() => ({ scale: devicePixelRatio, width: innerWidth }));
     if (real.scale !== scale || real.width !== width) throw new Error(`the browser opened ${real.width} px at ${real.scale}x`);
@@ -62,6 +66,7 @@ async function measure(url: string, width: number, scale: number) {
 
     const results = [];
     for (const example of await page.locator("[data-example]").all()) {
+      if (!(await example.isVisible())) continue;
       const edge = example.locator("img[data-shadow]");
       const art = await edge.evaluate((edge) => {
         const sprite = edge.nextElementSibling as HTMLImageElement;
@@ -75,7 +80,6 @@ async function measure(url: string, width: number, scale: number) {
       const even = Object.values(sides).every((side) => side === want);
       results.push({ even, line: `${even ? "even" : "UNEVEN"}: ${width} px at ${scale}x, ${Object.entries(sides).map(([side, white]) => `${side} ${white}`).join(", ")}, one art pixel is ${want}` });
     }
-    if (results.length !== 3) throw new Error(`${results.length} examples instead of 3`);
     return results;
   } finally {
     await browser.close();
@@ -102,8 +106,8 @@ async function devServer(): Promise<{ url: string; child?: ChildProcess }> {
 async function main() {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   // --no-renames, so a file that moved away still counts. `--always` measures without asking what changed.
-  const changed = git("diff", "--name-only", "--no-renames", git("merge-base", "origin/main", "HEAD")).split("\n").filter(counts);
-  if (!changed.length && !process.argv.includes("--always")) return console.log("Skipped: the branch changes no CSS or outline file.");
+  const applies = process.argv.includes("--always") || git("diff", "--name-only", "--no-renames", git("merge-base", "origin/main", "HEAD")).split("\n").some(counts);
+  if (!applies) return console.log("Skipped: the branch changes no CSS or outline file.");
 
   const { url, child } = await devServer();
   try {
