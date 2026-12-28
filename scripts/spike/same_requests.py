@@ -98,11 +98,12 @@ def background(request):
 
 def compare(old, new, folder, cases, out, kinds=KINDS):
     """What was the same for two script folders. Ends the run when a request differs, or when the cases don't cover these kinds."""
+    kind_of = {name: "groups" if "people" in json.loads(Path(listed).read_text()) else "one person" for name, (_, listed) in cases.items()}
+    cases = {name: case for name, case in cases.items() if kind_of[name] in kinds}
     main, branch = made(old, folder, cases, out / "main"), made(new, folder, cases, out / "branch")
     counts = {kind: dict.fromkeys(KEYS.values(), 0) for kind in kinds}
-    for name, (_, listed) in cases.items():
-        kind = "groups" if "people" in json.loads(Path(listed).read_text()) else "one person"
-        counts.setdefault(kind, dict.fromkeys(KEYS.values(), 0))[background(main[name])] += 1
+    for name in cases:
+        counts[kind_of[name]][background(main[name])] += 1
     for kind, on in counts.items():
         for key, count in on.items():
             if not count:
@@ -193,7 +194,8 @@ def self_test():
         # A kind that isn't in the set at all, unless the run is for the other one only.
         single = {name: case for name, case in cases.items() if name in ("001-01", "002-01")}
         assert "no trait list for groups" in stopped(HERE, HERE, single)
-        said = compare(HERE, HERE, folder, single, tmp / "single", ("one person",))
+        # That run leaves the other lists out, so a changed group prompt doesn't stop it.
+        said = compare(HERE, tmp / "group.v1", folder, cases, tmp / "single", ("one person",))
         assert said == "one person: 1 trait lists on magenta and 1 on green", said
         assert "no traits-*.json in" in ended(lambda: found(photos, [lists, tmp / "mistyped"]))
 
