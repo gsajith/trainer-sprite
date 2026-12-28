@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ACCESS_COOKIE, hasAccess } from "../lib/access.ts";
 
 const script = resolve(import.meta.dirname, "dev.mjs");
 
@@ -11,11 +12,11 @@ const fakeNext = `#!/usr/bin/env node
 const { createServer } = require("node:http");
 const { writeFileSync } = require("node:fs");
 try { writeFileSync("lock", "", { flag: "wx" }); } catch { process.exit(1); }
-createServer((_, res) => res.end(process.env.BETTER_AUTH_URL)).listen(Number(process.argv[process.argv.indexOf("-p") + 1]));
+createServer((req, res) => res.end(req.url === "/env" ? JSON.stringify(process.env) : process.env.BETTER_AUTH_URL)).listen(Number(process.argv[process.argv.indexOf("-p") + 1]));
 `;
 
 let dir: string;
-let servers: { exited: Promise<number | null>; stop: (signal?: NodeJS.Signals) => Promise<number | null> }[];
+let servers: { exited: Promise<number | null>; output: () => string; stop: (signal?: NodeJS.Signals) => Promise<number | null> }[];
 
 beforeEach(() => {
   servers = [];
@@ -26,15 +27,20 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(servers.map((server) => server.stop()));
   rmSync(dir, { recursive: true, force: true });
 });
 
-function dev() {
-  const child = spawn(process.execPath, [script], { cwd: dir });
+function dev(settings: Record<string, string> = {}) {
+  const env: Record<string, string | undefined> = { ...process.env, NODE_ENV: undefined, MATCH_ACCESS_CODE: undefined, TYPESAFE_API_KEY: undefined, SPRITE_FAKE: undefined, ...settings };
+  const child = spawn(process.execPath, [script], { cwd: dir, env: env as NodeJS.ProcessEnv });
+  let output = "";
+  child.stdout.on("data", (chunk) => (output += chunk));
   const exited = new Promise<number | null>((done) => child.on("exit", done));
   const server = {
     exited,
+    output: () => output,
     stop: (signal?: NodeJS.Signals) => {
       child.kill(signal);
       return exited;
@@ -82,4 +88,46 @@ test("the server stops when its worktree is removed", async () => {
   rmSync(dir, { recursive: true });
   await server.exited;
   await expect(fetch(url)).rejects.toThrow();
+});
+
+/** What the server was started with. */
+const settingsOf = async (url: string): Promise<Record<string, string>> => (await fetch(`${url}/env`)).json();
+const printCookie = () => spawnSync(process.execPath, [resolve(import.meta.dirname, "access-cookie.mjs")], { cwd: dir, encoding: "utf8" });
+
+test("a server without the access settings makes them up, says so and has a cookie that opens it", async () => {
+  const server = dev();
+  const { MATCH_ACCESS_CODE, TYPESAFE_API_KEY, SPRITE_FAKE } = await settingsOf(await running());
+  expect(SPRITE_FAKE).toBe("1");
+  expect(server.output()).toContain("Made up for this server: MATCH_ACCESS_CODE, TYPESAFE_API_KEY, SPRITE_FAKE.");
+  expect(server.output()).not.toContain(MATCH_ACCESS_CODE);
+  expect(server.output()).not.toContain(TYPESAFE_API_KEY);
+
+  for (const [name, value] of Object.entries({ MATCH_ACCESS_CODE, TYPESAFE_API_KEY, DATABASE_URL: "set" })) vi.stubEnv(name, value);
+  const [name, value] = printCookie().stdout.trim().split("=");
+  expect(name).toBe(ACCESS_COOKIE);
+  expect(hasAccess(value)).toBe(true);
+
+  await server.stop();
+  expect(printCookie()).toMatchObject({ status: 1, stdout: "" });
+});
+
+// A cookie made with a real setting could open the real site, or help to guess the code.
+test.each([
+  ["MATCH_ACCESS_CODE", ".env.local"],
+  ["TYPESAFE_API_KEY", ".env.local"],
+  ["TYPESAFE_API_KEY", ".env.development"],
+])("a real %s in %s is left for Next.js to read, and no cookie is printed", async (name, file) => {
+  writeFileSync(join(dir, file), `${name}=real\n`);
+  writeFileSync(join(dir, ".dev-cookie"), "left by a server that was killed");
+  dev();
+  expect(await settingsOf(await running())).not.toHaveProperty(name);
+  expect(printCookie()).toMatchObject({ status: 1, stdout: "" });
+});
+
+test("nothing is made up for production", async () => {
+  const server = dev({ NODE_ENV: "production" });
+  const settings = await settingsOf(await running());
+  for (const name of ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY", "SPRITE_FAKE"]) expect(settings).not.toHaveProperty(name);
+  expect(server.output()).toBe("");
+  expect(printCookie().status).toBe(1);
 });
