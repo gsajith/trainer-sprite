@@ -10,4 +10,4 @@ test("names the columns that a database lacks, and not those it has too many", a
   expect(await missing()).toEqual([]);
   await db.exec("alter table credit_purchases drop column email; alter table sprite_runs add column from_another_branch text; drop table free_spend");
   expect(await missing()).toEqual(["credit_purchases.email", "free_spend.day", "free_spend.usd"]);
-}, 20_000);
+});
