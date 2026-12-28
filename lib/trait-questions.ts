@@ -2,9 +2,11 @@
 // lib/traits.ts turns the answers into prompt lines. Asked in one call, 27 with the match's six.
 import { QUESTIONS } from "./questions";
 
-/** Sent with the photo, so every question is about the same person when there are more. */
-export const PERSON =
-  "The person nearest to the camera, who takes up the most of the picture. If two are the same size, the one further left. Every question is about this person only.";
+/** The one to look at when there are more. The check of a photo uses the same words (lib/check-questions.ts). */
+export const NEAREST = "The person nearest to the camera, who takes up the most of the picture. If two are the same size, the one further left.";
+
+/** Sent with the photo for the questions below, which are all about that person. */
+export const PERSON = `${NEAREST} Every question is about this person only.`;
 
 const COLOURS = { one: "One plain colour. Light and shadow don't count as colours", more: "More than one colour, a pattern, stripes, lettering or a logo" };
 const THERE = { no: "Nothing", yes: "Something" };
