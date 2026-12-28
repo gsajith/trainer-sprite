@@ -1,10 +1,27 @@
 // `npm run dev`: starts Next.js on a free port, so every worktree can run its own server, and
 // writes the address to .dev-url once it answers. The file goes when the server stops. PORT picks the port:
-// Google sign-in works on 3000 only.
+// Google sign-in works on 3000 only. It doesn't start when the database lacks a column that db/*.sql has.
 import { spawn } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
+import { parseEnv } from "node:util";
+
+// The same order as Next.js: the environment first, then .env.local. Without a database the site still starts.
+const database = process.env.DATABASE_URL ?? (existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")).DATABASE_URL : undefined);
+if (database) {
+  const missing = await lacking(database).catch(() => console.warn("Columns not checked: no answer from the database.")); // its error can quote the address
+  if (missing?.length) {
+    console.error(`The database lacks ${missing.join(", ")}: run npm run migrate, with DATABASE_URL set to it.`);
+    process.exit(1);
+  }
+}
+
+async function lacking(address) {
+  const [{ neon }, { missingColumns }] = await Promise.all([import("@neondatabase/serverless"), import("./columns.mjs")]);
+  const sql = neon(address, { fetchOptions: { signal: AbortSignal.timeout(10_000) } });
+  return missingColumns((text) => sql.query(text));
+}
 
 const port = await new Promise((resolve) => {
   const probe = createServer().listen(Number(process.env.PORT ?? 0), "localhost", () => {
