@@ -128,16 +128,16 @@ test("only a member whose free sprite has gone uses a credit", async () => {
   expect((await props()).usesCredit).toBe(false);
 });
 
-test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin and says so to the server: %s", (left, names) => {
+test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin: %s", (left, names) => {
   const onMake = vi.fn();
   for (const state of [{ step: "ready" }, { step: "error", error: "failed" }] as State[]) {
     expect(screen(state, { left, onMake }).includes("Costs 1 coin")).toBe(names);
     vi.mocked(Input).mock.lastCall![0].main!.press();
-    expect(onMake.mock.lastCall).toEqual([names]);
   }
+  expect(onMake).toHaveBeenCalledTimes(2);
 });
 
-test.each([true, false])("on the other screens a button that draws names the credit and says so to the server: %s", (usesCredit) => {
+test.each([true, false])("on the other screens a button that draws names the credit: %s", (usesCredit) => {
   const onMake = vi.fn();
   const member: Account = { email: "ada", credits: 9, canBuy: true };
   const earlier: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
@@ -145,8 +145,9 @@ test.each([true, false])("on the other screens a button that draws names the cre
     screen(state, { usesCredit, left: 9, account: member, onMake });
     const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
     press();
-    expect([label.endsWith(", 1 credit"), onMake.mock.lastCall![0]]).toEqual([usesCredit, usesCredit]);
+    expect(label.endsWith(", 1 credit")).toBe(usesCredit);
   }
+  expect(onMake).toHaveBeenCalledTimes(2);
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {

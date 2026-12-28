@@ -67,24 +67,22 @@ type Props = {
   /** Whether a drawing runs without a stage, as when /screens opens on the wait. */
   waits: boolean;
   saveKey?: RefObject<HTMLAnchorElement | null>;
+  words?: RefObject<HTMLDivElement | null>;
   onNew: () => void;
 };
 
 /** Takes the machine from stage to stage. */
-export function useMove({ answer, waits, saveKey, onNew }: Props) {
+export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
   const { look } = useLook();
   const [stage, setStage] = useState<Stage | undefined>(waits ? "waiting" : undefined);
   if (waits && !stage) setStage("waiting");
 
   const go = useEffectEvent(() => {
     const next = nextStage(stage!, answer);
-    if (stage === "turn") {
-      const focused = document.activeElement?.closest("main button");
-      flushSync(() => setStage(next));
-      if (focused) saveKey?.current?.focus({ preventScroll: true }); // the pressed key is gone, and the keyboard's place with it
-      return;
-    }
-    setStage(next);
+    const focused = document.activeElement;
+    flushSync(() => setStage(next));
+    // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key, or to the words about an earlier drawing.
+    if (!focused?.isConnected) (saveKey?.current ?? words?.current)?.focus({ preventScroll: true });
     if (stage === "unturn") onNew();
   });
   useEffect(() => {

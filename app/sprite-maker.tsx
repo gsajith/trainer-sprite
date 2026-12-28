@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
@@ -23,6 +23,8 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = useCallback(() => startRefresh(() => router.refresh()), [router]);
   const words = useRef<HTMLDivElement>(null);
   const mainKey = useRef<HTMLButtonElement>(null);
   const saveKey = useRef<HTMLAnchorElement>(null);
@@ -74,9 +76,9 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         if (!next) return again();
         const now = shown(before && !("run" in next) ? before : next, chosen);
         // A run that ended without a sprite gave its credit back. A refused start never took one.
-        settle(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
-        router.refresh();
+        refresh();
+        settle(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
       }, 2000);
     };
     again();
@@ -84,14 +86,14 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen, before, paid, router, settle]);
+  }, [run, chosen, before, paid, refresh, settle]);
 
-  async function make(file: File, named: boolean) {
+  async function make(file: File) {
     flushSync(() => setState({ step: "drawing", chosen: true }));
-    words.current?.focus(); // the pressed button goes away while it draws, and the keyboard's place with it. The machine's own key stays, and it has no such words.
-    const next = await ask(file, named);
+    (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
+    const next = await ask(file, usesCredit);
     settle(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
-    router.refresh(); // the start can have used a credit
+    refresh(); // the start can have used a credit
   }
 
   return (
@@ -102,6 +104,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       photo={photo?.url}
       usesCredit={usesCredit}
       left={left}
+      refreshing={refreshing}
       forSale={forSale}
       words={words}
       mainKey={mainKey}
@@ -121,7 +124,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         });
         (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
-      onMake={(named) => photo && make(photo.file, named)}
+      onMake={() => photo && make(photo.file)}
     />
   );
 }
@@ -133,8 +136,8 @@ export function shown(reply: SpriteReply, chosen = true, saved = false): State {
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-/** `mayPay` says that the button named the credit. Without it the server uses none, even if the free sprite has gone since the page loaded. */
-async function ask(file: File, mayPay: boolean): Promise<State> {
+/** `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. */
+export async function ask(file: File, mayPay: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");

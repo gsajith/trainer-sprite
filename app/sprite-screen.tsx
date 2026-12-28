@@ -47,6 +47,8 @@ type Props = {
   usesCredit: boolean;
   /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
   left?: number;
+  /** The page is being read again, so `left` can be from before the last drawing ended. */
+  refreshing?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
   words?: RefObject<HTMLDivElement | null>;
@@ -56,15 +58,14 @@ type Props = {
   onPhoto: (file: File) => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
-  /** `named` says that the pressed button named what the drawing costs. */
-  onMake: (named: boolean) => void;
+  onMake: () => void;
   /** For /screens: the kind of sprite on the sign, and a share key that only copies. */
   sign?: Sign;
   copies?: boolean;
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, refreshing, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
   // What was left when the machine's key was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -74,6 +75,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
     answer: state.step === "error" ? "failed" : state.step === "ready" ? undefined : !state.chosen ? "earlier" : state.step === "done" ? state : undefined,
     waits: drawing && state.chosen && !!photo,
     saveKey,
+    words,
     onNew,
   });
   // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
@@ -87,7 +89,6 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
       {label}
     </button>
   );
-  const draw = () => onMake(usesCredit); // these buttons name a credit only when it is a bought one
   const quiet = (label: string, onClick: () => void) => button(label, onClick, styles.quiet);
 
   let title = photo ? "Ready when you are" : "There's a spot for you";
@@ -95,7 +96,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
   if (state.step === "ready" && state.earlierFailed) text = "The one you started earlier didn't work.";
   let actions: ReactNode = (
     <>
-      {photo ? button(makes, draw) : button("Choose a photo", pick)}
+      {photo ? button(makes, onMake) : button("Choose a photo", pick)}
       {photo ? quiet("Change photo", pick) : null}
       <Privacy />
     </>
@@ -112,7 +113,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
         <a href={state.scaled} download="sprite-large.png" className={styles.primary}>
           Download
         </a>
-        {button(makes, draw, styles.second)}
+        {button(makes, onMake, styles.second)}
         <div className={styles.also}>
           <a href={state.sprite} download="sprite.png" className={styles.quiet}>
             80 x 80
@@ -126,7 +127,8 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
     );
   }
 
-  const had = making && before !== undefined ? (before ?? undefined) : left;
+  // A failed drawing gave its coin back, which the page only knows once it is read again.
+  const had = (making || (refreshing && state.step === "error")) && before !== undefined ? (before ?? undefined) : left;
   const input = (
     <input
       ref={picker}
@@ -148,11 +150,11 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
   const main = () => {
     const make = {
       label: "Make my sprite",
-      costs: !!left,
+      costs: !!had,
       press: () => {
-        setBefore(left ?? null);
+        setBefore(had ?? null);
         setStage("pressed");
-        onMake(!!left);
+        onMake();
       },
     };
     if (problem?.error === "locked") return { label: "Enter the code", press: () => location.reload() };

@@ -310,7 +310,7 @@ button.frame,
     box-shadow 0.08s;
 }
 
-.key[aria-disabled="true"] {
+button.key[aria-disabled="true"] {
   color: var(--m-onOff);
   background: var(--m-off);
   cursor: default;
@@ -325,6 +325,8 @@ button.frame:active .plus {
 .slot {
   position: relative;
   box-sizing: border-box;
+  justify-self: center;
+  width: min(100%, 262px); /* any wider and the panel is empty between the slot and the coin */
   height: 91px;
   overflow: hidden;
   background: var(--m-slot);
@@ -358,26 +360,31 @@ button.frame:active .plus {
   border-left: 0;
 }
 
-/* Clipped at the slot's middle, so the coin disappears into it. */
+/* Clipped at the slot's middle, so the coin disappears into it. The coin stands beside the count, a quarter of its own width away. With more digits it comes closer before it gets near the slot. */
 .lane {
   position: absolute;
   inset: 0 0 0 28px;
+  display: grid;
+  grid-template: 100% / minmax(44px, 1fr) 84px minmax(4px, 21px) auto;
+  align-items: center;
   overflow: hidden;
+  padding-right: 14px;
+}
+
+.lane:has([data-digits="2"], [data-digits="3"]) {
+  padding-right: 8px;
 }
 
 .lane canvas {
-  position: absolute;
-  top: -2px;
-  left: 44px;
+  grid-column: 2;
   width: 84px;
   height: 84px;
   image-rendering: pixelated;
 }
 
 .count {
-  position: absolute;
-  top: 14px; /* as the slot */
-  right: 14px;
+  position: relative;
+  grid-column: 4;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -389,15 +396,11 @@ button.frame:active .plus {
   border-radius: 12px;
 }
 
-/* Clear of the coin. */
-.count[data-digits="2"] {
-  right: 8px;
+.count:is([data-digits="2"], [data-digits="3"]) {
   padding-inline: 8px;
 }
 
 .count[data-digits="3"] {
-  right: 8px;
-  padding-inline: 8px;
   font-size: 34px;
 }
 
@@ -528,41 +531,7 @@ button.frame:active .plus {
   grid-area: auto;
 }
 
-.row.row[data-moving] /* In the empty box: how long it takes, and three squares that fill one after the other. */
-.wait {
-  position: relative;
-  display: grid;
-  grid-area: 1 / 2;
-  gap: 16px;
-  place-content: center;
-  justify-items: center;
-  padding: 0 12px;
-  font: 400 1.125rem/1.25 var(--pixel-font);
-  color: var(--m-lit);
-  text-align: center;
-  text-wrap: balance;
-  animation: appear 0.3s ease-out;
-}
-
-.whole {
-  white-space: nowrap;
-}
-
-.squares,
-.squares::after {
-  width: 64px;
-  height: 16px;
-  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--m-signGlow) 28%, var(--m-sign)) 0 16px, transparent 0 24px);
-}
-
-.squares::after {
-  content: "";
-  display: block;
-  background: repeating-linear-gradient(90deg, var(--m-signText) 0 16px, transparent 0 24px);
-  animation: fill 1.6s steps(4, jump-none) infinite;
-}
-
-.room {
+.row.row[data-moving] .room {
   display: none;
 }
 
@@ -789,10 +758,6 @@ button.frame:active .plus {
     animation: pop 0.3s ease-out;
   }
 
-  .lane canvas[data-back="true"] {
-    animation: coin-back 0.4s ease-out;
-  }
-
   .problem {
     animation: unfold 0.35s var(--smooth);
   }
@@ -860,12 +825,6 @@ button.frame:active .plus {
 @keyframes key-round {
   from {
     transform: rotateX(-90deg);
-  }
-}
-
-@keyframes coin-back {
-  from {
-    transform: translateX(-110px) scale(0.7);
   }
 }
 

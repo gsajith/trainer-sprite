@@ -13,6 +13,8 @@ const SLIDE = { from: 160, time: 380 };
 const GULP = 180;
 const NEXT = 1290;
 
+/** How far the coin goes to be inside the slot, from wherever it stands. */
+const way = (coin: HTMLElement) => coin.offsetLeft + 66;
 const smooth = (at: number) => (at < 0.5 ? 2 * at * at : 1 - (2 - 2 * at) ** 2 / 2);
 
 type Props = {
@@ -34,11 +36,14 @@ export function Slot({ left, spending, buy, look }: Props) {
   const paid = spending && step !== "rest" && step !== "back";
   const count = left === undefined ? undefined : paid ? left - 1 : left;
   const empty = count === 0 && !spending; // no offer to buy while the last one is being spent
+  const comesBack = !spending && step === "back";
   const coinShows = !empty && count !== 0 && step !== "in";
 
   useEffect(() => {
     if (coinShows) drawCoin(coin.current!.getContext("2d")!, REST);
-  }, [coinShows]);
+    // Nothing was spent, so it comes back out.
+    if (coinShows && comesBack && !isStill()) coin.current!.animate({ transform: [`translateX(${-way(coin.current!)}px) scale(0.7)`, "none"] }, { duration: 400, easing: "ease-out" });
+  }, [coinShows, comesBack]);
 
   useEffect(() => {
     if (!spending) return;
@@ -54,7 +59,7 @@ export function Slot({ left, spending, buy, look }: Props) {
       const inside = SLIDE.from + SLIDE.time;
       if (time < inside) {
         drawCoin(context, REST + (0.25 - REST) * smooth(Math.min(time / EDGE_ON, 1)));
-        canvas.style.transform = `translateX(${-110 * slide ** 3}px) scale(${1 - 0.3 * Math.min(slide * 1.6, 1)})`; // small enough for the slot before it gets there
+        canvas.style.transform = `translateX(${-way(canvas) * slide ** 3}px) scale(${1 - 0.3 * Math.min(slide * 1.6, 1)})`; // small enough for the slot before it gets there
       }
       setStep(time >= NEXT ? "next" : time >= inside + GULP ? "in" : slide > 0.75 ? "gulp" : "rest");
       if (time >= inside) canvas.style.visibility = "hidden";
@@ -65,6 +70,7 @@ export function Slot({ left, spending, buy, look }: Props) {
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeAttribute("style");
+      drawCoin(context, REST);
       setStep("back");
     };
   }, [spending]);
@@ -97,9 +103,9 @@ export function Slot({ left, spending, buy, look }: Props) {
         <>
           <span className={styles.arrow} />
           <span className={styles.lane}>
-            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} data-back={!spending && step === "back"} hidden={!coinShows} aria-hidden="true" />
+            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" />
+            {count === undefined ? null : <Count count={count} />}
           </span>
-          {count === undefined ? null : <Count count={count} />}
         </>
       )}
     </div>

@@ -135,7 +135,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
       }
       keys={
         <div className={`${styles.keys} ${styles.saves}`}>
-          <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={styles.key} onClick={(event) => files && save(event, files)}>
+          <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={styles.key} aria-disabled={!files} onClick={(event) => (files ? save(event, files) : event.preventDefault())}>
             <Icon name="save" className={styles.icon} />
             <span>
               Save PNG
@@ -144,7 +144,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
               </small>
             </span>
           </a>
-          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${styles.key} ${styles.light}`}>
+          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${styles.key} ${styles.light}`} aria-disabled={!files} onClick={(event) => files || event.preventDefault()}>
             <Icon name="save" className={styles.icon} />
             <span>
               Save vector
@@ -201,7 +201,8 @@ function Choice<T extends number | boolean>({ name, options, value, onChange }: 
   );
 }
 
-const closedSheet = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+/** Closed without sharing, or pressed again while it was still open. Neither is a failure. */
+const closedSheet = (error: unknown) => error instanceof DOMException && ["AbortError", "InvalidStateError"].includes(error.name);
 
 /** iPhones and iPads put every download in Files, and no page can write to Photos. No feature gives them away, so this reads the browser's name, where an iPad calls itself a Mac. */
 const downloadsToFiles = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
