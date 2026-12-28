@@ -21,7 +21,7 @@ The picture of a person, or of several, a visitor uploads. It is user data and i
 _Avoid_: Image, selfie, input
 
 **Group photo**:
-A photo that is about two to four people, families included. People in the background don't count.
+A photo that is about two or more people, families included. People in the background don't count.
 _Avoid_: Team photo, party
 
 **Sprite**:

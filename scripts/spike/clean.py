@@ -48,7 +48,7 @@ from snap import DARK, Eyes, bend, face_weight, fit, free_lines, own_colors, rea
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
 TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
-SPECK = 0.05  # of the largest figure's pixels. A piece this small is no figure
+SPECK = 0.05  # of one person's pixels. A piece this small is no figure
 ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
 MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
 TOO_MANY = 4000  # the same for merging near-identical colors, which is quicker, on any size but the drawn grid
@@ -114,11 +114,11 @@ def usable(settings, kind):
     return settings
 
 
-def figures(rgb):
+def figures(rgb, people=1):
     """Which separate figure each pixel is of, 0 for none, the numbers of the figures from the largest down, and the background's
     color and how even it is at the border.
 
-    The key is read from the border: models miss the exact hex.
+    The key is read from the border: models miss the exact hex. people is how many there are in the picture.
     """
     border = np.concatenate([rgb[:8].reshape(-1, 3), rgb[-8:].reshape(-1, 3),
                              rgb[:, :8].reshape(-1, 3), rgb[:, -8:].reshape(-1, 3)])
@@ -145,8 +145,12 @@ def figures(rgb):
         return labels, [], key, flat
     sizes = ndimage.sum(~near, labels, range(1, n + 1))
     order = np.argsort(-sizes, kind="stable")
-    # Specks are no figures. They would move the crop.
-    return labels, 1 + order[sizes[order] > SPECK * sizes.max()], key, flat
+    # Specks are no figures. They would move the crop. The largest figure can be everybody who has no other yet, and a child
+    # apart from three who touch must not be a speck beside those.
+    count = 0
+    while count < n and sizes[order[count]] > SPECK * sizes.max() / max(1, people - count):
+        count += 1
+    return labels, 1 + order[:count], key, flat
 
 
 def key_background(rgb):

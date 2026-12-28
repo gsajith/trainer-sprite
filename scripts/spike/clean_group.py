@@ -26,11 +26,12 @@ CANVASES = {
 }
 MAX_RATIO_ERROR = 0.1  # more than for one person: drawn blocks aren't quite square, and here they all stay
 MOST_PEOPLE = 4
-MOST_FIGURES = 8  # what is separate can also be a dog or a bag. More than this is no picture of four people
+MOST_FIGURES = 2 * MOST_PEOPLE  # what is separate can also be a dog or a bag
 MOST_TO_READ = 2  # times the picture, the boxes around all figures together. Rings inside one another took over a minute
 COLORS = 16  # per person
 ONE_SKIN = 30  # RGB distance within which two people get the same skin color
 SURE = 0.45  # a pair of dark marks that scores less is no face
+LEAST_SCALE = 0.5  # when everybody has to shrink further than this to keep the faces whole, the faces shrink too
 OFF_SIZE = 0.25  # how far the blocks of one figure may be off the size of another's
 FINEST = 256 * 256  # cells. A figure with more gets the shades of one person: more would need gigabytes
 LEAST_ROWS = 20  # a figure of fewer is no person whose eyes weren't found
@@ -49,6 +50,7 @@ class Face(NamedTuple):
 class Drawn(NamedTuple):
     cells: np.ndarray  # one per block the model drew
     faces: list[Face]  # the surest first, and more than there are people
+    eyes: bool  # whether a face was found by its eyes. A ball or a bag has none
     people: int  # the most this figure can be
     box: tuple[int, int, int, int]  # left, top, right and bottom in the raw picture
 
@@ -137,21 +139,19 @@ def grid(rgb, mask, size=None):
     return lines
 
 
-def read(rgb, mask, people, size=None):
+def read(rgb, mask, box, lines, people):
     """A figure of at most this many people, at one cell per drawn block, with its faces, or None when it is too thin to fill a block.
 
-    size is as in grid.
+    box is where it is in the picture, and lines are from grid().
     """
-    ys, xs = np.where(mask)
-    left, top = int(xs.min()), int(ys.min())
-    box = np.s_[top:ys.max() + 1, left:xs.max() + 1]
+    top, left = (side.start for side in box)
     # Twice as many as people, because an elbow can look more like a face than a real one does.
     most = 2 * people
 
     def mouths(cells):
         return covered(cells.shape[:2], find_faces(cells, most), mouths=True)
 
-    rows, columns = grid(rgb[box], mask[box], size)
+    rows, columns = lines
     shades = min(256, SHADES * people) if len(rows) * len(columns) <= FINEST else SHADES
     cells = read_blocks(rgb[box], mask[box], *bend(rgb[box], mask[box], rows, columns), rarity=RARITY, shades=shades, faces=mouths)
     # The outermost lines can leave a row or a column with too little of the figure in it.
@@ -161,20 +161,26 @@ def read(rgb, mask, people, size=None):
     (first, last), (start, end) = ((int(lines[on[0]]), int(lines[on[-1] + 1])) for lines, on in zip((rows, columns), used))
     cells = crop(cells)
     faces = find_faces(cells, most)
-    if not faces and len(cells) >= LEAST_ROWS:  # closed eyes or dark glasses: then where one person's face usually is
+    eyes = bool(faces)
+    if not eyes and len(cells) >= LEAST_ROWS:  # closed eyes or dark glasses: then where one person's face usually is
         down, across = face_box(cells)
         faces = [Face(down, across, down, face_skin(cells))]
-    return Drawn(cells, faces, people, (left + start, top + first, left + end, top + last))
+    return Drawn(cells, faces, eyes, people, (left + start, top + first, left + end, top + last))
+
+
+def through(drawn, axis, held):
+    """The rows or columns through the surest faces, this many, and how many others there are to lose."""
+    count = drawn.cells.shape[axis]
+    lines = np.unique(np.concatenate([np.arange(0), *(np.arange(count)[face[axis]] for face in drawn.faces[:held])]))
+    return lines, len(np.setdiff1d(np.arange(1, count - 1), lines))  # fit() keeps the first and the last, which hold the outline
 
 
 def spared(drawn, axis, most):
     """The rows or columns through faces, which all stay when a figure has to come down to this many. The surest faces go first."""
-    count = drawn.cells.shape[axis]
     for held in range(len(drawn.faces), 0, -1):
-        lines = np.unique(np.concatenate([np.arange(count)[face[axis]] for face in drawn.faces[:held]]))
-        others = len(np.setdiff1d(np.arange(1, count - 1), lines))  # fit() keeps the first and the last, which hold the outline
+        lines, others = through(drawn, axis, held)
         # What only may be a face stays when that leaves the rest twice the lines it loses.
-        if others >= (count - most) * (2 if held > drawn.people else 1):
+        if others >= (drawn.cells.shape[axis] - most) * (2 if held > drawn.people else 1):
             return lines
     return None
 
@@ -182,14 +188,21 @@ def spared(drawn, axis, most):
 def laid_out(drawn, canvas):
     """The rows and columns of each figure, its first column and the rows below it, and the rows and columns of all together.
 
-    That is as drawn, or else everybody at the same smaller scale.
+    That is as drawn, or else everybody at the same smaller scale, but with every row and column that goes through a face when there is room.
     """
     size = np.median([side for at in drawn for side in block(at)])
     foot, start, scale = max(at.box[3] for at in drawn), min(at.box[0] for at in drawn), 1.0
+    least = [[at.cells.shape[axis] - through(at, axis, at.people)[1] for axis in (0, 1)] for at in drawn]
     while True:
-        sizes = [[max(1, round(scale * count)) for count in at.cells.shape[:2]] for at in drawn]
+        if scale < LEAST_SCALE and least:
+            least, scale = [], 1.0
+        scaled = [[max(1, round(scale * count)) for count in at.cells.shape[:2]] for at in drawn]
+        sizes = [[max(pair) for pair in zip(*both)] for both in zip(scaled, least)] if least else scaled
         below = [round((foot - at.box[3]) * scale / size) for at in drawn]
-        before = [round(((at.box[0] + at.box[2]) / 2 - start) * scale / size - columns / 2) for at, (_, columns) in zip(drawn, sizes)]
+        # Columns more than the scale gives move everybody further right, so the gaps between people stay.
+        more = [size_[1] - scaled_[1] for size_, scaled_ in zip(sizes, scaled)]
+        before = [round(((at.box[0] + at.box[2]) / 2 - start) * scale / size - columns / 2) +
+                  sum(extra for extra, other in zip(more, drawn) if other.box[0] < at.box[0]) for at, (_, columns) in zip(drawn, scaled)]
         before = [at - min(before) for at in before]
         tall = max(under + rows for under, (rows, _) in zip(below, sizes))
         wide = max(at + columns for at, (_, columns) in zip(before, sizes))
@@ -205,10 +218,13 @@ def block(at):
 
 
 def shared_out(drawn, people):
-    """The most colors of each figure. One with more cells than the others for its colors has somebody more in it."""
-    colors = np.full(len(drawn), COLORS)
-    cells = np.array([(at.cells[..., 3] > 0).sum() for at in drawn])
-    for _ in range(people - len(drawn)):
+    """The most colors of each figure. One with more cells than the others for its colors has somebody more in it.
+
+    A thing without eyes is nobody, so it gets colors but takes none from the people.
+    """
+    colors, eyes = np.full(len(drawn), COLORS), np.array([at.eyes for at in drawn])
+    cells = np.array([(at.cells[..., 3] > 0).sum() for at in drawn]) * (eyes | ~eyes.any())
+    for _ in range(people - np.count_nonzero(cells)):
         colors[np.argmax(cells / colors)] += COLORS
     return colors.tolist()
 
@@ -216,15 +232,23 @@ def shared_out(drawn, people):
 def cleaned_group(image, people):
     """The sprite of an open picture of this many people as the bytes of a PNG, and what was found. It writes no file."""
     canvas, rgb = canvas_for(*image.size), np.asarray(opaque(image))
-    labels, order, _, _ = figures(rgb)
+    labels, order, _, _ = figures(rgb, people)
     if not len(order):
         raise NoFigure("no figure in the picture")
-    order, drawn, boxes = order[:MOST_FIGURES], [], ndimage.find_objects(labels)
-    if sum(np.prod([side.stop - side.start for side in boxes[number - 1]]) for number in order) > MOST_TO_READ * labels.size:
+    order, found = order[:MOST_FIGURES], ndimage.find_objects(labels)
+    boxes = [found[number - 1] for number in order]
+    if sum(labels[box].size for box in boxes) > MOST_TO_READ * labels.size:
         raise NoFigure("figures inside one another")
-    for number in order:
-        at = read(rgb, labels == number, max(1, people - len(order) + 1), np.mean(block(drawn[0])) if drawn else None)
-        drawn += [at] if at else []
+    lines, size = [], None
+    for number, box in zip(order, boxes):
+        lines.append(grid(rgb[box], labels[box] == number, size))
+        size = size or np.mean([np.diff(along).mean() for along in lines[0]])
+    # The smallest first, because that is where a thing without eyes shows. Whoever isn't in one of the others is in the largest.
+    drawn, others = [], len(order) - 1
+    for number, box, along in reversed(list(zip(order, boxes, lines))):
+        at = read(rgb, labels == number, box, along, max(1, people - others))
+        others -= not (at and at.eyes)
+        drawn = [at, *drawn] if at else drawn
     if not drawn:
         raise NoFigure("no figure in the picture")
     sizes, places, (tall, wide) = laid_out(drawn, canvas)
