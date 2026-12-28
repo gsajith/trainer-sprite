@@ -1,12 +1,12 @@
 /* Twice, to win over the parent's own rules for the sprite. */
 .edge.edge {
-  --wide: calc((80 + 2 * var(--edge)) * var(--art));
+  --wide: calc((var(--columns) + 2 * var(--edge)) * var(--art));
   position: absolute;
   top: auto; /* a top from the parent would win over the bottom below, and the border would sit too low */
   bottom: calc(var(--edge) * var(--art) * -1);
   left: 50%;
   width: var(--wide);
-  height: var(--wide);
+  height: calc((var(--rows) + 2 * var(--edge)) * var(--art));
   margin-left: calc(var(--wide) / -2);
   image-rendering: pixelated;
 }

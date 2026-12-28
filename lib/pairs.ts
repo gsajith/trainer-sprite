@@ -1,8 +1,8 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { HERE } from "./generator";
 
-/** One person in the row: their photo and the sprite made from it, as addresses. */
+/** One person in the row: their photo and the sprite made from it, both as addresses. The sprite's is a data URL, as the site hands them out, because its size is read from it. */
 export type Pair = { photo: string; sprite: string; scale?: number };
 
 /** Every sprite fills its canvas, so a crouching person would stand as tall as the others. */
@@ -22,15 +22,17 @@ export const rowPairs = async (headers: Headers) => (pairsFolder() && screensOpe
 
 /** The people of the row and the stand-in for the visitor: a folder each, in order of name. Without PAIRS_FOLDER, the public examples. */
 export async function examplePairs(): Promise<{ pairs: Pair[]; you: Pair }> {
-  if (!pairsFolder()) return { pairs: ["jersey", "coat"].map(publicPair), you: publicPair("bob") };
+  if (!pairsFolder()) return { pairs: await Promise.all(["jersey", "coat"].map(publicPair)), you: await publicPair("bob") };
   const names = (await readdir(pairsFolder()!)).filter((name) => /^\d\d-[a-z]+$/.test(name)).sort();
-  return { pairs: names.map(pair), you: pair("you") };
+  return { pairs: await Promise.all(names.map(pair)), you: await pair("you") };
 }
 
-const pair = (name: string): Pair => ({ photo: `/screens/pictures/${name}/photo.jpg`, sprite: `/screens/pictures/${name}/sprite.png`, scale: SCALES[name] });
+const png = async (...parts: string[]) => `data:image/png;base64,${await readFile(path.join(/* turbopackIgnore: true */ ...parts, "sprite.png"), "base64")}`;
 
-const publicPair = (name: string): Pair => ({ photo: `/examples/${name}/photo.jpg`, sprite: `/examples/${name}/sprite.png` });
+const pair = async (name: string): Promise<Pair> => ({ photo: `/screens/pictures/${name}/photo.jpg`, sprite: await png(pairsFolder()!, name), scale: SCALES[name] });
 
-/** The file behind an address above, or null when it is not one of them. */
+const publicPair = async (name: string): Promise<Pair> => ({ photo: `/examples/${name}/photo.jpg`, sprite: await png("public/examples", name) });
+
+/** The photo behind an address above, or null when it is not one of them. */
 export const pairFile = (parts: string[]) =>
-  pairsFolder() && /^(\d\d-[a-z]+|you)\/(photo\.jpg|sprite\.png)$/.test(parts.join("/")) ? path.join(/* turbopackIgnore: true */ pairsFolder()!, ...parts) : null;
+  pairsFolder() && /^(\d\d-[a-z]+|you)\/photo\.jpg$/.test(parts.join("/")) ? path.join(/* turbopackIgnore: true */ pairsFolder()!, ...parts) : null;
