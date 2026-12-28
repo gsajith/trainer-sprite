@@ -228,3 +228,20 @@ One photo through the generator of the home page: Jev, `api/draw.py` and `api/fi
 The generator reports a flat $0.0005 for Jev, which is its price from 2027-01-01 rounded up.
 
 Jev can now also answer that a photo has no person in it. On 14 photos and 3 pictures without anyone, one run each, it counted all 17 right, and the new answer didn't change the count on any of the 14. That cost $0.0010 for 17 calls.
+
+## 2026-12-27: photos of two to five people
+
+For issue #146: one wide picture of everybody (1536x1024, for a 128x80 canvas) against one picture per person from a crop made by hand (1024x1024, 80x80, the site's own prompt). `openai/gpt-image-2.6-sunburst`, medium quality, one drawing per photo and way. So the passes are a hint, not a rate. Each cost includes the trait list. Total spend: $0.79 for 11 drawings, one of them to try the prompt.
+
+| Way | People | Cost | Seconds | Passed |
+| --- | --- | --- | --- | --- |
+| everybody in one | 2 | $0.0704, $0.0713 | 20, 18 | 2 of 2 |
+| everybody in one | 3 | $0.0711 | 18 | 1 of 1 |
+| everybody in one | 4 | $0.0719 | 20 | 0 of 1 |
+| everybody in one | 5 | $0.0753 | 24 | 1 of 1 |
+| one per person | 2 | $0.1433 | 21 + 20 | 1 of 1 |
+| one per person | 3 | $0.2166 | 20 + 20 + 20 | 0 of 1 |
+
+"Passed" means the count is right and every person has a whole figure, their own hair, top and bottoms, the closest skin tone, both eyes and a readable pose, with at most one small thing wrong. The rule was written first, and people were judged one by one with the way hidden. Both failures are hair that the trait list named wrongly: "bald" for very short, and "light brown and grey" for grey. In the picture of five the cleanup turned a choker into what looks like a beard, which the rule let pass as one small thing.
+
+The standard cleanup keeps only the largest separate figure, so `scripts/spike/group_sheet.py` cleans each figure on its own.
