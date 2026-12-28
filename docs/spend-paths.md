@@ -18,8 +18,8 @@ Every photo is checked before a free sprite or a credit is taken (`lib/checked.t
 - **10 an hour and 30 a day per browser**, told apart by the site's own cookie.
 - **30 an hour and 90 a day per address**, because a cookie is easy to clear. More than for a browser, because people share an address.
 - **500 a day for the whole site**, so $0.125 a day at most. Whoever has many addresses can use these up for everyone, and then nobody gets a new drawing until the day is over.
-- **The same photo is checked once a day.** Its answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only.
-- **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it.
+- **Our page has the same photo checked once a day.** The answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only. A script can leave it out and gets a new check, which counts toward the limits and can come out differently.
+- **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it. Only a member whose failed drawings have reached the day's limit hears so after a check.
 
 The limits are counted before the calls, each in one SQL statement (ADR 0003). A check that fails counts too. When either service gives no answer in 10 seconds, nothing is drawn or taken.
 
@@ -43,7 +43,7 @@ A member's drawing uses a credit when there is no free sprite for it: the addres
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
-- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about 950 photos that the image model refuses, which the limits on checks stop long before. Deleting the account ends this count along with the credits, so going on costs another pack.
+- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about 950 photos that the image model refuses. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
 ### Set the live Stripe key before `AI_GATEWAY_TOKEN`

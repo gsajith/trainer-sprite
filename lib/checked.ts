@@ -45,11 +45,14 @@ function fakeVerdict(): Verdict | undefined {
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
 
+/** Longer than any answer. All are filled up to it, because the length of a sealed one would give away which it is. */
+const SEALED_LENGTH = 512;
+
 /** The answer for the browser to keep, so that no table has to say what was found in whose photo. It can't be read there. */
 function sealed(verdict: Verdict, print: string): string {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), nonce).setAAD(Buffer.from(print));
-  const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + DAY * 3_600_000 })), cipher.final()]);
+  const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + DAY * 3_600_000 }).padEnd(SEALED_LENGTH)), cipher.final()]);
   return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
 }
 

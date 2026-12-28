@@ -6,6 +6,7 @@ import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/ac
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
 import { checkedPhoto } from "@/lib/photo";
+import { FLAWS } from "@/lib/photo-check";
 import { deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
@@ -728,10 +729,15 @@ test("a photo with warnings waits for the visitor, and takes nothing until they 
   expect([drawings.length, await runs()]).toEqual([1, 1]);
 });
 
-test("the answer that the browser keeps can't be read there", async () => {
-  vi.stubEnv("CHECK_FAKE", "under-18");
-  const { checked } = (await start()) as { checked: string };
-  expect(Buffer.from(checked, "base64url").toString("latin1")).not.toMatch(/refused|under|verdict/);
+test("the answer that the browser keeps can't be read there, and its length says nothing either", async () => {
+  const lengths = new Set<number>();
+  for (const found of ["unsafe", "under-18", "dark", Object.keys(FLAWS).join(",")]) {
+    vi.stubEnv("CHECK_FAKE", found);
+    const { checked } = (await (await post()).json()) as { checked: string };
+    expect(Buffer.from(checked, "base64url").toString("latin1")).not.toMatch(/refused|under|flaws|verdict/);
+    lengths.add(checked.length);
+  }
+  expect(lengths.size).toBe(1);
 });
 
 test("the same photo is answered from its first check, and only for the browser and the photo it was given for", async () => {
