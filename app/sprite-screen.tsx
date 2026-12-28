@@ -16,7 +16,7 @@ export type State =
   /** `added` is how many credits a payment just brought. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
   | { step: "ready"; added?: number; earlierFailed?: boolean }
   // Without a run while the photo is on its way. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
-  // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit.
+  // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; error: SpriteError; creditBack?: boolean };
@@ -47,8 +47,8 @@ type Props = {
   usesCredit: boolean;
   /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
   left?: number;
-  /** The page is being read again, so `left` can be from before the last drawing ended. */
-  refreshing?: boolean;
+  /** The last drawing failed and gave its credit or free sprite back, which `left` doesn't count yet. */
+  cameBack?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
   words?: RefObject<HTMLDivElement | null>;
@@ -65,8 +65,8 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, refreshing, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
-  // What was left when the machine's key was pressed, null when that was unknown, and which photo went away with "New photo".
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+  // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
@@ -83,6 +83,11 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
   const pick = () => picker.current?.click();
   const take = (file: File | undefined) => file && !drawing && !stage && onPhoto(file);
   const making = isMaking(stage);
+  const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
+  const make = () => {
+    setBefore(had ?? null);
+    onMake();
+  };
   const makes = usesCredit ? "Make my sprite, 1 credit" : "Make my sprite";
   const button = (label: string, onClick: () => void, className = styles.primary) => (
     <button key={label} type="button" className={className} onClick={onClick}>
@@ -96,7 +101,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
   if (state.step === "ready" && state.earlierFailed) text = "The one you started earlier didn't work.";
   let actions: ReactNode = (
     <>
-      {photo ? button(makes, onMake) : button("Choose a photo", pick)}
+      {photo ? button(makes, make) : button("Choose a photo", pick)}
       {photo ? quiet("Change photo", pick) : null}
       <Privacy />
     </>
@@ -113,7 +118,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
         <a href={state.scaled} download="sprite-large.png" className={styles.primary}>
           Download
         </a>
-        {button(makes, onMake, styles.second)}
+        {button(makes, make, styles.second)}
         <div className={styles.also}>
           <a href={state.sprite} download="sprite.png" className={styles.quiet}>
             80 x 80
@@ -127,8 +132,6 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
     );
   }
 
-  // A failed drawing gave its coin back, which the page only knows once it is read again.
-  const had = (making || (refreshing && state.step === "error")) && before !== undefined ? (before ?? undefined) : left;
   const input = (
     <input
       ref={picker}
@@ -148,18 +151,17 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
   const problem = state.step === "error" && !making ? state : undefined;
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
-    const make = {
+    const draw = {
       label: "Make my sprite",
       costs: !!had,
       press: () => {
-        setBefore(had ?? null);
         setStage("pressed");
-        onMake();
+        make();
       },
     };
     if (problem?.error === "locked") return { label: "Enter the code", press: () => location.reload() };
     if (problem?.error === "unavailable" || problem?.error === "too-many-failed") return undefined;
-    return photo && !(problem && PHOTO_PROBLEMS.includes(problem.error)) ? make : { label: "Choose a photo", press: pick };
+    return photo && !(problem && PHOTO_PROBLEMS.includes(problem.error)) ? draw : { label: "Choose a photo", press: pick };
   };
   let news: string | undefined;
   if (making) news = "Drawing your sprite. This takes 15 to 30 seconds.";
