@@ -1,9 +1,12 @@
-import { createElement } from "react";
+import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { LOOK } from "@/lib/look";
 import { Slot } from "../machine/slot";
 import { stay } from "./stay";
+import { Tuner } from "./tuner";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/screens", useSearchParams: () => new URLSearchParams() }));
 
 /** A click on something that these selectors find. */
 function click(found: string[]) {
@@ -27,4 +30,17 @@ test("the machine's other keys still work there", () => {
 test("the slot marks its buy key for that", () => {
   const buy = createElement("button", null, "buy");
   expect(renderToStaticMarkup(createElement(Slot, { left: 0, spending: false, buy, look: LOOK }))).toMatch(/data-buy="true"><button>buy/);
+});
+
+test("the tuning page puts that guard on its screen", () => {
+  type Props = { children?: ReactNode; onClickCapture?: (event: unknown) => void };
+  const guards = (node: ReactNode): NonNullable<Props["onClickCapture"]>[] =>
+    Children.toArray(node).flatMap((one) => (isValidElement<Props>(one) ? [...(one.props.onClickCapture ? [one.props.onClickCapture] : []), ...guards(one.props.children)] : []));
+  const you = { photo: "data:,", sprite: "data:," };
+  let tree: ReactNode;
+  // Called inside a render, so that its hooks work and what it returns can be read.
+  renderToStaticMarkup(createElement(() => ((tree = Tuner({ pairs: [], you, fonts: {} })), null)));
+  const event = click(["button", "[data-buy]"]);
+  guards(tree).forEach((guard) => guard(event));
+  expect(event.stopPropagation).toHaveBeenCalled();
 });
