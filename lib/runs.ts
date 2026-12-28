@@ -23,7 +23,8 @@ const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null
 // The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice.
 const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
 const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
-const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, credit_slot = null`;
+// The browser always gets its own back: others at its address can have used up the five.
+const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, free_browser = null, credit_slot = null`;
 
 /** What a drawing can use up: the columns that hold it, and a query for one that $1 has left, in the browser $2. No row when there is none. */
 type Source = { columns: string; left: string };

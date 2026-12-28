@@ -54,9 +54,9 @@ alter table sprite_runs add column if not exists free_slot smallint;
 -- Starts at the same moment can't get the same free sprite.
 create unique index if not exists sprite_runs_free on sprite_runs (free_for, free_slot);
 
--- Which browser got that free sprite: the same keyed hash as visitor. It stays when the row is emptied and is forgotten together with free_for.
+-- Which browser got that free sprite: the same keyed hash as visitor. It stays when the row is emptied. Null after a failure, and forgotten together with free_for.
 alter table sprite_runs add column if not exists free_browser text;
--- One per browser, whatever its address. A free sprite that was given back doesn't count.
+-- One per browser, whatever its address.
 create unique index if not exists sprite_runs_free_browser on sprite_runs (free_browser) where free_slot is not null;
 
 -- What free sprites cost per UTC day, in dollars, with the most that each unfinished one can cost. The daily cap is checked against it.

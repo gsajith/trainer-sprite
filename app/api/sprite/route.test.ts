@@ -328,6 +328,15 @@ test("a failed drawing gives the free sprite back for the browser and the addres
   expect(await draw(undefined, ELSEWHERE)).toMatchObject({ state: "done" }); // the browser, at another address
 });
 
+test("other people's failures at an address don't use up the free sprite of the browser that fails next", async () => {
+  vi.stubEnv("SPRITE_FAKE", "no-person");
+  for (let i = 0; i < 5; i++) await draw(undefined, HOME);
+  newBrowser();
+  await draw(undefined, HOME); // not given back to the address
+  expect((await post(undefined, HOME)).status).toBe(403);
+  expect((await post(undefined, ELSEWHERE)).status).toBe(202);
+});
+
 test("deleting the sprite doesn't give the browser another, until it is forgotten with the address", async () => {
   const { run } = await draw(undefined, HOME);
   await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
@@ -365,9 +374,7 @@ test("a failed drawing gives the free sprite back, five times a day", async () =
   vi.stubEnv("SPRITE_FAKE", "refused");
   for (let i = 0; i < 6; i++) expect(await draw(undefined, HOME)).toMatchObject({ error: "refused" });
   expect((await post(undefined, HOME)).status).toBe(403); // the sixth wasn't given back
-  expect((await post(undefined, ELSEWHERE)).status).toBe(403); // for the browser neither
-  newBrowser();
-  expect((await post()).status).toBe(202); // another browser at another address isn't affected
+  expect((await post(undefined, ELSEWHERE)).status).toBe(202); // another address isn't affected
   await db.query("update sprite_runs set started = now() - interval '25 hours'");
   expect((await post(undefined, HOME)).status).toBe(403); // and it still isn't on the next day
 });
@@ -504,7 +511,7 @@ test("the photo is neither stored nor logged", async () => {
   const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, free_browser: null, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
     { ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array), fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) },
-    { ...row, problem: "failed", free_slot: null, free_browser: tables[3].rows[1].visitor }, // no more than the row already holds
+    { ...row, problem: "failed", free_slot: null },
   ]);
   expect(JSON.stringify(tables[3].rows)).not.toContain("198.51.100."); // the address
   // Neither the photo as sent nor its checked copy can be confirmed by hashing the file.

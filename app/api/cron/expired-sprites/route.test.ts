@@ -47,7 +47,7 @@ test("the daily job forgets an address and its browser within 90 days and gives 
   const { rows } = await db.query("select free_for, free_slot, free_browser from sprite_runs where free_for is not null or free_browser is not null order by free_for");
   expect(rows).toEqual([
     { free_for: "84 days", free_slot: 1, free_browser: "a" },
-    { free_for: "its server died", free_slot: null, free_browser: "d" },
+    { free_for: "its server died", free_slot: null, free_browser: null },
     { free_for: "still running", free_slot: 1, free_browser: "c" },
   ]);
 });
