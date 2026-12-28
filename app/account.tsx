@@ -44,20 +44,21 @@ function usePage(): string | null {
   return query ? `${path}?${query}` : path;
 }
 
-/** Leads back to the page it is on. */
-export function SignInLink({ className }: { className: string }) {
+/** Leads back to the page it is on. `buying` offers a pack there as well, and signing in then leads to the checkout. */
+export function SignInLink({ label = "Sign in", buying, className }: { label?: ReactNode; buying?: boolean; className: string }) {
   const page = usePage();
   if (!page) return null;
   return (
-    <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={className}>
-      Sign in
+    <Link href={`/sign-in?${buying ? "buy=1&" : ""}next=${encodeURIComponent(page)}`} className={className}>
+      {label}
     </Link>
   );
 }
 
-/** Goes to Stripe to pay for a pack, and from there back to the page it is on. A guest's pack stays in this browser. */
-export function BuyPack({ guest = false, credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { guest?: boolean; credits?: number; className: string; label?: ReactNode }) {
-  const page = usePage();
+/** Goes to Stripe to pay for a pack, and from there back to `back`, or else the page it is on. A guest's pack stays in this browser. */
+export function BuyPack({ guest = false, back, credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { guest?: boolean; back?: string; credits?: number; className: string; label?: ReactNode }) {
+  const here = usePage();
+  const page = back ?? here;
   const router = useRouter();
   const [state, setState] = useState<"ready" | "opening" | "failed">("ready");
 

@@ -49,8 +49,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       {PACK.credits} <span className={styles.unseen}>coins </span>for {PACK.price}
     </span>
   );
-  const guest = typeof account !== "object";
-  const buy = forSale ? <BuyPack guest={guest} credits={guest ? left : account.credits} label={price} className={styles.buyKey} /> : null;
+  const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink buying label={price} className={styles.buyKey} />;
 
   useLayoutEffect(() => reshape(screen.current!, open, open ? grow : (grow * back) / 100), [open, grow, back]);
 
@@ -88,11 +87,6 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
               {main?.costs && !making ? <small>Costs 1 coin</small> : null}
             </button>
             <Slot left={left} spending={spending} buy={buy} look={look} />
-            {buy && guest && left === 0 && !spending ? (
-              <p className={styles.note}>
-                Coins stay in this browser. <SignInLink className={styles.link} /> with the email you paid with to use them anywhere.
-              </p>
-            ) : null}
           </div>
         </>
       }

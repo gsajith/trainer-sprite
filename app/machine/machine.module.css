@@ -438,20 +438,6 @@ button.frame:active .plus {
   border-radius: 10px;
 }
 
-/* Under the slot while it offers coins to a guest. */
-.note {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 0.9375rem;
-  line-height: 1.35;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.link {
-  color: inherit;
-}
-
 /* On the grass, on a plain patch of it, so that no flower runs through the words. */
 .below {
   display: grid;
