@@ -269,10 +269,12 @@ def large_group_test(ask, fake, body):
         return "\n".join(blocks) + "\n\nView:" in prompt and prompt.count("\nPerson ") == len(people) if people else "\nPerson " not in prompt
 
     everybody = [person(n) for n in range(1, 41)]
-    for count in (5, 21, 40):
+    briefly = [{name: chr((97 if n < 26 else 65) + i) + chr(97 + n % 26) for i, name in enumerate(group.TRAITS)} for n in range(40)]  # a real reply ends at about 17
+    for people in (everybody[:5], everybody[:21], briefly):
+        count = len(people)
         for shape in ((120, 90), (90, 90), (90, 120)):
-            prompt, number = drawn(reply(count, everybody[:count]), shape)
-            assert number == count and holds(prompt, everybody[:count]), "somebody described is missing from the prompt"
+            prompt, number = drawn(reply(count, people), shape)
+            assert number == count and holds(prompt, people), "somebody described is missing from the prompt"
             assert prompt.count(f"the {count} people in image 1") == 1 and f"Draw exactly {count} people." in prompt and "How they are arranged: In two rows." in prompt
             assert "there are more in image 1" not in prompt
 
@@ -321,17 +323,24 @@ def large_group_test(ask, fake, body):
 
     # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
-    # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. English has about 4
-    # characters to a token, counted as 3.5 here.
-    long = [{name: f"{n} " + "word " * 99 for name in group.TRAITS} for n in range(40)]
-    prompt, _ = drawn(reply(40, long, arrangement="word " * 99), (90, 90))
+    # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. Our own English counts as
+    # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs, letters without sense or
+    # numbers that are written out longer than the reply had them.
+    assert [lg.tokens(text) for text in ("brown", "Red top", "a 1200!", "1e+15")] == [3, 4, 5, 4]
+    ours = 0  # the longest of the prompt without what the list says
+    for value in ("word " * 99, "?! " * 99, "Zq" * 99, 1e15, 9):
+        prompt, _ = drawn(reply(60, [{name: value for name in group.TRAITS}] * 60, arrangement="?" * 999), (90, 90))
+        told = prompt.split("Do not mix up their traits:\n")[1].split("\n\nView:")[0]
+        values, people = re.findall(r"(?m)^- [^:]+: (.*)$", told), told.count("Person ")
+        one = lg.LABELS + 14 * lg.tokens(values[0])
+        assert len(values) == 14 * people and len(set(values)) == 1, "the list isn't cut between two people"
+        assert people * one + group.LONGEST_ARRANGEMENT <= lg.LONGEST_LIST < (people + 1) * one + group.LONGEST_ARRANGEMENT, "the list isn't as long as it may be"
+        ours = max(ours, (len(prompt) - len(told) - group.LONGEST_ARRANGEMENT) / 4)
     asked, image = costs
-    told = prompt.split("Do not mix up their traits:\n")[1].split("\n\nView:")[0]
-    assert lg.LONGEST_LIST - 14 * 230 < len(told) <= lg.LONGEST_LIST and told.count("\n- ") % 14 == 0, "the list isn't cut between two people"
     pictures = [(1024, 1024), real_sheet, tuple(map(int, image["size"].split("x")))]
     seen = sum(min(math.ceil(wide / 32) * math.ceil(tall / 32), 1536) for wide, tall in pictures)
-    list_cost = (len(asked["messages"][0]["content"][0]["text"]) / 3.5 + 1000) * 0.25e-6 + asked["max_tokens"] * 1.5e-6
-    picture_cost = len(prompt) / 3.5 * 5e-6 + seen * 8e-6 + 1449 * 30e-6
+    list_cost = (len(asked["messages"][0]["content"][0]["text"]) / 4 + 1000) * 0.25e-6 + asked["max_tokens"] * 1.5e-6
+    picture_cost = (ours + lg.LONGEST_LIST) * 5e-6 + seen * 8e-6 + 1449 * 30e-6
     assert list_cost <= g.most_for(g.VISION_MODEL) and picture_cost <= g.most_for(MODEL), ("dearer than what is held for it", list_cost, picture_cost)
     most = float(re.search(r"MOST_COST = ([\d.]+)", (ROOT / "lib/draw.ts").read_text())[1])
     assert abs(g.most_for(g.VISION_MODEL) + g.most_for(MODEL) - most) < 1e-9, "lib/draw.ts has another most than the two calls add up to"

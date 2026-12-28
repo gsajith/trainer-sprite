@@ -18,7 +18,8 @@ WIDE = Canvas(256, 128, 2304, 1152, 9)  # a photo wider than tall
 SQUARE = Canvas(192, 192, 1536, 1536, 8)  # any other
 EXACT = 40  # people. A larger crowd is "about" so many. Also the number handed on when the reply gives none
 WHOLE = 0.8  # of the count. A list that ends by itself with fewer people than this stopped early, and the count holds
-LONGEST_LIST = 10_000  # characters in the prompt, so that a picture stays under what is held for it. 21 real people took 6,000
+LONGEST_LIST = 3_500  # tokens the list may take in the picture's prompt, so that a picture stays under what is held for it
+LABELS = 72  # tokens around one person's values in it
 
 
 class Listed(NamedTuple):
@@ -70,14 +71,16 @@ def read_traits(data):
     else:
         number = count and max(count, len(listed))
 
-    people, left = [], LONGEST_LIST
+    arrangement = value_of("arrangement", text)
+    arrangement = plain(arrangement, LONGEST_ARRANGEMENT) if isinstance(arrangement, str) else ""
+    people, left = [], LONGEST_LIST - tokens(arrangement)
     for one in listed:
         if not all(type(one.get(name)) in (str, int, float) for name in TRAITS):
             continue
         one = {name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS}
         if NO_SHOES.fullmatch(one["shoes"]):
             one["shoes"] = SHOES
-        left -= len(described(len(people) + 1, one)) + 1
+        left -= LABELS + sum(map(tokens, one.values()))
         if left < 0:
             break
         people.append(one)
@@ -86,14 +89,18 @@ def read_traits(data):
         pink = true(value_of("pink_or_purple_clothing", text))
     except KeyError:
         pink = True  # green suits more clothes than magenta when nobody can say
-    arrangement = value_of("arrangement", text)
-    arrangement = plain(arrangement, LONGEST_ARRANGEMENT) if isinstance(arrangement, str) else ""
     return Listed(number or EXACT, number is not None, people, arrangement or "as in image 1.", pink)
 
 
 def plain(value, longest):
     """One short line without accents or other scripts, whose characters can cost a token each."""
     return line(unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode(), longest)
+
+
+def tokens(text):
+    """The most tokens this plain text should take: two letters or three digits to one. English takes about half as many, but a
+    photo can steer what its list says, and random letters take this many (counted with OpenAI's o200k)."""
+    return len(re.findall(r"[A-Za-z][a-z]?|\s(?=[0-9])|[0-9]{1,3}|[^\sA-Za-z0-9]", text))
 
 
 def described(n, one):
