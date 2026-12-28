@@ -14,7 +14,7 @@ export type Account = "guest" | { email: string; credits?: number; canBuy: boole
 /** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
 export const BEFORE_BUYING = "credits-before";
 
-export const inCredits = (count: number) => (count === 1 ? "1 credit" : `${count} credits`);
+export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} coins`);
 
 /** At the right of the header, with a member's credits unless the page shows them itself. A member's credits open a small menu with their address, which leads to their account, a pack and the way out. */
 export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {

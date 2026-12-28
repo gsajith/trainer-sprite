@@ -158,17 +158,17 @@ test.each([true, false])("on the other screens a button that draws names the cre
     screen(state, { usesCredit, left: 9, account: member, onMake });
     const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
     press();
-    expect(label.endsWith(", 1 credit")).toBe(usesCredit);
+    expect(label.endsWith(", 1 coin")).toBe(usesCredit);
   }
   expect(onMake).toHaveBeenCalledTimes(2);
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
-  const text = (html: string) => html.replace(/<span class="[^"]*">credits <\/span>/, "credits ");
+  const text = (html: string) => html.replace(/<span class="[^"]*">coins <\/span>/, "coins ");
   const guest = text(screen({ step: "error", error: "free-used" }, { account: "guest", left: 0 }));
-  expect(guest).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*href="\/sign-in\?next=%2F"><span>10 credits for \$3<\/span><\/a>/);
+  expect(guest).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*href="\/sign-in\?next=%2F"><span>10 coins for \$3<\/span><\/a>/);
   const member = text(screen({ step: "error", error: "free-used" }, { account: { email: "ada", credits: 0, canBuy: false }, left: 0 }));
-  expect(member).toMatch(/<button[^>]*><span>10 credits for \$3<\/span><\/button>/);
+  expect(member).toMatch(/<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
   expect(member).not.toContain("/sign-in?");
 });
 
@@ -176,10 +176,10 @@ test("a drawing started earlier isn't taken for the chosen photo's, which can st
   const member: Account = { email: "ada", credits: 9, canBuy: true };
   const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
   expect(done).not.toContain("blob:photo");
-  expect(done).toContain("Make my sprite, 1 credit");
+  expect(done).toContain("Make my sprite, 1 coin");
   const failed = screen(shown({ run: "1", state: "failed", error: "no-person" }, false), { account: member, usesCredit: true });
   expect(failed).not.toContain("no one in that photo");
   expect(failed).toContain("blob:photo");
-  expect(failed).toContain("Make my sprite, 1 credit");
+  expect(failed).toContain("Make my sprite, 1 coin");
   expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
 });

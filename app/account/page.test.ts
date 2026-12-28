@@ -75,12 +75,12 @@ test("the page lists this member's finished sprites of the last 30 days, newest 
   const html = await page();
   expect([...html.matchAll(/href="(\/sprite[^"]+)"/g)].map(([, href]) => href)).toEqual([`/sprite/${second}`, `/sprite/${first}`]);
   expect(html).toContain(`src="data:image/png;base64,${btoa("small")}"`);
-  expect(html).toContain("You have 9 credits.");
+  expect(html).toContain("You have 9 coins.");
 });
 
 test("the confirmation says what is lost", () => {
-  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused credits and the sprites on this page.");
-  expect(warning(ADA.email, 1)).toContain("You lose 1 unused credit and the sprites");
+  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and the sprites on this page.");
+  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and the sprites");
   expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose the sprites on this page.");
 });
 
@@ -135,7 +135,7 @@ test("nobody is deleted by a page that names another account than the one signed
 
 test("nothing is deleted when there are more credits than the confirmation named", async () => {
   const before = await everything();
-  for (const named of [9, NaN, undefined as unknown as number]) expect(await deleteAccount(ADA.email, named)).toBe("You have more credits than this page showed. Check the number and try again.");
+  for (const named of [9, NaN, undefined as unknown as number]) expect(await deleteAccount(ADA.email, named)).toBe("You have more coins than this page showed. Check the number and try again.");
   expect(await everything()).toEqual(before);
 });
 

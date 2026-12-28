@@ -56,10 +56,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     ],
   },
   {
-    name: "Credits",
+    name: "Coins",
     screens: [
       { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true, left: 0 },
-      { id: "no-credits", name: "Member, no credits", state: problem("free-used"), account: member(0), photo: true, left: 0 },
+      { id: "no-credits", name: "Member, no coins", state: problem("free-used"), account: member(0), photo: true, left: 0 },
       { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
       { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },
       { id: "member-chosen-fails", name: "Member, photo chosen, the drawing will fail", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "failed-credit" },
@@ -78,7 +78,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "several-people", name: "Several people", state: problem("several-people"), account: guest, photo: true, left: 1 },
       { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true, left: 1 },
       { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true, left: 1 },
-      { id: "failed-credit", name: "Drawing failed, credit back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done", left: 10 },
+      { id: "failed-credit", name: "Drawing failed, coin back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done", left: 10 },
       { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest, left: 1 },
       { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest, left: 1 },
       { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest, left: 1 },

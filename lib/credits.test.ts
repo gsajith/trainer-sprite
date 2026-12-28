@@ -171,19 +171,19 @@ test("when Stripe refuses, the log gets its reason without its message, which ca
 });
 
 test("the header shows the balance and the button, but no button on the sign-in pages", async () => {
-  expect(await header()).toContain(">0 credits</button>");
+  expect(await header()).toContain(">0 coins</button>");
   await report();
-  expect(await header()).toContain(">10 credits</button>");
+  expect(await header()).toContain(">10 coins</button>");
   await spend(9);
-  expect(await header()).toContain(">1 credit</button>");
-  expect(await header()).toContain("10 credits for $3");
+  expect(await header()).toContain(">1 coin</button>");
+  expect(await header()).toContain("10 coins for $3");
   page = "/sign-in/link";
   expect(await header()).not.toContain("for $3");
 });
 
 test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("without %s nothing is for sale", async (name) => {
   vi.stubEnv(name, "");
-  expect(await header()).toContain("0 credits");
+  expect(await header()).toContain("0 coins");
   expect(await header()).not.toContain("for $3");
   expect(await buyPack("/")).toBeNull();
   expect(await report()).toBe(503);
@@ -193,7 +193,7 @@ test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("wi
 
 test("without the database the header leaves the balance out", async () => {
   setQuery(async () => Promise.reject(new Error("no answer")));
-  expect(await header()).not.toContain("credits</button>");
+  expect(await header()).not.toContain("coins</button>");
   expect(consoleError).toHaveBeenCalledWith("credits not shown: no answer from the database");
 });
 
