@@ -164,7 +164,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
     return photo && !(problem && PHOTO_PROBLEMS.includes(problem.error)) ? draw : { label: "Choose a photo", press: pick };
   };
   let news: string | undefined;
-  if (making) news = "Drawing your sprite. This takes 15 to 30 seconds.";
+  if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
