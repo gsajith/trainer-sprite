@@ -4,9 +4,9 @@ import { PALETTES } from "@/lib/palette";
 import "./globals.css";
 
 const pixelFont = Pixelify_Sans({ subsets: ["latin"], variable: "--pixel-font" });
-// For the machine only: its count, and the small line under its main key.
+// The pixel fonts are for the LED sign, the logo and numbers. Every other label is Figtree, at 800.
 const countFont = Jersey_20({ subsets: ["latin"], weight: "400", variable: "--count-font" });
-const smallFont = Figtree({ subsets: ["latin"], weight: "700", variable: "--small-font" });
+const labelFont = Figtree({ subsets: ["latin"], variable: "--label-font" });
 
 export const metadata: Metadata = {
   title: "SpriteBooth",
@@ -25,7 +25,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${smallFont.variable}`}>
+    <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${labelFont.variable}`}>
       <body>{children}</body>
     </html>
   );
