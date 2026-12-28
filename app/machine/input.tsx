@@ -68,7 +68,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
           {stage === "waiting" ? (
             <div className={styles.wait}>
               <span>
-                Takes <span className={styles.whole}>15-30</span> seconds...
+                Takes <span className={styles.whole}>20-30</span> seconds...
               </span>
               <span className={styles.squares} />
             </div>
