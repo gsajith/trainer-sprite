@@ -188,6 +188,38 @@
   border: 0;
 }
 
+/* The three examples are the row's own columns. */
+.examples {
+  display: contents;
+}
+
+.examples [data-waits] {
+  display: none;
+}
+
+/* One step to the right. The example that leaves shares the last place until it is gone, and nothing passes the row's ends but the stickers. */
+.examples[data-folds="true"] {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template: 100% / subgrid;
+  column-gap: inherit; /* the step is measured with it */
+  clip-path: inset(-40px -13px -40px -3px);
+}
+
+.examples[data-folds="true"] > * {
+  grid-row: 1;
+}
+
+.examples[data-folds="true"] > :last-child {
+  grid-column: 3;
+}
+
+/* A faint edge, for a photo as dark as the screen. */
+.frame[data-example] .photo {
+  outline: 2px solid rgb(255 255 255 / 0.24);
+  outline-offset: -2px;
+}
+
 button.frame,
 .logo a,
 .change,
@@ -255,6 +287,11 @@ button.frame,
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
+}
+
+/* Smaller, so that a crouching figure isn't larger than the standing ones. In whole pixels of the screen, which keep its outline even. */
+.sticker[data-low] {
+  --art: round(0.77px, 1px / var(--dots));
 }
 
 /* What went wrong, between the screen and the keys. */
@@ -882,6 +919,31 @@ button.frame:active .plus {
   }
 }
 
+/* TRIAL #190: the second phone layout, with two larger examples. */
+@container (max-width: 47.99rem) {
+  .row[data-two="true"]:not([data-open="true"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    height: clamp(11rem, 55cqi, 15rem);
+  }
+
+  .row[data-two="true"] .examples:not([data-folds="true"]) > :nth-child(3),
+  .row[data-two="true"] .examples[data-folds="true"] > :nth-child(4) {
+    display: none;
+  }
+
+  .row[data-two="true"] .examples[data-folds="true"] > :nth-child(3) {
+    grid-column: 2;
+  }
+
+  .row[data-two="true"] .sticker {
+    --art: round(1.33px, 1px / var(--dots));
+  }
+
+  .row[data-two="true"] .sticker[data-low] {
+    --art: 1px;
+  }
+}
+
 @container (min-width: 48rem) {
   .stage {
     --line: 5px;
@@ -960,6 +1022,10 @@ button.frame:active .plus {
   .sticker {
     right: -12px;
     bottom: -14px;
+  }
+
+  .sticker[data-low] {
+    --art: round(1.15px, 1px / var(--dots));
   }
 
   .result,
