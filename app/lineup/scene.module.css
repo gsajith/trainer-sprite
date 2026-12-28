@@ -107,10 +107,13 @@
   background: var(--sky);
 }
 
-/* and behind the bottom one the color of a fixed strip at the window's edge, as long as that lies above the page. */
-.scene > .edge {
-  z-index: 1;
-  bottom: 0;
-  height: 4px;
-  background-color: var(--lawn);
+/* and behind the bottom one the color of a fixed strip at the window's edge. It only takes one that lies above the page, and misses one of 4px on most loads. The mask keeps the strip itself out of sight. */
+@supports (-webkit-touch-callout: none) {
+  .scene > .edge {
+    z-index: 1;
+    bottom: 0;
+    height: 16px;
+    background-color: var(--lawn);
+    mask: linear-gradient(transparent, transparent);
+  }
 }
