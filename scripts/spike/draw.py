@@ -12,7 +12,7 @@ The site runs draw() in api/draw.py. For one person the prompts, pictures and ca
 the local test flow runs too (one_sprite.py). That one adds its folder, daily spend limit and one-at-a-time lock, and
 this one has none of them.
 """
-import argparse, base64, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
+import argparse, base64, contextlib, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -67,11 +67,27 @@ MODEL = "openai/gpt-image-2.6-sunburst"
 ONE_PERSON = "30479ea6c43453bc81e8c7752fdf9078ce3c0e4516914f918ac7170ca32f11bc"
 
 
+@contextlib.contextmanager
+def leaves_nothing(*words):
+    """Fails when a file is written meanwhile, or when one of the words is printed."""
+    written, watching, said = [], True, io.StringIO()
+    # A hook can't be taken away again, so it looks at the flag.
+    sys.addaudithook(lambda event, args: written.append(args[0]) if watching and event == "open" and args[2] & (os.O_WRONLY | os.O_RDWR) else None)
+    with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+        yield
+    watching = False
+    assert not written, ("a file was written", written)
+    assert not [word for word in words if word in said.getvalue()], "something of the photo was printed"
+
+
 def group_test(ask, fake, body):
     """Photos of two to four people: what the provider is asked, and what each failure costs."""
     grey = Image.new("RGBA", (80, 80))
     grey.paste((90, 90, 90, 255), (30, 2, 50, 78))  # 76 blocks tall
     body = body | {"mannequin": base64.b64encode(g.png_bytes(grey)).decode()}
+
+    photo, sheet = (io.BytesIO(base64.b64decode(body[name])) for name in ("photo", "sheet"))
+    photo, sheet = g.shrink(photo), Image.open(sheet).convert("RGBA")
 
     def person(n, age="adult", standing=True, on_shoulders=False):
         return {name: f"{name} {n}" for name in group.TRAITS} | {"age": age, "standing": standing, "on_shoulders": on_shoulders}
@@ -83,11 +99,16 @@ def group_test(ask, fake, body):
     def drawn(people, pink=False, **more):
         """The two requests for these people, the second one checked against the first."""
         sent = fake(traits=answered(people, pink, **more))
-        status, reply = ask(json.dumps(body | {"people": len(people)}).encode())
+        with leaves_nothing("They hug", *(one["hair"] for one in people), "Person 1"):
+            status, reply = ask(json.dumps(body | {"people": len(people)}).encode())
         assert status == 200 and abs(reply["cost"] - 0.0754) < 1e-9, (status, reply)
         [(_, asked), (path, image)] = sent
         assert path == "/images/edits" and asked["max_tokens"] == group.LONGEST_REPLY
-        assert f"the {len(people)} people" in asked["messages"][0]["content"][0]["text"]
+        words, seen = asked["messages"][0]["content"]
+        assert f"the {len(people)} people" in words["text"]
+        key = g.GREEN if pink else g.MAGENTA
+        assert [seen["image_url"]["url"], *(one["image_url"] for one in image["images"][:2])] == [photo, photo, g.on_key(sheet, key)]
+        assert len(image["images"]) == 3
         return image
 
     def adult_in(image):
@@ -127,8 +148,9 @@ def group_test(ask, fake, body):
     assert "No adult stands up" in drawn([low, held])["prompt"] and "No adult stands up" not in drawn([low, person(1)])["prompt"]
 
     # Shoes the photo cuts off are drawn all the same, and bare feet stay bare.
-    text = drawn([person(1) | {"shoes": "none visible"}, person(2) | {"shoes": "Not visible"}, person(3) | {"shoes": "bare feet"}])["prompt"]
-    assert text.count(f"- Shoes: {group.SHOES}") == 2 and "- Shoes: bare feet" in text
+    for shoes in ("none visible", "Not visible in the photo", "no shoes visible", "none", "cut off", "hidden.", "", "bare feet", "none, bare feet", "hidden, dark sneakers"):
+        kept = "feet" in shoes or "sneakers" in shoes
+        assert f"- Shoes: {shoes if kept else group.SHOES}\n" in drawn([person(1) | {"shoes": shoes}, person(2)])["prompt"], shoes
 
     # Clothes in pink turn the background green, in the words and in both pictures.
     image = drawn([person(1), person(2)], pink=True)
@@ -144,6 +166,7 @@ def group_test(ask, fake, body):
     # A list of other people than asked, or one that lacks what the canvas or the prompt needs, ends it before the picture is paid for.
     two = [person(1), person(2)]
     for said in (answered(two * 2), answered(two[:1]), answered([]), answered([person(1), person(2, "teenager")]),
+                 *(answered([person(1), person(2) | {name: odd}]) for name in ("standing", "on_shoulders") for odd in (None, 1, "yes", "")),
                  *(answered([person(1), {name: value for name, value in person(2).items() if name != gone}]) for gone in ("age", "standing", "on_shoulders", "hair")),
                  {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": "no list"}}]}):
         sent = fake(traits=said)
@@ -215,16 +238,12 @@ def self_test():
         local = fake()
         said = one_sprite.make(argparse.Namespace(folder=folder, photo="abc", type="trainer", model=MODEL, mannequin="2.1"))
         assert "id" in said, said
-        written = []
-        sys.addaudithook(lambda event, args: written.append(args[0]) if watching and event == "open" and args[2] & (os.O_WRONLY | os.O_RDWR) else None)
-        watching = True
         site = fake()
-        status, reply = ask(body)
-        watching = False
+        with leaves_nothing():
+            status, reply = ask(body)
         assert status == 200 and abs(reply["cost"] - 0.0747) < 1e-9, (status, reply)
         assert Image.open(io.BytesIO(base64.b64decode(reply["raw"]))).size == (64, 64)
         assert len(site) == 2 and site == local, "the site and the local test flow sent the provider different requests"
-        assert not written, ("a file was written", written)
 
     # What one person's requests say, the pictures aside. A changed hash means that every sprite of one person is drawn from
     # other words than before: change it only when that is what you want.

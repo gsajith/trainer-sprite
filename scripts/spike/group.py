@@ -16,7 +16,9 @@ LONGEST_ARRANGEMENT = 400  # characters. Of 13 real ones the longest had 193
 TRAITS = ("who", "held_by", "hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes",
           "carried_or_worn_item", "arms", "legs", "size")
 BLOCK = g.BLOCK["trainer"]
-SHOES = "plain shoes that suit the outfit"  # when the list has none, or people stand on the ends of their trousers
+SHOES = "plain shoes that suit the outfit"  # when the list names none, or people stand on the ends of their trousers
+# An answer that says only that no shoes can be seen. "Bare feet" and "partly hidden, dark sneakers" say more.
+NO_SHOES = re.compile(r"((none|no|not|shoes|feet|visible|shown|seen|unseen|hidden|unknown|cut off|in|the|photo|picture)\b\W*)*", re.I)
 
 
 class Canvas(NamedTuple):
@@ -60,7 +62,8 @@ def line(value, longest):
 
 
 def true(value):
-    return str(value).lower() == "true"
+    """An error for any other answer than true or false, as a guess could pick the wrong canvas."""
+    return {"true": True, "false": False}[str(value).lower()]
 
 
 def read_traits(data, people):
@@ -74,7 +77,7 @@ def read_traits(data, people):
               {"adult": one["age"] == "adult", "standing": true(one["standing"]), "on_shoulders": true(one["on_shoulders"])}
               for one in said["people"]]
     for one in people:
-        if re.match(r"(none|not|unseen|hidden)\b", one["shoes"], re.I):  # "bare feet" is an answer
+        if NO_SHOES.fullmatch(one["shoes"]):
             one["shoes"] = SHOES
     return {"arrangement": line(said["arrangement"], LONGEST_ARRANGEMENT), "people": people,
             "pink_or_purple_clothing": true(said["pink_or_purple_clothing"])}
