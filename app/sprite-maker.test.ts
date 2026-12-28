@@ -1,12 +1,96 @@
-import { expect, test, vi } from "vitest";
-import { ask } from "./sprite-maker";
+// @vitest-environment happy-dom
+import { act, type ComponentProps, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { SpriteReply } from "@/lib/sprite-api";
+import { ask, SpriteMaker } from "./sprite-maker";
+import { SpriteScreen } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", () => ({ shrink: async (file: Blob) => file }));
+vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
+/** Each time the page is read again, which lasts until `refreshed`. */
+const refreshes: (() => void)[] = [];
+const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
+const refreshed = async () => refreshes.splice(0).forEach((end) => end());
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });
+/** What the server says when it is asked how the drawing goes. */
+let outcome: (run: string) => SpriteReply;
+const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+  const sent = new Headers(init?.headers).get("x-run");
+  const reply: SpriteReply = sent ? { run: sent, state: "running" } : outcome(url.split("run=")[1]);
+  return { status: 200, json: async () => reply };
+});
+/** The `x-credit` of every start so far. */
+const starts = () => fetch.mock.calls.flatMap(([, init]) => (init?.method === "POST" ? [new Headers(init.headers).get("x-credit")] : []));
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", fetch);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  fetch.mockClear();
+});
+afterEach(async () => {
+  await act(refreshed); // React counts a transition that never ends in the next test too
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 test.each([[true, "1"], [false, null]])("a start may use a credit only when the press was for one: %s", async (mayPay, sent) => {
-  vi.stubGlobal("sessionStorage", { setItem: () => {}, removeItem: () => {} });
-  const fetch = vi.fn(async (_url: string, init: RequestInit) => Response.json({ run: new Headers(init.headers).get("x-run"), state: "running" }));
-  vi.stubGlobal("fetch", fetch);
-  expect(await ask(new File(["a photo"], "me.jpg"), mayPay)).toMatchObject({ step: "drawing", chosen: true });
-  expect(new Headers(fetch.mock.lastCall![1].headers).get("x-credit")).toBe(sent);
+  expect(await ask(photo, mayPay)).toMatchObject({ step: "drawing", chosen: true });
+  expect(starts()).toEqual([sent]);
+});
+
+type Home = Pick<ComponentProps<typeof SpriteMaker>, "usesCredit" | "left">;
+/** The home page in a browser, with a photo chosen. */
+async function open(home: Home) {
+  const root = createRoot(document.createElement("div"));
+  const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
+  const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
+  await show(home);
+  await act(async () => screen().onPhoto(photo));
+  return {
+    screen,
+    press: () => act(async () => screen().onMake()),
+    /** The page has been read again. */
+    refresh: async (now: Home) => {
+      await show(now);
+      await act(refreshed);
+    },
+    /** The page asks how the drawing went. */
+    hear: () => act(() => vi.advanceTimersByTimeAsync(2000)),
+  };
+}
+
+test.each([[true, "1"], [false, null]])("the page's press may use a credit only when that is the next coin: %s", async (usesCredit, sent) => {
+  const page = await open({ usesCredit, left: 2 });
+  await page.press();
+  expect(starts()).toEqual([sent]);
+});
+
+test.each([
+  ["the credit that is on its way back", 0, "1"],
+  ["the free sprite that came back meanwhile", 1, null],
+])("a press right after a failed paid drawing is for %s", async (_coin, left, sent) => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.refresh({ usesCredit: false, left });
+  await page.hear();
+  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error", creditBack: true } });
+  await page.press();
+  expect(starts()).toEqual(["1", sent]);
+});
+
+test("once the page is read again, what it says counts, not the credit that came back", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.refresh({ usesCredit: false, left: 0 });
+  await page.hear();
+  await page.refresh({ usesCredit: false, left: 0 }); // another tab has spent it
+  expect(page.screen()).toMatchObject({ refreshing: false, state: { step: "error", creditBack: true } });
+  await page.press();
+  expect(starts()).toEqual(["1", null]);
 });

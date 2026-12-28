@@ -23,7 +23,7 @@ The free sprite and the reservation are each taken in one SQL statement before t
 
 ## What bounds a paid sprite
 
-A member's drawing uses a credit when there is no free sprite for it: the address has used its own, or the daily cap is reached. The page knows this when it loads and sends it along. Without that the server uses no credit, so one is never spent unseen when the free sprite goes between loading the page and pressing the button. The machine's key says "Costs 1 coin" for a free sprite and a credit alike, the other buttons say "Make my sprite, 1 credit".
+A member's drawing uses a credit when there is no free sprite for it: the address has used its own, or the daily cap is reached. The page knows this when it loads and sends it along. After a failed paid drawing it counts the credit that came back until it has loaded again, unless it knows of a free sprite. Without that the server uses no credit, so one is never spent unseen when the free sprite goes between loading the page and pressing the button. The machine's key says "Costs 1 coin" for a free sprite and a credit alike, the other buttons say "Make my sprite, 1 credit".
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.

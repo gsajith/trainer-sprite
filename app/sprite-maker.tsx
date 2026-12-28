@@ -34,6 +34,10 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
   const credits = typeof account === "object" ? account.credits : undefined;
+  // A failed drawing gave its credit back, but the page, still being read again, says that nothing is left. Then that credit is the next coin.
+  // With anything left the page is right: that is a credit too, or the free sprite, which goes first.
+  const creditBack = refreshing && left === 0 && state.step === "error" && !!state.creditBack;
+  const nextIsCredit = usesCredit || creditBack;
 
   /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
   const settle = useCallback((next: State) => {
@@ -91,8 +95,8 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   async function make(file: File) {
     flushSync(() => setState({ step: "drawing", chosen: true }));
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
-    const next = await ask(file, usesCredit);
-    settle(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
+    const next = await ask(file, nextIsCredit);
+    settle(next.step === "drawing" ? { ...next, paid: nextIsCredit && next.chosen } : next);
     refresh(); // the start can have used a credit
   }
 
@@ -102,7 +106,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       account={account}
       state={state}
       photo={photo?.url}
-      usesCredit={usesCredit}
+      usesCredit={nextIsCredit}
       left={left}
       refreshing={refreshing}
       forSale={forSale}
