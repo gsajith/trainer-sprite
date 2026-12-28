@@ -27,7 +27,7 @@ beforeEach(async () => {
   );
   await db.query("insert into drawing_pictures values ('sheet', 'examples'), ('9.3', 'grey 9.3'), ('2.1', 'grey 2.1')");
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL", "AI_GATEWAY_TOKEN", "OPENAI_API_KEY"]) vi.stubEnv(name, "set");
+  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL", "AI_GATEWAY_TOKEN"]) vi.stubEnv(name, "set");
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
   vi.stubEnv("SPRITE_FAKE", "");
@@ -104,8 +104,6 @@ test("the site has a generator only with its own provider key, and never a fake 
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", ""); // where the Python functions are
   expect(siteGenerator()).toBeUndefined();
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
-  vi.stubEnv("OPENAI_API_KEY", ""); // without it no photo can be checked
-  expect(siteGenerator()).toBeUndefined();
   vi.stubEnv("SPRITE_FAKE", "1");
   expect(siteGenerator()).toBe(fakeGenerator);
   vi.stubEnv("AI_GATEWAY_TOKEN", "");

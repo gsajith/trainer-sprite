@@ -23,8 +23,7 @@ export function siteGenerator(): Generator | undefined {
   if (!canFingerprint()) return undefined;
   if (process.env.NODE_ENV !== "production" && process.env.SPRITE_FAKE) return fakeGenerator;
   // The address is where the Python functions are, and Vercel sets it. Vercel also gives every deployment a token of its own that the gateway takes too. Only the key that was set on purpose counts.
-  // And nothing is drawn from a photo that couldn't be checked.
-  return isSetUp() && process.env.OPENAI_API_KEY && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
+  return isSetUp() && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
 }
 
 /** Dollars for each question to Jev about a photo, from docs/cost-log.md: the match's two at the price from 2027-01-01, rounded up. */

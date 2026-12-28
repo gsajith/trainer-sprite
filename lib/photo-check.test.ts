@@ -16,13 +16,13 @@ let box: { top: number; bottom: number; left: number; right: number };
 let services: Record<string, () => Response | Promise<Response>>;
 
 beforeEach(() => {
-  vi.stubEnv("OPENAI_API_KEY", "the-safety-key");
+  vi.stubEnv("AI_GATEWAY_TOKEN", "the-safety-key");
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
   found = {};
   seen = {};
   box = { top: 0.05, bottom: 0.95, left: 0.3, right: 0.7 };
   services = {
-    "api.openai.com": () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, ...found } }] }),
+    "ai-gateway.vercel.sh": () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, ...found } }] }),
     "api.typesafe.ai": () => {
       const choices = Object.entries({ ...GOOD, ...seen }).map(([name, value]) => [name, { probabilities: { [value]: 1 } }]);
       return Response.json({ answers: { ...Object.fromEntries(choices), bodyBox: { box } }, usage: { input_tokens: 5000 } });
@@ -35,8 +35,10 @@ afterEach(() => vi.unstubAllEnvs());
 
 test("a good photo has nothing against it, after one call to each service, the safety one first", async () => {
   expect(await checkPhoto(photo)).toEqual({ flaws: [] });
-  expect(asked()).toEqual(["api.openai.com", "api.typesafe.ai"]);
+  expect(asked()).toEqual(["ai-gateway.vercel.sh", "api.typesafe.ai"]);
+  expect(send.mock.calls[0][0]).toBe("https://ai-gateway.vercel.sh/v1/moderations");
   const [safety, jev] = send.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
+  expect(safety.model).toBe("omni-moderation-latest"); // the gateway doesn't know it with "openai/" in front
   expect(safety.input).toEqual([{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${photo.toString("base64")}` } }]);
   expect(Object.keys(jev.questions)).toEqual(Object.keys(CHECK_QUESTIONS));
   for (const [name, value] of Object.entries(GOOD)) expect(jev.questions[name].criteria).toHaveProperty(value); // what the answers here are made of
@@ -45,7 +47,7 @@ test("a good photo has nothing against it, after one call to each service, the s
 test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", "violence/graphic"])("%s is refused, and Jev never gets the photo", async (category) => {
   found = { [category]: true };
   expect(await checkPhoto(photo)).toEqual({ refused: "unsafe" });
-  expect(asked()).toEqual(["api.openai.com"]);
+  expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
 });
 
 test("a fight without gore is let through", async () => {
@@ -102,13 +104,13 @@ test.each(["2", "more"])("with %s people it says where the one to draw is", asyn
 
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;
 test.each<[string, string, () => Response | Promise<Response>]>([
-  ["the safety service is down", "api.openai.com", () => new Response("the-safety-key", { status: 500 })],
-  ["the safety service has had enough", "api.openai.com", () => new Response("the-safety-key", { status: 429 })],
-  ["the safety service can't be reached", "api.openai.com", () => Promise.reject(new TypeError("the-safety-key"))],
-  ["the safety service takes too long", "api.openai.com", () => Promise.reject(new DOMException("the-safety-key", "TimeoutError"))],
-  ["the safety service answers without a result", "api.openai.com", () => Response.json({ results: [] })],
-  ["the safety service leaves out a category", "api.openai.com", () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, sexual: undefined } }] })],
-  ["the safety service's answer isn't JSON", "api.openai.com", () => new Response("the-safety-key")],
+  ["the safety service is down", "ai-gateway.vercel.sh", () => new Response("the-safety-key", { status: 500 })],
+  ["the safety service has had enough", "ai-gateway.vercel.sh", () => new Response("the-safety-key", { status: 429 })],
+  ["the safety service can't be reached", "ai-gateway.vercel.sh", () => Promise.reject(new TypeError("the-safety-key"))],
+  ["the safety service takes too long", "ai-gateway.vercel.sh", () => Promise.reject(new DOMException("the-safety-key", "TimeoutError"))],
+  ["the safety service answers without a result", "ai-gateway.vercel.sh", () => Response.json({ results: [] })],
+  ["the safety service leaves out a category", "ai-gateway.vercel.sh", () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, sexual: undefined } }] })],
+  ["the safety service's answer isn't JSON", "ai-gateway.vercel.sh", () => new Response("the-safety-key")],
   ["Jev is down", "api.typesafe.ai", () => new Response("the-secret-key", { status: 503 })],
   ["Jev leaves out an answer", "api.typesafe.ai", () => Response.json({ answers: { people: { probabilities: { "1": 1 } } } })],
 ])("when %s the photo doesn't pass, and the error gives nothing away", async (_, host, answer) => {
@@ -116,5 +118,5 @@ test.each<[string, string, () => Response | Promise<Response>]>([
   const error = await checkPhoto(photo).then(() => undefined, (thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(Error);
   expect(`${(error as Error).stack} ${String((error as Error).cause)}`).not.toMatch(KEYS);
-  if (host === "api.openai.com") expect(asked()).toEqual(["api.openai.com"]);
+  if (host === "ai-gateway.vercel.sh") expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
 });

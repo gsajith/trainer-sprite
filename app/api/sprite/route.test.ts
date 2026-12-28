@@ -459,7 +459,7 @@ test("the fake generator leaves the cap alone on a dev server, and only there", 
   expect(await start()).toEqual({ error: "too-many" });
   // The real generator counts wherever it runs.
   vi.stubEnv("DAILY_BUDGET_USD", "0.2");
-  for (const name of ["VERCEL_PROJECT_PRODUCTION_URL", "AI_GATEWAY_TOKEN", "OPENAI_API_KEY"]) vi.stubEnv(name, "set");
+  for (const name of ["VERCEL_PROJECT_PRODUCTION_URL", "AI_GATEWAY_TOKEN"]) vi.stubEnv(name, "set");
   for (const [server, fake] of [["development", ""], ["production", "1"]]) {
     vi.stubEnv("NODE_ENV", server);
     vi.stubEnv("SPRITE_FAKE", fake);
@@ -824,8 +824,7 @@ test("the whole site gets 500 checks a day, and a visitor over their own limit u
 /** The route with the real check, whose services answer as given. Nothing can be drawn. */
 async function withServices(answer: (host: string) => Response) {
   vi.stubEnv("SPRITE_FAKE", "");
-  vi.stubEnv("AI_GATEWAY_TOKEN", "set");
-  vi.stubEnv("OPENAI_API_KEY", "the-safety-key");
+  vi.stubEnv("AI_GATEWAY_TOKEN", "the-safety-key");
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
   network.mockImplementation(async (url) => answer(new URL(String(url)).host));
   const response = await post();
@@ -839,7 +838,7 @@ const moderated = (found: object = {}) => Response.json({ results: [{ categories
 test("an unsafe photo goes to the safety service only, and neither the log nor the database says what it was", async () => {
   const { response, called } = await withServices(() => moderated({ sexual: true }));
   expect([response.status, await response.json()]).toEqual([422, { error: "refused", checked: expect.any(String) }]);
-  expect(called).toEqual(["api.openai.com"]);
+  expect(called).toEqual(["ai-gateway.vercel.sh"]);
   expect([drawings.length, await runs()]).toEqual([0, 0]);
   expect(log.mock.calls).toEqual([["check: refused"]]);
   const kept = JSON.stringify((await db.query("select * from match_limits")).rows);
@@ -847,8 +846,8 @@ test("an unsafe photo goes to the safety service only, and neither the log nor t
 });
 
 test.each([
-  ["the safety service", (host: string) => (host === "api.openai.com" ? new Response("", { status: 500 }) : Response.json({})), "the safety check answered 500"],
-  ["Jev", (host: string) => (host === "api.openai.com" ? moderated() : new Response("", { status: 503 })), "Jev answered 503"],
+  ["the safety service", (host: string) => (host === "ai-gateway.vercel.sh" ? new Response("", { status: 500 }) : Response.json({})), "the safety check answered 500"],
+  ["Jev", (host: string) => (host === "ai-gateway.vercel.sh" ? moderated() : new Response("", { status: 503 })), "Jev answered 503"],
 ])("when %s is down nothing is drawn or taken, and the page says so", async (_, answer, logged) => {
   const { response } = await withServices(answer);
   expect([response.status, await response.json()]).toEqual([502, { error: "unchecked" }]);
@@ -857,7 +856,7 @@ test.each([
 });
 
 test("a picture that Jev can't read isn't a photo", async () => {
-  const { response } = await withServices((host) => (host === "api.openai.com" ? moderated() : new Response("", { status: 400 })));
+  const { response } = await withServices((host) => (host === "ai-gateway.vercel.sh" ? moderated() : new Response("", { status: 400 })));
   expect([response.status, await response.json()]).toEqual([415, { error: "not-a-photo" }]);
 });
 
@@ -866,14 +865,6 @@ test("at the limit no service is asked", async () => {
   for (let i = 0; i < 10; i++) await press();
   const { response, called } = await withServices(() => moderated());
   expect([response.status, called]).toEqual([429, []]);
-});
-
-test("without the safety service's key the site makes no sprites", async () => {
-  vi.stubEnv("SPRITE_FAKE", "");
-  vi.stubEnv("AI_GATEWAY_TOKEN", "set");
-  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
-  vi.stubEnv("OPENAI_API_KEY", "");
-  expect((await post()).status).toBe(503);
 });
 
 test("of several people the one the check chose is drawn, cut out of the photo", async () => {

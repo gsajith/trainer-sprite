@@ -39,7 +39,7 @@ On the dev server the fake generator leaves the daily cap alone. Every worktree 
 
 With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. The names are in `lib/photo-check.ts`. Production ignores both variables.
 
-To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `OPENAI_API_KEY` and `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
+To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
 ```sh
 vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-drawing-pictures.py "<sprite folder>"
@@ -201,8 +201,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `DATABASE_URL` | The home page, the Match tab, sign-in, credits, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
-| `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
-| `OPENAI_API_KEY` | `lib/moderation.ts`, which asks whether a photo is safe. The calls are free. Without it the site makes no sprites, except with `SPRITE_FAKE`. |
+| `AI_GATEWAY_TOKEN` | `lib/moderation.ts`, which asks whether a photo is safe, `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. The photo's safety check goes to OpenAI on the gateway's own account. A Vercel team with "No Fallback to Vercel Keys" on has to add an OpenAI key of its own to the gateway, or no photo passes the check and nothing is drawn. |
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`, and the seal on the answer of its check. At least 32 random characters. A new value makes the site forget which photos it has drawn and checked, and nothing else. |
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
