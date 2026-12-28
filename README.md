@@ -165,7 +165,7 @@ A refund, of a part too, or a lost dispute takes back what is unspent of that pa
 
 The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address and id, or the hash for a guest's browser, and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
 
-The packs are in `lib/pack.ts`: 10 credits, 30 and 100, with what the page says each costs. What Stripe charges is the price that the pack's own setting names. To change one, make a new price in Stripe, set the pack's `STRIPE_PRICE_ID` setting to it and change the file. Unless all three settings are there, no pack is for sale. A checkout that is already open keeps the number it started with.
+The packs are in `lib/pack.ts`: 10 credits, 30 and 100, with what the page says each costs. What Stripe charges is the price that the pack's own setting names. To change one, make a new price in Stripe, set the pack's `STRIPE_PRICE_ID` setting to it and change the file. Unless all three settings are there, no pack is for sale, and a build for the site stops and names the missing one. When Stripe's price differs from the file's, that pack opens no checkout and the server logs both amounts. A checkout that is already open keeps the number it started with.
 
 To buy a pack locally, let the [Stripe command line](https://docs.stripe.com/stripe-cli) pass the webhooks on. It needs the sandbox's key, and prints the signing secret to start the server with:
 
@@ -233,7 +233,7 @@ GitHub runs the first four on every pull request that isn't a draft, then starts
 
 ## Deploy
 
-Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
+Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `scripts/price-settings.ts`, which stops it when `STRIPE_SECRET_KEY` is set and a pack has no price setting, so the site keeps its last deployment. Then it runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
 
 ## Environment variables
 
