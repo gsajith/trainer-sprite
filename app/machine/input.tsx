@@ -87,7 +87,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
       stage={stage}
       buying={buying}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying} data-tall={look.phoneSign === "tall"}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples holds={busy || buying || !!stage} />
           {buying ? <OutOfCoins wide={!photo} back={backKey} onBack={() => onBuying?.(false)} /> : null}

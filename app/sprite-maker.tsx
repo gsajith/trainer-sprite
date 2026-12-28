@@ -128,7 +128,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
 
   /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
   async function pay(pack: number) {
-    if (checkout.opening || credits === undefined) return;
+    if (credits === undefined) return;
     setCheckout({ opening: pack });
     const small = photo && (await shrink(photo.file));
     if (typeof small === "string") {

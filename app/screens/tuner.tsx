@@ -89,7 +89,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   {
     name: "Out of coins",
     rows: [
-      { key: "phoneSign", name: "Layout, phone", options: { "same size": "same", "large chest": "tall" } },
       { key: "tileFlip", name: "One tile flips away in", min: 50, max: 1000, step: 10, unit: "ms" },
       { key: "tileGap", name: "The next one starts after", min: 0, max: 400, step: 10, unit: "ms" },
       { key: "backGap", name: "On the way back after", min: 0, max: 400, step: 10, unit: "ms" },
@@ -213,7 +212,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={`${night} ${values.phoneSign}`}
+                  key={String(night)}
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}

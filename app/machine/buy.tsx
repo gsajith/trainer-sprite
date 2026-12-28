@@ -27,7 +27,7 @@ export function OutOfCoins({ wide, back, onBack }: Props) {
         </span>
         Back
       </button>
-      <div className={styles.offer} data-wide={wide} data-tall={look.phoneSign === "tall"} style={times}>
+      <div className={styles.offer} data-wide={wide} style={times}>
         <div className={styles.chest}>
           <Chest />
         </div>
@@ -53,9 +53,8 @@ export function OutOfCoins({ wide, back, onBack }: Props) {
 
 /** A key for each pack, in place of the machine's own. */
 export function PackKeys({ opening, onPack }: { /** The pack whose checkout is opening. */ opening?: number; onPack: (credits: number) => void }) {
-  const { look } = useLook();
   return (
-    <div className={`${styles.keys} ${styles.packs}`} data-buy data-tall={look.phoneSign === "tall"}>
+    <div className={`${styles.keys} ${styles.packs}`} data-buy>
       {PACKS.map((pack) => (
         <button key={pack.credits} type="button" className={`${styles.key} ${styles.pack}`} aria-disabled={!!opening} onClick={() => opening || onPack(pack.credits)}>
           {opening === pack.credits ? "Opening checkout" : <Offer pack={pack} />}

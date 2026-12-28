@@ -181,8 +181,10 @@ test.each([[10, "price_1"], [30, "price_30"], [100, "price_100"]])("a pack of %i
 });
 
 test("a pack that isn't for sale opens no checkout, whatever the browser asks for", async () => {
+  consoleError.mockClear();
   for (const made of [1000, 0, "30", null]) expect(await buyPack("/", false, made as number)).toBeNull();
   expect(network).not.toHaveBeenCalled();
+  expect(consoleError).not.toHaveBeenCalled(); // turned away, and not stopped by something that broke
 });
 
 /** A guest presses the button. Gives what Stripe was asked for, and leaves the browser its cookie. */

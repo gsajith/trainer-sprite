@@ -65,7 +65,5 @@ export const LOOK = {
   chestPop: 380,
   wordsAt: 140,
   linkAt: 300,
-  /** The two layouts of that screen on a phone, to choose between. */
-  phoneSign: "same" as "same" | "tall",
 };
 export type Look = typeof LOOK;

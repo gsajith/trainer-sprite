@@ -1201,19 +1201,19 @@ button.frame:active .plus {
   }
 }
 
-/* A phone's two layouts of the out of coins screen, to choose between. This one has the chest in full size below the photo. */
+/* Out of coins on a phone without a photo: the chest in full size, and the words above and beside it. */
 @container (max-width: 47.99rem) {
-  .offer:not([data-tall="true"])[data-wide="true"] {
+  .offer[data-wide="true"] {
     display: block;
   }
 
-  .offer:not([data-tall="true"])[data-wide="true"] .chest {
+  .offer[data-wide="true"] .chest {
     position: absolute;
     bottom: 14px;
     left: 0;
   }
 
-  .offer:not([data-tall="true"])[data-wide="true"] .gold {
+  .offer[data-wide="true"] .gold {
     position: absolute;
     top: 6px;
     right: 6px;
@@ -1221,93 +1221,14 @@ button.frame:active .plus {
     text-align: right;
   }
 
-  .offer:not([data-tall="true"])[data-wide="true"] .how {
+  .offer[data-wide="true"] .how {
     position: absolute;
     right: 0;
     bottom: 0;
   }
 
-  .offer:not([data-tall="true"])[data-wide="true"] .gold span {
+  .offer[data-wide="true"] .gold span {
     display: block;
-  }
-
-  .row[data-tall="true"] {
-    --row: clamp(11rem, 55cqi, 15rem);
-    grid-template-rows: var(--row);
-    transition: height 0.32s var(--smooth);
-  }
-
-  .row[data-tall="true"][data-buying="true"] {
-    height: calc(var(--row) + 212px);
-  }
-
-  .offer[data-tall="true"] {
-    --cell: 2px;
-    display: block;
-    bottom: -212px;
-  }
-
-  .offer[data-tall="true"] .chest {
-    position: absolute;
-    bottom: 0;
-    left: calc(50% - 125px);
-  }
-
-  .offer[data-tall="true"]:not([data-wide="true"]) .chest {
-    left: calc(50% - 125px - 14cqi);
-  }
-
-  .offer[data-tall="true"] .gold {
-    position: absolute;
-    top: 24px;
-    right: 4px;
-    font-size: min(9.4cqi, 2.5rem);
-    text-align: right;
-  }
-
-  .offer[data-tall="true"] .gold span {
-    display: block;
-  }
-
-  .offer[data-tall="true"] .how {
-    position: absolute;
-    top: calc(24px + min(9.4cqi, 2.5rem) * 3.5);
-    right: 4px;
-  }
-
-  .packs[data-tall="true"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 1.25rem;
-  }
-
-  .packs[data-tall="true"] .pack {
-    display: grid;
-    gap: 6px;
-    min-height: 84px;
-    padding: 0;
-    font-size: 0.9375rem;
-  }
-
-  .packs[data-tall="true"] .price {
-    gap: 5px;
-    margin: 0;
-    font-size: 1.625rem;
-  }
-
-  .packs[data-tall="true"] .price b {
-    padding-inline: 7px;
-  }
-
-  .packs[data-tall="true"] .price s {
-    font-size: 1.25rem;
-  }
-
-  .packs[data-tall="true"] em {
-    position: absolute;
-    top: -18px;
-    right: -5px;
-    font-size: 0.6875rem;
   }
 }
 
