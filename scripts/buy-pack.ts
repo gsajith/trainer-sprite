@@ -33,13 +33,23 @@ export function isTestCheckout(url: string): boolean {
   return hostname === "checkout.stripe.com" && pathname.includes("/cs_test_");
 }
 
-/** The first line of an error, without what may not be printed: the values of our own secret settings, and whatever looks like an address, a key or a token. */
+/** The values of our secret settings, and the parts of an address with a password in it. The longest first, so that a short one can't break up a longer one. */
+function secrets(settings: Record<string, string | undefined>): string[] {
+  const values = Object.entries(settings).flatMap(([name, value]) => (value && /(KEY|SECRET|TOKEN|_CODE|_URL)$/.test(name) ? [value] : []));
+  const parts = values.flatMap((value) => {
+    const address = URL.parse(value);
+    return address?.password ? [address.hostname, address.username, address.password, decodeURIComponent(address.password)] : [];
+  });
+  return [...values, ...parts].filter((value) => value.length > 3).sort((a, b) => b.length - a.length);
+}
+
+/** The first line of an error, without what may not be printed: our secret settings, and whatever looks like an address, a key or a token. */
 export function printable(error: unknown, settings: Record<string, string | undefined> = {}): string {
   let line = (error instanceof Error ? error.message : String(error)).split("\n")[0];
-  for (const [name, value] of Object.entries(settings)) if (/(KEY|SECRET|TOKEN|_CODE|_URL)$/.test(name) && value && value.length > 3) line = line.replaceAll(value, "<setting>");
+  for (const secret of secrets(settings)) line = line.replaceAll(secret, "<setting>");
   return line
     .replace(/\b[a-z]+:\/\/\S+/gi, "<address>")
-    .replace(/\S+@\S+\.\w+/g, "<email>")
+    .replace(/\S+(@|%40)[\w.-]+/g, "<email>")
     .replace(/\b(sk|rk|whsec)_\w+/g, "<key>")
     .replace(/[\w-]{32,}/g, "<token>");
 }
@@ -78,6 +88,7 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
       ...(guest && { SPRITE_FAKE: "1", DAILY_BUDGET_USD: "0" }),
       RESEND_API_KEY: "",
       BETTER_AUTH_SECRET: madeUp(), // sign-in emails are counted by a hash with it, and nothing is emailed here, so each run gets its own 20 a day
+      STRIPE_SECRET_KEY: settings.STRIPE_SECRET_KEY, // the test key that was checked, and not one from another env file
       STRIPE_WEBHOOK_SECRET: settings.STRIPE_WEBHOOK_SECRET,
     },
     stdio: ["ignore", "pipe", "pipe"],

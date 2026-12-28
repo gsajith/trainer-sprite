@@ -39,3 +39,10 @@ test("the server's errors name what broke, and nothing private", () => {
     "coins=<token>; code <setting> refused for <email>, <key>",
   ]);
 });
+
+test("a secret setting is taken out whole, and so are the parts of the database's address", () => {
+  const settings = { MATCH_ACCESS_CODE: "test", STRIPE_SECRET_KEY: "sk_test_abc", DATABASE_URL: "postgresql://owner:p%21ss@ep-one.neon.tech/db" };
+  expect(printable("sk_test_abc, test", settings)).toBe("<setting>, <setting>");
+  expect(printable("getaddrinfo ENOTFOUND ep-one.neon.tech", settings)).toBe("getaddrinfo ENOTFOUND <setting>");
+  expect(printable("user owner with p!ss or p%21ss for ada%40example.com", settings)).toBe("user <setting> with <setting> or <setting> for <email>");
+});

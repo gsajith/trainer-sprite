@@ -316,7 +316,7 @@ test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET", "TYP
   expect(await header()).toContain("0 coins");
   expect(await header()).not.toContain("for $3");
   expect(await buyPack("/", false)).toBeNull();
-  expect(await report()).toBe(503);
+  expect(await report()).toBe(name === "TYPESAFE_API_KEY" ? 200 : 503); // a pack already sold still arrives, and its refund too
   expect(await back()).toBe("303 /match?a=1");
   expect(network).not.toHaveBeenCalled();
 });

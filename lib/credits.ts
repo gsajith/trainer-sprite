@@ -6,9 +6,11 @@ import { PACK } from "./pack";
 // One Stripe account can sell for several sites, and a webhook hears of every checkout in it.
 const SITE = "trainer-sprite";
 
-/** False while the server lacks a setting. The signing secret counts too: without it, a buyer who never comes back gets no credits. The last one keys the hash that counts a buyer's checkouts (lib/access.ts). */
-export const canBuy = () =>
-  !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_PRICE_ID && !!process.env.STRIPE_WEBHOOK_SECRET && !!process.env.TYPESAFE_API_KEY;
+/** False while the server lacks one of Stripe's settings. The signing secret counts too: without it, a buyer who never comes back gets no credits. */
+export const hearsStripe = () => !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_PRICE_ID && !!process.env.STRIPE_WEBHOOK_SECRET;
+
+/** Selling also needs the key for the hash that counts a buyer's checkouts (lib/access.ts). What Stripe reports of packs already sold doesn't. */
+export const canBuy = () => hearsStripe() && !!process.env.TYPESAFE_API_KEY;
 
 const stripe = () =>
   new Stripe(process.env.STRIPE_SECRET_KEY!, { httpClient: Stripe.createFetchHttpClient(), timeout: 10_000, maxNetworkRetries: 1 });
