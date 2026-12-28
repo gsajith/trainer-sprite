@@ -213,6 +213,8 @@ npm run at-once
 
 A text that people see and that isn't approved yet goes into the code with the marker `TEXT_PENDING`, in the text or in a comment beside it. `npm test` fails while one is left in `app/` or `lib/`.
 
+`npm test` fails when a word of the photo check's questions changes (`lib/check-questions.ts`), because made-up answers can't show how Jev reads the new words. `lib/photo-run.json` holds the hash of the words that the last photo run judged, with group sprites off and on, and the commit and date of that run. The run sends real photos with the new words and is started from outside this repo. After it, the coordinator updates the file, and nobody else does: the failed test shows the new hashes.
+
 A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
 On GitHub the run also fails when one test file takes over 60 seconds, even with every test green (`vitest.config.ts`).
