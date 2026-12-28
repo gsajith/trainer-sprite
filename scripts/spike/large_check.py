@@ -28,7 +28,8 @@ BACKGROUNDS = (*KEYS, (250, 250, 250), (128, 128, 128), (90, 140, 220))
 BRIGHT = ((30, 230, 50), (230, 30, 220))  # clothes near the backgrounds asked for
 MOST_OFF = 0.05  # how much of the sprite may be clear that wasn't in the scene, or the other way round
 # Scenes that lose somebody today. A scene that no longer does fails the sweep until it is taken out here.
-KNOWN = {number: "a child in blocks a third as large as those of the others, too coarse on the shared grid to show eyes" for number in (112, 544)}
+# Each is a child in blocks a third as large as those of the others, so its eyes don't show on the shared grid.
+KNOWN = 112, 544
 # Processor seconds and megabytes for one picture. Seconds on the clock would grow with whatever else the computer does.
 # These pictures take up to 9 and 1220 on a Ryzen 7 9800X3D. The function stops at 60 seconds and has 2048 MB.
 LIMITS = 30, 1500
@@ -101,9 +102,11 @@ def sweep(first, scenes):
     numbers, right = range(first, first + scenes), True
     with ProcessPoolExecutor(min(4, os.cpu_count())) as pool:
         for number, wrong in zip(numbers, pool.map(fault, numbers)):
-            if number in KNOWN:
-                right &= bool(wrong)
-                print(f"known, {wrong}" if wrong else f"scene {number} is right now: take it out of KNOWN")
+            if number in KNOWN and not wrong:
+                right = False
+                print(f"scene {number} is right now: take it out of KNOWN")
+            elif number in KNOWN and ": 1 gone" in wrong:
+                print(f"known, {wrong}")
             elif wrong:
                 right = False
                 print(f"WRONG, {wrong}")

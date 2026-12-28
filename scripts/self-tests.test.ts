@@ -190,6 +190,12 @@ test("the budget is half of what the hosted job may take, for four at a time", (
   expect(read("self-tests.sh")).toContain(`SELF_TESTS_BUDGET:-${(minutes * 60 * 4) / 2}}`);
 });
 
+test("runs a list of breaks that .github/local-checks doesn't", () => {
+  const { status, stdout } = run({ "large.py": tested, "large.breaks": "" });
+  expect(stdout).not.toContain("left to .github/local-checks");
+  expect(status).toBe(1);
+});
+
 test("leaves a list of breaks to .github/local-checks when that names it", () => {
   // It lists no breaks, so running it would fail.
   const { status, stdout } = run({ "clean_large.py": tested, "clean_large.breaks": "" });

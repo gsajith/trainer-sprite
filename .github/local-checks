@@ -12,6 +12,6 @@ outline: npm run outline -s
 sprite-fit: npm run sprite-fit -s
 # The finish step for five or more people. Each is skipped when the branch changes no script or library of it.
 # scripts/self-tests.sh leaves a .breaks file named here to its line.
-large-breaks: bash scripts/if-changed.sh scripts/spike scripts/breaks.py requirements.txt -- uv run --managed-python --no-project --python 3.12 scripts/breaks.py scripts/spike/clean_large.breaks
-large-sweep: bash scripts/if-changed.sh scripts/spike scripts/breaks.py requirements.txt -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --sweep
-large-limits: bash scripts/if-changed.sh scripts/spike scripts/breaks.py requirements.txt -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --limits
+large-breaks: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --no-project --python 3.12 scripts/breaks.py scripts/spike/clean_large.breaks
+large-sweep: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --sweep
+large-limits: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --limits

@@ -9,7 +9,7 @@
 # Every Python file, modules too, must parse on the oldest Python its header allows and assign no
 # constant twice (source_checks.py). A file with no header goes by the oldest one in the folder.
 # Last, each .breaks file: what it lists is broken in a copy, and the self-test of the script it is named after has to fail
-# (breaks.py). A list that .github/local-checks names is left to that check.
+# (breaks.py). A list that a line of .github/local-checks runs is left to that line.
 # Prints the seconds of each script, and fails when all of it takes over BUDGET.
 set -uo pipefail
 
@@ -69,11 +69,12 @@ while read -r script; do
   cat "$log"
   [ -e "$log.ok" ] || failed+=("$script")
 done <<<"$scripts"
-local_checks=$(grep -v '^ *#' "$(dirname "$0")/../.github/local-checks")
+# Without comments, which local-check.sh takes out too, so only a line that runs the list counts.
+local_checks=$(sed 's/ *#.*//' "$(dirname "$0")/../.github/local-checks")
 TIMEFORMAT=%R
 while read -r list; do
   echo "== $list"
-  if grep -qF "$list" <<<"$local_checks"; then
+  if grep -qE "scripts/breaks\.py (scripts/)?${list//./\\.}\$" <<<"$local_checks"; then
     echo "left to .github/local-checks"
     continue
   fi
