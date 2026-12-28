@@ -120,7 +120,7 @@ A start reserves $0.1055 until its drawing has ended, so the cap also bounds how
 
 ## Our own caps
 
-The limits per browser, per address and per recipient are in `docs/spend-paths.md`. They stop one visitor, not the site. All of them are raised in the code: `lib/sprite-api.ts` for free sprites, `lib/auth/email.ts` for sign-in mail, `app/api/match/route.ts` for matches, `app/match/actions.ts` for the access code and, with #153, `lib/checked.ts` for photo checks.
+The limits per browser, per address and per recipient are in `docs/spend-paths.md`. They stop one visitor, not the site. All of them are raised in the code: `lib/sprite-api.ts` for free sprites, `lib/runs.ts` for what failed drawings give back and may cost, `lib/auth/email.ts` for sign-in mail, `app/api/match/route.ts` for matches, `app/match/actions.ts` for the access code and, with #153, `lib/checked.ts` for photo checks.
 
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
