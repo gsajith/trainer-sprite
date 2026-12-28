@@ -143,7 +143,7 @@ A member buys a pack of credits from the header and sees the balance there. A gu
 
 A guest's credits belong to a random value in a cookie of their browser (`lib/guest.ts`). The database and Stripe get only its hash. The pack also keeps the address they paid with, and `claimPacks` moves it to the member who signs in with that address, at each sign-in. From then on it is the member's alone. The address goes when the pack is moved, refunded or used up.
 
-A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
+A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. On a guest's pack that isn't claimed yet, also put the address they paid with back in `email`, in lower case, or no sign-in can claim it. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
 
 The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address and id, or the hash for a guest's browser, and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
 
