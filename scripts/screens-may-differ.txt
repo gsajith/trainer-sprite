@@ -3,13 +3,13 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-empty-none # the coin slot shows x0 in place of the pack's key (#191)
-chosen-none # the coin slot shows x0 in place of the pack's key (#191)
-member-none # the coin slot shows x0 in place of the pack's key (#191)
-free-used # the coin slot shows x0 in place of the pack's key (#191)
-no-credits # the coin slot shows x0 in place of the pack's key (#191)
-cap # the coin slot shows x0 in place of the pack's key (#191)
-cap-member # the coin slot shows x0 in place of the pack's key (#191)
-sign-in-buying # gone, guests pay from the pack keys (#191)
-sign-in-buying-sent # gone, guests pay from the pack keys (#191)
-sign-in-buying-problem # gone, guests pay from the pack keys (#191)
+done/large-square # on a phone the New photo key has a line above the photo and the sprite (#174)
+done/large-tall # on a phone the New photo key has a line above the photo and the sprite (#174)
+done-copies/large-square # on a phone the New photo key has a line above the photo and the sprite (#174)
+done-copies/large-tall # on a phone the New photo key has a line above the photo and the sprite (#174)
+done-before/large-square # on a phone the New photo key has a line above the photo and the sprite (#174)
+done-before/large-tall # on a phone the New photo key has a line above the photo and the sprite (#174)
+guest-done/large-square # on a phone the New photo key has a line above the photo and the sprite (#174)
+guest-done/large-tall # on a phone the New photo key has a line above the photo and the sprite (#174)
+member-done/large-square # on a phone the New photo key has a line above the photo and the sprite (#174)
+member-done/large-tall # on a phone the New photo key has a line above the photo and the sprite (#174)

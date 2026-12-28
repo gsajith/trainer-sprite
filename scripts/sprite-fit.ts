@@ -3,7 +3,7 @@
 //
 // The screens comparison compares with main, so it can't tell that main is wrong. This one measures every state of
 // /screens that shows a sprite, at eight widths and three scales. Each sprite has to be inside its box, with square
-// pixels that are whole pixels of the screen or smoothed, and the page may not scroll sideways.
+// pixels that are whole pixels of the screen or smoothed. The New photo key may not lie on it, and the page may not scroll sideways.
 //
 // It uses the server that .dev-url names, or starts one when none answers.
 import { chromium, type Page } from "playwright-core";
@@ -27,17 +27,19 @@ const KNOWN = [
 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** In CSS pixels. `art` is the width and height of one of the sprite's pixels. */
-export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** In the sprite's own pixels. */ size: string };
+export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels. */ size: string };
 
 /** What is wrong with a sprite on a screen of this scale. */
-export function faults({ sprite, room, art, smooth, scrolls }: Fit, scale: number): string[] {
+export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: number): string[] {
   const near = 0.02; // the browser keeps lengths in steps of 1/64 pixel
   const dots = art.width * scale;
   const out = Math.max(room.left - sprite.left, sprite.right - room.right, room.top - sprite.top, sprite.bottom - room.bottom);
+  const over = key ? Math.min(key.right - sprite.left, sprite.right - key.left, key.bottom - sprite.top, sprite.bottom - key.top) : 0;
   return [
     out > near && `it is ${out.toFixed(1)} px outside its box`,
     Math.abs(art.width - art.height) > near && `its pixels aren't square, ${art.width.toFixed(2)} x ${art.height.toFixed(2)}`,
     !smooth && Math.abs(dots - Math.round(dots)) > near && `one of its pixels is ${dots.toFixed(2)} of the screen's, without smoothing`,
+    over > near && `the New photo key lies ${over.toFixed(1)} px over it`,
     scrolls && "the page scrolls sideways",
   ].filter((fault) => fault !== false);
 }
@@ -77,7 +79,8 @@ async function measure(page: Page): Promise<Fit> {
         const list = box(listed.closest("ul")!);
         room = { left: Math.max(list.left, sprite.right - 160), right: Math.min(list.right, sprite.left + 160), top: sprite.bottom - 160, bottom: list.bottom };
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
-      return { sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
+      const button = [...document.querySelectorAll("[data-screen] button")].find((one) => one.textContent?.includes("New photo"));
+      return { key: button && box(button), sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
     });
     const next = JSON.stringify(fit);
     if (next === last) return fit;
