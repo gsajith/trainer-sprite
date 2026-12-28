@@ -24,6 +24,7 @@ const PAINT = `
   * { color: #0f0 !important; background: #0f0 !important; border-color: #0f0 !important; box-shadow: none !important; }
   *::before, *::after { visibility: hidden !important; }
   [data-example] [class*="photo"] { visibility: hidden !important; }
+  [data-example]:not([data-measured]) { visibility: hidden !important; } /* a sprite can reach over the example beside it */
   [data-example] img { background: none !important; }
   [data-example] img[data-shadow] { filter: none !important; }
   [data-example] img[data-shadow] + img { filter: brightness(0) !important; }
@@ -66,6 +67,8 @@ async function measure(url: string, width: number, scale: number) {
 
     const results = [];
     for (const example of await page.locator("[data-example]").all()) {
+      await page.evaluate(() => document.querySelector("[data-measured]")?.removeAttribute("data-measured"));
+      await example.evaluate((example) => example.setAttribute("data-measured", ""));
       if (!(await example.isVisible())) continue;
       const edge = example.locator("img[data-shadow]");
       const art = await edge.evaluate((edge) => {
