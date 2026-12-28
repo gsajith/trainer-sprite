@@ -1,14 +1,18 @@
 // `npm run dev`: starts Next.js on a free port, so every worktree can run its own server, and
 // writes the address to .dev-url once it answers. The file goes when the server stops. PORT picks the port:
 // Google sign-in works on 3000 only. It doesn't start when the database lacks a column that db/*.sql has.
+// Without an access code or a key for the hashes it makes them up, so the home page opens on a fresh worktree.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
+import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
 
 // The same order as Next.js: the environment first, then .env.local. Without a database the site still starts.
-const database = process.env.DATABASE_URL ?? (existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")).DATABASE_URL : undefined);
+const settings = { ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env };
+const database = settings.DATABASE_URL;
 if (database) {
   const missing = await lacking(database).catch((error) => console.warn(`Columns not checked: ${error.message}`));
   if (missing?.length) {
@@ -28,6 +32,17 @@ async function lacking(address) {
   });
 }
 
+/** What lib/access.ts needs and this server lacks, for this run only. Only this script makes them up, and never for production. */
+function madeUp() {
+  const missing = ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"].filter((name) => !settings[name]);
+  if (!missing.length || settings.NODE_ENV === "production") return {};
+  const values = Object.fromEntries(missing.map((name) => [name, randomBytes(24).toString("hex")]));
+  // Jev refuses a made-up key, so the drawing and the check are made up too, unless something else was asked for.
+  if (values.TYPESAFE_API_KEY && settings.SPRITE_FAKE === undefined) values.SPRITE_FAKE = "1";
+  console.log(`Made up for this server: ${Object.keys(values).join(", ")}.`);
+  return values;
+}
+
 const port = await new Promise((resolve) => {
   const probe = createServer().listen(Number(process.env.PORT ?? 0), "localhost", () => {
     const { port } = probe.address();
@@ -39,12 +54,13 @@ const url = `http://localhost:${port}`;
 let wroteUrl = false;
 // Only this machine can reach it: it starts unattended and will read keys from .env.local.
 const args = ["dev", "-H", "localhost", "-p", String(port)];
+const made = madeUp();
 // Sign-in links lead to this server and not to another worktree's.
-const env = { ...process.env, BETTER_AUTH_URL: url };
+const env = { ...process.env, ...made, BETTER_AUTH_URL: url };
 const next = spawn("node_modules/.bin/next", args, { stdio: "inherit", env });
 next.on("exit", (code) => {
   // Next.js refuses a second server in one folder. The .dev-url there belongs to the first.
-  if (wroteUrl) rmSync(".dev-url", { force: true });
+  if (wroteUrl) for (const file of [".dev-url", ".dev-cookie"]) rmSync(file, { force: true });
   process.exit(code ?? 0);
 });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => next.kill(signal));
@@ -53,5 +69,11 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => n
 setInterval(() => existsSync("package.json") || next.kill(), 1000);
 
 while (!(await fetch(url).catch(() => null))) await sleep(200);
+// For npm run access-cookie. Only when both are made up: with a real one the cookie would tell something about it.
+rmSync(".dev-cookie", { force: true }); // a server that was killed leaves its own
+if (made.MATCH_ACCESS_CODE && made.TYPESAFE_API_KEY) {
+  Object.assign(process.env, made); // where accessToken reads them
+  writeFileSync(".dev-cookie", `${ACCESS_COOKIE}=${accessToken()}\n`, { mode: 0o600 });
+}
 writeFileSync(".dev-url", `${url}\n`);
 wroteUrl = true;
