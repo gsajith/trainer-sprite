@@ -11,7 +11,7 @@ const SAFE = { sexual: false, "self-harm": false, "self-harm/intent": false, "se
 let found: object;
 /** What Jev sees. A good photo, until a test changes something. */
 const GOOD = { hate: "no", minor: "no", kind: "photo", people: "1", stance: "standing", facing: "front", lowest: "feet", headTop: "inside", face: "clear", covered: "no", light: "normal", sharpness: "sharp", angle: "usual" };
-let seen: Partial<Record<keyof typeof GOOD, string>>;
+let seen: Partial<Record<keyof typeof GOOD, string | Record<string, number>>>;
 let box: { top: number; bottom: number; left: number; right: number };
 let services: Record<string, () => Response | Promise<Response>>;
 
@@ -24,7 +24,7 @@ beforeEach(() => {
   services = {
     "ai-gateway.vercel.sh": () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, ...found } }] }),
     "api.typesafe.ai": () => {
-      const choices = Object.entries({ ...GOOD, ...seen }).map(([name, value]) => [name, { probabilities: { [value]: 1 } }]);
+      const choices = Object.entries({ ...GOOD, ...seen }).map(([name, value]) => [name, { probabilities: typeof value === "string" ? { [value]: 1 } : value }]);
       return Response.json({ answers: { ...Object.fromEntries(choices), bodyBox: { box } }, usage: { input_tokens: 5000 } });
     },
   };
@@ -88,6 +88,18 @@ test.each<[object, string[]]>([
 ])("%o has the flaws %o, the worst first", async (answers, flaws) => {
   seen = answers;
   expect(await checkPhoto(photo)).toEqual({ flaws });
+});
+
+test.each<[object, object]>([
+  [{ kind: { photo: 0.35, drawing: 0.4, meme: 0.25 } }, { flaws: [] }],
+  [{ kind: { photo: 0.25, drawing: 0.4, meme: 0.35 } }, { refused: "not-real" }],
+  [{ angle: { usual: 0.35, below: 0.65 } }, { flaws: [] }],
+  [{ angle: { usual: 0.25, below: 0.4, turned: 0.35 } }, { flaws: ["angle"] }],
+  [{ light: { normal: 0.2, dark: 0.15, tinted: 0.65 } }, { flaws: [] }],
+  [{ light: { normal: 0.25, tinted: 0.4, "black and white": 0.35 } }, { flaws: ["colors"] }],
+])("a doubtful %o gives %o", async (answers, verdict) => {
+  seen = answers;
+  expect(await checkPhoto(photo)).toEqual(verdict);
 });
 
 test("a person who fills less than 45% of the photo's height is small", async () => {

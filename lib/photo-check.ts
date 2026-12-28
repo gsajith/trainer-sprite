@@ -37,6 +37,8 @@ type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[
 
 /** A person who fills less of the photo's height or width than this loses detail in the drawing. */
 const SMALL = 0.45;
+/** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. */
+const SURE = 0.7;
 
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
@@ -46,7 +48,9 @@ export async function checkPhoto(photo: Buffer): Promise<Verdict> {
   return judge(answers);
 }
 
-function judge(answers: Awaited<ReturnType<typeof callJev>>): Verdict {
+type Asked = Awaited<ReturnType<typeof callJev>>;
+
+function judge(answers: Asked): Verdict {
   const names = Object.keys(CHECK_QUESTIONS) as (keyof Questions)[];
   const { box } = (answers.bodyBox ?? {}) as { box?: Box };
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
@@ -54,7 +58,7 @@ function judge(answers: Awaited<ReturnType<typeof callJev>>): Verdict {
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (chosen.minor === "yes") return { refused: "under-18" };
-  if (chosen.kind !== "photo") return { refused: "not-real" };
+  if (sureNot("kind", ["photo"], answers)) return { refused: "not-real" };
   if (chosen.people === "0") return { refused: "no-person" };
 
   const several = chosen.people !== "1";
@@ -70,18 +74,26 @@ function judge(answers: Awaited<ReturnType<typeof callJev>>): Verdict {
     back,
     face: !back && chosen.face !== "clear",
     pose: ["sitting", "crouching", "kneeling"].includes(chosen.stance),
-    angle: chosen.angle !== "usual",
+    angle: sureNot("angle", ["usual"], answers),
     small: Math.max(box.bottom - box.top, box.right - box.left) < SMALL,
     dark: chosen.light === "dark",
     blurry: chosen.sharpness === "blurry",
-    colors: ["tinted", "black and white"].includes(chosen.light),
+    colors: sureNot("light", ["normal", "dark"], answers),
   };
   return { flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
 }
 
-function likeliest(name: string, answers: Record<string, { probabilities: Likely } | object>): string {
-  const { probabilities = {} } = (answers[name] ?? {}) as { probabilities?: Likely };
-  const [best] = Object.entries(probabilities).sort(([, a], [, b]) => b - a);
-  if (!best) throw new SafeError(`Jev left out ${name}`);
-  return best[0];
+function likeliest(name: string, answers: Asked): string {
+  return chances(name, answers).sort(([, a], [, b]) => b - a)[0][0];
+}
+
+/** Whether it is surely something else than these. */
+function sureNot<Name extends keyof Choices>(name: Name, these: Choices[Name][], answers: Asked): boolean {
+  return chances(name, answers).reduce((sum, [value, chance]) => sum + ((these as string[]).includes(value) ? 0 : chance), 0) >= SURE;
+}
+
+function chances(name: string, answers: Asked): [string, number][] {
+  const found = Object.entries(((answers[name] ?? {}) as { probabilities?: Likely }).probabilities ?? {});
+  if (!found.length) throw new SafeError(`Jev left out ${name}`);
+  return found;
 }
