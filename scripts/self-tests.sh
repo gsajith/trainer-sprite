@@ -9,8 +9,13 @@
 # Every Python file, modules too, must parse on the oldest Python its header allows and assign no
 # constant twice (source_checks.py). A file with no header goes by the oldest one in the folder.
 # Last, each .breaks file: what it lists is broken in a copy, and the self-test of the script it is named after has to fail
-# (breaks.py).
+# (breaks.py). A list that a line of .github/local-checks runs is left to that line.
+# Prints the seconds of each script, and fails when all of it takes over BUDGET.
 set -uo pipefail
+
+# Seconds of one of the four places at a time: half the minutes that .github/workflows/checks.yml gives the job, four times.
+# The rest is for a slow runner.
+BUDGET=${SELF_TESTS_BUDGET:-960}
 
 scripts=$(grep -rlE --include='*.py' "__name__ *== *[\"']__main__" "$1" | sort)
 [ -n "$scripts" ] || { echo "no scripts in $1"; exit 1; }
@@ -58,15 +63,30 @@ export logs
 export -f log_of
 trap 'rm -rf "$logs"' EXIT
 # shellcheck disable=SC2016 # the inner bash expands these
-xargs -P 4 -I {} bash -c 'echo "start $1" >&2; log=$(log_of "$1"); check "$1" >"$log" 2>&1 && touch "$log.ok"; echo "done $1" >&2' _ {} <<<"$scripts"
+xargs -P 4 -I {} bash -c 'echo "start $1" >&2; log=$(log_of "$1"); TIMEFORMAT=%R; { time check "$1" >"$log" 2>&1 && touch "$log.ok"; } 2>"$log.seconds"; echo "done $1" >&2' _ {} <<<"$scripts"
 while read -r script; do
   log=$(log_of "$script")
   cat "$log"
   [ -e "$log.ok" ] || failed+=("$script")
 done <<<"$scripts"
+# Without comments, which local-check.sh takes out too, so only a line that runs the list counts.
+local_checks=$(sed 's/ *#.*//' "$(dirname "$0")/../.github/local-checks")
+TIMEFORMAT=%R
 while read -r list; do
   echo "== $list"
-  uv run --managed-python --no-project --python 3.12 "$(dirname "$0")/breaks.py" "$list" </dev/null 2>&1 || failed+=("$list")
+  if grep -qE "scripts/breaks\.py (scripts/)?${list//./\\.}\$" <<<"$local_checks"; then
+    echo "left to .github/local-checks"
+    continue
+  fi
+  { time uv run --managed-python --no-project --python 3.12 "$(dirname "$0")/breaks.py" "$list" </dev/null 2>&1 || failed+=("$list"); } 2>"$(log_of "$list").seconds"
 done < <(find "$1" -name '*.breaks' | sort)
+
+# breaks.py runs four self-tests at a time, so its seconds count four times.
+echo "== seconds"
+while read -r file; do
+  if [ -e "$(log_of "$file").seconds" ]; then echo "$(tail -1 "$(log_of "$file").seconds") $file"; fi
+done < <(echo "$scripts"; find "$1" -name '*.breaks') |
+  awk -v budget="$BUDGET" '{ n = $1 * ($2 ~ /\.breaks$/ ? 4 : 1); sum += n; printf "%7.1f %s\n", n, $2 | "sort -rn" }
+    END { close("sort -rn"); printf "%7.1f of %d in all\n", sum, budget; exit sum > budget }' || failed+=("over the budget of $BUDGET seconds: make a self-test shorter or move work to .github/local-checks. A slow or busy machine can cause it too")
 
 [ ${#failed[@]} -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
