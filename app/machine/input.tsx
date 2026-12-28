@@ -2,6 +2,7 @@
 
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { PACK } from "@/lib/pack";
+import { sized } from "@/lib/sprite-size";
 import { type Account, BuyPack, SignInLink } from "../account";
 import { Art } from "../lineup/art";
 import { Edge } from "../lineup/edge";
@@ -12,8 +13,12 @@ import { isMaking, isOpen, type Stage } from "./move";
 import { reshape } from "./reshape";
 import { Slot } from "./slot";
 
-/** The examples on the screen, by their folders in `public/examples`, where SOURCES.md says whose photos they are. */
-export const EXAMPLES = ["jersey", "coat", "bob"];
+/** The examples on the screen, by their folders in `public/examples`, where SOURCES.md says whose photos they are. The size is the sprite's, for the styles, because the page doesn't read the file. */
+export const EXAMPLES = [
+  { name: "jersey", width: 80, height: 80 },
+  { name: "coat", width: 80, height: 80 },
+  { name: "bob", width: 80, height: 80 },
+];
 
 type Props = {
   account?: Account;
@@ -136,15 +141,15 @@ function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?
 /** Three photos, each with the sprite made from it, for the eye only. On its back each is a blank tile. */
 function Examples() {
   const { look, colors } = useLook();
-  return EXAMPLES.map((name, i) => (
+  return EXAMPLES.map(({ name, ...size }, i) => (
     <div key={name} className={styles.frame} data-part data-example aria-hidden="true">
       <div className={styles.card} style={{ "--i": i } as CSSProperties}>
         <div className={styles.front}>
           {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
           <img src={`/examples/${name}/photo.jpg`} alt="" className={styles.photo} />
-          <span className={styles.sticker}>
+          <span className={styles.sticker} style={sized(size)}>
             <Edge sprite={`/examples/${name}/sprite.png`} look={look} color={colors.lit} />
-            {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a sprite is too small to optimize */}
             <img src={`/examples/${name}/sprite.png`} alt="" />
           </span>
         </div>
