@@ -13,8 +13,9 @@ No model calls: a saved trait list stands in for the answer to the first request
       keeps the requests in DIR/main and DIR/branch. They hold the photos, so it lies outside any repo
   uv run same_requests.py --self-test
 
-Exits 1 when a request differs, and when it can't tell: a side fails to run, a list gets no picture request, or the lists for
-one person, or those for groups, don't cover both backgrounds, magenta and green.
+Exits 1 when a request differs, and when it can't tell: a side fails to run, a list gets no picture request, a --lists folder
+holds no list, or the lists for one person, or those for groups, don't cover both backgrounds, magenta and green. To compare
+only one of the two, say so with --only "one person" or --only groups. The last line names what was compared.
 """
 import sys
 
@@ -28,12 +29,17 @@ from folders import new_folder, outside_repo, refuses_repo
 
 HERE = Path(__file__).resolve().parent
 KEYS = {(255, 0, 255): "magenta", (0, 255, 0): "green"}
+KINDS = ("one person", "groups")
 
 
 def found(photos, lists):
     """The photo and the trait list of each case, by a name of its own."""
-    cases = {}
-    for file in sorted({file for folder in lists for file in folder.rglob("traits-*.json")}):
+    cases, files = {}, set()
+    for folder in lists:
+        if not (inside := set(folder.rglob("traits-*.json"))):
+            raise SystemExit(f"no traits-*.json in {folder}")
+        files |= inside
+    for file in sorted(files):
         number = file.stem.removeprefix("traits-")
         photo = sorted(photos.glob(f"{number}[!0-9]*"))
         if len(photo) != 1:
@@ -90,17 +96,17 @@ def background(request):
     return KEYS[picture.getpixel((0, 0))]
 
 
-def compare(old, new, folder, cases, out):
-    """How many requests are the same for two script folders. Ends the run when one differs, or when the cases don't tell."""
+def compare(old, new, folder, cases, out, kinds=KINDS):
+    """What was the same for two script folders. Ends the run when a request differs, or when the cases don't cover these kinds."""
     main, branch = made(old, folder, cases, out / "main"), made(new, folder, cases, out / "branch")
-    counts = {}
+    counts = {kind: dict.fromkeys(KEYS.values(), 0) for kind in kinds}
     for name, (_, listed) in cases.items():
         kind = "groups" if "people" in json.loads(Path(listed).read_text()) else "one person"
         counts.setdefault(kind, dict.fromkeys(KEYS.values(), 0))[background(main[name])] += 1
     for kind, on in counts.items():
         for key, count in on.items():
             if not count:
-                raise SystemExit(f"no trait list for {kind} gets a {key} background, so that half would go untested")
+                raise SystemExit(f"no trait list for {kind} gets a {key} background, so that would go untested")
     if apart := [f"{name}: {cases[name][1]}" for name in cases if main[name] != branch[name]]:
         raise SystemExit("\n".join([*apart, f"the requests differ for {len(apart)} of {len(cases)} trait lists"]))
     return ", ".join(f"{kind}: {on['magenta']} trait lists on magenta and {on['green']} on green" for kind, on in counts.items())
@@ -184,6 +190,13 @@ def self_test():
             said = stopped(HERE, HERE, {name: case for name, case in cases.items() if name != left_out})
             assert f"no trait list for {kind} gets a {key} background" in said, said
 
+        # A kind that isn't in the set at all, unless the run is for the other one only.
+        single = {name: case for name, case in cases.items() if name in ("001-01", "002-01")}
+        assert "no trait list for groups" in stopped(HERE, HERE, single)
+        said = compare(HERE, HERE, folder, single, tmp / "single", ("one person",))
+        assert said == "one person: 1 trait lists on magenta and 1 on green", said
+        assert "no traits-*.json in" in ended(lambda: found(photos, [lists, tmp / "mistyped"]))
+
         # An old run's requests are never compared again.
         assert "another --out" in ended(lambda: compare(HERE, HERE, folder, cases, tmp / "same"))
         (photos / "01-second.png").touch()
@@ -199,6 +212,7 @@ if __name__ == "__main__":
     p.add_argument("--folder", type=Path)
     p.add_argument("--photos", type=Path)
     p.add_argument("--lists", type=Path, action="append")
+    p.add_argument("--only", choices=KINDS)
     p.add_argument("--ref", default="origin/main")
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
@@ -209,10 +223,8 @@ if __name__ == "__main__":
     if not (args.folder and args.photos and args.lists):
         p.error("--folder, --photos and --lists are required")
     cases = found(args.photos, args.lists)
-    if not cases:
-        p.error("no traits-*.json under --lists")
     from same_as_main import main_scripts
 
     with tempfile.TemporaryDirectory() as tmp:
-        said = compare(main_scripts(args.ref, Path(tmp, "ref")), HERE, args.folder, cases, args.out or Path(tmp, "out"))
-    print(f"the requests are the same as {args.ref}. {said}")
+        said = compare(main_scripts(args.ref, Path(tmp, "ref")), HERE, args.folder, cases, args.out or Path(tmp, "out"), (args.only,) if args.only else KINDS)
+    print(f"the same as {args.ref}, for {said}")

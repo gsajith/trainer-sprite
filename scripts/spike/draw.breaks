@@ -66,3 +66,19 @@ old = '        if people == 1:'
 new = """        if people == 1:
             print(data)"""
 says = 'something of the photo was printed'
+
+[[break]]
+name = "a trait list that ends the drawing is printed"
+file = "scripts/spike/draw.py"
+old = "    except Exception:  # whatever the reply was, it holds no trait list of this many people"
+new = """    except Exception:  # whatever the reply was, it holds no trait list of this many people
+        print(data)"""
+says = 'something of the photo was printed'
+
+[[break]]
+name = "a trait list that ends the drawing is written to a file"
+file = "scripts/spike/draw.py"
+old = "    except Exception:  # whatever the reply was, it holds no trait list of this many people"
+new = """    except Exception:  # whatever the reply was, it holds no trait list of this many people
+        open("reply.txt", "w").write(str(data))"""
+says = 'a file was written'
