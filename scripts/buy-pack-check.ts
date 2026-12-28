@@ -16,8 +16,8 @@ import { ownMessages, publicLines } from "./public-lines.ts";
 const PATHS = [
   /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|sign-in|sprite)\//,
   /^app\/(match\/)?actions\.ts$/,
-  /^app\/(account|page|sprite-maker|sprite-screen|unlock|who|match\/page)\.tsx?$/,
-  /^lib\/(auth\/.*|access|account|checked|credits|guest|match-store|pack|runs)\.ts$/,
+  /^app\/(machine\/(buy|input|slot)|account|page|sprite-maker|sprite-screen|unlock|who|match\/page)\.tsx?$/,
+  /^lib\/(auth\/.*|access|account|checked|credits|guest|kept-photo|match-store|pack|runs)\.ts$/,
   /^db\//,
   /^(proxy|next\.config)\.ts$/,
   /^package(-lock)?\.json$/,

@@ -1,9 +1,9 @@
-/* The chest's box. The canvas is larger, so that coins can fly past its edges: whatever holds the chest cuts them off, with overflow: clip. */
+/* The chest's box, 125 by 102 cells. Where it stands, `--cell` says how large one is: whole pixels of the screen, so that all are the same. The canvas is larger, so that coins can fly past its edges: whatever holds the chest cuts them off, with overflow: clip. */
 .chest {
   position: relative;
   display: block;
-  width: 250px;
-  height: 204px;
+  width: calc(125 * var(--cell));
+  height: calc(102 * var(--cell));
   padding: 0;
   background: none;
   border: 0;
@@ -18,7 +18,6 @@
   cursor: default;
 }
 
-/* Two pixels of the page for each cell, on every screen. */
 .chest canvas {
   position: absolute;
   image-rendering: pixelated;

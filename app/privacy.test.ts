@@ -10,6 +10,7 @@ vi.mock("next/navigation", async (original) => ({ ...(await original<object>()),
 
 // The sentences of /privacy that cover something. A new column or service gets one here, and a rewrite of the page keeps them true.
 const PHOTO = "The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time.";
+const WAITS = "If you buy coins with a photo chosen, the photo waits in your browser until you’re back from paying."; // lib/kept-photo.ts
 const SPRITE = "We keep it for 30 days and then delete it.";
 const SAME_PHOTO = "With it we keep a code that recognizes the same photo file but can’t show the photo.";
 const DRAWING = "It says things like when it was made and what it cost us, and it stays after the sprite is deleted.";
@@ -102,7 +103,7 @@ test("every column of a drawing has an entry for the home page's text", () => {
 });
 
 test("every sentence that covers data is still on the page", () => {
-  const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES)];
+  const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES), WAITS];
   for (const sentence of new Set(sentences)) if (sentence !== null) expect(text).toContain(sentence);
   for (const sentence of new Set(Object.values(HOME))) if (sentence !== null) expect(homeText).toContain(sentence);
 });

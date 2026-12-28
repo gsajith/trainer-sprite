@@ -209,7 +209,7 @@ test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left
     expect(screen(state, { left, onMake }).includes("Costs 1 coin")).toBe(names);
     vi.mocked(Input).mock.lastCall![0].main!.press!();
   }
-  expect(onMake).toHaveBeenCalledTimes(2);
+  expect(onMake).toHaveBeenCalledTimes(left === 0 ? 0 : 2); // with none left the press opens the pack keys
 });
 
 test.each([true, false])("on the other screens a button that draws names the credit: %s", (usesCredit) => {
@@ -225,14 +225,23 @@ test.each([true, false])("on the other screens a button that draws names the cre
   expect(onMake).toHaveBeenCalledTimes(2);
 });
 
-test("without sprites left everybody can buy, a guest by way of the sign-in page", () => {
-  const text = (html: string) => html.replace(/<span class="[^"]*">coins <\/span>/, "coins ");
-  const none = (account: Account, more = {}) => text(screen({ step: "error", error: "free-used" }, { account, left: 0, ...more }));
-  expect(none({ email: "ada", credits: 0, canBuy: false })).toMatch(/You&#x27;ve already used your free sprite\..*<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
-  const GUESTS = 'href="/sign-in?buy=1&amp;next=%2F"';
-  expect(none("guest")).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*><span>10 coins for \$3<\/span><\/a>/);
-  expect(none("guest")).toContain(GUESTS);
-  expect(none("guest", { forSale: false })).not.toContain(GUESTS);
+test("without sprites left the coin slot leads to more, for a guest too, and only where they are for sale", () => {
+  const none = (account: Account, more = {}) => screen({ step: "error", error: "free-used" }, { account, left: 0, onBuying: () => {}, ...more });
+  const SLOT = /<button type="button" class="[^"]*slot[^"]*">.*0 coins<\/span>.*Need coins\?/;
+  for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) {
+    expect(none(account)).toMatch(SLOT);
+    expect(none(account)).toContain("You&#x27;ve already used your free sprite.");
+    expect(none(account, { forSale: false })).not.toMatch(SLOT);
+    expect(none(account, { left: 1 })).not.toMatch(SLOT);
+  }
+});
+
+test("only a guest hears that the coins stay in this browser, before paying", () => {
+  const keys = (account: Account) => screen({ step: "ready" }, { account, left: 0, buying: true });
+  expect(keys("guest")).toMatch(/Coins stay in this browser\. <a href="\/sign-in\?next=%2F">Sign in<\/a> to use them everywhere\./);
+  expect(keys({ email: "ada", credits: 0, canBuy: true })).not.toContain("this browser");
+  expect(keys("guest")).toMatch(/<details inert="">.*<\/details><p/); // it stays under that line, or the page gets shorter and the machine moves
+  for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) expect(keys(account)).toMatch(/10 coins.*\$3.*30 coins.*\$7.*instead of \$9.*Save \$2.*100 coins.*\$20.*instead of \$30.*Save \$10/);
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {

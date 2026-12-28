@@ -230,3 +230,50 @@ test("after New photo, a group's photo moves back on the picture that stays", as
 test("the examples on the machine have the size of their files", () => {
   for (const { name, width, height } of EXAMPLES) expect({ width, height }).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });
+
+test("with nothing left the make key opens the pack keys and sends nothing, and Back returns to it", async () => {
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {} }) });
+  const onBuying = vi.fn();
+  const page = await open(READY, { left: 0, onBuying });
+  await act(async () => page.key("Make my sprite")!.click());
+  expect(onBuying).toHaveBeenLastCalledWith(true);
+  expect(page.onMake).not.toHaveBeenCalled();
+
+  const shop = await open(READY, { left: 0, onBuying, buying: true });
+  expect(shop.key("Make my sprite")).toBeUndefined();
+  expect(shop.key("Change")).toBeUndefined();
+  await act(async () => shop.key("‹Back")!.click());
+  expect(onBuying).toHaveBeenLastCalledWith(false);
+});
+
+test("while a checkout opens, no other pack can be pressed", async () => {
+  const onPack = vi.fn();
+  const page = await open(READY, { left: 0, buying: true, onPack });
+  await act(async () => page.key("30 coins")!.click());
+  expect(onPack).toHaveBeenCalledWith(30);
+  const opening = await open(READY, { left: 0, buying: true, onPack, checkout: { opening: 30 } });
+  await act(async () => [opening.key("Opening checkout"), opening.key("100 coins")].forEach((key) => key!.click()));
+  expect(onPack).toHaveBeenCalledTimes(1);
+});
+
+test("back from paying, the sprite starts by itself, once, and not when another photo was chosen meanwhile", async () => {
+  const bought: State = { step: "ready", added: 30, starts: true };
+  const page = await open(bought, { left: 30, usesCredit: true });
+  expect(page.onMake).not.toHaveBeenCalled(); // the visitor sees the photo and the new count first
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  await page.show({ step: "checking" });
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(page.onMake).toHaveBeenCalledTimes(1);
+
+  const changed = await open(bought, { left: 30, usesCredit: true });
+  await changed.show(READY);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(changed.onMake).not.toHaveBeenCalled();
+});
+
+test("while a payment isn't confirmed, nothing can be made and the page says why", async () => {
+  const page = await open({ step: "unconfirmed" }, { left: 0 });
+  expect(page.strip()).toBe("Your coins aren't here yet.They show up once your payment is confirmed.");
+  await act(async () => page.key("One moment...")!.click());
+  expect(page.onMake).not.toHaveBeenCalled();
+});

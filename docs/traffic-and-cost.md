@@ -226,7 +226,7 @@ Every setting the site reads, and the service it belongs to. Only the ones in bo
 | `AI_GATEWAY_TOKEN` | Gateway: the picture, the trait list and the safety check |
 | `TYPESAFE_API_KEY` | Jev. Also signs the access cookie, the hashes and the calls to the Python functions |
 | `DATABASE_URL` | Database |
-| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_WEBHOOK_SECRET` | Stripe |
+| `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_30`, `STRIPE_PRICE_ID_100`, `STRIPE_WEBHOOK_SECRET` | Stripe. Nothing is sold until all three prices are set |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sign-in mail |
 | `RESEND_RECEIVING_API_KEY`, `RESEND_WEBHOOK_SECRET`, `SUPPORT_EMAIL`, `SUPPORT_FORWARD_TO` | Support mail |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in |
