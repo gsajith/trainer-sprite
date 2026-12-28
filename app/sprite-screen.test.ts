@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
+import { spriteSize } from "@/lib/sprite-size";
+import { AccountView } from "./account/account-view";
+import { EXAMPLES } from "./machine/input";
+import { SpriteView } from "./sprite/[run]/sprite-view";
 import { SpriteScreen, type State } from "./sprite-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
@@ -21,7 +27,7 @@ afterEach(() => {
 
 const READY: State = { step: "ready" };
 const EARLIER_FAILED: State = { step: "ready", earlierFailed: true };
-const EARLIER_DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
+const EARLIER_DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
 
 test.each([["the machine's key", READY], ["the button after an earlier one that failed", EARLIER_FAILED], ["the button beside an earlier sprite", EARLIER_DONE]])("after a failed drawing from %s what came back is counted on the key, with another photo too", async (_from, from) => {
   const body = document.createElement("div");
@@ -110,4 +116,38 @@ test.each<[State, string, string]>([
 test("a failure from before the check had fewer cases is still told", async () => {
   const page = await open({ step: "error", error: "no-person" as "refused" });
   expect(page.strip()).toContain("We couldn't use that photo");
+});
+
+const address = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
+
+test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the %s sprite", async (shape) => {
+  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
+  const sprite = address((await fakeSprite(shape)).sprite);
+  const { width, height } = CANVASES[shape];
+  const body = document.createElement("div");
+  const root = createRoot(body);
+  const style = (selector: string) => {
+    const { style } = body.querySelector<HTMLElement>(selector)!;
+    return [style.getPropertyValue("--columns"), style.getPropertyValue("--rows")];
+  };
+  const small = () => body.querySelector('a[download="sprite.png"]')!.textContent;
+
+  await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, scaled: "data:,", until: "January 26, 2027", mine: true })));
+  expect(small()).toBe(`${width} x ${height}`);
+  expect(style("main")).toEqual([String(width), String(height)]);
+
+  const screen = (chosen: boolean) => createElement(SpriteScreen, { key: String(chosen), pairs: [], state: { ...EARLIER_DONE, sprite, chosen }, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
+  await act(async () => root.render(screen(false)));
+  expect(small()).toBe(`${width} x ${height}`);
+
+  await act(async () => root.render(screen(true)));
+  // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
+  expect(body.querySelector('a[download="spritebooth.png"] small')!.textContent).toBe(`${(width + 6) * 10} × ${(height + 6) * 10}`);
+
+  await act(async () => root.render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true, sprites: [{ run: "1", sprite, made: "December 27" }] })));
+  expect(style("li img")).toEqual([String(width), String(height)]);
+});
+
+test("the examples on the machine have the size of their files", () => {
+  for (const { name, ...size } of EXAMPLES) expect(size).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });

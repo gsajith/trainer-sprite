@@ -245,8 +245,8 @@ button.frame,
   position: absolute;
   right: -8px;
   bottom: -10px;
-  width: calc(80 * var(--art));
-  height: calc(80 * var(--art));
+  width: calc(var(--columns) * var(--art));
+  height: calc(var(--rows) * var(--art));
 }
 
 .sticker > img {

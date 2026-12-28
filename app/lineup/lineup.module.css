@@ -58,7 +58,7 @@
   --others-size: var(--others-s);
   --away: var(--away-s);
   --title: round(min(var(--title-s), 11.5cqi), var(--step));
-  --row: calc(max(var(--photo), var(--mini) * 80px) + var(--drop));
+  --row: calc(max(var(--photo), var(--mini) * var(--rows) * 1px) + var(--drop));
   --px: calc(var(--mini) * 1px);
   /* A frame's width for its height, so that a small phone keeps the full height. */
   --shape: 0.65;
@@ -168,7 +168,7 @@
 /* Two pairs fill the width, so the photos shrink until they fit. */
 .words,
 .row {
-  --peek: calc(var(--mini) * 40px * (1 - var(--overlap)));
+  --peek: calc(var(--mini) * var(--columns) / 2 * 1px * (1 - var(--overlap)));
   --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
 }
 
@@ -202,12 +202,12 @@
   justify-content: flex-end;
 }
 
-/* A sprite's figure takes about 40 of its 80 columns, so its box hangs over by 20 on each side. */
+/* A sprite's figure takes about half of its columns, so its box hangs over by a quarter on each side. */
 .pair {
   --size: var(--mini);
   /* A whole number all through a move. It goes up as the photo arrives, so the sprite never covers a face on the way. */
   --whole: round(down, var(--size) + 0.1, 1);
-  --figure: calc(var(--whole) * 40px);
+  --figure: calc(var(--whole) * var(--columns) / 2 * 1px);
   --grown: 1;
   display: flex;
   flex: none;
@@ -310,21 +310,21 @@
   position: relative;
   flex: none;
   width: var(--figure);
-  height: calc(var(--whole) * 80px);
+  height: calc(var(--whole) * var(--rows) * 1px);
   margin-left: calc(var(--figure) * -1 * var(--overlap));
 }
 
 .sprite > * {
   /* A scaled sprite's pixels end on the screen's own, or on halves of a pixel where the screen has only whole ones. */
   --art: round(var(--whole) * var(--scale, 1) * 1px, 1px / max(var(--dots), 2));
-  --sprite: calc(var(--art) * 80);
+  --wide: calc(var(--art) * var(--columns));
   position: absolute;
   bottom: 0;
   left: 50%;
   display: block;
-  width: var(--sprite);
-  height: var(--sprite);
-  margin-left: calc(var(--sprite) / -2);
+  width: var(--wide);
+  height: calc(var(--art) * var(--rows));
+  margin-left: calc(var(--wide) / -2);
   color: var(--shade);
   image-rendering: pixelated;
 }
@@ -435,7 +435,7 @@
 
 .second::after {
   background: var(--coin);
-  box-shadow: inset 0 calc(-2 * var(--px)) 0 var(--sand);
+  box-shadow: inset 0 calc(-2 * var(--px)) 0 var(--coin-dark);
 }
 
 :is(.primary, .second):not(:disabled):active {

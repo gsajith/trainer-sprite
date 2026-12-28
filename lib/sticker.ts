@@ -1,18 +1,20 @@
-/** The pixels within `width` of a solid one, in a square with `width` more room on every side. From 2 up its corners come out stepped. */
-export function grow(solid: (x: number, y: number) => boolean, size: number, width: number): boolean[] {
-  const wide = size + 2 * width;
+import type { Size } from "./sprite-size";
+
+/** The pixels within `width` of a solid one, in a picture with `width` more room on every side. From 2 up its corners come out stepped. */
+export function grow(solid: (x: number, y: number) => boolean, size: Size, width: number): boolean[] {
+  const wide = size.width + 2 * width;
   const reach = Array.from({ length: 2 * width + 1 }, (_, i) => i - width);
   const near = reach.flatMap((dx) => reach.map((dy) => [dx, dy])).filter(([dx, dy]) => dx * dx + dy * dy <= (width + 0.5) ** 2);
-  return Array.from({ length: wide * wide }, (_, i) =>
+  return Array.from({ length: wide * (size.height + 2 * width) }, (_, i) =>
     near.some(([dx, dy]) => {
       const [x, y] = [(i % wide) - width + dx, Math.floor(i / wide) - width + dy];
-      return x >= 0 && y >= 0 && x < size && y < size && solid(x, y);
+      return x >= 0 && y >= 0 && x < size.width && y < size.height && solid(x, y);
     }),
   );
 }
 
-/** A square picture, four values for each pixel, as on a canvas. */
-export type Pixels = { side: number; data: Uint8ClampedArray<ArrayBuffer> };
+/** A picture, four values for each pixel, as on a canvas. */
+export type Pixels = Size & { data: Uint8ClampedArray<ArrayBuffer> };
 
 /** How much larger than its own grid a saved sticker is. */
 export const SAVED = 10;
@@ -24,43 +26,43 @@ const SHADOW = { by: 2, color: [11, 15, 36, 115] };
  */
 export function sticker(sprite: Pixels, stroke: number, shadow: boolean): Pixels {
   const room = stroke + (shadow ? SHADOW.by : 0); // on every side, so that nothing is cut off
-  const side = sprite.side + 2 * room;
-  const data = new Uint8ClampedArray(side * side * 4);
-  const solid = (x: number, y: number) => sprite.data[(y * sprite.side + x) * 4 + 3] > 127;
-  const shape = grow(solid, sprite.side, stroke);
-  const wide = sprite.side + 2 * stroke;
+  const [width, height] = [sprite.width + 2 * room, sprite.height + 2 * room];
+  const data = new Uint8ClampedArray(width * height * 4);
+  const solid = (x: number, y: number) => sprite.data[(y * sprite.width + x) * 4 + 3] > 127;
+  const shape = grow(solid, sprite, stroke);
+  const wide = sprite.width + 2 * stroke;
   const paint = (right: number, color: (x: number, y: number) => ArrayLike<number>) =>
     shape.forEach((on, i) => {
       const [x, y] = [i % wide, Math.floor(i / wide)];
-      if (on) data.set(color(x - stroke, y - stroke), ((y + room - stroke + right) * side + x + room - stroke + right) * 4);
+      if (on) data.set(color(x - stroke, y - stroke), ((y + room - stroke + right) * width + x + room - stroke + right) * 4);
     });
   if (shadow) paint(SHADOW.by, () => SHADOW.color);
   paint(0, (x, y) => {
-    if (Math.min(x, y) < 0 || Math.max(x, y) >= sprite.side || !solid(x, y)) return [255, 255, 255, 255];
-    const at = (y * sprite.side + x) * 4;
+    if (Math.min(x, y) < 0 || x >= sprite.width || y >= sprite.height || !solid(x, y)) return [255, 255, 255, 255];
+    const at = (y * sprite.width + x) * 4;
     return [...sprite.data.subarray(at, at + 3), 255];
   });
-  return { side, data };
+  return { width, height, data };
 }
 
 /** The same picture with every pixel this many wide and high. */
-export function enlarge({ side, data }: Pixels, times: number): Pixels {
-  const wide = side * times;
+export function enlarge({ width, height, data }: Pixels, times: number): Pixels {
+  const [wide, high] = [width * times, height * times];
   const from = new Uint32Array(data.buffer);
-  const to = Uint32Array.from({ length: wide * wide }, (_, i) => from[Math.floor(i / wide / times) * side + Math.floor((i % wide) / times)]);
-  return { side: wide, data: new Uint8ClampedArray(to.buffer) };
+  const to = Uint32Array.from({ length: wide * high }, (_, i) => from[Math.floor(i / wide / times) * width + Math.floor((i % wide) / times)]);
+  return { width: wide, height: high, data: new Uint8ClampedArray(to.buffer) };
 }
 
 /** The same picture as a drawing of rectangles, one for each run of equal pixels in a row. It has no size of its own. */
-export function vector({ side, data }: Pixels): string {
+export function vector({ width, height, data }: Pixels): string {
   const pixels = new Uint32Array(data.buffer);
   const rects: string[] = [];
   for (let start = 0; start < pixels.length; ) {
     let end = start + 1;
-    while (end % side && pixels[end] === pixels[start]) end++;
+    while (end % width && pixels[end] === pixels[start]) end++;
     const [r, g, b, a] = data.subarray(start * 4, start * 4 + 4);
-    if (a) rects.push(`<rect x="${start % side}" y="${Math.floor(start / side)}" width="${end - start}" height="1" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
+    if (a) rects.push(`<rect x="${start % width}" y="${Math.floor(start / width)}" width="${end - start}" height="1" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
     start = end;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}" shape-rendering="crispEdges">${rects.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join("")}</svg>`;
 }
