@@ -89,7 +89,7 @@ async function signIn(page: Page, url: string, log: () => string) {
 }
 
 async function balance(page: Page): Promise<number> {
-  const text = await page.getByText(/^You have \d+ credits?\.$/).textContent();
+  const text = await page.getByText(/^You have \d+ coins?\.$/).textContent();
   return Number(/\d+/.exec(text ?? "")![0]);
 }
 
@@ -145,8 +145,8 @@ async function main() {
     const before = await balance(page);
     console.log(`balance before: ${before}`);
 
-    await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ credits?$/ })).click();
-    const buy = page.getByRole("button", { name: /credits for/ });
+    await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ coins?$/ })).click();
+    const buy = page.getByRole("button", { name: /coins for/ });
     if (!(await buy.waitFor({ timeout: 5000 }).then(() => true, () => false)))
       throw new Error(`the server sells no packs: it lacks a STRIPE_ setting. ${RESTART}`);
     await buy.click();
