@@ -109,7 +109,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
 ];
 /** The real screen with every value on a control. The address holds the state and what was changed. */
-export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<Exclude<Shape, "person">, Pair>; fonts: Record<string, string> }) {
+export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<string, Pair>; fonts: Record<string, string> }) {
   const [id, setId] = useState("empty");
   const [values, setValues] = useState<Values>(START);
   const [past, setPast] = useState<Values[]>([]);
@@ -124,7 +124,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   const view = useRef<HTMLDivElement>(null);
   const system = useNight();
   const night = values.theme === "auto" ? system : values.theme === "dark";
-  const { photo, sprite } = { person: you, ...groups }[values.sprite] ?? you; // an address can name one that isn't there
+  const { photo, sprite } = groups[values.sprite] ?? you; // also for an address that names one that isn't there
   // A group's list is mixed, because everybody has sprites of one person too.
   const list = sprite === you.sprite ? Array(4).fill(sprite) : [sprite, you.sprite, ...Object.values(groups).map((one) => one.sprite).filter((one) => one !== sprite)];
   const [scaled, setScaled] = useState(sprite);
@@ -281,7 +281,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
               </div>
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
-              <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
+              <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
                 <details key={section.name} open={section.name === "Photo and sprite"}>
                   <summary>{section.name}</summary>

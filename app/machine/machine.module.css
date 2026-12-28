@@ -872,8 +872,19 @@ button.frame:active .plus {
   --inner: calc(min(100cqi, 30rem) - 90px); /* the stage without its padding, borders and gaps */
   --fit: var(--inner);
   /* 8 is the edge of 3 on both sides and the shadow. The rest of the canvas is clear. */
-  --art: max(var(--dot), min(round(1.6px, var(--dot)), round(down, var(--fit) / (var(--columns) + 8), var(--dot))));
+  --most: calc(var(--fit) / (var(--columns) + 8));
+  /* Whole pixels of the screen, and less than one where not even one fits. */
+  --art: min(round(1.6px, var(--dot)), max(round(down, var(--most), var(--dot)), min(var(--most), var(--dot))));
   --over: 132px; /* the photo's height above the sprite */
+}
+
+/* Less than a pixel of the screen for each of the sprite's: without smoothing whole columns would go missing. No large sprite's pixel is over 1px in a window this narrow. */
+@media (max-resolution: 1.99dppx) {
+  @container (width < 26rem) {
+    .result[data-large="true"] .well canvas {
+      image-rendering: auto;
+    }
+  }
 }
 
 .result[data-place="beside"] {
@@ -1473,7 +1484,7 @@ button.frame:active .plus {
 
   .result[data-place] {
     --inner: 544px;
-    --art: max(var(--dot), min(3px, round(down, var(--fit) / (var(--columns) + 8), var(--dot))));
+    --art: min(3px, max(round(down, var(--most), var(--dot)), min(var(--most), var(--dot))));
     --over: 200px;
   }
 

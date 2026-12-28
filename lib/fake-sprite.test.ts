@@ -22,7 +22,7 @@ test.each(Object.keys(CANVASES) as Shape[])("the %s sprite has its canvas's size
   expect(wrong).toBe(-1);
 });
 
-test.each(["square", "wide", "tall"] as const)("the %s group reaches every border", async (shape) => {
+test.each(["square", "wide", "tall", "large-wide", "large-square"] as const)("the %s group reaches every border", async (shape) => {
   const { width, height } = CANVASES[shape];
   const { info } = await sharp((await fakeSprite(shape)).sprite).trim().toBuffer({ resolveWithObject: true });
   expect([info.width, info.height]).toEqual([width, height]);
@@ -30,7 +30,7 @@ test.each(["square", "wide", "tall"] as const)("the %s group reaches every borde
 
 test("only what is larger than one person's sprite is a group's", () => {
   const groups = (Object.keys(CANVASES) as Shape[]).filter((shape) => isGroup(CANVASES[shape]));
-  expect(groups).toEqual(["square", "wide", "tall"]);
+  expect(groups).toEqual(["square", "wide", "tall", "large-wide", "large-square"]);
   expect(isGroup({ width: 60, height: 96 })).toBe(true); // without its empty columns
 });
 

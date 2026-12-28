@@ -23,7 +23,7 @@ test("without PAIRS_FOLDER a dev server shows the public examples, and the home 
   expect(pairFile(["you", "photo.jpg"])).toBeNull();
 });
 
-test.each(["wide", "square", "tall"] as const)("the %s group has its own sprite and the photo of the same people", async (shape) => {
+test.each(["wide", "square", "tall", "large-wide", "large-square"] as const)("the %s group has its own sprite and the photo of the same people", async (shape) => {
   vi.stubEnv("PAIRS_FOLDER", "");
   const { photo, sprite }: Pair = (await ScreensPage()).props.groups[shape];
   expect(photo).toBe(`data:image/jpeg;base64,${(await fakePhoto(shape)).toString("base64")}`);
