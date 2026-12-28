@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { pairFile, rowPairs } from "@/lib/pairs";
+import { fakePhoto, fakeSprite } from "@/lib/fake-sprite";
+import { type Pair, pairFile, rowPairs } from "@/lib/pairs";
 import { spriteSize } from "@/lib/sprite-size";
 import ScreensPage from "./page";
 
@@ -20,6 +21,13 @@ test("without PAIRS_FOLDER a dev server shows the public examples, and the home 
   }
   expect(await rowPairs(new Headers({ host: "localhost:3000" }))).toEqual([]);
   expect(pairFile(["you", "photo.jpg"])).toBeNull();
+});
+
+test.each(["wide", "square", "tall"] as const)("the %s group has its own sprite and the photo of the same people", async (shape) => {
+  vi.stubEnv("PAIRS_FOLDER", "");
+  const { photo, sprite }: Pair = (await ScreensPage()).props.groups[shape];
+  expect(photo).toBe(`data:image/jpeg;base64,${(await fakePhoto(shape)).toString("base64")}`);
+  expect(sprite).toBe(`data:image/png;base64,${(await fakeSprite(shape)).sprite.toString("base64")}`);
 });
 
 test.each(["", "/a/folder"])("production has no /screens, with PAIRS_FOLDER %j", async (folder) => {
