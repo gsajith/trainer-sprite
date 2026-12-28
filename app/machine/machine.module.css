@@ -18,7 +18,7 @@
 .stage {
   /* A phone's sizes. The wide ones are at the end. */
   --line: 4px;
-  --art: 1px; /* one pixel of an example's sprite */
+  --art: round(1.33px, 1px / var(--dots)); /* one pixel of an example's sprite, in whole pixels of the screen, so that it stays sharp and its outline even */
   display: grid;
   align-content: center;
   justify-self: center;
@@ -153,9 +153,9 @@
 
 .row {
   display: grid;
-  grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr));
+  grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
   gap: 8px;
-  height: clamp(9rem, 45cqi, 12.5rem);
+  height: clamp(11rem, 55cqi, 15rem);
   padding: 12px 14px 18px 12px; /* the stickers stand out at the lower right */
 }
 
@@ -193,6 +193,38 @@
 
 .frame[data-example] {
   border: 0;
+}
+
+/* The three examples are the row's own columns. */
+.examples {
+  display: contents;
+}
+
+.examples [data-waits] {
+  display: none;
+}
+
+/* One step to the right. The example that leaves shares the last place until it is gone, and nothing passes the row's ends but the stickers. */
+.examples[data-folds="true"] {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template: 100% / subgrid;
+  column-gap: inherit; /* the step is measured with it */
+  clip-path: inset(-40px -13px -40px -20px); /* on the left, as far as the crouching sticker reaches on a 320px phone */
+}
+
+.examples[data-folds="true"] > * {
+  grid-row: 1;
+}
+
+.examples[data-folds="true"] > :last-child {
+  grid-column: 3;
+}
+
+/* A faint edge, for a photo as dark as the screen. */
+.frame[data-example] .photo {
+  outline: 2px solid rgb(255 255 255 / 0.24);
+  outline-offset: -2px;
 }
 
 button.frame,
@@ -262,6 +294,23 @@ button.frame,
   width: 100%;
   height: 100%;
   image-rendering: pixelated;
+}
+
+/* Smaller, so that a crouching figure isn't larger than the standing ones. */
+.sticker[data-low] {
+  --art: 1px;
+  right: -6px;
+}
+
+/* 1px isn't a whole number of these screens' pixels, so an outline would come out thicker on one side. */
+@media (resolution: 1.5dppx) {
+  .stage {
+    --art: calc(4px / 3);
+  }
+
+  .sticker[data-low] {
+    --art: calc(2px / 3);
+  }
 }
 
 /* What went wrong, between the screen and the keys. */
@@ -1016,6 +1065,18 @@ button.frame:active .plus {
   }
 }
 
+/* A phone shows two of the three. Of the four tiles in a step, the third is the one that leaves. */
+@container (max-width: 47.99rem) {
+  .examples[data-folds="false"] > :nth-child(3),
+  .examples[data-folds="true"] > :nth-child(4) {
+    display: none;
+  }
+
+  .examples[data-folds="true"] > :nth-child(3) {
+    grid-column: 2;
+  }
+}
+
 @container (min-width: 48rem) {
   .stage {
     --line: 5px;
@@ -1063,6 +1124,7 @@ button.frame:active .plus {
   }
 
   .row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     height: 246px;
     padding: 18px 22px 24px 18px;
@@ -1100,6 +1162,10 @@ button.frame:active .plus {
     bottom: -14px;
   }
 
+  .sticker[data-low] {
+    right: -10px; /* on every screen, because its size is about the same on all of them */
+  }
+
   /* These screens can't draw 1.5px, and an outline would come out thicker on one side. The larger sprites stand further right, to leave as much of the photo in view. */
   @media (max-resolution: 1.5dppx) {
     .stage {
@@ -1108,6 +1174,12 @@ button.frame:active .plus {
 
     .sticker {
       right: -48px;
+    }
+  }
+
+  @media (resolution: 1.5dppx) {
+    .sticker[data-low] {
+      --art: calc(4px / 3);
     }
   }
 
