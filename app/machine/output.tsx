@@ -131,7 +131,9 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
               <canvas ref={preview} role="img" aria-label="Your trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
             </div>
             <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
-              <Icon name="back" className={styles.back} />
+              <span className={styles.chevron} aria-hidden="true">
+                ‹
+              </span>
               New photo
             </button>
           </div>
