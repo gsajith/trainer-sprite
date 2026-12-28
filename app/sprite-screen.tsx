@@ -49,11 +49,15 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
   unclear: { title: "This photo may be hard to draw", text: "We recommend a bright, sharp photo of you standing and facing the camera." },
 };
 
+/** What these two say after their titles while group sprites are on. */
+const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn.", "several-people": "Sprites get less detailed with more people." };
+
 /** What the strip above the keys says. */
-function said(state: State): { title: string; text?: string; warns?: boolean } | undefined {
-  if (state.step === "warned") return { ...WARNINGS[state.warning], warns: true };
+function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
+  if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
-  const { title, text } = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
+  const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
+  const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: WITH_GROUPS.refused } : problem;
   return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
 }
 
@@ -76,6 +80,8 @@ type Props = {
   cameBack?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
+  /** Whether group sprites are on (lib/groups.ts), which only the server knows. */
+  groups?: boolean;
   words?: RefObject<HTMLDivElement | null>;
   mainKey?: RefObject<HTMLButtonElement | null>;
   /** The key that saves the sprite. */
@@ -90,7 +96,7 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -227,7 +233,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             spending={making && !!had}
             forSale={forSale}
             busy={checking || making}
-            problem={making ? undefined : said(state)}
+            problem={making ? undefined : said(state, groups)}
             main={main()}
             other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}
