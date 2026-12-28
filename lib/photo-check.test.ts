@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checkPhoto } from "./photo-check";
-import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, type Question } from "./check-questions";
+import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, type Question, worded, wordsHash } from "./check-questions";
+import photoRun from "./photo-run.json";
 import { NEAREST } from "./trait-questions";
 
 const photo = Buffer.from("the pixels of the photo");
@@ -160,6 +161,11 @@ describe.each([["off", "", CHECK_QUESTIONS], ["on", "1", GROUP_CHECK_QUESTIONS]]
     // Only the count leaves anybody out, in its own words.
     expect(everyone.filter((name) => /leave out|apart from|except/i.test(texts[name]))).toEqual(["people"]);
   });
+});
+
+test("the questions have the words that the last photo run judged", () => {
+  const now = { groupsOff: wordsHash(worded(CHECK_QUESTIONS)), groupsOn: wordsHash(worded(GROUP_CHECK_QUESTIONS)) };
+  expect(now, "New words need a photo run first. Then the coordinator updates lib/photo-run.json (README, Test)").toEqual(photoRun.words);
 });
 
 test("a question has to say whom it is about", () => {
