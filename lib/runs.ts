@@ -18,18 +18,21 @@ const RUNNING = "sprite is null and problem is null";
 const DEAD = `${RUNNING} and started < now() - interval '6 minutes'`;
 const KEPT = "case when sprite is null then interval '1 day' else interval '30 days' end";
 const LIVE = `visitor is not null and started >= now() - ${KEPT}`;
-// What stays is the id, so that nobody can use it again, and whose free sprite or credit it was.
+// What stays is the id, so that nobody can use it again, and whose free sprite or credit it was: the address and the browser, or the pack.
 const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null";
 // The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice.
 const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
 const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
-const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, credit_slot = null`;
+// The browser always gets its own back: others at its address can have used up the five.
+const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, free_browser = null, credit_slot = null`;
 
-/** What a drawing can use up: the columns that hold it, and a query for one that $1 has left. No row when there is none. */
+/** What a drawing can use up: the columns that hold it, and a query for one that $1 has left, in the browser $2. No row when there is none. */
 type Source = { columns: string; left: string };
 const FREE: Source = {
-  columns: "free_for, free_slot",
-  left: `select $1::text, n from generate_series(1, ${FREE_SPRITES}) n where not exists (select from sprite_runs where free_for = $1 and free_slot = n) order by n limit 1`,
+  columns: "free_for, free_slot, free_browser",
+  // The browser has one, however many its address has.
+  left: `select $1::text, n, $2::text from generate_series(1, ${FREE_SPRITES}) n where not exists (select from sprite_runs where free_for = $1 and free_slot = n)
+    and not exists (select from sprite_runs where free_browser = $2 and free_slot is not null) order by n limit 1`,
 };
 // From the oldest pack. Any of its credits, so that starts at the same moment seldom pick the same one and have to try again.
 const credit = (): Source => ({
@@ -62,15 +65,15 @@ export async function deleteExpired(): Promise<number> {
   // What such a drawing cost is unknown, so its reservation stays counted.
   await sql(`update sprite_runs r set problem = 'failed', ${GIVE_BACK} where ${DEAD}`, []);
   await deleteOldLimits();
-  // The hash has to go within 90 days, so this leaves room for a job that runs late or fails a few times.
-  await sql("update sprite_runs set free_for = null, free_slot = null where free_for is not null and started < now() - interval '85 days'", []);
+  // The hashes have to go within 90 days, so this leaves room for a job that runs late or fails a few times.
+  await sql("update sprite_runs set free_for = null, free_slot = null, free_browser = null where free_for is not null and started < now() - interval '85 days'", []);
   return (await sql(`update sprite_runs set ${EMPTIED} where visitor is not null and not (${LIVE}) returning id`, [])).length;
 }
 
 /**
  * Null when the run is new and the caller has to draw it. Else what to show instead: the same run, the sprite saved
  * for this fingerprint, the run this visitor already has going, or why there can't be a new one. A new run uses a free
- * sprite of the address `freeFor`, and when it can't have one and `mayPay`, a credit of the member. Either way it is that
+ * sprite of the address `freeFor` and of the visitor's browser, and when it can't have one and `mayPay`, a credit of the member. Either way it is that
  * member's sprite. Without a fingerprint no saved sprite counts.
  */
 export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, mayPay = false): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
@@ -86,9 +89,9 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
       // One statement takes the free sprite or credit and starts the run. The table takes one running drawing per visitor and one run per slot, so starts at the same moment can't both get here (ADR 0003).
       // The lock on the member makes it wait for an account that is being deleted, and then it can't start (lib/account.ts).
       const [started] = await sql(
-        `insert into sprite_runs (id, visitor, made_by, ${columns}) select $2::uuid, $3, $4::text, left_over.* from (${left}) left_over
+        `insert into sprite_runs (id, visitor, made_by, ${columns}) select $3::uuid, $2::text, $4::text, left_over.* from (${left}) left_over
          where $4::text is null or exists (select from members where id = $4 for key share) on conflict do nothing returning id`,
-        [whose, id, visitor, member ?? null],
+        [whose, visitor, id, member ?? null],
       );
       let drawing = false;
       try {
@@ -103,7 +106,7 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
       } finally {
         if (started && !drawing) await dropRun(id);
       }
-      if (!(await sql(left, [whose])).length) return "none-left";
+      if (!(await sql(`select $2::text from (${left}) left_over`, [whose, visitor])).length) return "none-left";
     }
     throw new SafeError("the run could not start"); // the id was used before, by another visitor or for a sprite that is gone
   }
@@ -118,12 +121,12 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
   return free === "none-left" ? "free-used" : free;
 }
 
-/** Whether a start would be free now, for what the page says of it. The start itself decides. */
-export async function hasFreeSprite(freeFor: string): Promise<boolean> {
+/** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. */
+export async function hasFreeSprite(freeFor: string, visitor?: string): Promise<boolean> {
   const [{ free }] = await sql(
-    `select exists (${FREE.left}) and case when $2::numeric = 0 then $3::numeric > 0
-       else coalesce((select usd from free_spend where day = ${TODAY}), 0) + $2::numeric <= $3::numeric end as free`,
-    [freeFor, held(), dailyCap()],
+    `select exists (${FREE.left}) and case when $3::numeric = 0 then $4::numeric > 0
+       else coalesce((select usd from free_spend where day = ${TODAY}), 0) + $3::numeric <= $4::numeric end as free`,
+    [freeFor, visitor ?? null, held(), dailyCap()],
   );
   return free === true;
 }

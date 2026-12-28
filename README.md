@@ -17,11 +17,11 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the address's free sprite and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the free sprite of the address and browser and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
 
 Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
 
-A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`), and all free sprites together cost at most `DAILY_BUDGET_USD` per UTC day. `docs/spend-paths.md` lists every way a request can cost money and what bounds it. On the dev server each browser counts as an address of its own, so a private window can try again.
+A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) and a browser gets one, so a visitor who has used either gets no other. All free sprites together cost at most `DAILY_BUDGET_USD` per UTC day. `docs/spend-paths.md` lists every way a request can cost money and what bounds it. On the dev server each browser counts as an address of its own, so a private window can try again.
 
 A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
@@ -120,7 +120,7 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Sign-in
 
-A guest signs in with a link sent to their email or with Google, and becomes a member. Only credits need it, and it gives no extra free sprites: those are counted by address on the network. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+A guest signs in with a link sent to their email or with Google, and becomes a member. Only credits need it, and it gives no extra free sprites: those are counted by address on the network and by browser. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
 
 The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
 

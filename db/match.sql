@@ -44,7 +44,7 @@ create table if not exists sprite_runs (
 -- A visitor has one running drawing at most, so a second start can't pay twice.
 create unique index if not exists sprite_runs_one_running on sprite_runs (visitor) where sprite is null and problem is null;
 
--- An emptied row forgets its browser too.
+-- Null once the row is emptied.
 alter table sprite_runs alter column visitor drop not null;
 -- Whose free sprite it is: a keyed hash of the network address. Forgotten within 90 days, and null for a run that isn't free.
 alter table sprite_runs add column if not exists free_for text;
@@ -53,6 +53,11 @@ alter table sprite_runs add column if not exists free_slot smallint;
 
 -- Starts at the same moment can't get the same free sprite.
 create unique index if not exists sprite_runs_free on sprite_runs (free_for, free_slot);
+
+-- Which browser got that free sprite: the same keyed hash as visitor. It stays when the row is emptied. Null after a failure, and forgotten together with free_for.
+alter table sprite_runs add column if not exists free_browser text;
+-- One per browser, whatever its address.
+create unique index if not exists sprite_runs_free_browser on sprite_runs (free_browser) where free_slot is not null;
 
 -- What free sprites cost per UTC day, in dollars, with the most that each unfinished one can cost. The daily cap is checked against it.
 create table if not exists free_spend (
