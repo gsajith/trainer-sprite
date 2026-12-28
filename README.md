@@ -53,7 +53,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 
-The three examples on the home page's machine are public and lie in `public/examples`. `SOURCES.md` there names the page each photo comes from.
+The seven examples on the home page's machine are public and lie in `public/examples`. `SOURCES.md` there names the page each photo comes from.
 
 ```sh
 PAIRS_FOLDER="<pairs folder>" npm run dev
