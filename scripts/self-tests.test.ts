@@ -23,22 +23,22 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "self-tests-"));
   mkdirSync(join(dir, "bin"));
   mkdirSync(join(dir, "spike/style"), { recursive: true });
-  // Stands in for uv: names the script it was given, and fails the one called broken.py. With
+  // Stands in for uv: names the script it was given, and fails the one called broken.py. slow.py takes a second. With
   // --out it runs the script, as uv would, and it runs source_checks.py
   // for real, after saying which Python was asked for. It runs breaks.py and guarded.py for real too,
   // on the computer's own python3, which has to be 3.11 or newer.
   writeFileSync(
     join(dir, "bin/uv"),
-    '#!/bin/sh\ncase $6 in *source_checks.py) echo "parsed $7 on $5"; shift 5; exec python3 "$@";; *breaks.py) shift 5; exec python3 "$@";; esac\nshift 4\n[ "$2" = --out ] && exec python3 "$@"\necho "ran $1 $2"\ncase $1 in *broken.py) exit 1;; *guarded.py) exec python3 "$@";; esac\n',
+    '#!/bin/sh\ncase $6 in *source_checks.py) echo "parsed $7 on $5"; shift 5; exec python3 "$@";; *breaks.py) shift 5; exec python3 "$@";; esac\nshift 4\n[ "$2" = --out ] && exec python3 "$@"\necho "ran $1 $2"\ncase $1 in *slow.py) sleep 1;; *broken.py) exit 1;; *guarded.py) exec python3 "$@";; esac\n',
     { mode: 0o755 },
   );
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(files: Record<string, string>) {
+function run(files: Record<string, string>, budget = "960") {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, "spike", name), text);
-  const env = { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` };
+  const env = { ...process.env, SELF_TESTS_BUDGET: budget, PATH: `${join(dir, "bin")}:${process.env.PATH}` };
   return spawnSync("bash", [resolve(import.meta.dirname, "self-tests.sh"), "spike"], { cwd: dir, env, encoding: "utf8" });
 }
 
@@ -171,4 +171,28 @@ test("fails on an empty list of breaks", () => {
   const { status, stdout } = runBreaks("");
   expect(stdout).toContain("guarded.breaks lists no breaks");
   expect(status).toBe(1);
+});
+
+test("prints the seconds of each script, and fails over the budget", () => {
+  const files = { "a.py": tested, "slow.py": tested };
+  // slow.py is run twice, once for its --out.
+  const within = run(files);
+  expect(within.stdout).toMatch(/== seconds\n +[1-9]\.\d spike\/slow\.py\n +\d\.\d spike\/a\.py\n +[1-9]\.\d of 960 in all/);
+  expect(within.status).toBe(0);
+  const over = run(files, "1");
+  expect(over.stdout).toContain("FAILED: over the budget of 1 seconds");
+  expect(over.status).toBe(1);
+});
+
+test("the budget is half of what the hosted job may take, for four at a time", () => {
+  const read = (path: string) => readFileSync(resolve(import.meta.dirname, path), "utf8");
+  const minutes = Number(read("../.github/workflows/checks.yml").match(/ self-tests:[^]*?timeout-minutes: (\d+)/)![1]);
+  expect(read("self-tests.sh")).toContain(`SELF_TESTS_BUDGET:-${(minutes * 60 * 4) / 2}}`);
+});
+
+test("leaves a list of breaks to .github/local-checks when that names it", () => {
+  // It lists no breaks, so running it would fail.
+  const { status, stdout } = run({ "clean_large.py": tested, "clean_large.breaks": "" });
+  expect(stdout).toContain("== spike/clean_large.breaks\nleft to .github/local-checks");
+  expect(status).toBe(0);
 });
