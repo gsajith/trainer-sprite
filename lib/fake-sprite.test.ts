@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { expect, test } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "./fake-sprite";
-import { spriteSize } from "./sprite-size";
+import { isGroup, spriteSize } from "./sprite-size";
 
 const address = (png: Buffer) => `data:image/png;base64,${png.toString("base64")}`;
 const pixels = async (png: Buffer) => new Uint32Array(new Uint8Array(await sharp(png).ensureAlpha().raw().toBuffer()).buffer);
@@ -26,6 +26,12 @@ test.each(["square", "wide", "tall"] as const)("the %s group reaches every borde
   const { width, height } = CANVASES[shape];
   const { info } = await sharp((await fakeSprite(shape)).sprite).trim().toBuffer({ resolveWithObject: true });
   expect([info.width, info.height]).toEqual([width, height]);
+});
+
+test("only what is larger than one person's sprite is a group's", () => {
+  const groups = (Object.keys(CANVASES) as Shape[]).filter((shape) => isGroup(CANVASES[shape]));
+  expect(groups).toEqual(["square", "wide", "tall"]);
+  expect(isGroup({ width: 60, height: 96 })).toBe(true); // without its empty columns
 });
 
 test("what isn't a PNG has no size", () => {
