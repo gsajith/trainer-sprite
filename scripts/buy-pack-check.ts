@@ -28,7 +28,7 @@ const PATHS = [
 /** Whether a change to this file can break a purchase. Tests and styles can't. */
 export const counts = (file: string) => !/\.test\.tsx?$|\.css$/.test(file) && PATHS.some((path) => path.test(file));
 
-const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 
 function main() {
   // --no-renames, so a file that moved away still counts.
@@ -50,7 +50,7 @@ function main() {
     return status === 0;
   };
   try {
-    execFileSync("tar", ["-x", "-C", copy], { input: execFileSync("git", ["archive", "HEAD"], { maxBuffer: 2 ** 30 }) });
+    execFileSync("tar", ["-x", "-C", copy], { input: execFileSync("git", ["archive", "HEAD"], { maxBuffer: 2 ** 30, stdio: ["ignore", "pipe", "ignore"] }), stdio: ["pipe", "ignore", "ignore"] });
     if (existsSync(".env.local")) symlinkSync(realpathSync(".env.local"), join(copy, ".env.local"));
     const passed =
       step("Install", "npm", ["ci", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund"]) &&

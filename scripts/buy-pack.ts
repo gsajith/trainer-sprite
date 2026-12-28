@@ -14,6 +14,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { unescape } from "node:querystring"; // unlike decodeURIComponent it takes a stray %
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv, stripVTControlCharacters } from "node:util";
 import { chromium, type Page } from "playwright-core";
@@ -38,7 +39,7 @@ function secrets(settings: Record<string, string | undefined>): string[] {
   const values = Object.entries(settings).flatMap(([name, value]) => (value && /(KEY|SECRET|TOKEN|_CODE|_URL)$/.test(name) ? [value] : []));
   const parts = values.flatMap((value) => {
     const address = URL.parse(value);
-    return address?.password ? [address.hostname, address.username, address.password, decodeURIComponent(address.password)] : [];
+    return address?.password ? [address.hostname, address.username, address.password, unescape(address.password)] : [];
   });
   return [...values, ...parts].filter((value) => value.length > 3).sort((a, b) => b.length - a.length);
 }

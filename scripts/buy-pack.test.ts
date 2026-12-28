@@ -45,4 +45,5 @@ test("a secret setting is taken out whole, and so are the parts of the database'
   expect(printable("sk_test_abc, test", settings)).toBe("<setting>, <setting>");
   expect(printable("getaddrinfo ENOTFOUND ep-one.neon.tech", settings)).toBe("getaddrinfo ENOTFOUND <setting>");
   expect(printable("user owner with p!ss or p%21ss for ada%40example.com", settings)).toBe("user <setting> with <setting> or <setting> for <email>");
+  expect(printable("p%zz9", { DATABASE_URL: "postgresql://owner:p%zz9@ep-one.neon.tech/db" })).toBe("<setting>");
 });
