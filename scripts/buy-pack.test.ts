@@ -29,7 +29,7 @@ test("a run stops while a dev server is running, before it asks that one for a l
     server.close();
     rmSync(dir, { recursive: true, force: true });
   }
-}, 20_000); // the script loads Playwright and Stripe, which takes long on a busy machine
+});
 
 test("only a test key may run", () => {
   for (const key of ["sk_test_x", "rk_test_x"]) expect(refusal(key)).toBeNull();

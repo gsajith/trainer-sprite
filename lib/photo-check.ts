@@ -1,12 +1,11 @@
 // Decides whether a photo can become a sprite, before anything is drawn from it.
-import { CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, PERSON_AMONG_ALL } from "./check-questions";
+import { CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, worded } from "./check-questions";
 import { groupsOn } from "./groups";
 import { type Box, callJev } from "./jev";
 import { isUnsafe } from "./moderation";
 import type { Likely } from "./questions";
 import { SafeError } from "./safe-error";
 import type { Warning } from "./sprite-api";
-import { PERSON } from "./trait-questions";
 
 export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person"] as const;
 /** What the sprite will likely get wrong, the worst first, and what the visitor hears about it. */
@@ -44,12 +43,14 @@ const SMALL = 0.45;
 /** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. Also how sure it has to be that nobody is a child, or that everybody is dressed. */
 const SURE = 0.7;
 
+/** The questions as they are sent under the setting as it is now. */
+export const askedNow = () => worded(groupsOn() ? GROUP_CHECK_QUESTIONS : CHECK_QUESTIONS);
+
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
   if (await isUnsafe(photo)) return { refused: "unsafe" };
   const name = "picture-photo";
-  const [person, questions] = groupsOn() ? [PERSON_AMONG_ALL, GROUP_CHECK_QUESTIONS] : [PERSON, CHECK_QUESTIONS];
-  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person }, questions);
+  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name }, askedNow());
   return judge(answers);
 }
 

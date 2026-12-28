@@ -1,9 +1,10 @@
 // The check of a visitor's photo: from the answer they already have, or a new one within the limits.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { wordsHash } from "./check-questions";
 import { creditBalance } from "./credits";
 import { groupsOn } from "./groups";
 import { type Limit, take, waitFor } from "./match-store";
-import { checkPhoto, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
+import { askedNow, checkPhoto, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
@@ -58,8 +59,8 @@ function fakeVerdict(): Verdict | undefined {
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
 
-/** What a sealed answer is good for: a photo in a browser, and the rules it was judged by. With group sprites off nothing is added, so answers from before there was a setting still count. */
-const goodFor = (print: string) => Buffer.from(groupsOn() ? `${print} with groups` : print);
+/** What a sealed answer is good for: a photo in a browser, the group sprites setting and the words of the questions. After a change of any, the photo is checked again. */
+const goodFor = (print: string) => Buffer.from(`${print} ${groupsOn() ? "with groups" : "alone"} ${wordsHash(askedNow())}`);
 
 /** Longer than any answer. All are filled up to it, because the length of a sealed one would give away which it is. */
 const SEALED_LENGTH = 512;
@@ -72,15 +73,15 @@ function sealed(verdict: Verdict, print: string): string {
   return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
 }
 
-/** Undefined unless we gave this answer for this photo, under the setting as it is now and within the last day. One from before the count of people was kept lets no photo through. */
+/** Undefined unless we gave this answer for this photo, under the setting and the questions as they are now, and within the last day. */
 function opened(known: string, print: string): Verdict | undefined {
   const bytes = Buffer.from(known, "base64url");
   try {
     const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 }).setAAD(goodFor(print)).setAuthTag(bytes.subarray(12, 28));
     const text = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]);
     const { verdict, until } = JSON.parse(text.toString()) as { verdict: Verdict; until: number };
-    return Date.now() < until && ("refused" in verdict || verdict.people) ? verdict : undefined;
+    return Date.now() < until ? verdict : undefined;
   } catch {
-    return undefined; // cut short, changed, or for another photo or browser
+    return undefined; // cut short, changed, or not good for this
   }
 }
