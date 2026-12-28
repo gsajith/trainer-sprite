@@ -14,7 +14,8 @@ const ACCOUNT = "We keep your email address, your sign-in, and which sprites and
 const FROM_GOOGLE = "If you sign in with Google, we don’t keep your name or picture.";
 const UNUSED_EMAIL = "If you ask for a sign-in email and don’t use it, we delete your address within a few days.";
 const ABUSE = "To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you sign in by email, for up to 90 days.";
-const COOKIES = "We use cookies to remember which sprites are yours, that you are signed in, and that you have access to the site.";
+const BROWSER = "For the same time, we remember that your browser has had its free sprite.";
+const COOKIES = "We use cookies to remember which sprites are yours, whether you’ve had your free sprite, that you are signed in, and that you have access to the site.";
 
 /** Why a column needs no sentence. */
 const EMPTY = null; // always empty, as db/auth.sql says
@@ -32,7 +33,7 @@ const COLUMNS: Record<string, Record<string, string | null>> = {
   sprite_runs: {
     id: DRAWING, kind: DRAWING, started: DRAWING, cost: DRAWING, problem: DRAWING,
     visitor: COOKIES, sprite: SPRITE, scaled: SPRITE, fingerprint: SAME_PHOTO,
-    free_for: ABUSE, free_slot: ABUSE, credit_from: ACCOUNT, credit_slot: ACCOUNT, made_by: ACCOUNT,
+    free_for: ABUSE, free_slot: ABUSE, free_browser: BROWSER, credit_from: ACCOUNT, credit_slot: ACCOUNT, made_by: ACCOUNT,
   },
   match_limits: { key: ABUSE, since: ABUSE, used: ABUSE },
   free_spend: { day: NOT_PERSONAL, usd: NOT_PERSONAL },
