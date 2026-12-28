@@ -28,17 +28,21 @@ type Props = {
   spending: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
-  /** What went wrong, when it did. */
+  /** The photo is looked at or drawn, so it can't be changed. */
+  busy: boolean;
+  /** What went wrong, or may. */
   problem?: { title: string; text?: string };
   /** What the main key does. Without it the key is off. */
-  main?: { label: string; press: () => void; costs?: boolean };
+  main?: { label: string; press?: () => void; costs?: boolean };
+  /** A second key, for a way out. */
+  other?: { label: string; press: () => void };
   mainKey?: RefObject<HTMLButtonElement | null>;
   onPick: () => void;
   children?: ReactNode;
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ account, sign, stage, photo, old, left, spending, forSale, problem, main, mainKey, onPick, children }: Props) {
+export function Input({ account, sign, stage, photo, old, left, spending, forSale, busy, problem, main, other, mainKey, onPick, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
@@ -59,7 +63,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       stage={stage}
       screen={
         <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`}>
-          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={making} onPick={onPick} />
+          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy} onPick={onPick} />
           <Examples />
           {stage === "waiting" ? (
             <div className={styles.wait}>
@@ -73,8 +77,8 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       }
       keys={
         <>
-          <div className={styles.problem} role="alert" hidden={!problem || making}>
-            {problem && !making ? (
+          <div className={styles.problem} role="alert" hidden={!problem}>
+            {problem ? (
               <>
                 <b>{problem.title}</b>
                 {problem.text}
@@ -82,10 +86,15 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
             ) : null}
           </div>
           <div className={styles.keys}>
-            <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main} onClick={making ? undefined : main?.press}>
+            <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
               {making ? "Making..." : (main?.label ?? "Make my sprite")}
               {main?.costs && !making ? <small>Costs 1 coin</small> : null}
             </button>
+            {other ? (
+              <button type="button" className={`${styles.key} ${styles.other}`} onClick={other.press}>
+                {other.label}
+              </button>
+            ) : null}
             <Slot left={left} spending={spending} buy={buy} look={look} />
           </div>
         </>

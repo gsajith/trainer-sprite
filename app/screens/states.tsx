@@ -3,7 +3,7 @@ import type { Account } from "../account";
 import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
 import type { Pair } from "@/lib/pairs";
-import type { SpriteError } from "@/lib/sprite-api";
+import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
 import { signInProblem } from "../sign-in/problem";
 import { SignInForm } from "../sign-in/sign-in-form";
@@ -32,6 +32,7 @@ const ready = (): State => ({ step: "ready" });
 const drawing = (): State => ({ step: "drawing", chosen: true });
 const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
+const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
 export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
@@ -44,6 +45,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "chosen-none", name: "Photo chosen, none left, guest", state: ready, account: guest, photo: true, left: 0, next: "free-used" },
       { id: "empty-unknown", name: "Empty, the database doesn't answer", state: ready, account: guest },
       { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
+      { id: "checking", name: "The photo is looked at", state: () => ({ step: "checking" }), account: guest, photo: true, left: 1 },
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
@@ -74,8 +76,11 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Problems",
     screens: [
-      { id: "no-person", name: "No person", state: problem("no-person"), account: guest, photo: true, left: 1 },
-      { id: "several-people", name: "Several people", state: problem("several-people"), account: guest, photo: true, left: 1 },
+      { id: "warned-people", name: "Warning, several people", state: warned("several-people"), account: guest, photo: true, left: 1 },
+      { id: "warned-whole", name: "Warning, not all in the photo", state: warned("not-whole"), account: guest, photo: true, left: 1 },
+      { id: "warned-unclear", name: "Warning, hard to draw", state: warned("unclear"), account: guest, photo: true, left: 1 },
+      { id: "photo-limit", name: "Photo limit", state: () => ({ step: "error", error: "photo-limit", wait: 700 }), account: guest, photo: true, left: 1 },
+      { id: "unchecked", name: "The photo couldn't be looked at", state: problem("unchecked"), account: guest, photo: true, left: 1 },
       { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true, left: 1 },
       { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true, left: 1 },
       { id: "failed-credit", name: "Drawing failed, coin back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done", left: 10 },

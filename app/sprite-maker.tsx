@@ -13,7 +13,10 @@ import { SpriteScreen, type State } from "./sprite-screen";
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
 
-const failed = (error: SpriteError): State => ({ step: "error", error });
+/** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
+const CHECKED = "photo-checked-";
+
+const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
 type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: boolean; left?: number; forSale: boolean };
 
@@ -21,6 +24,8 @@ type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: b
 export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
+  /** The visitor has seen the warning about the chosen photo and went on. */
+  const [anyway, setAnyway] = useState(false);
   /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
   const [cameBack, setCameBack] = useState<"credit" | "free sprite">();
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
@@ -69,7 +74,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
     if (had === null || credits === undefined) return;
     sessionStorage.removeItem(BEFORE_BUYING);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
-    if (credits > Number(had)) setState((now) => (now.step === "drawing" ? now : { step: "ready", added: credits - Number(had) }));
+    if (credits > Number(had)) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added: credits - Number(had) }));
   }, [credits]);
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
@@ -99,9 +104,13 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   }, [run, chosen, before, paid, refresh, settle]);
 
   async function make(file: File) {
-    flushSync(() => setState({ step: "drawing", chosen: true }));
+    const goesOn = anyway || state.step === "warned";
+    flushSync(() => {
+      setAnyway(goesOn);
+      setState({ step: "checking" });
+    });
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
-    const next = await ask(file, nextIsCredit);
+    const next = await ask(file, nextIsCredit, goesOn);
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
     const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
     settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
@@ -131,6 +140,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       onPhoto={(file) => {
         const picked = check(file);
         flushSync(() => {
+          setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
           setState("file" in picked ? { step: "ready" } : failed(picked.error));
         });
@@ -143,23 +153,28 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
 
 export function shown(reply: SpriteReply, chosen = true, saved = false): State {
   if ("run" in reply && reply.state === "failed" && !chosen) return { step: "ready", earlierFailed: true }; // nobody has looked at the chosen photo yet
-  if ("error" in reply) return failed(reply.error);
+  if ("error" in reply) return failed(reply.error, "wait" in reply ? reply.wait : undefined);
+  if ("warning" in reply) return { step: "warned", warning: reply.warning };
   if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-/** `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. */
-export async function ask(file: File, mayPay: boolean): Promise<State> {
+/** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. */
+export async function ask(file: File, mayPay: boolean, anyway = false): Promise<State> {
   const body = await shrink(file);
-  if (!body) return failed("not-a-photo");
+  if (typeof body === "string") return failed(body);
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
+  const digest = await crypto.subtle.digest("SHA-256", await body.arrayBuffer());
+  const place = CHECKED + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const checked = sessionStorage.getItem(place);
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }), ...(anyway && { "x-anyway": "1" }), ...(checked && { "x-checked": checked }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
-    if ("error" in reply || reply.run === run) return shown(reply);
+    if (reply.checked) sessionStorage.setItem(place, reply.checked);
+    if (!("run" in reply) || reply.run === run) return shown(reply);
     // Another run: the saved sprite of this photo, or an earlier drawing that still runs.
     const saved = reply.state === "done";
     return shown(reply, saved, saved);

@@ -298,6 +298,14 @@ button.frame,
   box-shadow: 0 7px 0 var(--m-rim);
 }
 
+/* The way out beside the main key. */
+.other {
+  min-height: 50px;
+  font-size: 1.25rem;
+  color: var(--m-ink);
+  background: var(--m-pill);
+}
+
 .key small {
   font: 700 0.6875rem/1 var(--small-font);
   letter-spacing: 0.12em;

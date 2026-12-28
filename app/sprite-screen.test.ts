@@ -39,3 +39,75 @@ test.each([["the machine's key", READY], ["the button after an earlier one that 
   await show({ photo: "blob:another", left: 0 }); // the page has been read again, and another tab has spent it
   expect(body.textContent).not.toContain("Costs 1 coin");
 });
+
+/** The home page with a photo, one state after the other. */
+async function open(first: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) {
+  const body = document.createElement("div");
+  const root = createRoot(body);
+  const onMake = vi.fn();
+  const show = (state: State) =>
+    act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more })));
+  await show(first);
+  return {
+    show,
+    onMake,
+    key: (label: string) => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith(label)),
+    strip: () => body.querySelector('[role="alert"]')!.textContent,
+    stage: () => body.querySelector("[data-machine]")!.getAttribute("data-stage"),
+  };
+}
+
+test("the coin goes in once the photo is found fine, not while it is looked at", async () => {
+  const page = await open(READY);
+  await act(async () => page.key("Make my sprite")!.click());
+  await page.show({ step: "checking" });
+  const key = page.key("One moment...")!;
+  expect(key.getAttribute("aria-disabled")).toBe("true");
+  await act(async () => key.click());
+  expect(page.onMake).toHaveBeenCalledTimes(1);
+  expect(page.key("Change")).toBeUndefined();
+  expect(page.stage()).toBeNull();
+  await page.show({ step: "drawing", chosen: true });
+  expect(page.stage()).toBe("pressed");
+});
+
+test("a saved sprite goes through the machine too", async () => {
+  const page = await open({ step: "checking" });
+  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: true });
+  expect(page.stage()).toBe("pressed");
+});
+
+test.each<[State & { step: "warned" }, string]>([
+  [{ step: "warned", warning: "several-people" }, "There's more than one personWe're not good at drawing more than one person yet."],
+  [{ step: "warned", warning: "not-whole" }, "We can't see all of youWe recommend full body photos. Otherwise we don't know your full outfit."],
+  [{ step: "warned", warning: "unclear" }, "This photo may be hard to drawWe recommend a bright, sharp photo of you standing and facing the camera."],
+])("%o can be gone on with, or another photo chosen", async (state, words) => {
+  const page = await open({ step: "checking" });
+  await page.show(state);
+  expect(page.strip()).toBe(words);
+  expect(page.stage()).toBeNull();
+  expect(page.key("Choose another photo")).toBeDefined();
+  const goOn = page.key("Continue anyway")!;
+  expect(goOn.textContent).toContain("Costs 1 coin");
+  await act(async () => goOn.click());
+  expect(page.onMake).toHaveBeenCalledTimes(1);
+});
+
+test.each<[State, string, string]>([
+  [{ step: "error", error: "refused" }, "We couldn't use that photoTry a clear photo of one adult.", "Choose a photo"],
+  [{ step: "error", error: "unchecked" }, "That didn't workPlease try again.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 20 }, "No more photos right nowTry again in 1 minute.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 700 }, "No more photos right nowTry again in 12 minutes.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3600 }, "No more photos right nowTry again in 1 hour.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3700 }, "No more photos right nowTry again in 2 hours.", "Make my sprite"],
+])("%o says %s", async (state, words, key) => {
+  const page = await open({ step: "checking" });
+  await page.show(state);
+  expect(page.strip()).toBe(words);
+  expect(page.key(key)).toBeDefined();
+});
+
+test("a failure from before the check had fewer cases is still told", async () => {
+  const page = await open({ step: "error", error: "no-person" as "refused" });
+  expect(page.strip()).toContain("We couldn't use that photo");
+});

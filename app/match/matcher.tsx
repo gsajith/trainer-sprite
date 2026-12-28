@@ -108,7 +108,7 @@ export function Matcher({ saves }: { saves: boolean }) {
 
 async function match(file: File): Promise<State> {
   const body = await shrink(file);
-  if (!body) return { step: "error", message: NOT_A_PHOTO };
+  if (typeof body === "string") return { step: "error", message: NOT_A_PHOTO };
   if (body.size > MAX_UPLOAD_BYTES) return { step: "error", message: MESSAGES["too-large"] };
   try {
     const response = await fetch("/api/match", { method: "POST", body });
