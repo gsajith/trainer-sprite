@@ -111,7 +111,7 @@ test("deleting leaves nothing of the member but bare runs and a bare pack, and e
   });
   expect(bare).toHaveLength(4);
   for (const row of bare) expect(row).toMatchObject({ problem: "gone", made_by: null, credit_from: null, sprite: null, scaled: null, fingerprint: null });
-  expect(JSON.stringify(left)).not.toMatch(/ada/i);
+  expect(JSON.stringify(left)).not.toMatch(/\bada\b/i); // a random id can have these letters in it
   expect(signOut).toHaveBeenCalled();
   for (const run of runs) await expect(startRun(run, "another browser", randomUUID())).rejects.toThrow("the run could not start");
 });

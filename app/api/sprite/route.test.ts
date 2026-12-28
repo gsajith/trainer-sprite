@@ -846,8 +846,8 @@ test("a browser gets 10 checks an hour and 30 a day, wherever it is, and hears w
   expect((await press()).status).toBe(422);
 });
 
-test("a member with a credit gets 30 checks an hour and 90 a day per browser", async () => {
-  await buyer(1);
+test.each([["a member with a credit", () => buyer(1)], ["a guest whose browser has one", () => guestBuyer(1)]])("%s gets 30 checks an hour and 90 a day per browser", async (_, buy) => {
+  await buy();
   await forgetChecks();
   log.mockClear();
   vi.stubEnv("CHECK_FAKE", "no-person");
@@ -875,6 +875,16 @@ test.each<[string, () => unknown]>([
   vi.stubEnv("CHECK_FAKE", "no-person");
   for (let i = 0; i < 10; i++) expect((await press(AGAIN)).status).toBe(422);
   await lose();
+  expect((await press(AGAIN)).status).toBe(429);
+});
+
+test("a guest without credits is refused at the eleventh check of the hour, whatever another browser holds", async () => {
+  await guestBuyer(1);
+  jar.set(guestCookie(), newGuestValue());
+  await forgetBrowser();
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 10; i++) expect((await press(AGAIN)).status).toBe(422);
   expect((await press(AGAIN)).status).toBe(429);
 });
 

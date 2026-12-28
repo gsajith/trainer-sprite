@@ -165,7 +165,7 @@ test("payments, paid starts and a drawing that ends wait for an account that is 
 test("20 photos of one browser get its ten checks", async () => {
   Object.assign(process.env, { PHOTO_FINGERPRINT_SECRET: "a value for tests, longer than 32 characters", SPRITE_FAKE: "1" });
   const found = await rounds(async (round) => {
-    const answers = await db.atOnce((n) => photoVerdict(Buffer.from("unused"), `print ${n}`, null, { browser: `browser ${round}`, address: `address ${round}` }));
+    const answers = await db.atOnce((n) => photoVerdict(Buffer.from("unused"), `print ${n}`, null, { browser: `browser ${round}`, address: `address ${round}`, holders: [] }));
     return answers.filter((answer) => "verdict" in answer).length;
   });
   expect(found).toEqual(all(10));

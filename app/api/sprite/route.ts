@@ -52,13 +52,13 @@ export async function POST(request: Request) {
 
   try {
     const owner = await member(request.headers);
-    const payers = mayPay ? [owner?.id, guestKey(jar)].filter((payer) => payer !== undefined) : [];
-    const wanted = [run, visitor, address, again ? undefined : print, owner?.id, payers] as const;
+    const holders = [owner?.id, guestKey(jar)].filter((holder) => holder !== undefined);
+    const wanted = [run, visitor, address, again ? undefined : print, owner?.id, mayPay ? holders : []] as const;
     const early = await beforeStart(...wanted);
     if (early) return instead(early);
 
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
-    const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address, member: owner?.id }).catch(unchecked);
+    const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address, holders }).catch(unchecked);
     if (answer instanceof Response) return answer;
     if (!("verdict" in answer)) return reply(429, { error: "photo-limit", wait: answer.wait });
     const { verdict, checked } = answer;
