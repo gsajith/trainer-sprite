@@ -4,6 +4,9 @@
 //
 //   npm run screens                    every state, as .github/local-checks runs it
 //   npm run screens -- done sprite     only these states, for a quick look while you work
+//   npm run screens -- --since <commit>
+//                                      with that commit in place of main, and without skipping anything: what changed
+//                                      since then, in a pull request whose list names the states it changes
 //   npm run screens -- --shots <dir>   no comparison: this folder's picture of every state, for .github/look-shots
 //
 // A state that changes on purpose goes in scripts/screens-may-differ.txt. The pictures that differ are
@@ -33,11 +36,12 @@ const PASSED_ON = /^(PATH|HOME|USER|LANG|LC_\w+|TMPDIR|SSL_CERT_\w+|NODE_EXTRA_C
 const SIZES = [
   { width: 320, height: 568, scale: 2 },
   { width: 390, height: 844, scale: 2 },
+  { width: 844, height: 390, scale: 2 }, // a phone on its side
   { width: 1280, height: 800, scale: 1 },
 ];
 const SCHEMES = ["light", "dark"] as const;
 
-type Side = { name: "main" | "branch"; folder: string; url: string; server: ChildProcess };
+type Side = { name: "before" | "branch"; folder: string; url: string; server: ChildProcess };
 type Size = (typeof SIZES)[number];
 type Scheme = (typeof SCHEMES)[number];
 
@@ -60,7 +64,7 @@ export async function difference(a: Buffer, b: Buffer): Promise<{ pixels: number
   if (a.equals(b)) return undefined;
   const [one, other] = await Promise.all([a, b].map((png) => sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
   const { width, height } = one.info;
-  if (width !== other.info.width || height !== other.info.height) return { pixels: Infinity, where: `${width} x ${height} on main, ${other.info.width} x ${other.info.height} here` };
+  if (width !== other.info.width || height !== other.info.height) return { pixels: Infinity, where: `${width} x ${height} before, ${other.info.width} x ${other.info.height} here` };
   let [pixels, left, top, right, bottom] = [0, width, height, 0, 0];
   for (let i = 0; i < width * height; i++) {
     if (one.data.readUInt32LE(i * 4) === other.data.readUInt32LE(i * 4)) continue;
@@ -79,7 +83,7 @@ function copyBranch(folder: string) {
     if (file && existsSync(file)) cpSync(file, path.join(folder, file), { recursive: true });
 }
 
-function copyMain(folder: string, commit: string) {
+function copyCommit(folder: string, commit: string) {
   execFileSync("tar", ["-x", "-C", folder], { input: execFileSync("git", ["archive", commit], { maxBuffer: 2 ** 30 }) });
 }
 
@@ -259,28 +263,28 @@ function keep(name: string, side: Side, data: Buffer) {
 }
 
 /** Prints what differs and returns the names of the states it is in. */
-async function compare(main: Side, branch: Side, only: string[]): Promise<Set<string>> {
+async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<Set<string>> {
   const browser = await launch(SIZES[1]);
-  const [old, now] = await Promise.all([main, branch].map((side) => statesOf(browser, side)));
+  const [old, now] = await Promise.all([before, branch].map((side) => statesOf(browser, side)));
   const both = now.filter((state) => old.includes(state));
-  if (!both.length) throw new Error("/screens lists no state that main has too");
+  if (!both.length) throw new Error("/screens has no state in both");
   const unknown = only.filter((name) => ![...now, FILES].includes(name));
   if (unknown.length) throw new Error(`/screens has no state ${unknown.join(", ")}`);
-  const [ours, theirs] = [branch, main].map(({ folder }) => (existsSync(path.join(folder, LIST)) ? readFileSync(path.join(folder, LIST), "utf8") : ""));
-  const skipped = mayDiffer(ours, theirs, [...old, ...now]);
+  const [ours, theirs] = [branch, before].map(({ folder }) => (existsSync(path.join(folder, LIST)) ? readFileSync(path.join(folder, LIST), "utf8") : ""));
+  const skipped = skips ? mayDiffer(ours, theirs, [...old, ...now]) : [];
   const wanted = (name: string) => !skipped.includes(name) && (!only.length || only.includes(name));
 
   if (skipped.length) console.log(`Skipped, because ${LIST} says they may differ: ${skipped.join(", ")}`);
   const left = names(ours).filter((name) => !skipped.includes(name));
-  if (left.length) console.log(`Compared all the same, because main's list has the same line from an earlier change: ${left.join(", ")}`);
+  if (skips && left.length) console.log(`Compared all the same, because main's list has the same line from an earlier change: ${left.join(", ")}`);
   const added = now.filter((state) => !old.includes(state));
-  if (added.length) console.log(`Not compared, because main doesn't have them: ${added.join(", ")}`);
+  if (added.length) console.log(`Not compared, because only this folder has them: ${added.join(", ")}`);
 
   const differing = new Set<string>();
   const report = (state: string, what: string) => (differing.add(state), console.log(`DIFFERS ${what}`));
   for (const state of old) if (!now.includes(state) && !skipped.includes(state)) report(state, `${state}: gone`);
 
-  await shootAll([main, branch], both.filter(wanted), async (state, name, shots, again) => {
+  await shootAll([before, branch], both.filter(wanted), async (state, name, shots, again) => {
     const found = await difference(shots[0], shots[1]);
     if (!found) return;
     const what = `${name}: ${found.pixels === Infinity ? "" : `${found.pixels} pixels, `}${found.where}`;
@@ -291,19 +295,19 @@ async function compare(main: Side, branch: Side, only: string[]): Promise<Set<st
       for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return console.log(`Equal after ${i + 2} tries, ${what}`);
     }
     report(state, what);
-    [main, branch].forEach((side, i) => keep(name, side, shots[i]));
+    [before, branch].forEach((side, i) => keep(name, side, shots[i]));
   });
 
   if (wanted(FILES)) {
-    const [before, after] = await Promise.all([main, branch].map((side) => savedFiles(browser, side)));
-    for (const name of new Set([...before.keys(), ...after.keys()])) {
-      const [a, b] = [before.get(name), after.get(name)];
+    const [old, now] = await Promise.all([before, branch].map((side) => savedFiles(browser, side)));
+    for (const name of new Set([...old.keys(), ...now.keys()])) {
+      const [a, b] = [old.get(name), now.get(name)];
       if (a && b?.equals(a)) continue;
       report(FILES, `${FILES}, ${name}`);
-      if (a) keep(name, main, a);
+      if (a) keep(name, before, a);
       if (b) keep(name, branch, b);
     }
-    console.log(`${after.size} saved files compared`);
+    console.log(`${now.size} saved files compared`);
   }
   await browser.close();
   return differing;
@@ -319,7 +323,7 @@ async function shots(side: Side, folder: string) {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ options: { shots: { type: "string" } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ options: { shots: { type: "string" }, since: { type: "string" } }, allowPositionals: true });
   const root = mkdtempSync(path.join(tmpdir(), "screens-"));
   const started: ChildProcess[] = [];
   const clean = async () => {
@@ -347,15 +351,16 @@ async function main(): Promise<number> {
       await shots(await serve("branch", path.join(root, "branch"), started), values.shots);
       return 0;
     }
-    const commit = git("merge-base", "HEAD", "origin/main").trim();
-    copyMain(folder("main"), commit);
+    const commit = values.since === undefined ? git("merge-base", "HEAD", "origin/main").trim() : git("rev-parse", "--verify", `${values.since}^{commit}`).trim();
+    const than = values.since === undefined ? "main" : commit.slice(0, 7);
+    copyCommit(folder("before"), commit);
     rmSync(PICTURES, { recursive: true, force: true });
     mkdirSync(PICTURES);
-    console.log(`Compares this folder with main at ${commit.slice(0, 7)}`);
-    const [main, branch] = await Promise.all((["main", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
-    const differing = await compare(main, branch, positionals);
-    if (!differing.size) return console.log("Nothing else differs from main."), 0;
-    console.log(`\nDifferent from main: ${[...differing].join(", ")}\nThe pictures are in ${PICTURES}/. If this is on purpose, name them in ${LIST}.`);
+    console.log(`Compares this folder with ${values.since === undefined ? `main at ${commit.slice(0, 7)}` : than}`);
+    const [before, branch] = await Promise.all((["before", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
+    const differing = await compare(before, branch, positionals, values.since === undefined);
+    if (!differing.size) return console.log(`Nothing else differs from ${than}.`), 0;
+    console.log(`\nDifferent from ${than}: ${[...differing].join(", ")}\nThe pictures are in ${PICTURES}/.${values.since === undefined ? ` If this is on purpose, name them in ${LIST}.` : ""}`);
     return 1;
   } finally {
     await clean();

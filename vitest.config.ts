@@ -23,6 +23,8 @@ export default defineConfig({
   test: {
     include: ["{app,lib,scripts}/**/*.test.{ts,tsx}"],
     // The first test of a file often waits for its database to start, which took over the usual 5 seconds on a busy machine.
+    // With a worker for nearly every core, several full runs on one machine still ran into longer limits.
+    maxWorkers: 4,
     testTimeout: 60_000,
     hookTimeout: 60_000,
     reporters: [...configDefaults.reporters, ...(process.env.CI ? [fileLimit] : [])],

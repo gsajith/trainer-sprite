@@ -19,7 +19,7 @@ test("one pixel that is one shade off is found, and where", async () => {
 });
 
 test("pictures of another size differ", async () => {
-  expect(await difference(await picture(9), await picture(10))).toEqual({ pixels: Infinity, where: "9 x 5 on main, 10 x 5 here" });
+  expect(await difference(await picture(9), await picture(10))).toEqual({ pixels: Infinity, where: "9 x 5 before, 10 x 5 here" });
 });
 
 const states = ["empty", "done"];
