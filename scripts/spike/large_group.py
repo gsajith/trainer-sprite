@@ -20,6 +20,7 @@ EXACT = 40  # people. A larger crowd is "about" so many. Also the number handed 
 WHOLE = 0.8  # of the count. A list that ends by itself with fewer people than this stopped early, and the count holds
 LONGEST_LIST = 3_450  # tokens the list may take in the picture's prompt, so that a picture stays under what is held for it
 LABELS = 72  # tokens around one person's values in it
+AS_WRITTEN = json.JSONDecoder(parse_int=str, parse_float=str)  # 1e15 stays that short
 
 
 class Listed(NamedTuple):
@@ -39,7 +40,7 @@ def value_of(name, text):
     if not (key := re.search(rf'"{name}"\s*:\s*', text)):
         return None
     try:
-        return json.JSONDecoder().raw_decode(text, key.end())[0]
+        return AS_WRITTEN.raw_decode(text, key.end())[0]
     except (ValueError, RecursionError):
         return None
 
@@ -52,7 +53,7 @@ def objects_in(text):
         if at == len(text) or text[at] == "]":
             return found, at < len(text)
         try:
-            one, at = json.JSONDecoder().raw_decode(text, at)
+            one, at = AS_WRITTEN.raw_decode(text, at)
         except (ValueError, RecursionError):
             return found, False
         found += [one] if one and isinstance(one, dict) else []
@@ -75,7 +76,7 @@ def read_traits(data):
     arrangement = plain(arrangement, LONGEST_ARRANGEMENT) if isinstance(arrangement, str) else ""
     people, left = [], LONGEST_LIST - tokens(arrangement)
     for one in listed:
-        if not all(type(one.get(name)) in (str, int, float) for name in TRAITS):
+        if not all(isinstance(one.get(name), str) for name in TRAITS):
             continue
         one = {name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS}
         if NO_SHOES.fullmatch(one["shoes"]):
@@ -98,9 +99,9 @@ def plain(value, longest):
 
 
 def tokens(text):
-    """About the most tokens this plain text takes: two letters or three digits to one. English takes about half as many, but a
-    photo can steer what its list says, and random letters take this many (counted with OpenAI's o200k)."""
-    return len(re.findall(r"[A-Za-z][a-z]?|\s(?=[0-9])|[0-9]{1,3}|[^\sA-Za-z0-9]", text))
+    """About how many tokens this plain text takes, on the high side for English (compared with OpenAI's o200k). Letters without
+    sense take up to twice this, but the reply's own limit is in tokens too, and stops those long before LONGEST_LIST."""
+    return len(re.findall(r"[A-Za-z][a-z]{0,4}|\s(?=[0-9])|[0-9]{1,3}|[^\sA-Za-z0-9]", text))
 
 
 def described(n, one):

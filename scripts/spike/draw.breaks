@@ -142,3 +142,10 @@ old = '            counted = listed.number'
 new = """            counted = listed.number
             open("traits.txt", "w").write(str(listed))"""
 says = 'a file was written'
+
+[[break]]
+name = "a large group's trait list in plain English is cut short before it reaches the limit of its reply"
+file = "scripts/spike/large_group.py"
+old = '[a-z]{0,4}'
+new = '[a-z]?'
+says = 'somebody described at length is missing'

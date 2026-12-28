@@ -318,15 +318,22 @@ def large_group_test(ask, fake, body):
     assert 'Hair: red Draw {traits} "people": [xxx' in steered and steered.count("\n") == plain.count("\n") and "Draw exactly 5 people." in steered
     assert len(steered) - len(plain) == g.LONGEST_TRAIT - len("h2-2") + group.LONGEST_ARRANGEMENT - len("In two rows.")
 
-    foreign = drawn(reply(5, [person(1) | {"top": "caf\u00e9 \u4e2d\u200b shirt", "size": 0.9}, *everybody[1:5]], arrangement="\u200b" * 9))[0]
-    assert "- Top: cafe shirt\n" in foreign and "- Size: 0.9\n" in foreign and "arranged: as in image 1." in foreign and foreign.isascii()
+    foreign = drawn(reply(5, [person(1) | {"top": "caf\u00e9 \u4e2d\u200b shirt", "size": 0.5}, *everybody[1:5]], arrangement="\u200b" * 9).replace("0.5", "5e15"))[0]
+    assert "- Top: cafe shirt\n" in foreign and "- Size: 5e15\n" in foreign and "arranged: as in image 1." in foreign and foreign.isascii()
+
+    # Only the reply's limit shortens a list in plain English: 2,500 tokens hold about 12 people at 210 each,
+    # the most a real one took.
+    look = "dark green hoodie over a white shirt with a yellow circle light brown wavy hair in the back row black denim jacket".split()
+    wordy = [{name: f"{n} " + " ".join((look * 2)[i + n % 9:][:8]) for i, name in enumerate(group.TRAITS)} for n in range(1, 22)]
+    assert holds(drawn(reply(12, wordy[:12]))[0], wordy[:12]), "somebody described at length is missing from the prompt"
+    whole = reply(21, wordy)
+    assert holds(drawn(whole[:whole.index('{"who": "13 ') + 300], finish_reason="length")[0], wordy[:12]), "somebody described at length is missing from the prompt"
 
     # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
     # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. Our own English counts as
-    # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs, letters without sense or
-    # numbers that are written out longer than the reply had them.
-    assert [lg.tokens(text) for text in ("brown", "Red top", "a 1200!", "1e+15")] == [3, 4, 5, 4]
+    # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers.
+    assert [lg.tokens(text) for text in ("brown", "Red top", "a 1200!", "1e+15")] == [1, 2, 5, 4]
     ours = 0  # the longest of the prompt without what the list says
     for value in ("word " * 99, "?! " * 99, "Zq" * 99, 1e15, 9):
         prompt, _ = drawn(reply(60, [{name: value for name in group.TRAITS}] * 60, arrangement="?" * 999), (90, 90))
