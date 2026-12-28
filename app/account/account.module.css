@@ -34,9 +34,9 @@
   height: calc(var(--rows) * var(--art));
 }
 
-/* Then smoothing keeps every column in it. */
+/* With more than 160 on a side it has less than one there, and smoothing keeps every row and column in it. */
 @media (max-resolution: 1.99dppx) {
-  .sprites img[data-large="true"] {
+  .sprites img[data-over="true"] {
     image-rendering: auto;
   }
 }
