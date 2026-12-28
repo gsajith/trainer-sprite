@@ -1,5 +1,6 @@
 // The finish step on the deployed site: a raw picture from a model to a trainer sprite. The work is in
 // scripts/spike/finish.py, which api/finish.py runs as a Python function beside this site.
+import type { People } from "./draw";
 import { callPython } from "./python";
 import { SafeError } from "./safe-error";
 
@@ -17,11 +18,8 @@ export class FinishBusy extends SafeError {}
 
 const MOST_SECONDS = 60; // the function's maxDuration in vercel.json
 
-/**
- * people is how many the picture shows, four at most. Throws when this picture can't become a sprite, and FinishBusy
- * when a later try can work.
- */
-export async function finish(raw: Buffer, people = 1): Promise<Finished> {
+/** people is how many the picture shows. Throws when this picture can't become a sprite, and FinishBusy when a later try can work. */
+export async function finish(raw: Buffer, people: People = 1): Promise<Finished> {
   const { status, reply } = await callPython("finish", raw, MOST_SECONDS, people === 1 ? "" : `?people=${people}`);
   if (status === 503) throw new FinishBusy("finish: busy, try again");
   const said = reply as { error?: string; sprite: string; scaled: string; figure: Finished["figure"]; problem: Finished["problem"] } | null;
