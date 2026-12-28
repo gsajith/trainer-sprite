@@ -83,9 +83,9 @@ test("each press takes one coin from the pile and lands one on the ground, until
     }
   }
   expect(button().getAttribute("aria-disabled")).toBe("true");
-  expect(button().getAttribute("aria-label")).toBe("The treasure chest is empty");
   await press();
   await lands();
+  expect(button().getAttribute("aria-label")).toBe("The treasure chest is empty");
   expect([shown().left, shown().coins.length]).toEqual([0, 25]);
 });
 
