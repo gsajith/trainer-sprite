@@ -3,15 +3,19 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVAS, chestPainter } from "./chest-art";
 
+type Cell = [color: string, x: number, y: number, width: number, height: number];
+type Fake = { width: number; height: number; getContext: () => { cells: () => Cell[] } };
+
 /** A canvas that keeps every fillRect, its own and those of the canvases drawn onto it. */
 function canvas(width = 0, height = 0) {
-  let cells: [color: string, x: number, y: number, width: number, height: number][] = [];
+  let cells: Cell[] = [];
+  const element: Fake = { width, height, getContext: () => context };
   const context = {
-    canvas: { width, height, getContext: () => context },
+    canvas: element,
     fillStyle: "",
     fillRect: (x: number, y: number, w: number, h: number) => void cells.push([context.fillStyle, x, y, w, h]),
     clearRect: () => void (cells = []),
-    drawImage: (from: ReturnType<typeof canvas>["canvas"], left: number, top: number) => {
+    drawImage: (from: Fake, left: number, top: number) => {
       for (const [color, x, y, w, h] of from.getContext().cells()) cells.push([color, x + left, y + top, w, h]);
     },
     cells: () => cells,
