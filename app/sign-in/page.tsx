@@ -19,7 +19,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const { next, buy } = failed ? Object.fromEntries(new URLSearchParams(failed)) : asked;
   const back = safeNext(next);
   const buying = buy === "1" && canBuy();
-  if (await member(await headers())) redirect((buying && (await buyPack(back, false))) || back);
+  if (await member(await headers())) redirect((buying && !failed && (await buyPack(back, false))) || back);
   return (
     <SignInView
       back={back}

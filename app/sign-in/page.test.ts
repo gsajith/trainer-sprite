@@ -69,6 +69,6 @@ test("a sign-in that failed on the way to a pack shows why, and the way to the p
   expect(html).toContain("That link was already used or has expired.");
   expect(html).toContain("Checkout as guest");
   signedIn = { id: "ada", email: "ada@example.com" };
-  await goneTo(failed);
-  expect(new URLSearchParams(String(stripe.mock.calls[0][1]?.body)).get("cancel_url")).toBe("http://localhost/match?a=1");
+  expect(await goneTo(failed)).toBe("redirect to /match?a=1"); // Stripe's page, left with the browser's Back, comes by the used link
+  expect(stripe).not.toHaveBeenCalled();
 });
