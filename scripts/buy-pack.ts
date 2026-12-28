@@ -1,0 +1,168 @@
+// `npm run buy-pack`: signs in as a new member on this worktree's dev server, buys one pack with Stripe's
+// test card in a headless browser, and prints the balance before and after. Sandbox only. It prints no
+// key, cookie, address of a page or email address, because what it prints can end up in this public repo.
+//
+// It uses the server that .dev-url names, or starts one for this run when none answers. Either way the
+// server must have no RESEND_API_KEY, so that it prints the sign-in link instead of emailing it.
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseEnv, stripVTControlCharacters } from "node:util";
+import { chromium, type Page } from "playwright-core";
+
+/** Why a run isn't allowed, or null. */
+export function refusal(key: string | undefined, url: string): string | null {
+  if (!/^(sk|rk)_test_/.test(key ?? "")) return "STRIPE_SECRET_KEY isn't a test key";
+  const address = URL.parse(url);
+  return address?.protocol === "http:" && address.hostname === "localhost" ? null : "the dev server's address isn't on localhost";
+}
+
+/** The server can have another key than the one read here, so the checkout itself has to say it is a test. */
+export function isTestCheckout(url: string): boolean {
+  const { hostname, pathname } = new URL(url);
+  return hostname === "checkout.stripe.com" && pathname.includes("/cs_test_");
+}
+
+/** The first line of an error, without what may not be printed. */
+export const printable = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error))
+    .split("\n")[0]
+    .replace(/https?:\/\/\S+/g, "<address>")
+    .replace(/\S+@\S+\.\w+/g, "<email>")
+    .replace(/\b(sk|rk|whsec)_\w+/g, "<key>");
+
+const RESTART = "Stop the dev server in this folder and run this again, and it starts its own.";
+
+/** The running server and its log, or one started for this run. */
+async function devServer(settings: NodeJS.ProcessEnv): Promise<{ url: string; log: () => string; child?: ChildProcess }> {
+  const running = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
+  if (running) {
+    const refused = refusal(settings.STRIPE_SECRET_KEY, running); // before anything is sent there
+    if (refused) throw new Error(refused);
+    if (await fetch(running).catch(() => null))
+      return { url: running, log: () => (existsSync(".dev-server.log") ? readFileSync(".dev-server.log", "utf8") : "") };
+  }
+  let output = "";
+  const child = spawn(process.execPath, ["scripts/dev.mjs"], {
+    // A made-up signing secret is enough to sell: no webhook arrives here, and the buyer's return adds the pack.
+    env: {
+      ...process.env,
+      RESEND_API_KEY: "",
+      STRIPE_WEBHOOK_SECRET: settings.STRIPE_WEBHOOK_SECRET || `whsec_${randomBytes(24).toString("hex")}`,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.on("data", (chunk) => (output += chunk));
+  child.stderr.on("data", (chunk) => (output += chunk));
+  for (let waited = 0; waited < 90_000 && child.exitCode === null; waited += 500) {
+    await sleep(500);
+    const url = /Local:\s+(http:\/\/localhost:\d+)/.exec(stripVTControlCharacters(output))?.[1];
+    if (url && (await fetch(url).catch(() => null))) return { url, log: () => output, child };
+  }
+  child.kill();
+  throw new Error("the dev server didn't start");
+}
+
+/** Signs in by the emailed link, which a server without RESEND_API_KEY prints to its log. */
+async function signIn(page: Page, url: string, log: () => string) {
+  const links = () => stripVTControlCharacters(log()).match(/(?<=sign-in link: )\S+/g) ?? [];
+  const seen = links().length;
+  await page.goto(`${url}/sign-in?next=/account`);
+  // Resend's own test address, so nothing bounces if this server does send mail.
+  await page.getByLabel("Email").fill(`delivered+buy-pack-${randomUUID().slice(0, 8)}@resend.dev`);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  for (let waited = 0; waited < 20_000; waited += 500) {
+    await sleep(500);
+    const link = links()[seen];
+    if (!link) continue;
+    if (new URL(link).origin !== url) throw new Error(`the sign-in link leads to another server. ${RESTART}`);
+    await page.goto(link);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.waitForURL(`${url}/account`);
+    return;
+  }
+  throw new Error(`no sign-in link in the server's log: it emails them, or its log isn't .dev-server.log. ${RESTART}`);
+}
+
+async function balance(page: Page): Promise<number> {
+  const text = await page.getByText(/^You have \d+ credits?\.$/).textContent();
+  return Number(/\d+/.exec(text ?? "")![0]);
+}
+
+/** Fills Stripe's payment page and pays. */
+async function payWithTestCard(page: Page) {
+  // Stripe puts the card form in an iframe on some pages and in the page on others.
+  const find = async (selector: string) => {
+    for (let waited = 0; waited < 20_000; waited += 500) {
+      for (const frame of page.frames()) {
+        const found = frame.locator(selector).first();
+        if (await found.isVisible().catch(() => false)) return found;
+      }
+      await sleep(500);
+    }
+    throw new Error(`Stripe's page shows no ${selector}`);
+  };
+  const fill = async (name: string, value: string) => (await find(`input[name="${name}"]`)).fill(value);
+
+  // The card fields open only once Card is chosen.
+  await (await find('[data-testid="payment-accordion-wrapper"]')).getByText("Card", { exact: true }).click();
+  await fill("number", "4242424242424242");
+  await fill("expiry", "12 / 39");
+  await fill("cvc", "123");
+  await fill("name", "Test Buyer");
+  await (await find('select[name="country"]')).selectOption("US");
+  await fill("addressLine1", "510 Townsend St");
+  await fill("locality", "San Francisco");
+  await fill("postalCode", "94103");
+  await (await find('select[name="administrativeArea"]')).selectOption("CA");
+  // Saving the card with Link would ask for a phone number. The box is drawn over, so a script unticks it.
+  for (const frame of page.frames())
+    await frame
+      .evaluate(() => document.querySelectorAll<HTMLInputElement>('input[name="linkOptIn"]').forEach((box) => box.checked && box.click()))
+      .catch(() => {});
+  await (await find('[data-testid="payment-form-submit-button"]')).click();
+}
+
+async function main() {
+  // The same order as the server: the environment first, then .env.local.
+  const settings = { ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env };
+  const refused = refusal(settings.STRIPE_SECRET_KEY, "http://localhost");
+  if (refused) throw new Error(refused);
+
+  const server = await devServer(settings);
+  // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {
+    server.child?.kill();
+    throw error;
+  });
+  try {
+    const page = await browser.newPage();
+    await signIn(page, server.url, server.log);
+    const before = await balance(page);
+    console.log(`balance before: ${before}`);
+
+    await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ credits?$/ })).click();
+    const buy = page.getByRole("button", { name: /credits for/ });
+    if (!(await buy.waitFor({ timeout: 5000 }).then(() => true, () => false)))
+      throw new Error(`the server sells no packs: it lacks a STRIPE_ setting. ${RESTART}`);
+    await buy.click();
+    await page.waitForURL((address) => address.hostname === "checkout.stripe.com", { timeout: 30_000 });
+    if (!isTestCheckout(page.url())) throw new Error("the checkout isn't a test one, so no card was typed");
+
+    await payWithTestCard(page);
+    await page.waitForURL(`${server.url}/account`, { timeout: 90_000 });
+    const after = await balance(page);
+    console.log(`balance after: ${after}`);
+    if (after <= before) throw new Error("paid, but the balance didn't go up");
+  } finally {
+    await browser.close();
+    server.child?.kill();
+  }
+}
+
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(`buy-pack: ${printable(error)}`);
+    process.exitCode = 1;
+  });
