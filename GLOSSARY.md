@@ -65,8 +65,8 @@ The one sprite a visitor gets without paying or signing in. Visitors are told ap
 _Avoid_: Trial, demo
 
 **Credit**:
-The right to make one sprite, bought in a pack and held by a member. The machine on the home page draws it as a coin, and only its main key says so in words: "Costs 1 coin". The count beside that coin also includes an unused free sprite.
-_Avoid_: Token, point, and coin anywhere else
+The right to make one sprite, bought in a pack and held by a member. Code and docs say "credit"; every text a person sees says "coin". The count beside the coin on the home page also includes an unused free sprite.
+_Avoid_: Token, point, and "credit" in any text a person sees
 
 **Pack**:
 Ten credits sold together through Stripe Checkout.

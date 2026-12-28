@@ -31,7 +31,7 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
   "not-a-photo": { title: "That file isn't a photo", text: "Try a JPEG or PNG." },
   "free-used": { title: "You've already used your free sprite." },
-  "too-many": { title: "Our server is overloaded right now.", text: "Please try again later or buy credits to use the premium server." },
+  "too-many": { title: "Our server is overloaded right now.", text: "Please try again later or buy coins to use the premium server." },
   "too-many-failed": { title: "Too many of your drawings failed today, please try again tomorrow." },
 };
 /** With these the photo is the trouble, so the way on is another one. */
@@ -88,7 +88,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
     setBefore(had ?? null);
     onMake();
   };
-  const makes = usesCredit ? "Make my sprite, 1 credit" : "Make my sprite";
+  const makes = usesCredit ? "Make my sprite, 1 coin" : "Make my sprite";
   const button = (label: string, onClick: () => void, className = styles.primary) => (
     <button key={label} type="button" className={className} onClick={onClick}>
       {label}
@@ -197,7 +197,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             left={had}
             spending={making && !!had}
             forSale={forSale}
-            problem={problem && { title: PROBLEMS[problem.error].title, text: [PROBLEMS[problem.error].text, problem.creditBack && "Your credit is back."].filter(Boolean).join(" ") }}
+            problem={problem && { title: PROBLEMS[problem.error].title, text: [PROBLEMS[problem.error].text, problem.creditBack && "Your coin is back."].filter(Boolean).join(" ") }}
             main={main()}
             mainKey={mainKey}
             onPick={pick}
