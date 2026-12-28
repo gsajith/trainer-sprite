@@ -10,7 +10,8 @@
 // When it fails it also prints the errors of the server it started.
 //
 // It uses the server that .dev-url names, or starts one for this run when none answers. Either way the
-// server must have no RESEND_API_KEY, so that it prints the sign-in link instead of emailing it.
+// server must have no RESEND_API_KEY, so that it prints the sign-in link instead of emailing it. A running
+// server says so in a header (next.config.ts), and without that header the run stops before it asks for a link.
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -78,9 +79,11 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
   if (running) {
     const refused = refusal(settings.STRIPE_SECRET_KEY, running); // before anything is sent there
     if (refused) throw new Error(refused);
-    if ((await fetch(running).catch(() => null)) && guest) throw new Error(`a server is running, and a guest's run needs its own. ${RESTART}`);
-    if (await fetch(running).catch(() => null))
-      return { url: running, log: () => (existsSync(".dev-server.log") ? readFileSync(".dev-server.log", "utf8") : "") };
+    const answer = await fetch(running).catch(() => null);
+    if (answer && guest) throw new Error(`a server is running, and a guest's run needs its own. ${RESTART}`);
+    if (answer && answer.headers.get("x-sign-in-links") !== "printed")
+      throw new Error(`the running server has a RESEND_API_KEY, or doesn't say that it has none, so it could send a real email to a made-up address. ${RESTART}`);
+    if (answer) return { url: running, log: () => (existsSync(".dev-server.log") ? readFileSync(".dev-server.log", "utf8") : "") };
   }
   let output = "";
   const child = spawn(process.execPath, ["scripts/dev.mjs"], {
@@ -130,7 +133,7 @@ async function openEmailedLink(page: Page, url: string, log: () => string, addre
   await page.getByRole("button", { name: "Email me a link" }).click();
   for (let waited = 0; waited < 20_000; waited += 500) {
     await sleep(500);
-    if (overLimit() > limited) throw new Error("the sign-in email limit is used up: 80 a day in total, and 20 from one computer on a server this run didn't start");
+    if (overLimit() > limited) throw new Error("the sign-in email limit is used up: 20 a day from one computer, on a server this run didn't start");
     const link = links()[seen];
     if (!link) continue;
     if (new URL(link).origin !== url) throw new Error(`the sign-in link leads to another server. ${RESTART}`);

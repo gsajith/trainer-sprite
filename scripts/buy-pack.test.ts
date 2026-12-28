@@ -1,5 +1,50 @@
-import { expect, test } from "vitest";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, expect, test, vi } from "vitest";
+import nextConfig from "../next.config.ts";
 import { errorLines, isTestCheckout, printable, refusal } from "./buy-pack.ts";
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("only a development server without a Resend key says that it prints its links", async () => {
+  const says = async (mode: string, key: string) => {
+    vi.stubEnv("NODE_ENV", mode);
+    vi.stubEnv("RESEND_API_KEY", key);
+    return (await nextConfig.headers!()).flatMap(({ headers }) => headers).some(({ key, value }) => key === "X-Sign-In-Links" && value === "printed");
+  };
+  expect(await says("development", "")).toBe(true);
+  expect(await says("development", "re_x")).toBe(false);
+  expect(await says("production", "")).toBe(false);
+  expect(await says("production", "re_x")).toBe(false);
+});
+
+test("a run by hand stops at a running server that could send real mail, before it asks for a link", async () => {
+  const asked: string[] = [];
+  const server = createServer((request, response) => {
+    asked.push(`${request.method} ${request.url}`);
+    response.end();
+  });
+  await new Promise<void>((done) => server.listen(0, "localhost", done));
+  const dir = mkdtempSync(join(tmpdir(), "buy-pack-test-"));
+  try {
+    writeFileSync(join(dir, ".dev-url"), `http://localhost:${(server.address() as AddressInfo).port}\n`);
+    // No browser at that path, so without the refusal the run ends there and buys nothing.
+    const env = { ...process.env, STRIPE_SECRET_KEY: "sk_test_x", SHOT_BROWSER: join(dir, "none") };
+    const child = spawn(process.execPath, [resolve(import.meta.dirname, "buy-pack.ts")], { cwd: dir, env });
+    let errors = "";
+    child.stderr.on("data", (chunk) => (errors += chunk));
+    expect(await new Promise((done) => child.on("close", done))).toBe(1);
+    expect(errors).toMatch(/^buy-pack: the running server has a RESEND_API_KEY.* could send a real email/m);
+    expect(asked).toEqual(["GET /"]);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("only a test key on localhost may run", () => {
   expect(refusal("sk_test_x", "http://localhost:3000")).toBeNull();
