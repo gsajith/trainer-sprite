@@ -1,6 +1,6 @@
 # Where the example photos come from
 
-The photos are free ones from Unsplash, under the [Unsplash License](https://unsplash.com/license). They are cropped and shrunk to the size the home page shows. The sprites beside them were drawn from them with this project's own tools.
+The photos are free ones from Unsplash, under the [Unsplash License](https://unsplash.com/license). They are cropped and shrunk to the size the home page shows. The sprites beside them were drawn from them with this project's own tools. The one in `crouch` was then enlarged from 80 to 96 pixels by doubling some of its rows and columns.
 
 | Folder | Photo by | Page |
 |---|---|---|

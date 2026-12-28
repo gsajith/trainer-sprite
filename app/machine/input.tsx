@@ -16,11 +16,11 @@ import { Slot } from "./slot";
 
 type Example = { name: string; width: number; height: number; low?: boolean };
 
-/** The examples, by their folders in `public/examples`, where SOURCES.md says whose photos they are. The first three show, on a phone two. The row steps to the right from there: the last one in view leaves, and the last of this list comes in. The size is the sprite's, for the styles, because the page doesn't read the file. A `low` figure crouches, so its sprite is drawn smaller than the standing ones. */
+/** The examples, by their folders in `public/examples`, where SOURCES.md says whose photos they are. The first three show, on a phone two. The row steps to the right from there: the last one in view leaves, and the last of this list comes in. The size is the sprite's, for the styles, because the page doesn't read the file. A `low` figure crouches, so its sprite is drawn smaller than the standing ones. The step from there to the next whole size was too large, so its file has a fifth more pixels each way. */
 export const EXAMPLES: Example[] = [
   { name: "jersey", width: 80, height: 80 },
   { name: "coat", width: 80, height: 80 },
-  { name: "crouch", width: 80, height: 80, low: true },
+  { name: "crouch", width: 96, height: 96, low: true },
   { name: "bob", width: 80, height: 80 },
   { name: "sweater", width: 80, height: 80 },
   { name: "hat", width: 80, height: 80 },

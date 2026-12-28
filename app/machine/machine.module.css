@@ -292,6 +292,7 @@ button.frame,
 /* Smaller, so that a crouching figure isn't larger than the standing ones. */
 .sticker[data-low] {
   --art: 1px;
+  right: -6px;
 }
 
 /* 1px isn't a whole number of these screens' pixels, so an outline would come out thicker on one side. */
@@ -1024,7 +1025,7 @@ button.frame:active .plus {
   }
 
   .sticker[data-low] {
-    right: -12px; /* on every screen, because its size is the same on all of them */
+    right: -10px; /* on every screen, because its size is about the same on all of them */
   }
 
   /* These screens can't draw 1.5px, and an outline would come out thicker on one side. The larger sprites stand further right, to leave as much of the photo in view. */
