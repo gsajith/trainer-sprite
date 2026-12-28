@@ -114,6 +114,17 @@ test.each([[true, "1"], [false, null]])("a refused start gave no coin back, so t
   expect(starts()).toEqual([sent, sent]);
 });
 
+test("a start that is refused after a failure forgets the coin that came back before it", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.hear();
+  expect(page.screen().cameBack).toBe(true);
+  answer = () => ({ error: "too-many" });
+  await page.press();
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error: "too-many" } });
+});
+
 test("once the page is read again, what it says counts, not the credit that came back", async () => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ usesCredit: true, left: 1 });

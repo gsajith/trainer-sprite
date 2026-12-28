@@ -19,9 +19,10 @@ afterEach(() => {
 });
 
 const READY: State = { step: "ready" };
-const EARLIER: State = { step: "ready", earlierFailed: true };
+const EARLIER_FAILED: State = { step: "ready", earlierFailed: true };
+const EARLIER_DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
 
-test.each([["the machine's key", READY], ["the button beside an earlier drawing", EARLIER]])("after a failed drawing from %s the coin that came back is on the key, with another photo too", async (_from, from) => {
+test.each([["the machine's key", READY], ["the button after an earlier one that failed", EARLIER_FAILED], ["the button beside an earlier sprite", EARLIER_DONE]])("after a failed drawing from %s the coin that came back is on the key, with another photo too", async (_from, from) => {
   const body = document.createElement("div");
   const root = createRoot(body);
   const show = (more: Partial<ComponentProps<typeof SpriteScreen>>) =>
