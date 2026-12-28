@@ -67,7 +67,7 @@ def side(folder, cases, out):
 
         def post(path, body):
             sent.append((path, body))
-            return 200, {"choices": [{"message": {"content": json.dumps(listed)}}]}, 0
+            return 200, {"choices": [{"message": {"content": json.dumps(listed)}, "finish_reason": "stop"}]}, 0
 
         g.post = post
         people = {"people": len(listed["people"])} if "people" in listed else {}
