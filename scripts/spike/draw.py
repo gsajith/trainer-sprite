@@ -61,15 +61,15 @@ def draw(model, photo, sheet, mannequin, people=1):
         return Drawn(None, cost, "failed", status, waited)
 
     status, data, seconds = g.image_call(model, prompt, pictures, size)
-    cost += paid(model, status, data)
+    cost += paid(model, status, data, **({"most": large_group.MOST_PER_PICTURE} if large else {}))
     drawn = g.picture_in(data) if status == 200 else None
     problem = None if drawn else "refused" if status == 400 and REFUSED in json.dumps(data) else "failed"
     pack = large_group.webp_bytes if large else g.png_bytes
     return Drawn(drawn and pack(drawn), cost, problem, status, round(waited + seconds, 1), counted)
 
 
-def paid(model, status, data):
-    return g.charge({"model": model, "status": status, "cost_usd": g.find_cost(data)})
+def paid(model, status, data, **held):
+    return g.charge({"model": model, "status": status, "cost_usd": g.find_cost(data)} | held)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -331,7 +331,7 @@ def large_group_test(ask, fake, body):
 
     # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
-    # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. Our own English counts as
+    # took 1,000 tokens in the list's request, and 2,073 come out for the square picture, the dearest shape. Our own English counts as
     # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers.
     assert [lg.tokens(text, 99) for text in ("brown", "red brown", "caf\u00e9 brown", "red  brown", "red\nbrown", "a 1200!", "1e+15")] == [3, 3, 9, 8, 8, 5, 5], "a word that can take more than it did in the reply is counted too low"
     ours = 0  # the longest of the prompt without what the list says
@@ -344,13 +344,15 @@ def large_group_test(ask, fake, body):
         assert people * one + group.LONGEST_ARRANGEMENT <= lg.LONGEST_LIST < (people + 1) * one + group.LONGEST_ARRANGEMENT, "the list isn't as long as it may be"
         ours = max(ours, (len(prompt) - len(told) - group.LONGEST_ARRANGEMENT) / 4)
     asked, image = costs
+    assert image["size"] == "1536x1536", "not the dearest shape of a picture"
     pictures = [(1024, 1024), real_sheet, tuple(map(int, image["size"].split("x")))]
     seen = sum(min(math.ceil(wide / 32) * math.ceil(tall / 32), 1536) for wide, tall in pictures)
     list_cost = (len(asked["messages"][0]["content"][0]["text"]) / 4 + 1000) * 0.25e-6 + asked["max_tokens"] * 1.5e-6
-    picture_cost = (ours + lg.LONGEST_LIST) * 5e-6 + seen * 8e-6 + 1449 * 30e-6
-    assert list_cost <= g.most_for(g.VISION_MODEL) and picture_cost <= g.most_for(MODEL), ("dearer than what is held for it", list_cost, picture_cost)
-    most = float(re.search(r"MOST_COST = ([\d.]+)", (ROOT / "lib/draw.ts").read_text())[1])
-    assert abs(g.most_for(g.VISION_MODEL) + g.most_for(MODEL) - most) < 1e-9, "lib/draw.ts has another most than the two calls add up to"
+    picture_cost = (ours + lg.LONGEST_LIST) * 5e-6 + seen * 8e-6 + 2073 * 30e-6
+    assert list_cost <= g.most_for(g.VISION_MODEL) and picture_cost <= large_group.MOST_PER_PICTURE, ("dearer than what is held for it", list_cost, picture_cost)
+    for name, picture in (("MOST_COST", g.most_for(MODEL)), ("MOST_LARGE_COST", large_group.MOST_PER_PICTURE)):
+        most = float(re.search(rf"\b{name} = ([\d.]+)", (ROOT / "lib/draw.ts").read_text())[1])
+        assert abs(g.most_for(g.VISION_MODEL) + picture - most) < 1e-9, "lib/draw.ts has another most than the two calls add up to"
 
     # What each failure costs. The provider's own filter ends it, too.
     good = answered(whole)
@@ -363,7 +365,7 @@ def large_group_test(ask, fake, body):
     assert unseen(ask, request(photo_of(120, 90)), "h2-1", "safety") == (502, {"error": "refused", "cost": 0.0041})
     fake(0, {"error": "ReadTimeout"}, good)
     status, said = unseen(ask, request(photo_of(120, 90)), "h2-1")
-    assert status == 502 and said["error"] == "failed" and abs(said["cost"] - 0.0041 - g.most_for(MODEL)) < 1e-9 and "people" not in said
+    assert status == 502 and said["error"] == "failed" and abs(said["cost"] - 0.0041 - large_group.MOST_PER_PICTURE) < 1e-9 and "people" not in said, "a large picture that may have been drawn is counted too low"
 
 
 def self_test():

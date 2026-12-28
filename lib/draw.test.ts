@@ -57,6 +57,9 @@ test("a picture that didn't come says why and what it cost", async () => {
 test("without an answer the cost is the most it can be", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 504 })));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, 4)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
 });

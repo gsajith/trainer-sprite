@@ -4,7 +4,7 @@ Every way a request from outside can cost money, what bounds it and what it can 
 
 ## Who we pay
 
-- **The AI gateway** draws the raw image, in `api/draw.py`: a trait list and one picture, about $0.075 together. A drawing of a large group costs about $0.08, and the most is the same $0.105: its trait list stops at 2,500 tokens too, and what goes from it into the picture's prompt stops at about 3,450 tokens. `AI_GATEWAY_TOKEN` holds the key. Without it the deployed site checks and draws nothing.
+- **The AI gateway** draws the raw image, in `api/draw.py`: a trait list and one picture, about $0.075 together. A drawing of a large group costs about $0.08, or $0.107 for a photo that isn't wider than tall, and at most $0.125. The site sends no such photo yet. Its trait list stops at 2,500 tokens too, and what goes from it into the picture's prompt stops at about 3,450 tokens. `AI_GATEWAY_TOKEN` holds the key. Without it the deployed site checks and draws nothing.
 - **TypeSafe's Jev** answers questions about a photo, in `lib/jev.ts`: at most $0.00025 a call.
 - **OpenAI's moderation endpoint** says whether a photo is safe, in `lib/moderation.ts`. We reach it through the AI gateway, with the same `AI_GATEWAY_TOKEN`. OpenAI lists it as free and the gateway adds no markup, so we expect $0, not confirmed in the gateway log. The 40,000 checks a day for the whole site bound it either way. OpenAI's data page says that it keeps no copy and trains on nothing. The gateway's own pages say that it keeps no request, and nothing about this endpoint. (All read on 2026-12-27.) If it stops being free or good enough, Azure AI Content Safety is the fallback: it covers the same and hate symbols too, and has 5,000 free pictures a month.
 - **Resend** sends mail. Its free plan has no cost per message, but sends 100 a day. Sign-in and support mail share them.
@@ -66,7 +66,7 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 | `POST /api/sprite`, free | The photo's check: one to OpenAI through the gateway, one to Jev. Then two to Jev and two to the gateway. A photo that is turned away ends it after the check | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575 |
 | `POST /api/sprite`, paid | The same | The same checks and a credit, then what bounds a paid sprite | $0.10575 |
 | `POST /api/match` | Two to Jev | The access code, our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
-| `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105 |
+| `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105. A large group's would be $0.125 |
 | `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |
 | `POST /api/support-mail` | One email | Resend's signature, once per message, 20 in 24 hours | One email |
 | `POST /api/auth/sign-in/magic-link` | One email | No access code. 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |

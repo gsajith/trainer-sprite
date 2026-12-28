@@ -156,3 +156,17 @@ file = "scripts/spike/large_group.py"
 old = 'odd = not value.isascii() or '
 new = 'odd = '
 says = 'is counted too low'
+
+[[break]]
+name = "a large group's picture is held at what a smaller one can cost"
+file = "scripts/spike/large_group.py"
+old = 'MOST_PER_PICTURE = 0.12 '
+new = 'MOST_PER_PICTURE = 0.10 '
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's picture that may have been drawn is counted as a smaller one"
+file = "scripts/spike/draw.py"
+old = '{"most": large_group.MOST_PER_PICTURE} if large else {}'
+new = '{}'
+says = 'is counted too low'

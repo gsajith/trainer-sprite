@@ -18,6 +18,7 @@ WIDE = Canvas(256, 128, 2304, 1152, 9)  # a photo wider than tall
 SQUARE = Canvas(192, 192, 1536, 1536, 8)  # any other
 EXACT = 40  # people. A larger crowd is "about" so many. Also the number handed on when the reply gives none
 WHOLE = 0.8  # of the count. A list that ends by itself with fewer people than this stopped early, and the count holds
+MOST_PER_PICTURE = 0.12  # dollars, where generate.py holds 0.10 for a picture. SQUARE takes 2,073 tokens, 1024x1024 1,449 and WIDE 1,109
 LONGEST_LIST = 3_450  # tokens the list may take in the picture's prompt, so that a picture stays under what is held for it
 LABELS = 72  # tokens around one person's values in it
 AS_WRITTEN = json.JSONDecoder(parse_int=str, parse_float=str)  # 1e15 stays that short
