@@ -20,7 +20,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For th
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean }
+  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean }
 );
 
 const EMAIL = "ada@example.com";
@@ -82,11 +82,13 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     name: "Problems",
     screens: [
       { id: "warned-people", name: "Warning, several people", state: warned("several-people"), account: guest, photo: true, left: 1 },
+      { id: "warned-people-groups", name: "Warning, several people, group sprites on", state: warned("several-people"), account: guest, photo: true, left: 1, groups: true },
       { id: "warned-whole", name: "Warning, not all in the photo", state: warned("not-whole"), account: guest, photo: true, left: 1 },
       { id: "warned-unclear", name: "Warning, hard to draw", state: warned("unclear"), account: guest, photo: true, left: 1 },
       { id: "photo-limit", name: "Photo limit", state: () => ({ step: "error", error: "photo-limit", wait: 700 }), account: guest, photo: true, left: 1 },
       { id: "unchecked", name: "The photo couldn't be looked at", state: problem("unchecked"), account: guest, photo: true, left: 1 },
       { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true, left: 1 },
+      { id: "refused-groups", name: "Photo turned down, group sprites on", state: problem("refused"), account: guest, photo: true, left: 1, groups: true },
       { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true, left: 1 },
       { id: "failed-credit", name: "Drawing failed, coin back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done", left: 10 },
       { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest, left: 1 },

@@ -209,6 +209,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                   sign={screen.sign}
                   mainKey={mainKey}
                   copies={screen.copies}
+                  groups={screen.groups}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale
                   onPhoto={(file) => {

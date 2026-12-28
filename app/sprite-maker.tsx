@@ -19,10 +19,10 @@ const CHECKED = "photo-checked-";
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
-type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean };
+type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean };
 
 /** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale }: Props) {
+export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale, groups }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   /** The visitor has seen the warning about the chosen photo and went on. */
@@ -127,6 +127,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       left={left}
       cameBack={!!returned}
       forSale={forSale}
+      groups={groups}
       words={words}
       mainKey={mainKey}
       saveKey={saveKey}
