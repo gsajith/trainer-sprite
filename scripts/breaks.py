@@ -28,6 +28,7 @@ def self_test(change=None):
         for name in files:
             Path(copy, name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(root / name, Path(copy, name))
+        Path(copy, ".git").mkdir()  # for the self-tests that check that a folder in a repo is refused
         if change:
             Path(copy, change["file"]).write_text(change["text"])
         ran = subprocess.run(["uv", "run", "--managed-python", "--python", "3.12", script, "--self-test"], cwd=copy,
