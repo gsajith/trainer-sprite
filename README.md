@@ -115,7 +115,7 @@ The sheet scripts label each test picture with the words in `scripts/spike/pictu
 ### Checking a change to the drawing step
 
 - `scripts/spike/draw.breaks` lists what the self-test of `scripts/spike/draw.py` has to notice, such as a request without the photo. `scripts/self-tests.sh` breaks each in a copy of the repo and fails when the self-test stays green, or when the text to break is gone. A new promise about the drawing step gets a break there. To run only the breaks: `uv run scripts/breaks.py scripts/spike/draw.breaks`.
-- `scripts/spike/same_requests.py --folder "<sprite folder>" --photos DIR --lists DIR` makes the requests to the provider with main's code and with yours, from saved photos and trait lists, and compares them byte for byte. `git fetch` first. It calls no model. It exits 1 when a request differs, when either side fails to run, and when the lists don't cover both the magenta and the green background, for one person and for groups. `--only "one person"` or `--only groups` compares just those.
+- `scripts/spike/same_requests.py --folder "<sprite folder>" --photos DIR --lists DIR` makes the requests to the provider with main's code and with yours, from saved photos and trait lists, and compares them byte for byte. `git fetch` first. It calls no model. It exits 1 when a request differs, when either side fails to run, and when the lists don't cover both the magenta and the green background, for each of one, two, three and four people. `--people 1`, which can be repeated, compares just those. A trait list written by hand does as well as a saved one.
 
 ## Self-tests of the Python scripts
 
