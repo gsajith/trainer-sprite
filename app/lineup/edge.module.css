@@ -2,6 +2,7 @@
 .edge.edge {
   --wide: calc((80 + 2 * var(--edge)) * var(--art));
   position: absolute;
+  top: auto; /* a top from the parent would win over the bottom below, and the border would sit too low */
   bottom: calc(var(--edge) * var(--art) * -1);
   left: 50%;
   width: var(--wide);
