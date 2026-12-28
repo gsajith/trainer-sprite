@@ -4,7 +4,7 @@ import Link from "next/link";
 import { inCredits } from "@/app/account";
 import { Lineup } from "@/app/lineup/lineup";
 import look from "@/app/lineup/lineup.module.css";
-import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
+import { isGroup, isLarge, sized, spriteSize } from "@/lib/sprite-size";
 import styles from "./account.module.css";
 import { DeleteAccount } from "./delete-account";
 
@@ -21,7 +21,7 @@ export function AccountView({ email, credits, canBuy, sprites }: Props) {
             <li key={run}>
               <Link href={`/sprite/${run}`} prefetch={false}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-                <img src={sprite} alt={`Sprite from ${made}`} style={sized(spriteSize(sprite))} data-group={isGroup(spriteSize(sprite))} />
+                <img src={sprite} alt={`Sprite from ${made}`} style={sized(spriteSize(sprite))} data-group={isGroup(spriteSize(sprite))} data-large={isLarge(spriteSize(sprite))} />
               </Link>
             </li>
           ))}
