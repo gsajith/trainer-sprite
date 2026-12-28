@@ -68,9 +68,19 @@ def true(value):
     return {"true": True, "false": False}[str(value).lower()]
 
 
+def text_of(data):
+    """What the model wrote. An error when it wrote nothing, or when anything but its own end or the reply limit ended it, such as
+    the provider's safety filter: nothing is drawn then."""
+    choice = data["choices"][0]
+    text = choice["message"]["content"]
+    if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("refusal") or not isinstance(text, str) or not text.strip():
+        raise ValueError("no reply")
+    return text
+
+
 def read_traits(data, people):
     """The trait list in a reply, each value one short line. An error when it has another number of people, or lacks something."""
-    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+    said = json.loads(re.search(r"\{.*\}", text_of(data), re.S)[0])
     if len(said["people"]) != people:
         raise ValueError("another number of people")
     if any(one["age"] not in ("adult", "child") for one in said["people"]):

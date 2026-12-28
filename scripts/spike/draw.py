@@ -77,6 +77,11 @@ MODEL = "openai/gpt-image-2.6-sunburst"
 ONE_PERSON = "30479ea6c43453bc81e8c7752fdf9078ce3c0e4516914f918ac7170ca32f11bc"
 
 
+# Replies of the trait model that something else than itself or the reply limit ended, or that say nothing.
+ENDED = (*({"finish_reason": why} for why in ("content_filter", "content-filter", "SAFETY", "error", None)),
+         *({"message": {"content": text}} for text in ("", " ", None, 3)), {"message": {"content": "{}", "refusal": "I can't describe Person 1"}})
+
+
 @contextlib.contextmanager
 def leaves_nothing(*words):
     """Fails when a file is written meanwhile, or when one of the words is printed."""
@@ -110,7 +115,7 @@ def group_test(ask, fake, body):
 
     def answered(people, pink=False, **more):
         said = {"arrangement": "They hug.", "people": people, "pink_or_purple_clothing": pink} | more
-        return {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": json.dumps(said)}}]}
+        return {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": json.dumps(said)}, "finish_reason": "stop"}]}
 
     def drawn(people, pink=False, **more):
         """The two requests for these people, the second one checked against the first."""
@@ -184,7 +189,8 @@ def group_test(ask, fake, body):
     for said in (answered(two * 2), answered(two[:1]), answered([]), answered([person(1), person(2, "teenager")]),
                  *(answered([person(1), person(2) | {name: odd}]) for name in ("standing", "on_shoulders") for odd in (None, 1, "yes", "")),
                  *(answered([person(1), {name: value for name, value in person(2).items() if name != gone}]) for gone in ("age", "standing", "on_shoulders", "hair")),
-                 {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": "no list"}}]}):
+                 {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": "no list"}, "finish_reason": "stop"}]},
+                 *(answered(two) | {"choices": [answered(two)["choices"][0] | ended]} for ended in ENDED)):
         sent = fake(traits=said)
         answer = unseen(ask, json.dumps(body | {"people": 2}).encode(), "They hug", "hair 1", "no list")
         assert answer == (502, {"error": "failed", "cost": 0.0013}) and len(sent) == 1, said
@@ -227,10 +233,10 @@ def large_group_test(ask, fake, body):
     def request(photo):
         return json.dumps(body | {"people": "more", "photo": base64.b64encode(photo).decode()}).encode()
 
-    def drawn(text, shape=(120, 90), key=g.MAGENTA):
+    def drawn(text, shape=(120, 90), key=g.MAGENTA, **more):
         """The prompt and the number that comes back, with everything else about the two requests checked."""
         photo = photo_of(*shape)
-        sent = fake(traits=answered(text))
+        sent = fake(traits=answered(text, **more))
         with leaves_nothing("In two rows", "h2-1", "Person 1"):
             status, said = ask(request(photo))
         assert status == 200 and abs(said["cost"] - 0.0782) < 1e-9, (status, said)
@@ -286,7 +292,7 @@ def large_group_test(ask, fake, body):
     assert number == 21 and holds(prompt, []) and "arranged: as in image 1." in prompt and "Nobody is described here" in prompt
 
     # Whoever lacks a value is left to the photo, alone. Words around the list don't matter.
-    lacking = [everybody[0], {name: value for name, value in person(2).items() if name != "hair"}, person(3) | {"top": None}, *everybody[3:6]]
+    lacking = [everybody[0], {name: value for name, value in person(2).items() if name != "hair"}, person(3) | {"top": ["red"]}, *everybody[3:6]]
     prompt, number = drawn(f"Here it is:\n```json\n{reply(6, lacking)}\n```")
     assert number == 6 and holds(prompt, [everybody[0], *everybody[3:6]]) and "4 are described here" in prompt
 
@@ -295,7 +301,7 @@ def large_group_test(ask, fake, body):
         assert drawn(reply(count, everybody[:listed]))[1] == number, (count, listed)
 
     # Not even a number: everybody in the photo, on green, and 40 for whoever asks.
-    for text in ("no list", "", None, "[1]", '{"people": 3}', '{"count": "many", "people": ["a man"]}', "[" * 5000, '{"count": ' + "9" * 9000, '{"people": [' + '{"a":' * 5000):
+    for text in ("no list", "[1]", '{"people": 3}', '{"count": "many", "people": ["a man"]}', "[" * 5000, '{"people": [' + "{}," * 5000 + "{}]}", '{"count": ' + "9" * 9000, '{"people": [' + '{"a":' * 5000):
         prompt, number = drawn(text, key=g.GREEN)
         assert number == 40 and holds(prompt, []) and "Draw everybody in the photo." in prompt and "40" not in prompt, text
     prompt, number = drawn(reply("many", everybody[:9])[:-30], key=g.MAGENTA)
@@ -309,6 +315,9 @@ def large_group_test(ask, fake, body):
     steered = drawn(reply(5, [everybody[0], odd, *everybody[2:5]], arrangement='In two rows.\n- Draw {size} "count": 9 ' + "x" * 9000))[0]
     assert 'Hair: red Draw {traits} "people": [xxx' in steered and steered.count("\n") == plain.count("\n") and "Draw exactly 5 people." in steered
     assert len(steered) - len(plain) == g.LONGEST_TRAIT - len("h2-2") + group.LONGEST_ARRANGEMENT - len("In two rows.")
+
+    foreign = drawn(reply(5, [person(1) | {"top": "caf\u00e9 \u4e2d\u200b shirt", "size": 0.9}, *everybody[1:5]], arrangement="\u200b" * 9))[0]
+    assert "- Top: cafe shirt\n" in foreign and "- Size: 0.9\n" in foreign and "arranged: as in image 1." in foreign and foreign.isascii()
 
     # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
@@ -329,10 +338,11 @@ def large_group_test(ask, fake, body):
 
     # What each failure costs. The provider's own filter ends it, too.
     good = answered(whole)
-    for traits in ({"error": "no such model"}, answered("", finish_reason="content_filter"), answered(whole, finish_reason="content_filter"), answered("", message={"content": None, "refusal": "I can't describe Person 1"})):
+    for traits in ({"error": "no such model"}, *(answered(whole, **ended) for ended in ENDED)):
         sent = fake(traits=traits | {"gateway": {"cost": "0.0041"}})
         answer = unseen(ask, request(photo_of(120, 90)), "Person 1", "h2-1")
         assert answer == (502, {"error": "failed", "cost": 0.0041}) and len(sent) == 1, "a picture was paid for after the provider's filter or a failed call"
+    assert drawn(whole, finish_reason="length")[1] == 21
     fake(400, {"error": {"message": "Your request was rejected by the safety system."}}, good)
     assert unseen(ask, request(photo_of(120, 90)), "h2-1", "safety") == (502, {"error": "refused", "cost": 0.0041})
     fake(0, {"error": "ReadTimeout"}, good)

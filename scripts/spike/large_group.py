@@ -2,16 +2,16 @@
 
 Nobody says how many there are. The model that lists their traits counts them, and that number goes back with the picture.
 Its reply gives the count first and then the people, the nearest first, everybody in full. When it runs into the limit the
-people it got to are used, and the image model takes the rest from the photo alone. So any reply gives a picture, unless the
-provider's own filter ended it.
+people it got to are used, and the image model takes the rest from the photo alone. So any reply gives a picture, unless
+something else ended it, such as the provider's own filter.
 """
-import base64, io, json, re
+import base64, io, json, re, unicodedata
 from typing import NamedTuple
 
 from PIL import Image
 
 import generate as g
-from group import BACKGROUND, LONGEST_ARRANGEMENT, LONGEST_REPLY, NO_SHOES, SHOES, TRAITS, Canvas, filled, guide, line, true
+from group import BACKGROUND, LONGEST_ARRANGEMENT, LONGEST_REPLY, NO_SHOES, SHOES, TRAITS, Canvas, filled, guide, line, text_of, true
 
 MORE = "more"  # how many people the site asks for: five or more, as the photo's check says it
 WIDE = Canvas(256, 128, 2304, 1152, 9)  # a photo wider than tall
@@ -54,16 +54,12 @@ def objects_in(text):
             one, at = json.JSONDecoder().raw_decode(text, at)
         except (ValueError, RecursionError):
             return found, False
-        found += [one] if isinstance(one, dict) else []
+        found += [one] if one and isinstance(one, dict) else []
 
 
 def read_traits(data):
-    """What a reply says, as far as it can be read: what is missing is left to the photo. An error only without a reply."""
-    choice = data["choices"][0]
-    if choice.get("finish_reason") == "content_filter" or choice["message"].get("refusal"):
-        raise ValueError("the provider won't describe this photo")
-    text = choice["message"].get("content")
-    text = text if isinstance(text, str) else ""
+    """What a reply says, as far as it can be read: what is missing is left to the photo. An error only without a reply (text_of)."""
+    text = text_of(data)
     start = re.search(r'"people"\s*:\s*\[', text)
     listed, ended = objects_in(text[start.end():] if start else "")
 
@@ -76,9 +72,9 @@ def read_traits(data):
 
     people, left = [], LONGEST_LIST
     for one in listed:
-        if any(one.get(name) is None for name in TRAITS):
+        if not all(type(one.get(name)) in (str, int, float) for name in TRAITS):
             continue
-        one = {name: line(one[name], g.LONGEST_TRAIT) for name in TRAITS}
+        one = {name: plain(one[name], g.LONGEST_TRAIT) for name in TRAITS}
         if NO_SHOES.fullmatch(one["shoes"]):
             one["shoes"] = SHOES
         left -= len(described(len(people) + 1, one)) + 1
@@ -91,7 +87,13 @@ def read_traits(data):
     except KeyError:
         pink = True  # green suits more clothes than magenta when nobody can say
     arrangement = value_of("arrangement", text)
-    return Listed(number or EXACT, number is not None, people, line(arrangement, LONGEST_ARRANGEMENT) if arrangement else "as in image 1.", pink)
+    arrangement = plain(arrangement, LONGEST_ARRANGEMENT) if isinstance(arrangement, str) else ""
+    return Listed(number or EXACT, number is not None, people, arrangement or "as in image 1.", pink)
+
+
+def plain(value, longest):
+    """One short line without accents or other scripts, whose characters can cost a token each."""
+    return line(unicodedata.normalize("NFKD", str(value)).encode("ascii", "ignore").decode(), longest)
 
 
 def described(n, one):

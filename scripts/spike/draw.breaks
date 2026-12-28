@@ -116,8 +116,8 @@ says = "a list that was cut off isn't used as far as it goes"
 [[break]]
 name = "a large group is drawn after the provider's filter ended its trait list"
 file = "scripts/spike/large_group.py"
-old = 'choice.get("finish_reason") == "content_filter" or '
-new = ''
+old = 'text = text_of(data)'
+new = 'text = str(data["choices"][0]["message"]["content"])'
 says = "a picture was paid for after the provider's filter"
 
 [[break]]
