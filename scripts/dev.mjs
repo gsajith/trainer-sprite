@@ -4,15 +4,16 @@
 // Without an access code or a key for the hashes it makes them up, so the home page opens on a fresh worktree.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parseEnv } from "node:util";
+import nextEnv from "@next/env";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
 
-// The same order as Next.js: the environment first, then .env.local. Without a database the site still starts.
-const settings = { ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env };
-const database = settings.DATABASE_URL;
+const shell = { ...process.env }; // for the server, which loads the files itself
+// The environment and the .env files as Next.js reads them, into process.env. Without a database the site still starts.
+nextEnv.loadEnvConfig(process.cwd(), true);
+const database = process.env.DATABASE_URL;
 if (database) {
   const missing = await lacking(database).catch((error) => console.warn(`Columns not checked: ${error.message}`));
   if (missing?.length) {
@@ -34,11 +35,11 @@ async function lacking(address) {
 
 /** What lib/access.ts needs and this server lacks, for this run only. Only this script makes them up, and never for production. */
 function madeUp() {
-  const missing = ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"].filter((name) => !settings[name]);
-  if (!missing.length || settings.NODE_ENV === "production") return {};
+  const missing = ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"].filter((name) => !process.env[name]);
+  if (!missing.length || process.env.NODE_ENV === "production") return {};
   const values = Object.fromEntries(missing.map((name) => [name, randomBytes(24).toString("hex")]));
   // Jev refuses a made-up key, so the drawing and the check are made up too, unless something else was asked for.
-  if (values.TYPESAFE_API_KEY && settings.SPRITE_FAKE === undefined) values.SPRITE_FAKE = "1";
+  if (values.TYPESAFE_API_KEY && process.env.SPRITE_FAKE === undefined) values.SPRITE_FAKE = "1";
   console.log(`Made up for this server: ${Object.keys(values).join(", ")}.`);
   return values;
 }
@@ -56,7 +57,7 @@ let wroteUrl = false;
 const args = ["dev", "-H", "localhost", "-p", String(port)];
 const made = madeUp();
 // Sign-in links lead to this server and not to another worktree's.
-const env = { ...process.env, ...made, BETTER_AUTH_URL: url };
+const env = { ...shell, ...made, BETTER_AUTH_URL: url };
 const next = spawn("node_modules/.bin/next", args, { stdio: "inherit", env });
 next.on("exit", (code) => {
   // Next.js refuses a second server in one folder. The .dev-url there belongs to the first.

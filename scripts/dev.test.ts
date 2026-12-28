@@ -33,7 +33,8 @@ afterEach(async () => {
 });
 
 function dev(settings: Record<string, string> = {}) {
-  const child = spawn(process.execPath, [script], { cwd: dir, env: { ...process.env, MATCH_ACCESS_CODE: undefined, TYPESAFE_API_KEY: undefined, SPRITE_FAKE: undefined, ...settings } });
+  const env: Record<string, string | undefined> = { ...process.env, NODE_ENV: undefined, MATCH_ACCESS_CODE: undefined, TYPESAFE_API_KEY: undefined, SPRITE_FAKE: undefined, ...settings };
+  const child = spawn(process.execPath, [script], { cwd: dir, env: env as NodeJS.ProcessEnv });
   let output = "";
   child.stdout.on("data", (chunk) => (output += chunk));
   const exited = new Promise<number | null>((done) => child.on("exit", done));
@@ -111,8 +112,12 @@ test("a server without the access settings makes them up, says so and has a cook
 });
 
 // A cookie made with a real setting could open the real site, or help to guess the code.
-test.each(["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"])("a real %s in .env.local is left for Next.js to read, and no cookie is printed", async (name) => {
-  writeFileSync(join(dir, ".env.local"), `${name}=real\n`);
+test.each([
+  ["MATCH_ACCESS_CODE", ".env.local"],
+  ["TYPESAFE_API_KEY", ".env.local"],
+  ["TYPESAFE_API_KEY", ".env.development"],
+])("a real %s in %s is left for Next.js to read, and no cookie is printed", async (name, file) => {
+  writeFileSync(join(dir, file), `${name}=real\n`);
   writeFileSync(join(dir, ".dev-cookie"), "left by a server that was killed");
   dev();
   expect(await settingsOf(await running())).not.toHaveProperty(name);
