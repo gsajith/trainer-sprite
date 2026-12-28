@@ -11,8 +11,8 @@ from PIL import Image
 import generate as g
 
 MOST = 4  # people
-LONGEST_REPLY = 2500  # tokens, which cost under generate.py's MOST_PER_TRAITS_CALL. Four people took 595
-LONGEST_ARRANGEMENT = 400  # characters. Of 7 real ones the longest had 179
+LONGEST_REPLY = 2500  # tokens, which cost under generate.py's MOST_PER_TRAITS_CALL. Four people took up to 842
+LONGEST_ARRANGEMENT = 400  # characters. Of 13 real ones the longest had 193
 TRAITS = ("who", "held_by", "hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes",
           "carried_or_worn_item", "arms", "legs", "size")
 BLOCK = g.BLOCK["trainer"]

@@ -8,8 +8,9 @@ For a photo of two to four people the mannequin is the grey adult, and all of th
   uv run draw.py --self-test
       checks it, and api/draw.py, against a fake provider
 
-The site runs draw() in api/draw.py. The prompts, pictures and calls are those of generate.py, which the local test flow
-runs too (one_sprite.py). That one adds its folder, daily spend limit and one-at-a-time lock, and this one has none of them.
+The site runs draw() in api/draw.py. For one person the prompts, pictures and calls are those of generate.py, which
+the local test flow runs too (one_sprite.py). That one adds its folder, daily spend limit and one-at-a-time lock, and
+this one has none of them.
 """
 import argparse, base64, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
