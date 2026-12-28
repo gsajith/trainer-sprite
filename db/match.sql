@@ -10,8 +10,9 @@ create table if not exists reference_sprites (
   enlarged bytea not null -- 4 times the size, on white, for Jev, which refuses sides under 280 pixels
 );
 
--- What the image model gets beside a visitor's photo: the example sheet, named sheet, and a grey mannequin
--- for each kept sprite, by its id. Not ours to publish either. scripts/load-drawing-pictures.py fills it.
+-- What the image model gets beside a visitor's photo: the example sheet, named sheet, a grey mannequin for
+-- each kept sprite, by its id, and the grey standing adult for photos of several people, named adult. Not
+-- ours to publish either. scripts/load-drawing-pictures.py fills it.
 create table if not exists drawing_pictures (
   name text primary key,
   png bytea not null

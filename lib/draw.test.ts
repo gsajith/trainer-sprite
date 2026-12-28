@@ -25,9 +25,17 @@ test("sends the photo and pictures with the key api/draw.py expects", async () =
     model: "openai/gpt-image-2.6-sunburst",
     photo: btoa("a photo"),
     ...pictures,
+    people: 1,
   });
   // The self-test of scripts/spike/draw.py holds the Python side to the same key.
   expect(options!.headers).toMatchObject({ Authorization: "Bearer 3ee3336445c795bbfaea13d4fa86bdb87b770cf13b30f8f1245f0d9c4d3572f6" });
+});
+
+test("says how many people to draw", async () => {
+  const send = answer(200, { raw: btoa("raw"), cost: 0.0747 });
+  vi.stubGlobal("fetch", send);
+  await draw(photo, pictures, 3);
+  expect(JSON.parse(Buffer.from(send.mock.calls[0][1]!.body as Uint8Array).toString())).toMatchObject({ people: 3 });
 });
 
 test("a picture that didn't come says why and what it cost", async () => {
