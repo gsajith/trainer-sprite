@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const main = 'if __name__ == "__main__":\n';
 // Real Python, because the --out rule asks the script itself. `outside_repo` stands in for folders.py.
@@ -138,10 +138,19 @@ test("passes when the self-test notices every listed break", () => {
   expect(status).toBe(0);
 });
 
+test("keeps the provider's token from the broken self-test", () => {
+  vi.stubEnv("AI_GATEWAY_TOKEN", "photo");
+  // With the token this break would put the photo back, and stay green.
+  const { stdout } = runBreaks(listed({ new: '__import__("os").environ.get("AI_GATEWAY_TOKEN")' }));
+  vi.unstubAllEnvs();
+  expect(stdout).toContain("no photo: caught");
+});
+
 test.each([
   ["stays green", listed({ new: '"photo", ' }), "no photo: stayed green"],
   ["no longer applies", listed({ old: '"picture"' }), "no photo: no longer applies: its old text is 0 times"],
-  ["names a file that is gone", listed({ file: "spike/gone.py" }), "no photo: no longer applies"],
+  ["names a file that is gone", listed({ file: "spike/gone.py" }), "no photo: no longer applies: spike/gone.py isn't a file of this repo"],
+  ["names a file by a path out of the copy", listed({ file: "spike/../spike/photo.py" }), "no photo: no longer applies"],
   ["changes nothing", listed({ new: '"photo"' }), "no photo: no longer applies"],
   ["only crashes the script", listed({ new: "photo" }), "no photo: failed without saying 'the photo is missing'"],
 ])("fails on a break that %s, and names it", (_, breaks, said) => {
