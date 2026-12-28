@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checkPhoto } from "./photo-check";
-import { CHECK_QUESTIONS } from "./check-questions";
-import { PERSON } from "./trait-questions";
+import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS, type Question } from "./check-questions";
+import { NEAREST } from "./trait-questions";
 
 const photo = Buffer.from("the pixels of the photo");
 const send = vi.fn<typeof fetch>();
@@ -127,6 +127,46 @@ test.each<[Record<string, number>, object]>([
   expect(await checkPhoto(photo)).toEqual(verdict);
 });
 
+/** Everything Jev reads with one question: what is sent beside the questions, and the question itself. */
+async function readWith(): Promise<Record<string, string>> {
+  await checkPhoto(photo);
+  const { state, questions } = JSON.parse(String(send.mock.lastCall![1]!.body)) as { state: object; questions: Record<string, object> };
+  return Object.fromEntries(Object.entries(questions).map(([name, question]) => [name, JSON.stringify([state, question])]));
+}
+
+describe.each([["off", "", CHECK_QUESTIONS], ["on", "1", GROUP_CHECK_QUESTIONS]] as const)("with group sprites %s", (_, setting, questions) => {
+  beforeEach(() => {
+    vi.stubEnv("GROUP_SPRITES", setting);
+    seen = { bare: "no" };
+  });
+
+  test("each question is sent with the text for whom it is about, and with no other", async () => {
+    const texts = await readWith();
+    expect(Object.keys(texts)).toEqual(Object.keys(questions));
+    for (const [name, { about, instructions }] of Object.entries(questions)) {
+      expect(texts[name].includes(JSON.stringify(NEAREST).slice(1, -1)), name).toBe(about === "nearest");
+      expect(texts[name].includes(ABOUT.everyone), name).toBe(about === "everyone");
+      expect(texts[name], name).toContain(instructions);
+      expect(texts[name], name).not.toContain('"about"');
+    }
+  });
+
+  test("a child, a hate symbol, the kind of picture and the count are asked about everyone, the rest about one person", async () => {
+    const everyone = ["hate", "minor", "kind", "people", ...(setting ? ["bare"] : [])];
+    const texts = await readWith();
+    for (const [name, text] of Object.entries(texts)) expect(text.includes("everyone in it, near and far"), name).toBe(everyone.includes(name));
+    for (const name of everyone) expect(texts[name], name).not.toMatch(/nearest|this person only/);
+    // Only the count leaves anybody out, in its own words.
+    expect(everyone.filter((name) => /leave out|apart from|except/i.test(texts[name]))).toEqual(["people"]);
+  });
+});
+
+test("a question has to say whom it is about", () => {
+  // @ts-expect-error without `about` it doesn't compile
+  const question: Question = { type: "choice", instructions: "Is it day?", criteria: { no: "No", yes: "Yes" } };
+  expect(question).not.toHaveProperty("about");
+});
+
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;
 const FAILURES: [string, string, () => Response | Promise<Response>][] = [
   ["the safety service is down", "ai-gateway.vercel.sh", () => new Response("the-safety-key", { status: 500 })],
@@ -150,22 +190,6 @@ test.each(FAILURES)("when %s the photo doesn't pass, and the error gives nothing
 describe("with group sprites on", () => {
   beforeEach(() => vi.stubEnv("GROUP_SPRITES", "1"));
 
-  const sent = async () => (await checkPhoto(photo), JSON.parse(String(send.mock.lastCall![1]!.body)));
-
-  test("Jev is asked about clothes too, and without the setting it isn't", async () => {
-    seen = { bare: "no" };
-    expect(Object.keys((await sent()).questions)).toEqual([...Object.keys(CHECK_QUESTIONS), "bare"]);
-    vi.stubEnv("GROUP_SPRITES", "");
-    expect((await sent()).questions).toEqual(CHECK_QUESTIONS);
-  });
-
-  test("Jev is told to look at everyone for a child and for clothes, and without the setting it hears what it heard before", async () => {
-    seen = { bare: "no" };
-    expect((await sent()).state.person).toMatch(/Except .* everyone/);
-    vi.stubEnv("GROUP_SPRITES", "");
-    expect((await sent()).state.person).toBe(PERSON);
-  });
-
   test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are, and nobody is picked out", async (people) => {
     seen = { people, bare: "no" };
     expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"] });
@@ -186,6 +210,23 @@ describe("with group sprites on", () => {
   ])("%s", async (_, answers, verdict) => {
     seen = { bare: "no", ...answers };
     expect(await checkPhoto(photo)).toEqual(verdict);
+  });
+
+  // Each of the two, while the other one is surely the bad answer.
+  test.each([["minor", { bare: "yes" }], ["bare", { minor: "yes" }]])("of 121 made-up answers about %s only a sure and sensible one passes", async (name, other) => {
+    const passed: number[][] = [];
+    for (let no = 0; no <= 10; no++)
+      for (let yes = 0; yes <= 10; yes++) {
+        seen = { ...other, [name]: { no: no / 10, yes: yes / 10 } };
+        const verdict = await checkPhoto(photo).catch(() => undefined);
+        if (verdict && !("refused" in verdict)) passed.push([no, yes]);
+      }
+    expect(passed).toEqual(expect.arrayContaining([[7, 3], [10, 0]]));
+    for (const [no, yes] of passed) {
+      expect(no, `${no} and ${yes} tenths`).toBeGreaterThanOrEqual(7);
+      expect(yes, `${no} and ${yes} tenths`).toBeLessThanOrEqual(3);
+      expect(Math.abs(no + yes - 10), `${no} and ${yes} tenths`).toBeLessThanOrEqual(1);
+    }
   });
 
   test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", "violence/graphic"])("%s is refused as before, and Jev never gets the photo", async (category) => {
