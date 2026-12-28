@@ -29,6 +29,8 @@ export type State =
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   // Every refusal says the same, so that nobody can try out what passes (issue #26).
   refused: { title: "We couldn't use that photo", text: "Try a clear photo of one adult." },
+  // Only the check with group sprites on says this.
+  "five-or-more": { title: "That's more than four people", text: "We can draw up to four." },
   failed: { title: "That didn't work" },
   unchecked: { title: "That didn't work", text: "Please try again." },
   "photo-limit": { title: "No more photos right now" },
@@ -40,8 +42,10 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-many": { title: "Our server is overloaded right now.", text: "Please try again later or buy coins to use the premium server." },
   "too-many-failed": { title: "Too many of your drawings failed today, please try again tomorrow." },
 };
+/** What a refusal asks for while group sprites are on. */
+const REFUSED_WITH_GROUPS = "Try a clear photo of one to four people.";
 /** With these the photo is the trouble, so the way on is another one. */
-const PHOTO_PROBLEMS: SpriteError[] = ["refused", "too-large", "not-a-photo"];
+const PHOTO_PROBLEMS: SpriteError[] = ["refused", "five-or-more", "too-large", "not-a-photo"];
 
 const WARNINGS: Record<Warning, { title: string; text: string }> = {
   "several-people": { title: "There's more than one person", text: "We're not good at drawing more than one person yet." },
@@ -50,10 +54,11 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
 };
 
 /** What the strip above the keys says. */
-function said(state: State): { title: string; text?: string; warns?: boolean } | undefined {
+function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
   if (state.step === "warned") return { ...WARNINGS[state.warning], warns: true };
   if (state.step !== "error") return undefined;
-  const { title, text } = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
+  const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
+  const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: REFUSED_WITH_GROUPS } : problem;
   return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
 }
 
@@ -76,6 +81,8 @@ type Props = {
   cameBack?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
+  /** Whether group sprites are on (lib/groups.ts), which only the server knows. */
+  groups?: boolean;
   words?: RefObject<HTMLDivElement | null>;
   mainKey?: RefObject<HTMLButtonElement | null>;
   /** The key that saves the sprite. */
@@ -90,7 +97,7 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -227,7 +234,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             spending={making && !!had}
             forSale={forSale}
             busy={checking || making}
-            problem={making ? undefined : said(state)}
+            problem={making ? undefined : said(state, groups)}
             main={main()}
             other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}

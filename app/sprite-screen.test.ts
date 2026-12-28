@@ -4,6 +4,7 @@ import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
+import type { SpriteError } from "@/lib/sprite-api";
 import { spriteSize } from "@/lib/sprite-size";
 import { AccountView } from "./account/account-view";
 import { EXAMPLES } from "./machine/input";
@@ -111,6 +112,16 @@ test.each<[State, string, string]>([
   await page.show(state);
   expect(page.strip()).toBe(words);
   expect(page.key(key)).toBeDefined();
+});
+
+test.each<[SpriteError, string]>([
+  ["refused", "We couldn't use that photoTry a clear photo of one to four people."],
+  ["five-or-more", "That's more than four peopleWe can draw up to four."],
+])("with group sprites on, %s says %s, and the way on is another photo", async (error, words) => {
+  const page = await open({ step: "checking" }, { groups: true });
+  await page.show({ step: "error", error });
+  expect(page.strip()).toBe(words);
+  expect(page.key("Choose a photo")).toBeDefined();
 });
 
 test("a failure from before the check had fewer cases is still told", async () => {

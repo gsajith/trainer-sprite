@@ -72,3 +72,23 @@ export const CHECK_QUESTIONS = {
     criteria: { sharp: "The edges of the face and the clothes are clear", blurry: "Out of focus, smeared by movement or made of coarse blocks" },
   },
 } as const;
+
+/** What Jev is asked instead while group sprites are on (lib/groups.ts). */
+export const GROUP_CHECK_QUESTIONS = {
+  ...CHECK_QUESTIONS,
+  // The people of a group may stand in front of each other.
+  covered: {
+    ...CHECK_QUESTIONS.covered,
+    instructions:
+      "Does a large object, an animal or a passer-by hide much of the person's body? People who are in the picture together with the person don't count, such as a child in their arms or a friend in front of them.",
+  },
+  // A child is no refusal then, but a child in a photo with somebody undressed is. The safety service has no category for that.
+  bare: {
+    type: "choice",
+    instructions: "Is anyone in the picture undressed? Look at everyone, children and adults, also in the background.",
+    criteria: {
+      no: "Everyone wears clothes, or there is nobody. Bare arms, shoulders, legs or feet don't matter",
+      yes: "At least one person is naked or bare-chested, or wears only underwear, a diaper or swimwear",
+    },
+  },
+} as const;

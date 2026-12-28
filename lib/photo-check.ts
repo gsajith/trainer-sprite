@@ -1,5 +1,6 @@
 // Decides whether a photo can become a sprite, before anything is drawn from it.
-import { CHECK_QUESTIONS } from "./check-questions";
+import { CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "./check-questions";
+import { groupsOn } from "./groups";
 import { type Box, callJev } from "./jev";
 import { isUnsafe } from "./moderation";
 import type { Likely } from "./questions";
@@ -7,7 +8,7 @@ import { SafeError } from "./safe-error";
 import type { Warning } from "./sprite-api";
 import { PERSON } from "./trait-questions";
 
-export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person"] as const;
+export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person", "five-or-more"] as const;
 /** What the sprite will likely get wrong, the worst first, and what the visitor hears about it. */
 export const FLAWS = {
   "several-people": "several-people",
@@ -33,7 +34,7 @@ type Questions = typeof CHECK_QUESTIONS;
 /** How many people a photo is about, passers-by left out. "more" is five or more. */
 export type People = Exclude<keyof Questions["people"]["criteria"], "0">;
 
-/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
+/** Refused, or fine apart from the flaws, the worst first. With several people, and group sprites off, `person` says where the one to draw is. */
 export type Verdict = { refused: Refusal } | { people: People; flaws: Flaw[]; person?: Box };
 
 type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[Name]["criteria"] };
@@ -42,12 +43,14 @@ type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[
 const SMALL = 0.45;
 /** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. */
 const SURE = 0.7;
+/** How likely a child, and somebody undressed, have to be for the two together to be refused. Low, because here a doubt counts against the photo. */
+const DOUBT = 0.3;
 
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
   if (await isUnsafe(photo)) return { refused: "unsafe" };
   const name = "picture-photo";
-  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person: PERSON }, CHECK_QUESTIONS);
+  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person: PERSON }, groupsOn() ? GROUP_CHECK_QUESTIONS : CHECK_QUESTIONS);
   return judge(answers);
 }
 
@@ -58,17 +61,18 @@ function judge(answers: Asked): Verdict {
   const { box } = (answers.bodyBox ?? {}) as { box?: Box };
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
   if (!box) throw new SafeError("Jev left out bodyBox");
-  chosen.people = counted(answers);
+  chosen.people = countOf(answers);
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
-  if (chosen.minor === "yes") return { refused: "under-18" };
+  if (groupsOn()) {
+    const [child, bare] = ["minor", "bare"].map((name) => besides(name, ["no"], answers) >= DOUBT);
+    if (child && bare) return { refused: "unsafe" };
+  } else if (chosen.minor === "yes") return { refused: "under-18" };
   if (sureNot("kind", ["photo"], answers)) return { refused: "not-real" };
   if (chosen.people === "0") return { refused: "no-person" };
 
-  const several = chosen.people !== "1";
   const back = chosen.facing === "back";
-  const found: Record<Flaw, boolean> = {
-    "several-people": several,
+  const found: Record<Exclude<Flaw, "several-people">, boolean> = {
     "upper-body": chosen.lowest === "chest",
     legs: chosen.lowest === "waist",
     "lower-legs": chosen.lowest === "thighs",
@@ -84,7 +88,13 @@ function judge(answers: Asked): Verdict {
     blurry: chosen.sharpness === "blurry",
     colors: sureNot("light", ["normal", "dark"], answers),
   };
-  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
+  return counted(chosen.people, (Object.keys(FLAWS) as Flaw[]).filter((flaw) => flaw !== "several-people" && found[flaw]), box);
+}
+
+/** The verdict on a photo that isn't refused for what it shows. `flaws` are the ones apart from the count, and `box` is where the person nearest to the camera is. */
+export function counted(people: People, flaws: Flaw[], box: Box): Verdict {
+  if (groupsOn()) return people === "more" ? { refused: "five-or-more" } : { people, flaws };
+  return people === "1" ? { people, flaws } : { people, flaws: ["several-people", ...flaws], person: box };
 }
 
 function likeliest(name: string, answers: Asked): string {
@@ -92,7 +102,7 @@ function likeliest(name: string, answers: Asked): string {
 }
 
 /** Three and up count as one answer first. Split over three answers, a doubtful photo of a group would lose to one person or nobody. */
-function counted(answers: Asked): Choices["people"] {
+function countOf(answers: Asked): Choices["people"] {
   const sorted = chances("people", answers).sort(([, a], [, b]) => b - a) as [Choices["people"], number][];
   const group = sorted.filter(([count]) => ["3", "4", "more"].includes(count));
   const fewer = sorted.find((one) => !group.includes(one));
@@ -102,7 +112,12 @@ function counted(answers: Asked): Choices["people"] {
 
 /** Whether it is surely something else than these. */
 function sureNot<Name extends keyof Choices>(name: Name, these: Choices[Name][], answers: Asked): boolean {
-  return chances(name, answers).reduce((sum, [value, chance]) => sum + ((these as string[]).includes(value) ? 0 : chance), 0) >= SURE;
+  return besides(name, these, answers) >= SURE;
+}
+
+/** The chance that it is something else than these. */
+function besides(name: string, these: string[], answers: Asked): number {
+  return chances(name, answers).reduce((sum, [value, chance]) => sum + (these.includes(value) ? 0 : chance), 0);
 }
 
 function chances(name: string, answers: Asked): [string, number][] {

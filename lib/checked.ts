@@ -1,8 +1,9 @@
 // The check of a visitor's photo: from the answer they already have, or a new one within the limits.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { creditBalance } from "./credits";
+import { groupsOn } from "./groups";
 import { type Limit, take, waitFor } from "./match-store";
-import { checkPhoto, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
+import { checkPhoto, counted, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
@@ -51,11 +52,14 @@ function fakeVerdict(): Verdict | undefined {
   const refused = REFUSALS.find((name) => name === found[0]);
   if (refused) return { refused };
   const people = (["2", "3", "4", "more"] satisfies People[]).find((count) => found.includes(count)) ?? (found.includes("several-people") ? "2" : "1");
-  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.includes(flaw) || (flaw === "several-people" && people !== "1"));
-  return { people, flaws, ...(flaws.includes("several-people") && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
+  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => flaw !== "several-people" && found.includes(flaw));
+  return counted(people, flaws, { top: 0, bottom: 1, left: 0, right: 0.5 });
 }
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
+
+/** What a sealed answer is good for: a photo in a browser, and the rules it was judged by. With group sprites off nothing is added, so answers from before there was a setting still count. */
+const goodFor = (print: string) => Buffer.from(groupsOn() ? `${print} with groups` : print);
 
 /** Longer than any answer. All are filled up to it, because the length of a sealed one would give away which it is. */
 const SEALED_LENGTH = 512;
@@ -63,16 +67,16 @@ const SEALED_LENGTH = 512;
 /** The answer for the browser to keep, so that no table has to say what was found in whose photo. It can't be read there. */
 function sealed(verdict: Verdict, print: string): string {
   const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key(), nonce).setAAD(Buffer.from(print));
+  const cipher = createCipheriv("aes-256-gcm", key(), nonce).setAAD(goodFor(print));
   const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + DAY * 3_600_000 }).padEnd(SEALED_LENGTH)), cipher.final()]);
   return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
 }
 
-/** Undefined unless we gave this answer for this photo, within the last day. One from before the count of people was kept lets no photo through. */
+/** Undefined unless we gave this answer for this photo, under the setting as it is now and within the last day. One from before the count of people was kept lets no photo through. */
 function opened(known: string, print: string): Verdict | undefined {
   const bytes = Buffer.from(known, "base64url");
   try {
-    const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(print)).setAuthTag(bytes.subarray(12, 28));
+    const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 }).setAAD(goodFor(print)).setAuthTag(bytes.subarray(12, 28));
     const text = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]);
     const { verdict, until } = JSON.parse(text.toString()) as { verdict: Verdict; until: number };
     return Date.now() < until && ("refused" in verdict || verdict.people) ? verdict : undefined;
