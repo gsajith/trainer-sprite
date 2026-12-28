@@ -52,7 +52,7 @@ test("every few seconds the row steps one place to the right, through all seven 
   await wait();
   expect(names()).toEqual(["beige", "jersey", "coat", "crouch"]); // the crouch is on its way out
   expect(animate).toHaveBeenCalledTimes(4);
-  expect(animate).toHaveBeenLastCalledWith(expect.anything(), FOLD);
+  expect(animate).toHaveBeenLastCalledWith(expect.anything(), { duration: FOLD, fill: "forwards" });
   await ends();
   expect(names()).toEqual(["beige", "jersey", "coat"]);
 

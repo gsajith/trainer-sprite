@@ -168,11 +168,8 @@ function Examples({ holds }: { holds: boolean }) {
     if (!folds) return;
     const tiles = [...row.current!.children].filter((tile): tile is HTMLElement => tile instanceof HTMLElement && tile.offsetWidth > 0);
     const { arrives, stays, leaves } = fold(tiles[0].offsetWidth, parseFloat(getComputedStyle(row.current!).columnGap));
-    moves.current = tiles.map((tile, i) => tile.animate(i === 0 ? arrives : i === tiles.length - 1 ? leaves : stays, FOLD));
-    moves.current[0].onfinish = () => {
-      moves.current = [];
-      setRow((now) => ({ ...now, folds: false }));
-    };
+    moves.current = tiles.map((tile, i) => tile.animate(i === 0 ? arrives : i === tiles.length - 1 ? leaves : stays, { duration: FOLD, fill: "forwards" })); // held at its end until the tile that left is gone
+    moves.current[0].onfinish = () => setRow((now) => ({ ...now, folds: false }));
     return () => moves.current.forEach((move) => move.cancel());
   }, [folds]);
 
