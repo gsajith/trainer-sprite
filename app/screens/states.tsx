@@ -12,13 +12,14 @@ import { SpriteView } from "../sprite/[run]/sprite-view";
 import type { Sign } from "../machine/machine";
 import type { State } from "../sprite-screen";
 import { Unlock } from "../unlock";
+import { ChestScreen } from "./chest-screen";
 
 /** What the made-up states are made of. */
 export type Sample = { pairs: Pair[]; sprite: string; scaled: string };
 
-/** One state of the site: the home page's own, or else another page. `left` is the count beside the coin. */
+/** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin. */
 export type Screen = { id: string; name: string } & (
-  | { page: (sample: Sample) => ReactNode }
+  | { page: (sample: Sample) => ReactNode; live?: boolean }
   | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean }
 );
 
@@ -72,6 +73,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
+      { id: "chest", name: "The chest", page: () => <ChestScreen key="full" />, live: true },
+      { id: "chest-half", name: "The chest, half empty", page: () => <ChestScreen key="half" coins={12} />, live: true },
+      { id: "chest-empty", name: "The chest, empty", page: () => <ChestScreen key="empty" coins={0} />, live: true },
     ],
   },
   {
