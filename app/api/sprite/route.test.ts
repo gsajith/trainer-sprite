@@ -117,7 +117,7 @@ test("a photo gives a sprite and its scaled copy, and the log says what it cost"
   expect(log.mock.calls).toEqual([["check: fine"], ["sprite: made, $0.0000"]]);
 });
 
-test.each(["no-person", "refused", "failed"])("%s reaches the page", async (problem) => {
+test.each(["refused", "failed"])("%s reaches the page", async (problem) => {
   vi.stubEnv("SPRITE_FAKE", problem);
   expect(await draw()).toEqual({ run: expect.any(String), state: "failed", error: problem });
 });
@@ -345,7 +345,7 @@ test("a failed drawing gives the free sprite back for the browser and the addres
 });
 
 test("other people's failures at an address don't use up the free sprite of the browser that fails next", async () => {
-  vi.stubEnv("SPRITE_FAKE", "no-person");
+  vi.stubEnv("SPRITE_FAKE", "refused");
   for (let i = 0; i < 5; i++) await draw(undefined, HOME);
   newBrowser();
   await draw(undefined, HOME); // not given back to the address
@@ -707,12 +707,12 @@ test("a paid start that the database fails uses no credit", async () => {
 const ANYWAY = { "x-anyway": "1" };
 const checks = () => log.mock.calls.filter(([line]) => String(line).startsWith("check:")).length;
 
-test.each(["refused", "under-18", "not-real", "no-person"])("a photo that is %s starts no drawing and takes nothing, whatever the visitor asks", async (reason) => {
+test.each(["unsafe", "under-18", "not-real", "no-person"])("a photo that is %s starts no drawing and takes nothing, whatever the visitor asks", async (reason) => {
   vi.stubEnv("CHECK_FAKE", reason);
   await buyer(1);
   for (const headers of [HOME, { ...HOME, ...ANYWAY }, { ...HOME, ...PAY, ...ANYWAY }]) {
     const response = await post(undefined, headers);
-    expect([response.status, await response.json()]).toEqual([422, { error: reason, checked: expect.any(String) }]);
+    expect([response.status, await response.json()]).toEqual([422, { error: "refused", checked: expect.any(String) }]);
   }
   expect([drawings.length, await runs(), await creditBalance("ada")]).toEqual([0, 0, 1]);
   vi.stubEnv("CHECK_FAKE", "");
@@ -722,10 +722,16 @@ test.each(["refused", "under-18", "not-real", "no-person"])("a photo that is %s 
 test("a photo with warnings waits for the visitor, and takes nothing until they go on", async () => {
   vi.stubEnv("CHECK_FAKE", "feet,dark");
   const warned = await post(undefined, HOME);
-  expect([warned.status, await warned.json()]).toEqual([200, { warnings: ["feet", "dark"], checked: expect.any(String) }]);
+  expect([warned.status, await warned.json()]).toEqual([200, { warning: "not-whole", checked: expect.any(String) }]);
   expect([drawings.length, await runs()]).toEqual([0, 0]);
   expect((await post(undefined, { ...HOME, ...ANYWAY })).status).toBe(202);
   expect([drawings.length, await runs()]).toEqual([1, 1]);
+});
+
+test("the answer that the browser keeps can't be read there", async () => {
+  vi.stubEnv("CHECK_FAKE", "under-18");
+  const { checked } = (await start()) as { checked: string };
+  expect(Buffer.from(checked, "base64url").toString("latin1")).not.toMatch(/refused|under|verdict/);
 });
 
 test("the same photo is answered from its first check, and only for the browser and the photo it was given for", async () => {
@@ -733,7 +739,7 @@ test("the same photo is answered from its first check, and only for the browser 
   const { checked } = await start(undefined, HOME);
   vi.stubEnv("CHECK_FAKE", ""); // so another answer than the first shows a second check
   const again = { ...HOME, "x-checked": checked };
-  expect(await start(undefined, again)).toEqual({ error: "no-person", checked });
+  expect(await start(undefined, again)).toEqual({ error: "refused", checked });
   expect(checks()).toBe(1);
   expect((await post(new Uint8Array(other), again)).status).toBe(202);
   newBrowser();
@@ -744,9 +750,10 @@ test("the same photo is answered from its first check, and only for the browser 
 test("an answer that was changed, is a day old or was made up counts for nothing", async () => {
   vi.stubEnv("CHECK_FAKE", "no-person");
   const { checked } = (await start(undefined, HOME)) as { checked: string };
-  const [payload, signature] = checked.split(".");
-  const good = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, "base64url").toString()), verdict: { warnings: [] } })).toString("base64url");
-  for (const made of [`${good}.${signature}`, `${good}.`, good, "x", "."]) expect(await start(undefined, { ...HOME, "x-checked": made })).toMatchObject({ error: "no-person" });
+  const bytes = Buffer.from(checked, "base64url");
+  bytes[bytes.length - 1] ^= 1;
+  const short = checked.slice(0, 30);
+  for (const made of [bytes.toString("base64url"), short, "x", ".", btoa('{"verdict":{"flaws":[]}}')]) expect(await start(undefined, { ...HOME, "x-checked": made })).toMatchObject({ error: "refused" });
   expect(checks()).toBe(6);
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
   await start(undefined, { ...HOME, "x-checked": checked });
@@ -805,7 +812,7 @@ test("the whole site gets 500 checks a day, and a visitor over their own limit u
   newBrowser();
   expect((await press()).status).toBe(422);
   const refused = await press();
-  expect([refused.status, await refused.json()]).toEqual([429, { error: "site-limit", wait: expect.any(Number) }]);
+  expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
 });
 
 /** The route with the real check, whose services answer as given. Nothing can be drawn. */

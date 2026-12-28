@@ -6,9 +6,24 @@ Every way a request from outside can cost money, what bounds it and what it can 
 
 - **The AI gateway** draws the raw image, in `api/draw.py`: a trait list and one picture, about $0.075 together. `AI_GATEWAY_TOKEN` holds the key. Without it the deployed site draws nothing.
 - **TypeSafe's Jev** answers questions about a photo, in `lib/jev.ts`: at most $0.00025 a call.
+- **OpenAI's moderation endpoint** says whether a photo is safe, in `lib/moderation.ts`. It is free. The lowest tier allows 250 requests a minute and 5,000 a day. It keeps no copy and trains on nothing, by its own data page. (Read on 2026-12-27.) `OPENAI_API_KEY` holds the key. If it stops being free or good enough, Azure AI Content Safety is the fallback: it covers the same and hate symbols too, and has 5,000 free pictures a month.
 - **Resend** sends mail. Its free plan has no cost per message, but sends 100 a day. Sign-in and support mail share them.
 
 All keys are read on the server only.
+
+## What bounds the check of a photo
+
+Every photo is checked before a free sprite or a credit is taken (`lib/checked.ts`). A photo that is turned away, or that the visitor doesn't go on with, takes neither and costs at most one call to Jev, $0.00025. An unsafe one costs nothing, because it never gets to Jev.
+
+- **10 an hour and 30 a day per browser**, told apart by the site's own cookie.
+- **30 an hour and 90 a day per address**, because a cookie is easy to clear. More than for a browser, because people share an address.
+- **500 a day for the whole site**, so $0.125 a day at most. Whoever has many addresses can use these up for everyone, and then nobody gets a new drawing until the day is over.
+- **The same photo is checked once a day.** Its answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only.
+- **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it.
+
+The limits are counted before the calls, each in one SQL statement (ADR 0003). A check that fails counts too. When either service gives no answer in 10 seconds, nothing is drawn or taken.
+
+They bound the drawings as well: a browser starts at most 30 different photos a day, whatever its credits.
 
 ## What bounds a free sprite
 
@@ -28,7 +43,7 @@ A member's drawing uses a credit when there is no free sprite for it: the addres
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
-- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, about 950 photos that the image model refuses, or 3,800 without a person. Deleting the account ends this count along with the credits, so going on costs another pack.
+- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So a member's failed drawings of 24 hours may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about 950 photos that the image model refuses, which the limits on checks stop long before. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
 ### Set the live Stripe key before `AI_GATEWAY_TOKEN`
@@ -45,8 +60,8 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 
 | Path | Paid calls | Bounds | Most per request |
 | --- | --- | --- | --- |
-| `POST /api/sprite`, free | Two to Jev, then two to the gateway. No person or several people in the photo ends it after the first | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds a free sprite | $0.1055 |
-| `POST /api/sprite`, paid | The same | The same checks and a signed-in member, then what bounds a paid sprite | $0.1055 |
+| `POST /api/sprite`, free | The photo's check: one to OpenAI, one to Jev. Then two to Jev and two to the gateway. A photo that is turned away ends it after the check | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575 |
+| `POST /api/sprite`, paid | The same | The same checks and a signed-in member, then what bounds a paid sprite | $0.10575 |
 | `POST /api/match` | Two to Jev | The access code, our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
 | `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105 |
 | `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |

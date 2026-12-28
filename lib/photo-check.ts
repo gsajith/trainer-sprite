@@ -4,11 +4,32 @@ import { type Box, callJev } from "./jev";
 import { isUnsafe } from "./moderation";
 import type { Likely } from "./questions";
 import { SafeError } from "./safe-error";
-import type { Refusal, Warning } from "./sprite-api";
+import type { Warning } from "./sprite-api";
 import { PERSON } from "./trait-questions";
 
-/** Refused, or fine apart from the warnings, the worst first. With several people `person` says where the one to draw is. */
-export type Verdict = { refused: Refusal } | { warnings: Warning[]; person?: Box };
+export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person"] as const;
+/** What the sprite will likely get wrong, the worst first, and what the visitor hears about it. */
+export const FLAWS = {
+  "several-people": "several-people",
+  "upper-body": "not-whole",
+  legs: "not-whole",
+  "lower-legs": "not-whole",
+  feet: "not-whole",
+  head: "not-whole",
+  covered: "not-whole",
+  back: "unclear",
+  face: "unclear",
+  pose: "unclear",
+  small: "unclear",
+  dark: "unclear",
+  blurry: "unclear",
+  colors: "unclear",
+} as const satisfies Record<string, Warning>;
+export type Refusal = (typeof REFUSALS)[number];
+export type Flaw = keyof typeof FLAWS;
+
+/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
+export type Verdict = { refused: Refusal } | { flaws: Flaw[]; person?: Box };
 
 type Questions = typeof CHECK_QUESTIONS;
 type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[Name]["criteria"] };
@@ -18,7 +39,7 @@ const SMALL = 0.45;
 
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
-  if (await isUnsafe(photo)) return { refused: "refused" };
+  if (await isUnsafe(photo)) return { refused: "unsafe" };
   const name = "picture-photo";
   const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name, person: PERSON }, CHECK_QUESTIONS);
   return judge(answers);
@@ -30,29 +51,30 @@ function judge(answers: Awaited<ReturnType<typeof callJev>>): Verdict {
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
   if (!box) throw new SafeError("Jev left out bodyBox");
 
-  if (chosen.hate === "yes") return { refused: "refused" };
+  if (chosen.hate === "yes") return { refused: "unsafe" };
   if (chosen.minor === "yes") return { refused: "under-18" };
   if (chosen.kind !== "photo") return { refused: "not-real" };
   if (chosen.people === "0") return { refused: "no-person" };
 
   const several = chosen.people !== "1";
-  const cutOff = ({ feet: undefined, shins: "feet", thighs: "lower-legs", waist: "legs", chest: "upper-body" } as const)[chosen.lowest];
   const back = chosen.facing === "back";
-  const small = Math.max(box.bottom - box.top, box.right - box.left) < SMALL;
-  const warnings: (Warning | false | undefined)[] = [
-    several && "several-people",
-    cutOff,
-    back && "back",
-    !back && chosen.face !== "clear" && "face",
-    chosen.headTop === "cut off" && "head",
-    ["sitting", "crouching", "kneeling"].includes(chosen.stance) && "pose",
-    chosen.covered === "yes" && "covered",
-    small && "small",
-    chosen.light === "dark" && "dark",
-    chosen.sharpness === "blurry" && "blurry",
-    ["tinted", "black and white"].includes(chosen.light) && "colors",
-  ];
-  return { warnings: warnings.filter((warning) => !!warning), ...(several && { person: box }) };
+  const found: Record<Flaw, boolean> = {
+    "several-people": several,
+    "upper-body": chosen.lowest === "chest",
+    legs: chosen.lowest === "waist",
+    "lower-legs": chosen.lowest === "thighs",
+    feet: chosen.lowest === "shins",
+    head: chosen.headTop === "cut off",
+    covered: chosen.covered === "yes",
+    back,
+    face: !back && chosen.face !== "clear",
+    pose: ["sitting", "crouching", "kneeling"].includes(chosen.stance),
+    small: Math.max(box.bottom - box.top, box.right - box.left) < SMALL,
+    dark: chosen.light === "dark",
+    blurry: chosen.sharpness === "blurry",
+    colors: ["tinted", "black and white"].includes(chosen.light),
+  };
+  return { flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
 }
 
 function likeliest(name: string, answers: Record<string, { probabilities: Likely } | object>): string {

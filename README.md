@@ -17,7 +17,9 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` checks it again, takes the free sprite of the address and browser and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev how many people there are and which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` makes sure it is a photo, has it checked (`lib/photo-check.ts`), takes the free sprite of the address and browser and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+
+The check asks a moderation service whether the photo is safe and then Jev whether a sprite can be made of it. Some photos are refused. For others the visitor is warned and may go on: of several people, the one nearest the camera is cut out and drawn. The page hears only which of three warnings it is, and never why a photo was refused, because that would tell people how to get around it.
 
 Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
 
@@ -35,9 +37,9 @@ SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 
 On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
 
-With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=no-person`, `several-people`, `refused` or `failed` it answers with that problem instead. Production ignores the variable.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. The names are in `lib/photo-check.ts`. Production ignores both variables.
 
-To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
+To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `OPENAI_API_KEY` and `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
 ```sh
 vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-drawing-pictures.py "<sprite folder>"
@@ -200,10 +202,12 @@ The site needs the first three for the Match tab and all of the first five for t
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
 | `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. |
-| `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`. At least 32 random characters. A new value makes the site forget which photos it has drawn, and nothing else. |
+| `OPENAI_API_KEY` | `lib/moderation.ts`, which asks whether a photo is safe. The calls are free. Without it the site makes no sprites, except with `SPRITE_FAKE`. |
+| `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`, and the seal on the answer of its check. At least 32 random characters. A new value makes the site forget which photos it has drawn and checked, and nothing else. |
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
-| `SPRITE_FAKE` | The home page's fake generator, on the dev server only. |
+| `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
+| `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
 | `PHONE_HOST` | For `/screens` and the row: this computer's name on a private network, to open the dev server from a phone. Goes in `.env.local` or the command only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |

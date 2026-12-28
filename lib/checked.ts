@@ -1,8 +1,7 @@
 // The check of a visitor's photo: from the answer they already have, or a new one within the limits.
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { type Limit, take, waitFor } from "./match-store";
-import { checkPhoto, type Verdict } from "./photo-check";
-import type { Refusal, Warning } from "./sprite-api";
+import { checkPhoto, FLAWS, type Flaw, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
@@ -16,11 +15,12 @@ const IN_TOTAL: Limit = { name: "check-site", most: 500, hours: DAY };
 export const CHECK_COST = 0.00025;
 
 type Visitor = { browser: string; address: string };
-type Checked = { verdict: Verdict; checked: string } | { limit: "photo-limit" | "site-limit"; wait: number };
+type Checked = { verdict: Verdict; checked: string } | { wait: number };
 
 /**
  * `known` is what the browser sent along as the answer it got for this photo. `print` is the photo's fingerprint, which
- * covers the visitor, so an answer counts for one photo in one browser. Throws when a service gives no answer.
+ * covers the visitor, so an answer counts for one photo in one browser. At a limit there is no verdict, and `wait` says how
+ * many seconds it lasts. Throws when a service gives no answer.
  */
 export async function photoVerdict(photo: Buffer, print: string, known: string | null, { browser, address }: Visitor): Promise<Checked> {
   const before = known && opened(known, print);
@@ -29,35 +29,42 @@ export async function photoVerdict(photo: Buffer, print: string, known: string |
   // Counted before the calls, never after (ADR 0003). A check that then fails still counts, because it can have cost something.
   for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[IN_TOTAL], undefined]] as const)
     for (const limit of limits)
-      if (!(await take(limit, who))) return { limit: who ? "photo-limit" : "site-limit", wait: await waitFor(limit, who) };
+      if (!(await take(limit, who))) return { wait: await waitFor(limit, who) };
 
   const verdict = fakeVerdict() ?? (await checkPhoto(photo));
-  console.log(`check: ${"refused" in verdict ? "refused" : verdict.warnings.length ? "warned" : "fine"}`); // not why: the host's own log has the address beside it
+  console.log(`check: ${"refused" in verdict ? "refused" : verdict.flaws.length ? "warned" : "fine"}`); // not why: the host's own log has the address beside it
   return { verdict, checked: sealed(verdict, print) };
 }
 
-/** On a dev server with the fake generator nothing is asked. CHECK_FAKE is what is found: a refusal, or warnings with commas between. */
+/** On a dev server with the fake generator nothing is asked. CHECK_FAKE is what is found: a refusal, or flaws with commas between. */
 function fakeVerdict(): Verdict | undefined {
   if (process.env.NODE_ENV === "production" || !process.env.SPRITE_FAKE) return undefined;
-  const found = (process.env.CHECK_FAKE ?? "").split(",").filter(Boolean);
-  const refusals: string[] = ["refused", "under-18", "not-real", "no-person"] satisfies Refusal[];
-  if (refusals.includes(found[0])) return { refused: found[0] as Refusal };
-  return { warnings: found as Warning[], ...(found.includes("several-people") && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
+  const found = process.env.CHECK_FAKE ?? "";
+  const refused = REFUSALS.find((name) => name === found);
+  if (refused) return { refused };
+  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.split(",").includes(flaw));
+  return { flaws, ...(flaws.includes("several-people") && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
 }
 
-const signature = (payload: string, print: string) => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update(`check:${print}:${payload}`).digest();
+const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
 
-/** The answer for the browser to keep, so that no table has to say what was found in whose photo. */
+/** The answer for the browser to keep, so that no table has to say what was found in whose photo. It can't be read there. */
 function sealed(verdict: Verdict, print: string): string {
-  const payload = Buffer.from(JSON.stringify({ verdict, until: Date.now() + DAY * 3_600_000 })).toString("base64url");
-  return `${payload}.${signature(payload, print).toString("base64url")}`;
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key(), nonce).setAAD(Buffer.from(print));
+  const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + DAY * 3_600_000 })), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
 }
 
 /** Undefined unless we gave this answer for this photo, within the last day. */
 function opened(known: string, print: string): Verdict | undefined {
-  const [payload, signed = ""] = known.split(".");
-  const [ours, theirs] = [signature(payload, print), Buffer.from(signed, "base64url")];
-  if (theirs.length !== ours.length || !timingSafeEqual(theirs, ours)) return undefined;
-  const { verdict, until } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { verdict: Verdict; until: number };
-  return Date.now() < until ? verdict : undefined;
+  const bytes = Buffer.from(known, "base64url");
+  try {
+    const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(print)).setAuthTag(bytes.subarray(12, 28));
+    const text = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]);
+    const { verdict, until } = JSON.parse(text.toString()) as { verdict: Verdict; until: number };
+    return Date.now() < until ? verdict : undefined;
+  } catch {
+    return undefined; // cut short, changed, or for another photo or browser
+  }
 }

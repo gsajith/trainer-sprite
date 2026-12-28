@@ -39,7 +39,7 @@ export const hostedGenerator: Generator = async (photo) => {
   let cost = LOOK_COST;
   try {
     const seen = await lookAt(picture);
-    if (top(seen.people) === "0") return { problem: "no-person", cost };
+    if (top(seen.people) === "0") return { problem: "refused", cost }; // the check found somebody, so this is rare
     // The visitor went on with a photo of several, or somebody walks by in the back. One is drawn, so no sprite of two may match.
     const answers = { ...seen, people: { "1": 1 } };
 
@@ -62,7 +62,7 @@ export const hostedGenerator: Generator = async (photo) => {
   }
 };
 
-const PROBLEMS: SpriteProblem[] = ["no-person", "refused", "failed"];
+const PROBLEMS: SpriteProblem[] = ["refused", "failed"];
 
 /** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, or the problem it names. */
 export const fakeGenerator: Generator = async () => {

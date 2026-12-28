@@ -59,7 +59,7 @@ test("a photo of one person becomes a sprite, drawn with the matched mannequin, 
 
 test("without a person nothing is drawn", async () => {
   people = "0";
-  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "no-person", cost: 0.00025 });
+  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "refused", cost: 0.00025 });
   expect(calls()).toEqual(["systemone"]);
 });
 

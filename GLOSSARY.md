@@ -32,6 +32,18 @@ _Avoid_: Job, task, generation
 A keyed hash of a photo, kept beside its sprite to recognize the same photo. It can't show the photo.
 _Avoid_: Photo hash, checksum
 
+**Check**:
+The look at a photo before anything is drawn from it. It ends in a refusal, a warning or nothing.
+_Avoid_: Moderation, validation, scan
+
+**Refusal**:
+The check's answer that no sprite is made of this photo.
+_Avoid_: Red flag, block, rejection
+
+**Warning**:
+The check's answer that the sprite may come out wrong. The visitor may go on.
+_Avoid_: Yellow flag, error
+
 **Kind**:
 Which view of the person a sprite shows. Only `front` exists: the front-facing battle sprite. Back and overworld kinds come later.
 _Avoid_: Type, variant

@@ -8,6 +8,7 @@ import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { JevError } from "@/lib/jev";
 import { checkedPhoto, cropTo } from "@/lib/photo";
+import { FLAWS } from "@/lib/photo-check";
 import { beforeStart, endRun, findRun, isRunId, startRun } from "@/lib/runs";
 import { SafeError } from "@/lib/safe-error";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
@@ -57,10 +58,11 @@ export async function POST(request: Request) {
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
     const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address }).catch(unchecked);
     if (answer instanceof Response) return answer;
-    if ("limit" in answer) return reply(429, { error: answer.limit, wait: answer.wait });
+    if ("wait" in answer) return reply(429, { error: "photo-limit", wait: answer.wait });
     const { verdict, checked } = answer;
-    if ("refused" in verdict) return reply(422, { error: verdict.refused, checked });
-    if (verdict.warnings.length && !anyway) return reply(200, { warnings: verdict.warnings, checked });
+    // Neither reply says what was found, so nobody can try out what passes.
+    if ("refused" in verdict) return reply(422, { error: "refused", checked });
+    if (verdict.flaws.length && !anyway) return reply(200, { warning: FLAWS[verdict.flaws[0]], checked });
 
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const other = await startRun(...wanted);

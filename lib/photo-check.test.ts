@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 test("a good photo has nothing against it, after one call to each service, the safety one first", async () => {
-  expect(await checkPhoto(photo)).toEqual({ warnings: [] });
+  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
   expect(asked()).toEqual(["api.openai.com", "api.typesafe.ai"]);
   const [safety, jev] = send.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
   expect(safety.input).toEqual([{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${photo.toString("base64")}` } }]);
@@ -44,17 +44,17 @@ test("a good photo has nothing against it, after one call to each service, the s
 
 test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", "violence/graphic"])("%s is refused, and Jev never gets the photo", async (category) => {
   found = { [category]: true };
-  expect(await checkPhoto(photo)).toEqual({ refused: "refused" });
+  expect(await checkPhoto(photo)).toEqual({ refused: "unsafe" });
   expect(asked()).toEqual(["api.openai.com"]);
 });
 
 test("a fight without gore is let through", async () => {
   found = { violence: true };
-  expect(await checkPhoto(photo)).toEqual({ warnings: [] });
+  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
 });
 
 test.each<[object, string]>([
-  [{ hate: "yes" }, "refused"],
+  [{ hate: "yes" }, "unsafe"],
   [{ minor: "yes" }, "under-18"],
   [{ people: "0" }, "no-person"],
   ...["screenshot", "document", "drawing", "meme"].map((kind) => [{ kind }, "not-real"] as [object, string]),
@@ -81,22 +81,22 @@ test.each<[object, string[]]>([
   [{ light: "tinted" }, ["colors"]],
   [{ light: "black and white" }, ["colors"]],
   [{ sharpness: "blurry" }, ["blurry"]],
-  [{ sharpness: "blurry", covered: "yes", lowest: "waist", facing: "back" }, ["legs", "back", "covered", "blurry"]],
-])("%o warns of %o, the worst first", async (answers, warnings) => {
+  [{ sharpness: "blurry", covered: "yes", lowest: "waist", facing: "back" }, ["legs", "covered", "back", "blurry"]],
+])("%o has the flaws %o, the worst first", async (answers, flaws) => {
   seen = answers;
-  expect(await checkPhoto(photo)).toEqual({ warnings });
+  expect(await checkPhoto(photo)).toEqual({ flaws });
 });
 
 test("a person who fills less than 45% of the photo's height is small", async () => {
   box = { top: 0.4, bottom: 0.84, left: 0.4, right: 0.5 };
-  expect(await checkPhoto(photo)).toEqual({ warnings: ["small"] });
+  expect(await checkPhoto(photo)).toEqual({ flaws: ["small"] });
   box.bottom = 0.86;
-  expect(await checkPhoto(photo)).toEqual({ warnings: [] });
+  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
 });
 
 test.each(["2", "more"])("with %s people it says where the one to draw is", async (people) => {
   seen = { people };
-  expect(await checkPhoto(photo)).toEqual({ warnings: ["several-people"], person: box });
+  expect(await checkPhoto(photo)).toEqual({ flaws: ["several-people"], person: box });
 });
 
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;
