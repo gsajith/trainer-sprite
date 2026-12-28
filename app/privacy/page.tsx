@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Policy, Support } from "../policy";
+
+export const metadata: Metadata = { title: "Privacy" };
+
+// Each statement has to be true of the code. A change to what is stored or sent, or for how long, changes this page too.
+// It says what happens and not how, and names no provider (ADR 0002).
+export default function PrivacyPage() {
+  return (
+    <Policy title="Privacy" updated="December 27, 2026">
+      <h2>Your photo</h2>
+      <p>
+        We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
+        immediately afterwards.
+      </p>
+      <p>The outside services that help make the sprite also receive the photo, and may keep their own copy for some time. We don&apos;t send them your name, email address or IP address.</p>
+
+      <h2>What we keep</h2>
+      <ul>
+        <li>
+          <b>Your sprite.</b> We keep it for 30 days and then delete it. With it we keep a code that recognizes the same photo file but can&apos;t show the photo.
+        </li>
+        <li>
+          <b>A basic record of each drawing.</b> It says things like when it was made and what it cost us, and it stays after the sprite is deleted.
+        </li>
+        <li>
+          <b>Your account, if you make one.</b> We keep your email address, your sign-in, and which sprites and purchases are yours. If you sign in with Google,
+          we don&apos;t keep your name or picture. If you ask for a sign-in email and don&apos;t use it, we delete your address within a few days.
+        </li>
+        <li>
+          <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
+          sign in by email, for up to 90 days.
+        </li>
+        <li>
+          <b>Your messages to support.</b> We keep them until you ask us to delete them.
+        </li>
+      </ul>
+
+      <h2>Cookies</h2>
+      <p>We use cookies to remember which sprites are yours, that you are signed in, and that you have access to the site. We have no ads and no tracking or analytics cookies.</p>
+
+      <h2>Who else receives your data</h2>
+      <p>The companies that run parts of the site for us receive what they need to do it:</p>
+      <ul>
+        <li>The outside services that help make the sprite receive your photo, as described above.</li>
+        <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
+        <li>Our database provider stores your sprites, account and purchase records.</li>
+        <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
+        <li>Our payment provider receives your email address and an account ID from us, and your payment details from you. We never see your card details.</li>
+        <li>If you sign in with Google, Google knows that you signed in here.</li>
+      </ul>
+      <p>
+        We don&apos;t sell your data, and we don&apos;t share it with anyone else unless the law requires it. Some of these companies handle data outside your
+        country, including in the United States. Your data travels over encrypted connections.
+      </p>
+
+      <h2>Who can see your sprite</h2>
+      <p>Anyone with the link to your sprite&apos;s page can see and save the sprite. We don&apos;t list these pages, and we ask search engines to skip them.</p>
+
+      <h2 id="delete">Delete a sprite or your account</h2>
+      <p>
+        To delete a sprite, open its page in the browser you made it with and press Delete. If that doesn&apos;t work, email us the page&apos;s link.
+      </p>
+      <p>
+        To delete your account, open <Link href="/account">your account</Link> and press &quot;Delete your account&quot;. That deletes your email address, your
+        purchase records and every sprite you made while signed in. You lose any unused coins.
+      </p>
+      <p>
+        The basic record of each drawing stays, and the protection against abuse runs out as described above. Backups can hold deleted data for a short time, and
+        our payment provider keeps its own record of each sale.
+      </p>
+
+      <h2 id="support">Questions and requests</h2>
+      <p>
+        Email <Support /> to ask a question, get a copy of your data, or have it corrected or deleted. SpriteBooth is for adults. If someone under 18 has used it,
+        tell us and we&apos;ll delete their data.
+      </p>
+      <p>
+        See also our <Link href="/terms">terms</Link>.
+      </p>
+    </Policy>
+  );
+}
