@@ -172,6 +172,7 @@ describe("with group sprites on", () => {
     ["a likely child, and somebody who may be undressed", { minor: { no: 0.2, yes: 0.8 }, bare: { no: 0.65, yes: 0.35 } }, { refused: "unsafe" }],
     ["somebody who may be a child, undressed", { minor: { no: 0.65, yes: 0.35 }, bare: "yes" }, { refused: "unsafe" }],
     ["a child, and an answer about clothes that says both", { ...CHILD, bare: { no: 0.7, yes: 0.35 } }, { refused: "unsafe" }],
+    ["a child, and too little that says everybody is dressed", { ...CHILD, bare: { no: 0.65, yes: 0.28 } }, { refused: "unsafe" }],
     ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: ["several-people"] }],
   ])("%s", async (_, answers, verdict) => {
     seen = { bare: "no", ...answers };
