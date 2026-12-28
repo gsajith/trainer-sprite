@@ -17,10 +17,14 @@ const WOOD = { light: "#ab5236", mid: "#9c4833", side: "#8a3a33", shade: "#742e3
 const LINING = { dark: "#541827", red: "#a5282f", floor: "#6d2029", deep: "#3a1020" };
 const GRASS = { light: "#87bc3a", mid: "#549a35", dark: "#2c7238", deep: "#17303c" };
 
+/** A way in for the test that counts how often a shape is asked about a cell. */
+type Watch = (inside: Inside) => Inside;
+
 /** Paints shapes onto a canvas of cells whose picture starts at `left`, `top`. */
-function brush(context: CanvasRenderingContext2D, left: number, top: number) {
+function brush(context: CanvasRenderingContext2D, left: number, top: number, watch: Watch) {
   const { width, height } = context.canvas;
-  return (inside: Inside, color: Color, ink: string | false = INK) => {
+  return (area: Inside, color: Color, ink: string | false = INK) => {
+    const inside = watch(area);
     const [unitX, unitY] = [(x: number) => (x - left + 0.5) * UNIT, (y: number) => (y - top + 0.5) * UNIT];
     // Each cell is asked about once, with an empty edge around them all.
     const row = width + 2;
@@ -305,10 +309,10 @@ export const PILE: Coin[] = [
 const canvasOf = (width: number, height: number) => Object.assign(document.createElement("canvas"), { width, height }).getContext("2d")!;
 
 /** Draws the chest with coins on it and in the air. It keeps what never changes, so a frame costs a few copies. */
-export function chestPainter() {
+export function chestPainter(watch: Watch = (inside) => inside) {
   const layer = (...draws: ((paint: Brush) => void)[]) => {
     const context = canvasOf(CHEST.width, CHEST.height);
-    const paint = brush(context, 0, DROP);
+    const paint = brush(context, 0, DROP, watch);
     draws.forEach((draw) => draw(paint));
     return context.canvas;
   };
