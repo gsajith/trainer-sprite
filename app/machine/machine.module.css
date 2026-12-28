@@ -272,11 +272,12 @@ button.frame,
 
 /* A warning, which leaves the choice to the visitor. */
 .warns {
-  --px: 3px; /* the exclamation mark's pixels */
+  --px: 2px; /* the exclamation mark's pixels */
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0.875rem;
+  gap: 1.125rem;
   align-items: center;
+  padding-inline: 1.375rem 0.5rem;
   background: var(--m-warn);
 }
 
