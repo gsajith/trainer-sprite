@@ -49,43 +49,64 @@ const box = (x: number, y: number, width: number, height: number): Inside => (a,
 /** A line from one point to the other, `thick` from its upper edge to its lower one. */
 const line = (x: number, y: number, toX: number, toY: number, thick = UNIT) => shape(x, y, toX, toY, toX, toY + thick, x, y + thick);
 
+// The box is built from three edges, so that its opening and the lid are true parallelograms: along the front, from the
+// back to the front, and up the open lid.
+type Vector = [number, number];
+const ALONG: Vector = [440, -54];
+const FORWARD: Vector = [165, 79];
+const OPEN: Vector = [66, -250];
+const HINGE: Vector = [180, 426]; // the back left corner of the opening
+const DEPTH = 40; // down to the floor
+/** The four-sided part of a plane between two points, each given as how far it lies along the plane's two edges. */
+function plane([x, y]: Vector, across: Vector, up: Vector) {
+  const at = (a: number, b: number) => [x + a * across[0] + b * up[0], y + a * across[1] + b * up[1]];
+  const corners = (...points: Vector[]) => shape(...points.flatMap(([a, b]) => at(a, b)));
+  return { corners, part: (a: number, b: number, toA: number, toB: number) => corners([a, b], [toA, b], [toA, toB], [a, toB]) };
+}
+
 function drawLid(paint: Brush) {
   // The end, with its panel.
   paint(shape(200, 100, 160, 110, 130, 135, 108, 185, 88, 240, 80, 275, 88, 325, 104, 372, 128, 405, 142, 419, 166, 419, 190, 345, 210, 270, 230, 200, 236, 165, 225, 130), WOOD.beam);
   paint(shape(166, 148, 150, 170, 134, 205, 120, 262, 120, 305, 132, 345, 147, 378, 158, 330, 178, 255, 196, 195, 182, 165), "#803431");
-  // The inside: dark at the top, red where the light falls.
-  paint(shape(243, 180, 556, 116, 610, 104, 600, 180, 572, 300, 460, 340, 182, 402, 200, 340, 226, 250), LINING.dark);
-  paint(shape(536, 163, 500, 174, 420, 198, 340, 224, 295, 250, 272, 300, 225, 335, 197, 372, 188, 396, 460, 330, 530, 300, 524, 215), LINING.red, false);
-  paint(shape(552, 118, 562, 118, 545, 175, 531, 235, 533, 320, 520, 320, 521, 225, 537, 165), INK, false);
-  paint(shape(562, 118, 604, 106, 594, 160, 576, 240, 556, 318, 534, 318, 531, 235, 545, 175), LINING.dark, false);
-  // The planks and the lip.
-  paint(shape(236, 97, 380, 72, 520, 50, 560, 76, 545, 84, 400, 108, 262, 130), WOOD.light);
-  paint(shape(262, 117, 400, 95, 555, 71, 560, 84, 400, 108, 268, 130), WOOD.seam, false);
-  paint(shape(268, 128, 400, 105, 555, 80, 622, 80, 622, 97, 560, 106, 430, 130, 284, 158), WOOD.beam);
-  paint(line(270, 127, 556, 80, 9), WOOD.glow, false);
-  paint(shape(622, 82, 624, 112, 613, 150, 606, 185, 596, 225, 577, 318, 554, 318, 572, 218, 584, 178, 594, 140, 603, 104), WOOD.beam);
-  paint(line(560, 90, 622, 82, 14), WOOD.glow, false);
+  // The inside: dark at the top, red where the light falls, and the far end.
+  const inside = plane(HINGE, ALONG, OPEN);
+  paint(inside.part(0, 0, 1, 1), LINING.dark);
+  paint(inside.corners([0, 0], [0, 0.12], [0.1, 0.32], [0.26, 0.5], [0.5, 0.65], [0.86, 0.78], [0.86, 0]), LINING.red, false);
+  paint(inside.part(0.86, 0, 0.882, 1), INK, false);
+  paint(inside.part(1, 0, 1.045, 1), WOOD.beam);
+  // The planks and the lip, seen from the outside: they rise from the edge of the lid and curve away.
+  const lip = plane([246, 176], ALONG, [0, -30]);
+  const planks = plane([246, 146], ALONG, [-44, -48]);
+  paint(planks.part(0, 0, 1.045, 1), WOOD.light);
+  paint(planks.part(0, 0, 1.045, 0.3), WOOD.seam, false);
+  paint(planks.part(0, 0.55, 1.045, 0.7), WOOD.seam, false);
+  paint(lip.part(0, 0, 1.045, 1), WOOD.beam);
+  paint(lip.part(0, 0.7, 1.045, 1), WOOD.glow, false);
   // The bright edge of the end.
   paint(shape(222, 160, 234, 160, 234, 190, 222, 225, 206, 285, 191, 335, 176, 395, 166, 419, 153, 419, 172, 350, 193, 285, 212, 220), "#f3a029", false);
   // The two clasps.
-  paint(shape(172, 108, 205, 100, 234, 100, 262, 124, 280, 148, 284, 164, 240, 176, 214, 162, 200, 132), GOLD.face);
-  paint(shape(172, 108, 190, 104, 216, 132, 232, 152, 282, 143, 284, 151, 230, 163, 214, 158, 198, 132), GOLD.shine, false);
-  paint(shape(232, 162, 284, 151, 284, 164, 240, 176, 232, 176), GOLD.deep, false);
-  paint(box(221, 125, 16, 15), WOOD.side, false);
-  paint(shape(522, 46, 545, 38, 570, 38, 594, 54, 614, 74, 615, 84, 570, 90, 556, 72, 540, 58), GOLD.face);
-  paint(shape(560, 80, 606, 68, 615, 76, 615, 84, 570, 90), GOLD.shine, false);
-  paint(box(560, 56, 17, 10), WOOD.side, false);
+  paint(shape(172, 108, 205, 100, 234, 96, 262, 120, 288, 143, 288, 168, 240, 176, 214, 162, 200, 132), GOLD.face);
+  paint(shape(172, 108, 190, 104, 216, 132, 232, 150, 288, 143, 288, 151, 230, 163, 214, 158, 198, 132), GOLD.shine, false);
+  paint(shape(232, 162, 288, 151, 288, 168, 240, 176, 232, 176), GOLD.deep, false);
+  paint(box(221, 122, 16, 15), WOOD.side, false);
+  paint(planks.part(0.93, 0, 1.055, 1.05), GOLD.face);
+  paint(lip.part(0.93, 0, 1.055, 1), (_, y) => (y < 105 ? GOLD.shine : GOLD.deep));
+  paint(planks.part(0.98, 0.4, 1.015, 0.7), WOOD.side, false);
 }
 
-/** The opening, which shows more and more as the coins go: the back wall, the right wall and a bed of cloth. */
+/** The opening, which shows more and more as the coins go: the back wall, the right wall and the floor. */
 function drawInside(paint: Brush) {
-  paint(shape(176, 402, 603, 318, 795, 455, 790, 480, 345, 520, 170, 432), INK);
-  paint(shape(190, 412, 603, 332, 603, 420, 330, 480), (x, y) => (y > 470 - x * 0.19 ? LINING.deep : LINING.dark), false);
-  paint(shape(603, 332, 780, 458, 780, 500, 603, 420), LINING.deep, false);
-  paint(shape(210, 440, 598, 382, 760, 470, 600, 500, 345, 510), LINING.floor, false);
-  paint(shape(210, 440, 598, 382, 640, 405, 330, 452, 240, 458), "#561926", false); // the wall's shadow
-  paint(shape(176, 402, 600, 319, 603, 329, 178, 413), "#c9673a", false);
-  paint(shape(608, 322, 700, 380, 795, 452, 780, 462, 690, 386, 608, 336), WOOD.glow, false);
+  const opening = plane(HINGE, ALONG, FORWARD);
+  const [x, y] = HINGE;
+  const hole = opening.part(0, 0, 1, 1);
+  const within = (part: Inside): Inside => (a, b) => hole(a, b) && part(a, b);
+  paint(hole, LINING.floor);
+  paint(within(plane([x, y + DEPTH], ALONG, FORWARD).part(0, 0, 1, 0.22)), "#561926", false); // the wall's shadow
+  paint(within(plane(HINGE, ALONG, [0, DEPTH]).part(0, 0, 1, 1)), LINING.dark, false);
+  paint(within(plane([x + ALONG[0], y + ALONG[1]], FORWARD, [0, DEPTH]).part(0, 0, 1, 1)), LINING.deep, false);
+  // The rim at the back and on the right.
+  paint(plane([x, y - 5], ALONG, [0, 11]).part(0, 0, 1.02, 1), "#c9673a");
+  paint(plane([x + ALONG[0], y + ALONG[1] - 5], FORWARD, [0, 14]).part(0, 0, 1, 1), WOOD.glow);
 }
 
 function drawFront(paint: Brush) {
@@ -110,7 +131,7 @@ function drawFront(paint: Brush) {
   paint(shape(396, 718, 690, 672, 690, 696, 540, 720, 396, 740), WOOD.beam, false);
   paint(line(396, 717, 690, 671, 8), WOOD.glow, false);
   // The rim.
-  paint(shape(157, 432, 200, 427, 345, 503, 640, 469, 706, 461, 706, 474, 640, 481, 345, 520, 176, 441), "#ffbd37");
+  paint(shape(157, 432, 180, 426, 345, 505, 785, 451, 785, 466, 345, 520, 165, 438), "#ffbd37");
   paint(line(157, 432, 190, 446, 8), GOLD.shine, false);
   // The corner nearest to us.
   paint(shape(318, 580, 380, 580, 380, 695, 318, 695), (x) => (x < 341 ? "#8f3f33" : x < 350 ? WOOD.glow : WOOD.beam));
@@ -185,7 +206,7 @@ function drawGrass(paint: Brush) {
 }
 
 function drawSparkles(paint: Brush) {
-  for (const [x, y, size] of [[710, 55, 6], [809, 118, 4], [730, 187, 3]]) {
+  for (const [x, y, size] of [[776, 55, 6], [866, 118, 4], [786, 187, 3]]) {
     const cells = (a: number, b: number) => [Math.abs(Math.round((a - x) / UNIT)), Math.abs(Math.round((b - y) / UNIT))].sort((p, q) => q - p);
     const wide = size > 5 ? 2 : 1;
     paint((a, b) => {
@@ -203,6 +224,7 @@ export type Pose = { turn: number; roll: number };
 export const FLAT: Pose = { turn: 0, roll: 0 };
 const RADIUS = 7.85; // cells
 const THICK = 4;
+const STEP = THICK + 1; // from one coin in a stack to the next, with the ink between them
 const FLAT_TIP = Math.acos(0.42); // how far from facing us a coin lies on the ground, as we look down on it
 
 /** One coin with its middle at `x`, `y`, in whole cells. */
@@ -266,7 +288,7 @@ export const PILE: Coin[] = [
     Array.from({ length: count }, (_, under): Coin => {
       const top = cell(x, y);
       const aside = under ? [1, -1, 0, 1, -1][(under + top.x) % 5] : 0; // stacked by hand
-      return { x: top.x + aside, y: top.y + under * THICK, pose: FLAT, stack, fullness: (count - under - 0.5) / count };
+      return { x: top.x + aside, y: top.y + under * STEP, pose: FLAT, stack, fullness: (count - under - 0.5) / count };
     }),
   ),
   LEANING,
