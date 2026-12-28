@@ -25,11 +25,12 @@ type Props = {
   face: "input" | "output";
   /** Set while the one becomes the other. */
   stage?: Stage;
-  onDrop: (file: File | undefined) => void;
+  /** Takes a file dropped on the page, where there is a use for one. */
+  onDrop?: (file: File | undefined) => void;
   children: ReactNode;
 };
 
-/** The home page: the field, and the machine that stands in it. It stays while one machine becomes the other. */
+/** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
 export function Machine({ account, news, face, stage, onDrop, children }: Props) {
   const { look, night, colors, style } = useLook();
   const place = useRef<HTMLDivElement>(null);

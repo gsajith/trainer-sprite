@@ -179,13 +179,13 @@ export const findRun = (id: string) => first("id = $1", [id]);
 export const newestRun = (visitor: string) => first("visitor = $1 order by started desc", [visitor]);
 
 /** What a finished sprite's page shows. It is mine when this visitor made it, and it goes on the day `until`. */
-export async function findSprite(id: string, visitor = ""): Promise<{ sprite: string; scaled: string; mine: boolean; until: string } | undefined> {
+export async function findSprite(id: string, visitor = ""): Promise<{ sprite: string; mine: boolean; until: string } | undefined> {
   const [row] = await sql(
-    `select encode(sprite, 'base64') as sprite, encode(scaled, 'base64') as scaled, visitor = $2 as mine, to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until
+    `select encode(sprite, 'base64') as sprite, visitor = $2 as mine, to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until
      from sprite_runs where id = $1 and sprite is not null and ${LIVE}`,
     [id, visitor],
   );
-  return row && { sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled), mine: row.mine === true, until: String(row.until) };
+  return row && { sprite: dataUrl(row.sprite), mine: row.mine === true, until: String(row.until) };
 }
 
 /** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing. */
