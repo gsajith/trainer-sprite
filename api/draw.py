@@ -1,5 +1,5 @@
 """POST /api/draw with a photo, the pictures that go with it and how many people to draw, one unless said, as JSON: the raw
-picture of the sprite and its cost.
+picture of the sprite and its cost. For five or more that is the word "more", and the reply says how many were counted.
 
 Vercel runs this file beside the Next.js site. Only the site's own server may call it (lib/draw.ts), as every call spends
 money. The work is draw() in scripts/spike/draw.py, with the prompts and calls of the local test flow. It has no lock, so
@@ -32,4 +32,5 @@ class handler(ServerOnly):
         print(f"draw: {made.problem or 'drawn'}, provider {made.status}, ${made.cost:.4f}, {made.seconds} s")
         if made.problem:
             return 502, {"error": made.problem, "cost": made.cost}
-        return 200, {"raw": base64.b64encode(made.raw).decode(), "cost": made.cost}
+        counted = {"people": made.people} if made.people else {}
+        return 200, {"raw": base64.b64encode(made.raw).decode(), "cost": made.cost} | counted

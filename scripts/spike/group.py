@@ -1,4 +1,5 @@
-"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person.
+"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person. large_group.py
+does the same for five or more.
 
 The people are drawn in one picture, arranged as in the photo. The model that lists their traits also says who is an adult,
 who stands and who sits on shoulders. Those are fixed choices, because they pick the canvas and the size to draw at.
@@ -26,6 +27,7 @@ class Canvas(NamedTuple):
     rows: int
     width: int  # the picture around it
     height: int
+    block: int = BLOCK  # picture pixels to one sprite pixel
 
 
 SQUARE = Canvas(80, 80, 1024, 1024)  # one adult with children held or close
@@ -66,9 +68,19 @@ def true(value):
     return {"true": True, "false": False}[str(value).lower()]
 
 
+def text_of(data):
+    """What the model wrote. An error when it wrote nothing, or when anything but its own end or the reply limit ended it, such as
+    the provider's safety filter: nothing is drawn then."""
+    choice = data["choices"][0]
+    text = choice["message"]["content"]
+    if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("refusal") or not isinstance(text, str) or not text.strip():
+        raise ValueError("no reply")
+    return text
+
+
 def read_traits(data, people):
     """The trait list in a reply, each value one short line. An error when it has another number of people, or lacks something."""
-    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+    said = json.loads(re.search(r"\{.*\}", text_of(data), re.S)[0])
     if len(said["people"]) != people:
         raise ValueError("another number of people")
     if any(one["age"] not in ("adult", "child") for one in said["people"]):
@@ -92,7 +104,7 @@ def guide(grey, canvas):
     """The grey adult in the picture we ask for, on clear, standing where the people stand."""
     page = Image.new("RGBA", (canvas.columns, canvas.rows))
     page.paste(grey, ((canvas.columns - grey.width) // 2, canvas.rows - 2 - grey.height))
-    page = page.resize((canvas.columns * BLOCK, canvas.rows * BLOCK), Image.Resampling.NEAREST)
+    page = page.resize((canvas.columns * canvas.block, canvas.rows * canvas.block), Image.Resampling.NEAREST)
     picture = Image.new("RGBA", (canvas.width, canvas.height))
     picture.paste(page, ((canvas.width - page.width) // 2, (canvas.height - page.height) // 2))
     return picture

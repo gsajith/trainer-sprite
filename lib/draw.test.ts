@@ -38,6 +38,13 @@ test("says how many people to draw", async () => {
   expect(JSON.parse(Buffer.from(send.mock.calls[0][1]!.body as Uint8Array).toString())).toMatchObject({ people: 3 });
 });
 
+test("five or more are asked for as more, and their number comes back", async () => {
+  const send = answer(200, { raw: btoa("raw"), cost: 0.0782, people: 21 });
+  vi.stubGlobal("fetch", send);
+  expect(await draw(photo, pictures, "more")).toEqual({ raw: Buffer.from("raw"), cost: 0.0782, people: 21 });
+  expect(JSON.parse(Buffer.from(send.mock.calls[0][1]!.body as Uint8Array).toString())).toMatchObject({ people: "more" });
+});
+
 test("a picture that didn't come says why and what it cost", async () => {
   vi.stubGlobal("fetch", answer(502, { error: "refused", cost: 0.0006 }));
   expect(await draw(photo, pictures)).toEqual({ problem: "refused", cost: 0.0006 });
@@ -50,6 +57,9 @@ test("a picture that didn't come says why and what it cost", async () => {
 test("without an answer the cost is the most it can be", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 504 })));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, 4)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
 });

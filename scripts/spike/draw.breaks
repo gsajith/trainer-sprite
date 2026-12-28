@@ -82,3 +82,91 @@ old = "    except Exception:  # whatever the reply was, it holds no trait list o
 new = """    except Exception:  # whatever the reply was, it holds no trait list of this many people
         open("reply.txt", "w").write(str(data))"""
 says = 'a file was written'
+
+[[break]]
+name = "the photo is missing from a large group's trait request"
+file = "scripts/spike/large_group.py"
+old = 'v1.txt").read_text(), photo, '
+new = 'v1.txt").read_text(), "", '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "the photo is missing from a large group's picture request"
+file = "scripts/spike/large_group.py"
+old = 'return prompt, (photo, g.on_key(sheet, key), '
+new = 'return prompt, (g.on_key(sheet, key), g.on_key(sheet, key), '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "one of a large group is missing from the prompt"
+file = "scripts/spike/large_group.py"
+old = 'for n, one in enumerate(listed.people, 1)'
+new = 'for n, one in enumerate(listed.people[:20], 1)'
+says = 'somebody described is missing from the prompt'
+
+[[break]]
+name = "a trait list of a large group that was cut off is thrown away"
+file = "scripts/spike/large_group.py"
+old = """            return found, False
+"""
+new = """            return [], False
+"""
+says = "a list that was cut off isn't used as far as it goes"
+
+[[break]]
+name = "a large group is drawn after the provider's filter ended its trait list"
+file = "scripts/spike/large_group.py"
+old = 'text = text_of(data)'
+new = 'text = str(data["choices"][0]["message"]["content"])'
+says = "a picture was paid for after the provider's filter"
+
+[[break]]
+name = "a large group's trait list may be longer than a picture can cost"
+file = "scripts/spike/large_group.py"
+old = 'LONGEST_LIST = 3_450'
+new = 'LONGEST_LIST = 5_000'
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's traits are printed"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            print(listed)"""
+says = 'something of the photo was printed'
+
+[[break]]
+name = "a file is written for a large group"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            open("traits.txt", "w").write(str(listed))"""
+says = 'a file was written'
+
+[[break]]
+name = "a large group's trait list in plain English is cut short before it reaches the limit of its reply"
+file = "scripts/spike/large_group.py"
+old = '(rest, 4)'
+new = '(rest, 1)'
+says = 'somebody described at length is missing'
+
+[[break]]
+name = "a word that takes more tokens in the prompt than in the reply is counted as plain English"
+file = "scripts/spike/large_group.py"
+old = 'odd = not value.isascii() or '
+new = 'odd = '
+says = 'is counted too low'
+
+[[break]]
+name = "a large group's picture is held at what a smaller one can cost"
+file = "scripts/spike/large_group.py"
+old = 'MOST_PER_PICTURE = 0.12 '
+new = 'MOST_PER_PICTURE = 0.10 '
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's picture that may have been drawn is counted as a smaller one"
+file = "scripts/spike/draw.py"
+old = '{"most": large_group.MOST_PER_PICTURE} if large else {}'
+new = '{}'
+says = 'is counted too low'

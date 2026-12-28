@@ -24,6 +24,10 @@ _Avoid_: Image, selfie, input
 A photo that is about two or more people, families included. People in the background don't count.
 _Avoid_: Team photo, party
 
+**Large group**:
+Five or more people in a group photo. There is no most.
+_Avoid_: Crowd photo, big group
+
 **Sprite**:
 The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld sprite, at most 16 colors, not counting the transparent background. A group sprite is larger and has more colors. Always our own generated art.
 _Avoid_: Avatar, character, output
