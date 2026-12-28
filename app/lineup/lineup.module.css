@@ -17,7 +17,7 @@
 
 .page {
   /* A headline's size is rounded to steps of this. */
-  --step: calc(1px * var(--em, 1) / var(--dots));
+  --step: calc(1px / var(--dots));
   --dots: 1;
   container-type: inline-size;
   position: relative;
