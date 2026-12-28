@@ -10,6 +10,9 @@ export const LOOK = {
   /** The visitor's sprite once it is done. The photo grows by the same factor, so no more of it is covered than before. */
   yours: 3,
   yoursWide: 3,
+  /** The same for a group's sprite. Four adults at 2 fill the narrowest phone. */
+  groupYours: 2,
+  groupYoursWide: 3,
   /** How much of a sprite's figure stands before its photo, in percent. */
   overlap: 90,
   drop: 22,

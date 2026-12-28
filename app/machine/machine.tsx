@@ -33,19 +33,26 @@ type Props = {
 export function Machine({ account, news, face, stage, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const was = useRef<{ face: string; top: number; height: number; screen: number }>(null);
+  const was = useRef<{ face: string; top: number; height: number; screen: number; photo: Spot | null }>(null);
 
   // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the options. So the second one starts where the first one stood, as tall as it was.
   useLayoutEffect(() => {
     const machine = place.current!.querySelector<HTMLElement>("[data-machine]")!;
     const screen = machine.querySelector<HTMLElement>("[data-screen]")!;
-    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight };
+    const photo = screen.querySelector<HTMLElement>("[data-photo]");
+    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, photo: photo && inside(photo, screen) };
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
     const how = { duration: look.swap / 2, easing: "ease-out" };
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
     screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
+    // A group's sprite takes the photo another place, so the photo goes there from where it was.
+    const [from, to] = [before.photo, now.photo];
+    if (from && to && (Object.keys(to) as (keyof Spot)[]).some((key) => from[key] !== to[key])) {
+      const at = ({ left, top, width, height, crop }: Spot) => ({ left: `${left - to.left}px`, top: `${top - to.top}px`, width: `${width}px`, height: `${height}px`, objectPosition: crop });
+      photo!.animate([at(from), at(to)], how);
+    }
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const top = machine.getBoundingClientRect().top + scrollY;
     place.current!.animate({ transform: [`translateY(${before.top - top}px)`, "none"] }, how);
@@ -68,6 +75,18 @@ export function Machine({ account, news, face, stage, onDrop, children }: Props)
       </main>
     </>
   );
+}
+
+type Spot = { left: number; top: number; width: number; height: number; /** Which part of the photo shows. */ crop: string };
+/** Where the photo's frame lies on the screen, whatever a flip does to it meanwhile. */
+function inside(photo: HTMLElement, screen: HTMLElement): Spot {
+  const frame = photo.parentElement!;
+  const spot = { left: 0, top: 0, width: frame.offsetWidth, height: frame.offsetHeight, crop: getComputedStyle(photo).objectPosition };
+  for (let one: HTMLElement | null = frame; one && one !== screen; one = one.offsetParent as HTMLElement | null) {
+    spot.left += one.offsetLeft;
+    spot.top += one.offsetTop;
+  }
+  return spot;
 }
 
 type CabinetProps = {

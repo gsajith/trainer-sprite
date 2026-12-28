@@ -865,6 +865,70 @@ button.frame:active .plus {
   image-rendering: pixelated;
 }
 
+/* A group's sprite. The box is as large as the sprite with its widest sticker edge, and the machine grows with it. */
+.result[data-place] {
+  --dot: calc(1px / var(--dots)); /* one pixel of the screen */
+  --inner: calc(min(100cqi, 30rem) - 90px); /* the stage without its padding, borders and gaps */
+  --fit: var(--inner);
+  /* 8 is the edge of 3 on both sides and the shadow. The rest of the canvas is clear. */
+  --art: max(var(--dot), min(round(1.6px, var(--dot)), round(down, var(--fit) / (var(--columns) + 8), var(--dot))));
+  --over: 132px; /* the photo's height above the sprite */
+}
+
+.result[data-place="beside"] {
+  --fit: calc(var(--inner) - 12px - 64px); /* the photo keeps at least this width */
+  --well: calc((var(--columns) + 8) * var(--art));
+}
+
+.result[data-place] .well {
+  grid-template-columns: minmax(0, 1fr); /* the canvas has clear columns on both sides, which may stick out */
+  height: calc((var(--rows) + 10) * var(--art) + 6px);
+}
+
+.result[data-place="beside"] .duo {
+  height: auto;
+  min-height: var(--duo);
+}
+
+.result[data-place="beside"] .well {
+  height: auto;
+  min-height: calc((var(--rows) + 10) * var(--art) + 6px);
+}
+
+.result[data-place="under"] .duo {
+  flex-direction: column;
+  height: auto;
+}
+
+.result[data-place="under"] .beside {
+  flex: none;
+  height: var(--over);
+}
+
+.result[data-place="under"] .well {
+  width: 100%;
+}
+
+/* Without a photo it isn't in a row, and would shrink to the canvas. */
+.result[data-place] .well:first-child {
+  flex: none;
+}
+
+/* After a reload there is no photo for the key to lie on, so it has a line above the sprite. */
+.result[data-place] .well:first-child:has(+ .new) {
+  padding-top: 32px;
+}
+
+/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, */
+.result[data-place="under"] .photo {
+  object-position: 50% 25%;
+}
+
+/* and the key keeps off them. */
+.result[data-place="under"] .beside ~ .new {
+  top: calc(var(--over) - 32px);
+}
+
 .new.new {
   top: 6px;
   right: auto;
@@ -1404,6 +1468,16 @@ button.frame:active .plus {
     --well: 282px;
     gap: 14px;
     padding: 18px 22px 24px 18px;
+  }
+
+  .result[data-place] {
+    --inner: 544px;
+    --art: max(var(--dot), min(3px, round(down, var(--fit) / (var(--columns) + 8), var(--dot))));
+    --over: 200px;
+  }
+
+  .result[data-place="beside"] {
+    --fit: calc(var(--inner) - 14px - 160px);
   }
 
   .duo {
