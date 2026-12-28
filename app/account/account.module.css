@@ -1,8 +1,6 @@
 .heading {
   margin: 0.5rem 0 0;
-  font: 600 1.4167rem/1.4 var(--pixel-font);
-  font-synthesis: none;
-  -webkit-font-smoothing: none;
+  font: 800 1.25rem/1.4 var(--label-font);
 }
 
 .sprites {
