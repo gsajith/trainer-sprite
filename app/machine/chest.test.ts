@@ -8,6 +8,7 @@ import { Chest } from "./chest";
 import { CHEST, chestPainter, FLAT, flight, PILE } from "./chest-art";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/screens", useSearchParams: () => new URLSearchParams() }));
+vi.mock("../sprite-screen", () => ({ SpriteScreen: () => null })); // the home page, which /screens shows first
 const paint = vi.fn<ReturnType<typeof chestPainter>>();
 vi.mock("./chest-art", async (original) => ({ ...(await original<typeof import("./chest-art")>()), chestPainter: () => paint }));
 
@@ -19,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") && still, addEventListener() {}, removeEventListener() {} }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-    return { canvas: this, clearRect() {}, fillRect() {}, drawImage() {}, getImageData: () => ({ data: [] }) } as never;
+    return { canvas: this, drawImage() {} } as never;
   });
   vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
   paint.mockClear();
