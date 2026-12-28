@@ -16,8 +16,8 @@
 }
 
 .page {
-  /* The font's own pixels, so that a headline's edges stay sharp. */
-  --step: calc(1px * var(--em, 1) / var(--dots));
+  /* A headline's size is rounded to steps of this. */
+  --step: calc(1px / var(--dots));
   --dots: 1;
   container-type: inline-size;
   position: relative;
@@ -75,16 +75,21 @@
   padding: env(safe-area-inset-top) 1.25rem 0;
 }
 
-.name,
-.words h1,
-.primary,
-.second,
-.quiet {
+.name {
   font-family: var(--pixel-font);
   font-synthesis: none;
   font-weight: 600;
   letter-spacing: 0;
   -webkit-font-smoothing: none;
+}
+
+.words h1,
+.primary,
+.second,
+.quiet {
+  font-family: var(--label-font);
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 .name {
@@ -401,7 +406,7 @@
   min-width: min(17rem, 100%);
   min-height: 3.25rem;
   padding: 0 1.5rem;
-  font-size: 1.4167rem;
+  font-size: 1.1875rem;
   line-height: 1.4;
   color: var(--on-coral);
   text-decoration: none;
@@ -435,7 +440,7 @@
   align-items: center;
   min-height: 2.75rem;
   padding: 0 0.75rem;
-  font-size: 1.25rem;
+  font-size: 1.0625rem;
   color: var(--ink);
   text-decoration: underline;
   text-decoration-thickness: var(--px);
@@ -526,9 +531,7 @@
 
 .policy h2 {
   margin: 2rem 0 0;
-  font: 600 1.4167rem/1.4 var(--pixel-font);
-  font-synthesis: none;
-  -webkit-font-smoothing: none;
+  font: 800 1.25rem/1.4 var(--label-font);
 }
 
 .policy :is(p, ul) {
