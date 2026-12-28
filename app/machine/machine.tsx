@@ -31,7 +31,7 @@ type Props = {
 
 /** The home page: the field, and the machine that stands in it. It stays while one machine becomes the other. */
 export function Machine({ account, news, face, stage, onDrop, children }: Props) {
-  const { look, night, colors, style } = useLook();
+  const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
   const was = useRef<{ face: string; top: number; height: number; screen: number }>(null);
 
@@ -52,19 +52,21 @@ export function Machine({ account, news, face, stage, onDrop, children }: Props)
   });
 
   return (
-    <main className={`${page.page} ${styles.page}`} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
-      <Scene colors={colors} night={night} size={look.mini} look={look} state="" feet="calc(50% + 82px)" />
-      <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted /> : null}</header>
-      <div ref={place} className={styles.stage}>
-        <h1 className={styles.logo}>
-          <Link href="/">spritebooth</Link>
-        </h1>
-        {children}
-      </div>
-      <div className={styles.unseen} aria-live="polite">
-        {news}
-      </div>
-    </main>
+    <>
+      <Scene night={night} />
+      <main className={`${page.page} ${styles.page}`} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
+        <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted /> : null}</header>
+        <div ref={place} className={styles.stage}>
+          <h1 className={styles.logo}>
+            <Link href="/">spritebooth</Link>
+          </h1>
+          {children}
+        </div>
+        <div className={styles.unseen} aria-live="polite">
+          {news}
+        </div>
+      </main>
+    </>
   );
 }
 

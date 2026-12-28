@@ -30,7 +30,6 @@
   min-height: 100dvh;
   overflow: clip;
   color: var(--ink);
-  background: var(--sky-high);
   font: 500 1rem/1.45 system-ui, sans-serif;
 }
 
@@ -135,21 +134,6 @@
   line-height: round(up, 1.15em, 1px);
 }
 
-/* The scene shares the row's place in the grid and hangs on its feet. */
-.land {
-  position: relative;
-  z-index: -1;
-  grid-area: 3 / 1;
-  align-self: end;
-  height: 0;
-}
-
-.land > canvas {
-  position: absolute;
-  left: 0;
-  image-rendering: pixelated;
-}
-
 .row {
   display: flex;
   grid-area: 3 / 1;
@@ -172,7 +156,7 @@
   --photo: min(var(--photo-s), (50cqi - var(--gap) / 2 - var(--peek) - 0.5rem) / (var(--shape)));
 }
 
-/* A page without people keeps the path and the trees. */
+/* A page without people keeps some of the space. */
 .page[data-empty="true"] :is(.words, .row) {
   --row: 5rem;
 }
@@ -223,7 +207,7 @@
   --grown: calc(var(--yours) / var(--mini));
 }
 
-/* They stay on the path, whose edge follows the pair in the middle. */
+/* Their feet stay in line with the pair in the middle. */
 .page[data-done="true"] .people {
   padding-bottom: calc(var(--drop) * var(--yours) / var(--mini));
 }
@@ -520,11 +504,7 @@
   display: none;
 }
 
-/* A page of plain text. It starts near the top, and grass goes on behind all of it, below what the scene draws. */
-.page:has(.policy) {
-  background: linear-gradient(var(--sky-high) 50dvh, var(--lawn) 0);
-}
-
+/* A page of plain text. It starts near the top. */
 .page:has(.policy) .words {
   min-height: 0;
 }
