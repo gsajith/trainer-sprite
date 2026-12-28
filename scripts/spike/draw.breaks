@@ -153,7 +153,7 @@ says = 'plain English is counted too high'
 [[break]]
 name = "a word that takes more tokens in the prompt than in the reply is counted as plain English"
 file = "scripts/spike/generate.py"
-old = 'odd = re.search(r"[^ -~]|  ", value)'
+old = 'odd = re.search(r"[^ -~]|  ", value.translate(SIGNS))'
 new = 'odd = False'
 says = 'counted too low'
 
@@ -231,8 +231,8 @@ says = "a value isn't one plain line"
 [[break]]
 name = "a sign that isn't ASCII is dropped, so what stood around it becomes one number"
 file = "scripts/spike/generate.py"
-old = '.translate(SIGNS)'
-new = ''
+old = 'normalize("NFKD", value).translate(SIGNS)'
+new = 'normalize("NFKD", value)'
 says = 'a sign or another script changes what a value says'
 
 [[break]]

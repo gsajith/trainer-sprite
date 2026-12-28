@@ -309,6 +309,7 @@ def object_in(text):
 def plain(value, longest):
     """One short line of printable ASCII: no accents or other scripts, whose characters can cost a token each. Any other sign leaves a
     space, so that what stood around it doesn't become one word or number."""
+    value = re.sub(r"(?<=[0-9])(?=[\u00bc-\u00be\u2150-\u215e])", " ", value)  # one and a half is no 11/2
     value = re.sub(r"[^\x00-\x7f\w\u0300-\u036f]", " ", unicodedata.normalize("NFKD", value).translate(SIGNS))
     return re.sub(r"[^!-~]+", " ", value.encode("ascii", "ignore").decode()).strip()[:longest]
 
@@ -316,8 +317,8 @@ def plain(value, longest):
 def tokens(value, longest):
     """About the most tokens a value takes in the prompt (token_counts.json has what OpenAI's o200k counts). The reply's own limit is
     in tokens too, so plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it
-    did in the reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes."""
-    odd = re.search(r"[^ -~]|  ", value)
+    did in the reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes by more than SIGNS."""
+    odd = re.search(r"[^ -~]|  ", value.translate(SIGNS))
     first, _, rest = plain(value, longest).partition("\n" if odd else " ")
     return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
                for text, more in ((first, 0 if odd else 1), (rest, 4)))
