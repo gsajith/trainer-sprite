@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { pairFile, rowPairs } from "@/lib/pairs";
+import { spriteSize } from "@/lib/sprite-size";
 import ScreensPage from "./page";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000" }) }));
@@ -13,7 +14,10 @@ afterEach(() => vi.unstubAllEnvs());
 test("without PAIRS_FOLDER a dev server shows the public examples, and the home page's row stays empty", async () => {
   vi.stubEnv("PAIRS_FOLDER", "");
   const { props } = await ScreensPage();
-  for (const { photo, sprite } of [...props.pairs, props.you]) expect([photo, sprite].map((path) => existsSync(`public${path}`))).toEqual([true, true]);
+  for (const { photo, sprite } of [...props.pairs, props.you]) {
+    expect(existsSync(`public${photo}`)).toBe(true);
+    expect(spriteSize(sprite)).toEqual({ width: 80, height: 80 });
+  }
   expect(await rowPairs(new Headers({ host: "localhost:3000" }))).toEqual([]);
   expect(pairFile(["you", "photo.jpg"])).toBeNull();
 });

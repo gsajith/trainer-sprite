@@ -5,9 +5,7 @@ import type { Look } from "@/lib/look";
 import { grow } from "@/lib/sticker";
 import styles from "./edge.module.css";
 
-const SIZE = 80;
-
-/** What lies behind a sprite: a border like a cut-out sticker's, a hard shadow, or both. Its parent sets `--art`, the size of one of the sprite's pixels. */
+/** What lies behind a sprite: a border like a cut-out sticker's, a hard shadow, or both. A parent sets `--art`, the size of one of the sprite's pixels, and how many it has (`sized`). */
 export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = "#ffffff" }: { sprite: string; look: Look; color?: string }) {
   const [edge, setEdge] = useState<{ url: string; width: number }>();
 
@@ -31,12 +29,13 @@ export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = 
 
 /** The sprite's shape in one color, `width` pixels larger on every side. */
 function outline(picture: HTMLImageElement, width: number, color: string): HTMLCanvasElement {
-  const wide = SIZE + 2 * width;
-  const context = Object.assign(document.createElement("canvas"), { width: wide, height: wide }).getContext("2d")!;
-  context.drawImage(picture, 0, 0, SIZE, SIZE);
-  const { data } = context.getImageData(0, 0, SIZE, SIZE);
-  context.clearRect(0, 0, wide, wide);
+  const size = { width: picture.naturalWidth, height: picture.naturalHeight };
+  const [wide, high] = [size.width + 2 * width, size.height + 2 * width];
+  const context = Object.assign(document.createElement("canvas"), { width: wide, height: high }).getContext("2d")!;
+  context.drawImage(picture, 0, 0);
+  const { data } = context.getImageData(0, 0, size.width, size.height);
+  context.clearRect(0, 0, wide, high);
   context.fillStyle = color;
-  grow((x, y) => data[(y * SIZE + x) * 4 + 3] > 127, SIZE, width).forEach((on, i) => on && context.fillRect(i % wide, Math.floor(i / wide), 1, 1));
+  grow((x, y) => data[(y * size.width + x) * 4 + 3] > 127, size, width).forEach((on, i) => on && context.fillRect(i % wide, Math.floor(i / wide), 1, 1));
   return context.canvas;
 }

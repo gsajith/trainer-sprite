@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
+import type { Shape } from "@/lib/fake-sprite";
 import { LOOK } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { load } from "../lineup/figure";
@@ -10,8 +11,8 @@ import { GROUPS, SCREENS } from "./states";
 import { stay } from "./stay";
 import styles from "./tuner.module.css";
 
-/** What only this page has: the frame around the screen, and the fonts to compare. */
-const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", wait: 22 };
+/** What only this page has: the frame around the screen, the fonts to compare, and whose sprite it shows. */
+const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", wait: 22, sprite: "person" as Shape };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = keyof Values;
@@ -103,7 +104,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
 ];
 /** The real screen with every value on a control. The address holds the state and what was changed. */
-export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: Record<string, string> }) {
+export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<Exclude<Shape, "person">, string>; fonts: Record<string, string> }) {
   const [id, setId] = useState("empty");
   const [values, setValues] = useState<Values>(START);
   const [past, setPast] = useState<Values[]>([]);
@@ -117,7 +118,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   const view = useRef<HTMLDivElement>(null);
   const system = useNight();
   const night = values.theme === "auto" ? system : values.theme === "dark";
-  const [scaled, setScaled] = useState(you.sprite);
+  const sprite = { person: you.sprite, ...groups }[values.sprite] ?? you.sprite; // an address can name one that isn't there
+  const [scaled, setScaled] = useState(sprite);
   const screen = SCREENS.find((one) => one.id === id) ?? SCREENS[0];
 
   useEffect(() => {
@@ -145,8 +147,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   }, [plays, ready]);
 
   useEffect(() => {
-    enlarge(you.sprite).then((large) => large && setScaled(large));
-  }, [you.sprite]);
+    enlarge(sprite).then((large) => large && setScaled(large));
+  }, [sprite]);
 
   // Only after a press on this page, so that a link to a waiting state stays there.
   const [playing, setPlaying] = useState<string>();
@@ -191,7 +193,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const sample = { pairs, sprite: you.sprite, scaled };
+  const sample = { pairs, sprite, scaled };
   const font = { "--pixel-font": fonts[values.pixelFont], "--em": values.pixelFont === "Jersey 20" ? 34 : 1 } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
@@ -261,6 +263,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
               </div>
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
+              <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
                 <details key={section.name} open={section.name === "Photo and sprite"}>
                   <summary>{section.name}</summary>
@@ -287,13 +290,16 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   );
 }
 
-/** Like the site's large file: 1024 pixels, clear around the sprite, and each of the sprite's pixels 12 wide. */
+/** Like the site's large file: 1024 pixels, clear around the sprite, and each of the sprite's pixels as large as fits, 12 for one person's. */
 async function enlarge(sprite: string): Promise<string | undefined> {
   const picture = await load(sprite);
   const context = Object.assign(document.createElement("canvas"), { width: 1024, height: 1024 }).getContext("2d");
   if (!picture || !context) return;
   context.imageSmoothingEnabled = false;
-  context.drawImage(picture, 32, 32, 960, 960);
+  const { naturalWidth, naturalHeight } = picture;
+  const times = Math.floor(1024 / Math.max(naturalWidth, naturalHeight));
+  const [width, height] = [naturalWidth * times, naturalHeight * times];
+  context.drawImage(picture, (1024 - width) / 2, (1024 - height) / 2, width, height);
   return context.canvas.toDataURL();
 }
 

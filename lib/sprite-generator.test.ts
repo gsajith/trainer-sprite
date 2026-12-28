@@ -112,6 +112,13 @@ test("the site has a generator only with its own provider key, and never a fake 
   expect(siteGenerator()).toBeUndefined();
 });
 
+test("the fake generator draws a group when it is told which shape", async () => {
+  vi.stubEnv("SPRITE_FAKE", "wide");
+  const made = await fakeGenerator(photo, "front");
+  if ("problem" in made) throw new Error(made.problem);
+  expect(await sharp(made.sprite).metadata()).toMatchObject({ width: 144, height: 96 });
+});
+
 test("the fake sprite keeps the rules of a real one", async () => {
   const made = await fakeGenerator(photo, "front");
   if ("problem" in made) throw new Error(made.problem);
