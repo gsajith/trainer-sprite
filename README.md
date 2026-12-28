@@ -152,6 +152,8 @@ stripe listen --events checkout.session.completed,checkout.session.async_payment
 
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
+`npm run buy-pack` does a whole purchase by itself: it signs in as a new member on the dev server, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key and an address that isn't on localhost. The server must have no `RESEND_API_KEY`, so that it prints the sign-in link, and it needs a signing secret, which can be made up here. So stop a server started the usual way first, and the command starts its own. Each run leaves one member in the dev database. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
+
 To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
 ## Support mail
@@ -214,6 +216,7 @@ The site needs the first three for the Match tab and all of the first five for t
 | `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this and the next two. |
 | `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
+| `SHOT_BROWSER` | `npm run buy-pack`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
