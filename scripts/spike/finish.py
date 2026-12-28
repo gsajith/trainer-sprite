@@ -4,13 +4,13 @@
 # ///
 """The finish step: any raw picture to a sprite that keeps the rules of its type, and a scaled copy. No model calls.
 
-  uv run finish.py --raw FILE --type trainer --out DIR
+  uv run finish.py --raw FILE --type trainer [--people 3] --out DIR
       writes DIR/sprite.png and DIR/scaled.png
   uv run finish.py --self-test
       checks it, and api/finish.py, on generated pictures
 
 The site runs finish() in api/finish.py. The cleanup is the standard one of clean.py, which /cleanup and the local
-test flow run too.
+test flow run too. A picture of several people goes through clean_group.py instead.
 """
 import argparse, base64, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
@@ -19,15 +19,16 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
-from clean import CANVASES, NoFigure, clean, cleaned, drifting, overworld_figure, trainer_figure
+from clean import BLACK, CANVASES, HAIR, SKIN, WHITE, NoFigure, clean, cleaned, crop, drifting, overworld_figure, trainer_figure
+from clean_group import MOST_PEOPLE, canvas_for, cleaned_group
 from folders import outside_repo, refuses_repo
 
 FORMATS = ("PNG", "JPEG", "WEBP")
 MOST_PIXELS = 2048 * 2048  # the largest picture a model has sent. A larger one could need more memory than the function has
 MOST_SIDE = 2560  # a long, thin picture takes longer than a square one of as many pixels. The longest side sent was 2336
-COLORS = 16
+COLORS = 16  # for each person
 SCALED = 1024  # width and height of the scaled copy
 
 
@@ -42,8 +43,10 @@ class Finished(NamedTuple):
     problem: str | None  # "height" or "proportions" when the figure is outside its type's limits, such as someone crouching
 
 
-def finish(raw, kind):
-    """The bytes of a raw picture to the PNGs of a sprite and its scaled copy, in memory only."""
+def finish(raw, kind, people=1):
+    """The bytes of a raw picture to the PNGs of a sprite and its scaled copy, in memory only. people is how many the picture shows."""
+    if not 1 <= people <= MOST_PEOPLE:
+        raise ValueError(f"{people} people")
     try:
         image = Image.open(io.BytesIO(raw), formats=FORMATS)  # reads the size, and decodes nothing yet
     except Exception:
@@ -58,32 +61,32 @@ def finish(raw, kind):
         except Exception:
             raise Refused("a damaged picture") from None
         try:
-            sprite, found = cleaned(image, kind)
+            sprite, found = cleaned(image, kind) if people == 1 else cleaned_group(image, people)
         except NoFigure as why:  # any other error is a fault of the cleanup, for the caller to log
             raise Refused(str(why)) from None
     pixels = np.asarray(Image.open(io.BytesIO(sprite)).convert("RGBA"))
-    broken = broken_rules(pixels, kind)
+    broken = broken_rules(pixels, CANVASES[kind] if people == 1 else canvas_for(*image.size), COLORS * people)
     if broken:
         raise Refused(f"the sprite breaks a rule: {broken}")
     problem = "height" if not found["right_height"] else "proportions" if not found["right_ratio"] else None
     return Finished(sprite, scaled_up(pixels), tuple(found["figure"]), problem)
 
 
-def broken_rules(pixels, kind):
+def broken_rules(pixels, canvas, colors):
     """What makes this no valid sprite, or None. A figure outside the height or proportions is Finished.problem instead."""
-    canvas, solid = CANVASES[kind], pixels[..., 3] > 0
+    solid = pixels[..., 3] > 0
     if pixels.shape[:2] != (canvas.height, canvas.width):
         return "size"
     if not np.isin(pixels[..., 3], (0, 255)).all():
         return "half-clear pixels"
     if not solid.any() or solid.all():
         return "no figure or no background"
-    if len(np.unique(pixels[solid], axis=0)) > COLORS:
+    if len(np.unique(pixels[solid], axis=0)) > colors:
         return "colors"
 
 
 def scaled_up(pixels):
-    """SCALED square, every sprite pixel one flat square. What 80 doesn't fill of 1024 is a clear margin."""
+    """SCALED square, every sprite pixel one flat square. What the sprite doesn't fill of 1024 is a clear margin."""
     tall, wide = pixels.shape[:2]
     times = SCALED // max(tall, wide)
     big = pixels.repeat(times, 0).repeat(times, 1)
@@ -158,6 +161,7 @@ def finish_test(pictures):
         inner = scaled[edge:SCALED - edge, edge:SCALED - edge]
         assert scaled.shape == (SCALED, SCALED, 4) and scaled[..., 3].sum() == inner[..., 3].sum(), name
         assert (inner.reshape(canvas.height, side, canvas.width, side, 4) == sprite[:, None, :, None]).all(), name
+    group_test()
     watching = False
     assert not written, ("a file was written", written)
     for name in {name.split(".")[0] for name in sprites}:  # a lossless copy of a picture gives the same sprite
@@ -193,6 +197,150 @@ def finish_test(pictures):
         assert not isinstance(fault, NoFigure), fault
 
 
+def person(tall, shirt, trousers, rng):
+    """A person of 22 by tall cells with a black outline, a head of 19 rows and two shades of each color, and the mask."""
+    cells, head, waist = np.empty((tall, 22, 3), np.uint8), 19, 19 + (tall - 19) // 2
+    for part, color in ((np.s_[:head], HAIR), (np.s_[head:waist], shirt), (np.s_[waist:], trousers)):
+        cells[part] = color
+    shaded = rng.random((tall, 22)) < 0.4
+    cells[shaded] = cells[shaded] * 0.75
+    cells[6:17, 4:18] = SKIN
+    for x in (6, 13):
+        cells[9:12, x], cells[9:12, x + 1] = WHITE, BLACK
+    cells[14, 9:13] = (150, 60, 50)
+    cells[[0, -1]] = cells[:, [0, -1]] = BLACK
+    return cells
+
+
+CLOTHES = (((200, 40, 40), (60, 90, 150)), ((40, 160, 60), (120, 90, 60)), ((230, 190, 60), (90, 90, 95)), ((90, 170, 200), (40, 90, 70)))
+
+
+def drawn_group(size, block, people, *extras):
+    """A raw picture of this size, and the sprite's cells it was drawn from. people are (first column, rows below the feet, rows)."""
+    rng = np.random.default_rng(5)
+    scene = np.zeros((size[1] // block, size[0] // block, 4), np.uint8)
+    for (left, below, tall), clothes in zip(people, CLOTHES):
+        scene[len(scene) - below - tall:len(scene) - below, left:left + 22] = np.dstack([person(tall, *clothes, rng), np.full((tall, 22), 255)])
+    for left, cells in extras:  # others on the lowest row: the first column and the cells of each
+        scene[-len(cells):, left:left + cells.shape[1]] = np.dstack([cells, np.full(cells.shape[:2], 255)])
+    big = scene.repeat(block, 0).repeat(block, 1)
+    raw = np.full((size[1], size[0], 3), (255, 0, 255), np.uint8)
+    raw[:len(big), :big.shape[1]][big[..., 3] > 0] = big[big[..., 3] > 0][:, :3]
+    file = io.BytesIO()
+    Image.fromarray(raw).save(file, "PNG")
+    return file.getvalue(), crop(scene)
+
+
+def ball(side):
+    """A plain thing without eyes, drawn without blocks."""
+    return np.full((side, side, 3), (240, 140, 40), np.uint8)
+
+
+def alike(cells, drawn):
+    """Whether these are the drawn cells, but for the steps of the colors and the black of the outline."""
+    clear = drawn[..., 3] == 0
+    return cells.shape == drawn.shape and (clear == (cells[..., 3] == 0)).all() and (np.abs(cells[..., :3].astype(int) - drawn[..., :3]).max(axis=2) < 16)[~clear].all()
+
+
+def group_test():
+    """Several people: everybody stays as drawn while they fit, and no row or column goes through a face when they don't."""
+    def finished(raw, people):
+        made = finish(raw, "trainer", people)
+        return made, *(np.asarray(Image.open(io.BytesIO(data)).convert("RGBA")) for data in (made.sprite, made.scaled))
+
+    square, wide, tall = (1024, 1024), (1536, 1024), (1024, 1536)
+    shoulders = [(20, 0, 80), (20, 80, 45)]
+    for size, canvas, people in ((square, (96, 96), [(10, 0, 88), (50, 0, 50)]), (square, (96, 96), [(10, 0, 84), (32, 10, 60)]),
+                                 (square, (96, 96), [(0, 0, 90), (22, 0, 70), (44, 5, 60), (66, 0, 48)]),
+                                 (wide, (144, 96), [(5, 0, 90), (80, 0, 60)]), (wide, (144, 96), [(30, 0, 76), (52, 0, 82)]),
+                                 (wide, (144, 96), [(0, 0, 88), (22, 20, 50), (70, 0, 80), (110, 6, 45)]),
+                                 (tall, (96, 136), [(10, 0, 120), (50, 0, 80)]), (tall, (96, 136), shoulders),
+                                 (tall, (96, 136), [*shoulders, (50, 0, 90), (72, 0, 60)])):
+        raw, drawn = drawn_group(size, 10, people)
+        made, sprite, scaled = finished(raw, len(people))
+        case = size, people, made.figure
+        assert sprite.shape == (canvas[1], canvas[0], 4) and set(np.unique(sprite[..., 3])) == {0, 255}, case
+        assert alike(crop(sprite), drawn), (case, "somebody moved, or lost a cell or a color")
+        rows, columns = (np.flatnonzero(sprite[..., 3].any(axis=axis)) for axis in (1, 0))
+        assert rows[-1] == max(canvas[1] - 3, len(drawn) - 1) and abs(columns[0] + columns[-1] + 1 - canvas[0]) <= 1, (case, "feet or middle", rows[-1], columns)
+        assert (COLORS if len(people) == 4 else 0) < len(np.unique(sprite[sprite[..., 3] > 0], axis=0)) <= COLORS * len(people) and made.problem is None, case
+        # The scaled copy is the whole sprite in squares, in the middle.
+        side = SCALED // max(canvas)
+        top, left = ((SCALED - side * length) // 2 for length in (canvas[1], canvas[0]))
+        expected = np.zeros((SCALED, SCALED, 4), np.uint8)
+        expected[top:top + side * canvas[1], left:left + side * canvas[0]] = sprite.repeat(side, 0).repeat(side, 1)
+        assert side >= 7 and np.array_equal(scaled, expected), case
+
+    # More rows or columns than the canvas has: faces at different heights and places stay whole, and everybody shrinks alike.
+    for size, block, people in ((square, 9, [(10, 0, 106), (32, 20, 60), (70, 0, 45)]), (wide, 9, [(0, 0, 100), (50, 30, 60), (72, 0, 80), (140, 0, 50)]),
+                                (wide, 9, [(10, 0, 113), (50, 0, 80)]), (tall, 10, [(0, 0, 150), (22, 0, 120), (60, 40, 50)])):
+        raw, drawn = drawn_group(size, block, people)
+        made, sprite, _ = finished(raw, len(people))
+        case = size, people, made.figure
+        assert made.figure[0] in (sprite.shape[1], sprite.shape[1] - 1) or made.figure[1] in (len(sprite), len(sprite) - 1), (case, "smaller than it has to be")
+        assert made.problem is None, (case, made.problem)
+        for left, below, rows in people:
+            top = len(drawn) - below - rows
+            face = drawn[top + 8:top + 16, left - people[0][0] + 5:left - people[0][0] + 17]
+            views = np.lib.stride_tricks.sliding_window_view(sprite[..., :3].astype(int), (*face.shape[:2], 3))[:, :, 0]
+            assert (np.abs(views - face[..., :3]).max(axis=(2, 3, 4)) < 16).any(), (case, "a line went through the face of", left, below, rows)
+
+    # A speck beside two people goes, as beside one. A ball is too large for that, and has no blocks to tell its size by.
+    for side, stays in ((8, False), (14, True)):
+        raw, drawn = drawn_group(wide, 10, [(10, 0, 88), (40, 0, 60)], (90, ball(side)))
+        _, sprite, _ = finished(raw, 2)
+        left, expected = crop(sprite), drawn if stays else crop(drawn[:, :60])
+        assert alike(left[:, :52], drawn[:, :52]) and np.array_equal(left[..., 3], expected[..., 3]), (side, "the wrong things stayed")
+
+    # Three who touch: a thing apart is measured against one of them, and takes none of their colors.
+    for things in ([(90, ball(16))], [(80, ball(18)), (110, ball(18))]):
+        raw, drawn = drawn_group(wide, 10, [(0, 0, 88), (22, 0, 84), (44, 0, 88)], *things)
+        left = crop(finished(raw, 3)[1])
+        assert np.array_equal(left[..., 3], drawn[..., 3]) and alike(left[:, :66], drawn[:, :66]), (things, "beside three who touch")
+
+    # A small child apart from three who touch stays, whatever else is larger, and also when the caller counts too few people.
+    child = person(23, *CLOTHES[3], np.random.default_rng(5))[:, 5:17]
+    raw, drawn = drawn_group(wide, 10, [(0, 0, 88), (22, 0, 84), (44, 0, 88)], (70, ball(20)), (94, ball(20)), (118, child))
+    for people in (4, 2):
+        left = crop(finished(raw, people)[1])
+        assert np.array_equal(left[..., 3], drawn[..., 3]), (people, "a child taken for a speck")
+
+    # A loop too thin to fill a block goes too, and nobody goes with it.
+    raw, drawn = drawn_group(wide, 10, [(10, 0, 30), (40, 0, 28)])
+    loop, file = Image.open(io.BytesIO(raw)), io.BytesIO()
+    ImageDraw.Draw(loop).ellipse((850, 200, 1450, 800), outline=(40, 90, 200), width=2)
+    loop.save(file, "PNG")
+    assert alike(crop(finished(file.getvalue(), 2)[1]), drawn), "a thin loop changed the sprite"
+
+    # A stroke a few pixels thick and of two colors is too thin to find blocks in, and it is no end of the others.
+    raw, _ = drawn_group(wide, 10, [(10, 0, 50), (32, 0, 46)])
+    stroke, file = np.array(Image.open(io.BytesIO(raw))), io.BytesIO()
+    stroke[100:104, 50:1450] = (40, 90, 200)
+    stroke[102:104, 50:1450] = (240, 140, 40)
+    Image.fromarray(stroke).save(file, "PNG")
+    finished(file.getvalue(), 4)
+
+    # Each ring is a figure whose box is nearly the whole picture, and reading all of those takes too long.
+    rings = np.full((1024, 1024, 3), (255, 0, 255), np.uint8)
+    for edge in range(20, 160, 40):
+        rings[edge:-edge, edge:-edge] = (40, 90, 200)
+        rings[edge + 20:-edge - 20, edge + 20:-edge - 20] = (255, 0, 255)
+    file = io.BytesIO()
+    Image.fromarray(rings).save(file, "PNG")
+    try:
+        finish(file.getvalue(), "trainer", 4)
+        raise AssertionError("figures inside one another")
+    except Refused as why:
+        assert str(why) == "figures inside one another", why
+
+    for people in (0, MOST_PEOPLE + 1):
+        try:
+            finish(raw, "trainer", people)
+            raise AssertionError(f"a sprite of {people} people")
+        except ValueError:
+            pass
+
+
 def server_test(pictures):
     """api/finish.py over HTTP gives what clean.py writes, and turns away what it should."""
     spec = spec_from_file_location("api_finish", ROOT / "api/finish.py")
@@ -204,8 +352,8 @@ def server_test(pictures):
     # As lib/finish.test.ts has it, so both sides make the same one.
     allowed = {"Authorization": "Bearer 6a4dab5902c10166f1d437ad1047a56eeec62d6dc254e137f03a1789beba33e7"}
 
-    def ask(raw, headers=allowed):
-        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/finish", raw, headers)
+    def ask(raw, headers=allowed, people=""):
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/finish{people}", raw, headers)
         try:
             with urllib.request.urlopen(request) as reply:
                 return reply.status, json.load(reply)
@@ -223,6 +371,12 @@ def server_test(pictures):
             status, body = ask(raw)
             assert status == 200 and base64.b64decode(body["sprite"]) == script, (name, status, "not what the script writes")
             assert base64.b64decode(body["scaled"]) == finish(raw, kind).scaled and body["problem"] is None, name
+    # How many people there are follows the address.
+    several, _ = drawn_group((1536, 1024), 10, [(10, 0, 88), (50, 0, 50)])
+    status, body = ask(several, people="?people=2")
+    assert status == 200 and base64.b64decode(body["sprite"]) == finish(several, "trainer", 2).sprite, status
+    for wrong in ("0", "5", "", "two", "02", "2&people=3"):
+        assert ask(b"raw", people=f"?people={wrong}") == (400, {"error": "a wrong number of people"}), wrong
     # The body is refused unread, so these are short.
     for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer nope"}, {"Authorization": allowed["Authorization"][7:]}):
         assert ask(b"raw", headers=headers)[0] == 401, headers
@@ -253,6 +407,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--raw", type=Path)
     p.add_argument("--type", choices=list(CANVASES))
+    p.add_argument("--people", type=int, choices=range(1, MOST_PEOPLE + 1), default=1)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
@@ -262,7 +417,7 @@ if __name__ == "__main__":
         p.error("--raw, --type and --out are required")
     else:
         try:
-            made = finish(args.raw.read_bytes(), args.type)
+            made = finish(args.raw.read_bytes(), args.type, args.people)
         except Refused as why:
             raise SystemExit(f"No sprite: {why}")
         args.out.mkdir(parents=True, exist_ok=True)
