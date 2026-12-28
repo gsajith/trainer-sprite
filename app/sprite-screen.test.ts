@@ -11,8 +11,7 @@ import { SpriteView } from "./sprite/[run]/sprite-view";
 import { SpriteScreen, type State } from "./sprite-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
-// They paint on a canvas, which the fake DOM doesn't have.
-vi.mock("./lineup/scene", () => ({ Scene: () => null }));
+// These two paint on a canvas, which the fake DOM doesn't have.
 vi.mock("./lineup/edge", () => ({ Edge: () => null }));
 vi.mock("./machine/coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} }));
 
@@ -160,5 +159,5 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
 });
 
 test("the examples on the machine have the size of their files", () => {
-  for (const { name, ...size } of EXAMPLES) expect(size).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
+  for (const { name, width, height } of EXAMPLES) expect({ width, height }).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });

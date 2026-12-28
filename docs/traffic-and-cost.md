@@ -172,7 +172,7 @@ Keeping the example sheet in the server's memory, as `lib/match-store.ts` alread
 
 The account is on Pro, which costs [$20 a month and includes $20 of usage](https://vercel.com/docs/plans/pro-plan). The home page was served from `iad1` when read, so its prices are used: [$0.128 per CPU-hour, $0.0106 per GB-hour, $0.15 per GB sent, $0.06 per GB between the network and a function, $2 per million requests](https://vercel.com/docs/pricing/regional-pricing/iad1), and [$0.60 per million function calls](https://vercel.com/docs/functions/usage-and-pricing).
 
-- **Looking.** Measured: 22 files and 0.36 MB, for the live page as it was read plus the machine's three examples. That is $0.0001. The function's part is under $0.00001, with 0.1 s of CPU and 0.3 s of running assumed.
+- **Looking.** Measured: 22 files and 0.36 MB, for the live page as it was read plus the machine's first three examples. The other four load one by one while the row steps, 8 files and 0.1 MB more. That is $0.0001. The function's part is under $0.00001, with 0.1 s of CPU and 0.3 s of running assumed.
 - **Drawing.** About 47 seconds of functions: 25 for the site's own, 21 for `api/draw.py` and 1 for `api/finish.py`. At [2 GB, the default](https://vercel.com/docs/functions/limitations#memory-size-limits), that is $0.0003. Assumed: 2 s of CPU ($0.0001), 25 calls and 6 MB moved between functions ($0.0013 at most). Together under $0.002.
 
 These are the most it costs. With [Flat Rate CDN](https://vercel.com/docs/pricing/flat-rate-cdn), Pro includes 1 million requests and 1 TB a month, about 45,000 visitors, and one day over that isn't billed. Whether it is on is not known. Neither is Fluid compute. The prices above are Fluid's.
