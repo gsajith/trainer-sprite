@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     if (early) return instead(early);
 
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
-    const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address }).catch(unchecked);
+    const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address, member: owner?.id }).catch(unchecked);
     if (answer instanceof Response) return answer;
     if (!("verdict" in answer)) return reply(429, { error: "photo-limit", wait: answer.wait });
     const { verdict, checked } = answer;

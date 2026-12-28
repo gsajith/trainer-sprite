@@ -801,6 +801,50 @@ test("a browser gets 10 checks an hour and 30 a day, wherever it is, and hears w
   expect((await press()).status).toBe(422);
 });
 
+test("a member with a credit gets 30 checks an hour and 90 a day per browser", async () => {
+  await buyer(1);
+  await forgetChecks();
+  log.mockClear();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 30; i++) expect((await press(PAY)).status).toBe(422);
+    const refused = await press(PAY);
+    expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+    await age(1.01);
+  }
+  expect((await press(PAY)).status).toBe(429); // the day's
+  expect(checks()).toBe(90);
+});
+
+// The first ten are checked for a member with a credit, so this also shows that the two limits count together.
+test.each<[string, () => unknown]>([
+  ["a guest", () => (signedIn = null)],
+  ["a member who never bought any", () => (signedIn = "bob")],
+  ["a member whose pack was refunded", () => db.query("update credit_purchases set refunded = now()")],
+  ["a member who spent the last one", () => db.query("update sprite_runs set credit_from = 'cs_live_ada', credit_slot = 1")],
+])("%s is refused at the eleventh check of the hour", async (_, lose) => {
+  await db.query(`insert into members (id, name, email, "emailVerified") values ('bob', '', 'bob', true)`);
+  await buyer(1);
+  await forgetBrowser(); // so that a free sprite is left at each new address, and the check comes
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 10; i++) expect((await press(AGAIN)).status).toBe(422);
+  await lose();
+  expect((await press(AGAIN)).status).toBe(429);
+});
+
+test("a member with a credit still meets the limits of the address and of the site", async () => {
+  await buyer(1);
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 30; i++) expect((await (newBrowser(), paidStart())).status).toBe(422);
+  newBrowser();
+  expect((await paidStart()).status).toBe(429);
+  expect((await press(PAY)).status).toBe(422); // the same browser at another address
+  vi.stubEnv("DAILY_CHECKS", "31");
+  expect((await press(PAY)).status).toBe(429);
+});
+
 test("an address gets 30 checks an hour, whatever the browser", async () => {
   vi.stubEnv("CHECK_FAKE", "no-person");
   const next = () => (newBrowser(), press(HOME));
