@@ -194,11 +194,11 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   }
 
   const sample = { pairs, sprite, scaled };
-  const font = { "--pixel-font": fonts[values.pixelFont], "--em": values.pixelFont === "Jersey 20" ? 34 : 1 } as CSSProperties;
+  const font = { "--pixel-font": fonts[values.pixelFont] } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <div ref={view} className={styles.view} data-view hidden={!ready}>
-        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties} onClickCapture={(event) => stay(event, "page" in screen)}>
+        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties} onClickCapture={(event) => stay(event, "page" in screen && !screen.live)}>
           <Tuning value={{ look: values, night, style: font }}>
             {"page" in screen ? (
               screen.page(sample)
