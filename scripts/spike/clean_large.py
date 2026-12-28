@@ -35,12 +35,17 @@ LEAST_KEY = 0.002  # of the picture. With less of a key than this, another backg
 OTHER_KEY = 0.6  # of the border has to be of one color for that to be the background
 MANY_PEOPLE = 100  # a larger number doesn't make a speck any smaller
 SIZES = np.arange(3, 45, 0.1)  # block sizes to try, in pixels. The more people, the finer a model draws
+MOST_CELLS = 4 * FINEST  # that many blocks take 1.1 GB of the function's 2
 EYE = 20 * FACE  # how much more a cell of an eye counts than one of a coat when lines go
 MOST_SKINS = 12  # skin colors that are sure to stay
 
 
 class TooSlow(Exception):
     """The cleanup has had its time."""
+
+
+class TooFine(Exception):
+    """More blocks than the cleanup has the memory for."""
 
 
 def room_for(people, width, height):
@@ -158,6 +163,9 @@ def cleaned_cells(rgb, mask, people, room, in_time):
     """The sprite's cells from the blocks the model drew. in_time is called between the steps, and raises TooSlow."""
     lines = free_lines(rgb, mask, SIZES)
     in_time()
+    cells = (len(lines[0]) - 1) * (len(lines[1]) - 1)
+    if cells > MOST_CELLS:
+        raise TooFine
     lines = bend(rgb, mask, *lines, quick=True)
     in_time()
     # Twice as many as people, because an elbow can look more like a face than a real one does, and the number can be too low.
@@ -166,7 +174,7 @@ def cleaned_cells(rgb, mask, people, room, in_time):
     def mouths(cells):
         return covered(cells.shape[:2], [face_at(cells, *pair) for pair in eye_pairs(cells, most)], mouths=True)
 
-    shades = int(np.clip(256 * FINEST // (len(lines[0]) * len(lines[1])), 64, 256))  # more would need gigabytes
+    shades = int(np.clip(256 * FINEST // cells, 64, 256))  # more would need gigabytes
     cells = crop(read_blocks(rgb, mask, *lines, rarity=RARITY, shades=shades, faces=mouths, quick=True))
     in_time()
     found = eye_pairs(cells, most)
