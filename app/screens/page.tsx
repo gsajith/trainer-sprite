@@ -14,14 +14,15 @@ const dotGothic = DotGothic16({ subsets: ["latin"], weight: "400" });
 const jersey = Jersey_20({ subsets: ["latin"], weight: "400" });
 const FONTS = { "Jersey 20": jersey.style.fontFamily, Pixelify: pixelify.style.fontFamily, Silkscreen: silkscreen.style.fontFamily, DotGothic: dotGothic.style.fontFamily };
 
-async function group(shape: Shape): Promise<Pair> {
+async function group(shape: Shape): Promise<[Shape, Pair]> {
   const [photo, { sprite }] = await Promise.all([fakePhoto(shape), fakeSprite(shape)]);
-  return { photo: `data:image/jpeg;base64,${photo.toString("base64")}`, sprite: `data:image/png;base64,${sprite.toString("base64")}` };
+  return [shape, { photo: `data:image/jpeg;base64,${photo.toString("base64")}`, sprite: `data:image/png;base64,${sprite.toString("base64")}` }];
 }
 
 // On the dev server only. Every state of the site by its own link, with nothing sent to a model.
 export default async function ScreensPage() {
   if (!screensOpen(await headers())) notFound();
-  const [examples, wide, square, tall] = await Promise.all([examplePairs(), group("wide"), group("square"), group("tall")]);
-  return <Tuner {...examples} groups={{ wide, square, tall }} fonts={FONTS} />;
+  const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square"];
+  const [examples, ...groups] = await Promise.all([examplePairs(), ...shapes.map(group)]);
+  return <Tuner {...examples} groups={Object.fromEntries(groups)} fonts={FONTS} />;
 }

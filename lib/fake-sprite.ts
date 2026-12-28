@@ -2,12 +2,14 @@
 import sharp from "sharp";
 import type { Size } from "./sprite-size";
 
-/** One person's canvas, and the largest of each shape for a group (issue #166). */
+/** One person's canvas, the largest of each shape for a group (issue #166), and two larger ones for many people (issue #203). */
 export const CANVASES = {
   person: { width: 80, height: 80 },
   square: { width: 96, height: 96 },
   wide: { width: 144, height: 96 },
   tall: { width: 96, height: 136 },
+  "large-wide": { width: 256, height: 128 },
+  "large-square": { width: 192, height: 192 },
 } satisfies Record<string, Size>;
 export type Shape = keyof typeof CANVASES;
 
@@ -32,21 +34,27 @@ const child = (x: number, y: number, [hair, skin, shirt, trousers, shoes]: Color
   [trousers, x + 5, y + 28, 5, 12], [trousers, x + 12, y + 28, 5, 12], [shoes, x + 4, y + 40, 6, 4], [shoes, x + 12, y + 40, 6, 4],
 ];
 
+const COLORS = [BLUE, GREEN, RED, YELLOW];
+/** Adults beside each other, all as tall as `height` says, from the left border on. */
+const row = (count: number, apart: number, x: number, y: number, height: number) => Array.from({ length: count }, (_, i) => adult(x + i * apart, y, height, COLORS[(i + y) % 4])).flat();
+
 /** A group reaches all four borders of its canvas, so that a picture that cuts something off shows it. */
 const PEOPLE: Record<Shape, Part[]> = {
   person: adult(23, 2, 76, BLUE),
   square: [...child(0, 52, RED), ...adult(31, 0, 96, BLUE), ...child(74, 52, YELLOW)],
   wide: [...adult(0, 0, 96, BLUE), ...adult(37, 6, 90, GREEN), ...adult(73, 12, 84, RED), ...adult(110, 3, 93, YELLOW)],
   tall: [...child(0, 92, RED), ...adult(31, 44, 92, BLUE), ...child(37, 0, GREEN), ...child(74, 92, YELLOW)],
+  "large-wide": [...row(7, 37, 0, 0, 128), ...[19, 56, 93, 130, 167, 204].flatMap((x, i) => child(x, 84, COLORS[(i + 2) % 4]))],
+  "large-square": [...row(4, 40, 38, 0, 100), ...row(4, 52, 0, 92, 100), ...[29, 81, 133].flatMap((x, i) => child(x, 148, COLORS[(i + 1) % 4]))],
 };
 
 const drawn = (parts: Part[], round = 0) => parts.map(([fill, x, y, width, height]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${width}" height="${height}" rx="${round}"/>`).join("");
 
-/** A stand-in for the photo a group's sprite is made from: the same people outdoors, with room around them. Upright for a tall group, 3 by 2 for the others. */
+/** A stand-in for the photo a group's sprite is made from: the same people outdoors, with room around them. Upright for a tall group, 3 by 2 for the others, and wider where they need it. */
 export async function fakePhoto(shape: Shape): Promise<Buffer> {
   const { width, height } = CANVASES[shape];
   const high = height + 34;
-  const wide = Math.round(shape === "tall" ? (high * 3) / 4 : (high * 3) / 2);
+  const wide = Math.round(shape === "tall" ? (high * 3) / 4 : Math.max((high * 3) / 2, width + 34));
   const back = `<rect width="${wide}" height="${high}" fill="#b9d3dc"/><circle cx="${wide * 0.8}" cy="${high * 0.55}" r="${high * 0.3}" fill="#7f9f83"/><circle cx="${wide * 0.12}" cy="${high * 0.6}" r="${high * 0.26}" fill="#8fae8c"/><rect y="${high * 0.68}" width="${wide}" height="${high}" fill="#c9b48c"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${wide * 4}" height="${high * 4}" viewBox="0 0 ${wide} ${high}">${back}<g transform="translate(${(wide - width) / 2} 22)">${drawn(PEOPLE[shape], 2.5)}</g></svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();

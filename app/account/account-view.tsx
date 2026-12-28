@@ -17,14 +17,17 @@ export function AccountView({ email, credits, canBuy, sprites }: Props) {
       <h2 className={styles.heading}>Your sprites</h2>
       {sprites.length ? (
         <ul className={styles.sprites}>
-          {sprites.map(({ run, sprite, made }) => (
-            <li key={run}>
-              <Link href={`/sprite/${run}`} prefetch={false}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-                <img src={sprite} alt={`Sprite from ${made}`} style={sized(spriteSize(sprite))} data-group={isGroup(spriteSize(sprite))} />
-              </Link>
-            </li>
-          ))}
+          {sprites.map(({ run, sprite, made }) => {
+            const size = spriteSize(sprite);
+            return (
+              <li key={run}>
+                <Link href={`/sprite/${run}`} prefetch={false}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
+                  <img src={sprite} alt={`Sprite from ${made}`} style={sized(size)} data-group={isGroup(size)} data-over={Math.max(size.width, size.height) > 160} />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <>
