@@ -23,9 +23,11 @@ export const canEmail = () => (process.env.RESEND_API_KEY ? !!process.env.EMAIL_
  */
 export async function sendSignInEmail(to: string, url: string, visitor: string): Promise<void> {
   try {
-    const allowed = (await take(PER_VISITOR, keyed(visitor))) && (await take(PER_ADDRESS, keyed(to.toLowerCase()))) && (await take(IN_TOTAL));
-    if (!allowed) return console.warn("sign-in email not sent: over a daily limit");
     const key = process.env.RESEND_API_KEY;
+    // The total is there for Resend's quota, which a link that is only printed doesn't use.
+    const printed = !key && process.env.NODE_ENV !== "production";
+    const allowed = (await take(PER_VISITOR, keyed(visitor))) && (await take(PER_ADDRESS, keyed(to.toLowerCase()))) && (printed || (await take(IN_TOTAL)));
+    if (!allowed) return console.warn("sign-in email not sent: over a daily limit");
     if (!key) return console.log(`sign-in link: ${url}`);
     const { error } = await new Resend(key).emails.send(
       { from: process.env.EMAIL_FROM!, to, replyTo: SUPPORT, subject: "Sign in to SpriteBooth", text: text(url), html: html(url) },
