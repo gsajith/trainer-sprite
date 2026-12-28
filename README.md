@@ -194,7 +194,7 @@ Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull req
 
 ## Environment variables
 
-The site needs the first three for the Match tab and all of the first five for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
+The site needs the first three for the Match tab and all of the first six for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
 
 | Name | Used by |
 | --- | --- |
