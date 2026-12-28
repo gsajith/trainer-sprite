@@ -27,12 +27,12 @@ export const CHECK_QUESTIONS = {
       meme: "A picture with a joke or a caption written over it",
     },
   },
-  // The match's own count takes in everyone in sight, a passer-by behind a selfie too. Issue #147 gives both this one.
+  // The site's count of people. The match asks for one too, which takes in everyone in sight, a passer-by behind a selfie too.
   people: {
     type: "choice",
     instructions:
-      "How many people is the picture about? Count those who are large in the picture, in focus, and pose or face the camera. Leave out passers-by, people far behind, a crowd in the background, faces on posters and screens, and reflections.",
-    criteria: { "0": "None: nobody is in it, or only people of the kinds to leave out", "1": "One person", "2": "Two people", more: "Three people or more" },
+      "How many people is the picture about? Count those who are large in the picture, in focus, and pose or face the camera. A child who is held, carried or sits on somebody's shoulders counts too, also when the child looks away. Leave out passers-by, people far behind, a crowd in the background, and faces on posters, paintings and screens. Somebody and their reflection are one person.",
+    criteria: { "0": "None: nobody is in it, or only people of the kinds to leave out", "1": "One person", "2": "Two people", "3": "Three people", "4": "Four people", more: "Five people or more" },
   },
   // Warned about
   stance: POSE_QUESTIONS.stance,
