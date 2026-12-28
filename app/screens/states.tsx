@@ -15,7 +15,7 @@ import { Unlock } from "../unlock";
 import { ChestScreen } from "./chest-screen";
 
 /** What the made-up states are made of. */
-export type Sample = { pairs: Pair[]; sprite: string; scaled: string };
+export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the account's list, the newest first. */ list: string[] };
 
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin. */
 export type Screen = { id: string; name: string } & (
@@ -116,7 +116,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "sprite", name: "Sprite page, its maker", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine account={guest} /> },
       { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
       { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
-      { id: "account", name: "Account", page: ({ sprite }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made) => ({ run: made, sprite, made }))} /> },
+      { id: "account", name: "Account", page: ({ list }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made, i) => ({ run: made, sprite: list[i], made }))} /> },
       { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },
       { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
       { id: "code", name: "Access code", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="There's a spot for you"><Unlock /></Lineup> },
