@@ -175,6 +175,7 @@ const variables = (look: Look) =>
     "--fold": both("fold"),
     "--sky-high": both("skyHigh"),
     "--shade": both("leafDeep"),
+    "--lawn": both("leaf"),
     "--cast": "light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.65))",
     "--coral": both("coral"),
     "--coral-dark": both("coralDark"),
