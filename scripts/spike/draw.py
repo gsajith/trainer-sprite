@@ -332,7 +332,7 @@ def large_group_test(ask, fake, body):
         prompt, _ = drawn(reply(60, [{name: value for name in group.TRAITS}] * 60, arrangement="?" * 999), (90, 90))
         told = prompt.split("Do not mix up their traits:\n")[1].split("\n\nView:")[0]
         values, people = re.findall(r"(?m)^- [^:]+: (.*)$", told), told.count("Person ")
-        one = lg.LABELS + 14 * lg.tokens(values[0])
+        one = lg.LABELS + 14 * lg.tokens(f" {values[0]}")
         assert len(values) == 14 * people and len(set(values)) == 1, "the list isn't cut between two people"
         assert people * one + group.LONGEST_ARRANGEMENT <= lg.LONGEST_LIST < (people + 1) * one + group.LONGEST_ARRANGEMENT, "the list isn't as long as it may be"
         ours = max(ours, (len(prompt) - len(told) - group.LONGEST_ARRANGEMENT) / 4)

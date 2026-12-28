@@ -123,7 +123,7 @@ says = "a picture was paid for after the provider's filter"
 [[break]]
 name = "a large group's trait list may be longer than a picture can cost"
 file = "scripts/spike/large_group.py"
-old = 'LONGEST_LIST = 3_500'
+old = 'LONGEST_LIST = 3_450'
 new = 'LONGEST_LIST = 5_000'
 says = 'dearer than what is held for it'
 
