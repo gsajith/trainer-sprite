@@ -15,8 +15,6 @@ const nextConfig: NextConfig = {
       headers: [
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         { key: "X-Frame-Options", value: "DENY" },
-        // For scripts/buy-pack.ts, which has to know that asking this server for a link emails nobody.
-        ...(process.env.NODE_ENV === "development" && !process.env.RESEND_API_KEY ? [{ key: "X-Sign-In-Links", value: "printed" }] : []),
       ],
     },
   ],

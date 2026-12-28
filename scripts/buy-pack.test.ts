@@ -4,25 +4,10 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, expect, test, vi } from "vitest";
-import nextConfig from "../next.config.ts";
+import { expect, test } from "vitest";
 import { errorLines, isTestCheckout, printable, refusal } from "./buy-pack.ts";
 
-afterEach(() => vi.unstubAllEnvs());
-
-test("only a development server without a Resend key says that it prints its links", async () => {
-  const says = async (mode: string, key: string) => {
-    vi.stubEnv("NODE_ENV", mode);
-    vi.stubEnv("RESEND_API_KEY", key);
-    return (await nextConfig.headers!()).flatMap(({ headers }) => headers).some(({ key, value }) => key === "X-Sign-In-Links" && value === "printed");
-  };
-  expect(await says("development", "")).toBe(true);
-  expect(await says("development", "re_x")).toBe(false);
-  expect(await says("production", "")).toBe(false);
-  expect(await says("production", "re_x")).toBe(false);
-});
-
-test("a run by hand stops at a running server that could send real mail, before it asks for a link", async () => {
+test("a run stops while a dev server is running, before it asks that one for a link", async () => {
   const asked: string[] = [];
   const server = createServer((request, response) => {
     asked.push(`${request.method} ${request.url}`);
@@ -32,13 +17,13 @@ test("a run by hand stops at a running server that could send real mail, before 
   const dir = mkdtempSync(join(tmpdir(), "buy-pack-test-"));
   try {
     writeFileSync(join(dir, ".dev-url"), `http://localhost:${(server.address() as AddressInfo).port}\n`);
-    // No browser at that path, so without the refusal the run ends there and buys nothing.
-    const env = { ...process.env, STRIPE_SECRET_KEY: "sk_test_x", SHOT_BROWSER: join(dir, "none") };
+    // This folder has no scripts/dev.mjs, so without the refusal the run fails to start a server and buys nothing.
+    const env = { ...process.env, STRIPE_SECRET_KEY: "sk_test_x" };
     const child = spawn(process.execPath, [resolve(import.meta.dirname, "buy-pack.ts")], { cwd: dir, env });
     let errors = "";
     child.stderr.on("data", (chunk) => (errors += chunk));
     expect(await new Promise((done) => child.on("close", done))).toBe(1);
-    expect(errors).toMatch(/^buy-pack: the running server has a RESEND_API_KEY.* could send a real email/m);
+    expect(errors).toMatch(/^buy-pack: a dev server is running .* RESEND_API_KEY it would send a real email/m);
     expect(asked).toEqual(["GET /"]);
   } finally {
     server.close();
@@ -46,12 +31,9 @@ test("a run by hand stops at a running server that could send real mail, before 
   }
 });
 
-test("only a test key on localhost may run", () => {
-  expect(refusal("sk_test_x", "http://localhost:3000")).toBeNull();
-  expect(refusal("rk_test_x", "http://localhost:3000")).toBeNull();
-  for (const key of ["sk_live_x", "rk_live_x", "", undefined]) expect(refusal(key, "http://localhost:3000")).toMatch(/test key/);
-  for (const url of ["https://spritebooth.com", "http://localhost.example.com", "http://localhost@spritebooth.com", "http://192.168.1.2:3000", "nonsense"])
-    expect(refusal("sk_test_x", url)).toMatch(/localhost/);
+test("only a test key may run", () => {
+  for (const key of ["sk_test_x", "rk_test_x"]) expect(refusal(key)).toBeNull();
+  for (const key of ["sk_live_x", "rk_live_x", "", undefined]) expect(refusal(key)).toMatch(/test key/);
 });
 
 test("only Stripe's own test checkout gets the card", () => {
