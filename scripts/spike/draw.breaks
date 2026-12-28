@@ -1,0 +1,68 @@
+# What the self-test of draw.py has to notice. scripts/breaks.py makes each break in a copy and expects it to fail.
+# A new promise about the drawing step gets a break here.
+
+[[break]]
+name = "the photo is missing from a group's trait request"
+file = "scripts/spike/group.py"
+old = 'g.chat(g.VISION_MODEL, text, photo, '
+new = 'g.chat(g.VISION_MODEL, text, "", '
+says = 'assert [seen["image_url"]["url"]'
+
+[[break]]
+name = "the photo is missing from a group's picture request"
+file = "scripts/spike/group.py"
+old = 'return prompt, (photo, g.on_key(sheet, key), '
+new = 'return prompt, (g.on_key(sheet, key), '
+says = 'assert [seen["image_url"]["url"]'
+
+[[break]]
+name = "the example sheet is missing from a group's picture request"
+file = "scripts/spike/group.py"
+old = 'return prompt, (photo, g.on_key(sheet, key), '
+new = 'return prompt, (photo, '
+says = 'assert [seen["image_url"]["url"]'
+
+[[break]]
+name = "a file is written for a group photo"
+file = "scripts/spike/group.py"
+old = '    key = g.key_for(traits)'
+new = '''    key = g.key_for(traits)
+    open("traits.txt", "w").write(str(traits))'''
+says = 'a file was written'
+
+[[break]]
+name = "a group's traits are printed"
+file = "scripts/spike/group.py"
+old = '    key = g.key_for(traits)'
+new = '''    key = g.key_for(traits)
+    print(people)'''
+says = 'something of the photo was printed'
+
+[[break]]
+name = "the photo is missing from one person's trait request"
+file = "scripts/spike/generate.py"
+old = '.txt").read_text(), photo, max_tokens=LONGEST_REPLY)'
+new = '.txt").read_text(), "", max_tokens=LONGEST_REPLY)'
+says = "one person's photo or example sheet wasn't sent"
+
+[[break]]
+name = "the photo is missing from one person's picture request, where the example sheet takes its place"
+file = "scripts/spike/generate.py"
+old = 'model), (photo, on_key(sheet, key), '
+new = 'model), (on_key(sheet, key), on_key(sheet, key), '
+says = "one person's photo or example sheet wasn't sent"
+
+[[break]]
+name = "the example sheet is missing from one person's picture request, where the photo takes its place"
+file = "scripts/spike/generate.py"
+old = 'model), (photo, on_key(sheet, key), '
+new = 'model), (photo, photo, '
+says = "one person's photo or example sheet wasn't sent"
+
+[[break]]
+name = "one person's traits are printed"
+file = "scripts/spike/draw.py"
+old = '        if people == 1:'
+new = """        if people == 1:
+            print(data)"""
+says = 'something of the photo was printed'

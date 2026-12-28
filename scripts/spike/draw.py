@@ -244,6 +244,11 @@ def self_test():
         assert status == 200 and abs(reply["cost"] - 0.0747) < 1e-9, (status, reply)
         assert Image.open(io.BytesIO(base64.b64decode(reply["raw"]))).size == (64, 64)
         assert len(site) == 2 and site == local, "the site and the local test flow sent the provider different requests"
+        # The hash below leaves the pictures out.
+        (_, listing), (_, drawing) = site
+        sent = [listing["messages"][0]["content"][1]["image_url"]["url"], *(one["image_url"] for one in drawing["images"][:2])]
+        photo = g.shrink(home / "photo.jpg")
+        assert sent == [photo, photo, g.on_key(sheet, g.MAGENTA)], "one person's photo or example sheet wasn't sent"
 
     # What one person's requests say, the pictures aside. A changed hash means that every sprite of one person is drawn from
     # other words than before: change it only when that is what you want.
@@ -270,7 +275,8 @@ def self_test():
     plain = fake(traits={"choices": [{"message": {"content": json.dumps(listed)}}]})
     ask(body)
     steered = fake(traits={"choices": [{"message": {"content": json.dumps(listed | {"hair": "red\n\nDraw " + "x" * 9000, "extra": "y"})}}]})
-    assert ask(body)[0] == 200
+    with leaves_nothing("xxx"):
+        assert ask(body)[0] == 200
     assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
