@@ -196,6 +196,10 @@ npm run build
 npm run at-once
 ```
 
+A text that people see and that isn't approved yet goes into the code with the marker `TEXT_PENDING`, in the text or in a comment beside it. `npm test` fails while one is left in `app/` or `lib/`.
+
+A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
+
 The white outline around the examples on the home page's machine has to be one art pixel wide on every side. A comparison with main can't tell when main is wrong, so this measures it in headless browsers at 1x, 1.5x, 2x and 3x, on the dev server that `.dev-url` names or on one of its own. `.github/local-checks` lists it too. It takes a few seconds and is skipped when the branch changes no CSS or outline file. `-- --always` runs it anyway:
 
 ```sh
@@ -203,10 +207,6 @@ npm run outline
 ```
 
 `npm test` also fails when a style sheet sets `--art`, the size of a sprite's pixel, to a fraction without `round()` or a rule for the screen's resolution. The one exception is listed in `app/lineup/art-size.test.ts`.
-
-A text that people see and that isn't approved yet goes into the code with the marker `TEXT_PENDING`, in the text or in a comment beside it. `npm test` fails while one is left in `app/` or `lib/`.
-
-A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
 GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex and, without its settings, stays closed. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
