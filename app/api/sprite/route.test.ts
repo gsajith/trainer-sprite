@@ -5,9 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
+import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
-import { deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
+import { deleteExpired, deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
 import { GET, POST } from "./route";
@@ -595,6 +596,50 @@ test("a guest, and a member without credits, can't use somebody else's", async (
   expect(await creditBalance("ada")).toBe(1);
 });
 
+/** Gives this browser a guest's pack, at an address without a free sprite. Returns its key. */
+async function guestBuyer(credits: number) {
+  const value = newGuestValue();
+  await db.query("insert into credit_purchases (checkout_session, browser, email, credits) values ($1, $2, 'ada@example.com', $3)", [`cs_live_${value}`, keyOfGuest(value), credits]);
+  if (!(await db.query("select from sprite_runs where free_for is not null")).rows.length) await draw(undefined, HOME);
+  jar.set(guestCookie(), value);
+  return keyOfGuest(value);
+}
+
+test("a guest spends the credits of their browser, signed in or not, and another browser can't, whatever it knows", async () => {
+  const key = await guestBuyer(3);
+  const value = jar.get(guestCookie())!;
+  await end((await (await paidStart()).json()).run, 0.07);
+  signedIn = "ada"; // with another address, so nothing has moved
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true)`);
+  await end((await (await paidStart()).json()).run, 0.07);
+  expect(await creditBalance(key)).toBe(1);
+  signedIn = null;
+  for (const other of [undefined, newGuestValue(), key, value.toUpperCase()]) {
+    if (other) jar.set(guestCookie(), other);
+    else jar.delete(guestCookie());
+    expect((await paidStart()).status).toBe(403);
+  }
+  expect(await creditBalance(key)).toBe(1);
+});
+
+test("a guest's failed drawing gives its credit back, and those of a day may cost as much as a member's", async () => {
+  const key = await guestBuyer(1);
+  for (let i = 0; i < 10; i++) await end((await (await paidStart()).json()).run, 0.1055, "refused");
+  expect((await paidStart()).status).toBe(429);
+  expect(await creditBalance(key)).toBe(1);
+});
+
+test("a guest's address goes once every credit is used for good, and not while one can come back", async () => {
+  await guestBuyer(2);
+  const kept = async () => (await deleteExpired(), (await db.query<{ email: string }>("select email from credit_purchases")).rows[0].email);
+  await end((await (await paidStart()).json()).run, 0.07);
+  expect(await kept()).toBe("ada@example.com");
+  const { run } = await (await paidStart()).json();
+  expect(await kept()).toBe("ada@example.com");
+  await end(run, 0.07);
+  expect(await kept()).toBeNull();
+});
+
 test("the same photo gives a member the saved sprite without a credit", async () => {
   await buyer(1);
   expect(await start(undefined, { ...HOME, "x-credit": "1" })).toMatchObject({ state: "done" });
@@ -801,8 +846,8 @@ test("a browser gets 10 checks an hour and 30 a day, wherever it is, and hears w
   expect((await press()).status).toBe(422);
 });
 
-test("a member with a credit gets 30 checks an hour and 90 a day per browser", async () => {
-  await buyer(1);
+test.each([["a member with a credit", () => buyer(1)], ["a guest whose browser has one", () => guestBuyer(1)]])("%s gets 30 checks an hour and 90 a day per browser", async (_, buy) => {
+  await buy();
   await forgetChecks();
   log.mockClear();
   vi.stubEnv("CHECK_FAKE", "no-person");
@@ -830,6 +875,16 @@ test.each<[string, () => unknown]>([
   vi.stubEnv("CHECK_FAKE", "no-person");
   for (let i = 0; i < 10; i++) expect((await press(AGAIN)).status).toBe(422);
   await lose();
+  expect((await press(AGAIN)).status).toBe(429);
+});
+
+test("a guest without credits is refused at the eleventh check of the hour, whatever another browser holds", async () => {
+  await guestBuyer(1);
+  jar.set(guestCookie(), newGuestValue());
+  await forgetBrowser();
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 10; i++) expect((await press(AGAIN)).status).toBe(422);
   expect((await press(AGAIN)).status).toBe(429);
 });
 

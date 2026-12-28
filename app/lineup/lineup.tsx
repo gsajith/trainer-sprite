@@ -28,6 +28,8 @@ type Props = {
   /** Opens the photo picker from the empty frame. The button below does the same for the keyboard. */
   onFrame?: () => void;
   onDrop?: (file: File | undefined) => void;
+  /** How tall the box can get, for a page where all of it has to show at once. The sky makes room, and the title has one line. */
+  box?: `${number}rem`;
   children?: ReactNode;
 };
 
@@ -59,7 +61,7 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
   };
 
 /** Every screen of the site but the home page's machine: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, children }: Props) {
+export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, box, children }: Props) {
   const { look, night, colors, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
@@ -67,7 +69,7 @@ export function Lineup({ pairs = [], you, account, title, text, words, onFrame, 
   const done = !!you?.sprite;
 
   return (
-    <main className={styles.page} style={style} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} {...dropsOn(onDrop)}>
+    <main className={styles.page} style={box ? ({ ...style, "--box": box } as CSSProperties) : style} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
       <header className={styles.header}>
         <Link href="/" className={styles.name}>
           SpriteBooth

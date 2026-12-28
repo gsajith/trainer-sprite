@@ -3,9 +3,9 @@ import { runTogether } from "./match-store";
 import { emptyRunsOf } from "./runs";
 
 /**
- * Deletes the member with their sessions, Google account, packs and emailed links, and empties their runs. The bare rows of
- * those stay, so that no run id works twice, and so does the count of the address's and the browser's free sprite. Sprites this browser made
- * as a guest aren't the member's and stay too.
+ * Deletes the member with their sessions, Google account and emailed links, and empties their runs and packs. The bare rows of
+ * those stay, so that no run id and no payment works twice, and so does the count of the address's and the browser's free sprite. Sprites this browser made
+ * as a guest aren't the member's and stay too, and so do packs that a browser still holds.
  */
 export const eraseMember = ({ id, email }: { id: string; email: string }) =>
   runTogether([
@@ -14,5 +14,9 @@ export const eraseMember = ({ id, email }: { id: string; email: string }) =>
     emptyRunsOf(id),
     // Only the values of emailed links hold an address. The case keeps the others from being read as one.
     ["delete from verifications where case when starts_with(identifier, 'magic-link:') then lower(value::json ->> 'email') = lower($1) end", [email]],
+    ["update credit_purchases set email = null where email = lower($1)", [email]], // on packs they bought as a guest and never claimed
+    // Their packs stay as bare rows without a holder. A guest's payment names their browser, so reported again without its row it would give the credits anew.
+    ["update sprite_runs set credit_from = null, credit_slot = null where credit_from in (select checkout_session from credit_purchases where member_id = $1)", [id]],
+    ["update credit_purchases set member_id = null where member_id = $1", [id]],
     ["delete from members where id = $1", [id]], // the rest goes with it (db/auth.sql, db/credits.sql)
   ]);

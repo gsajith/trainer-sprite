@@ -54,7 +54,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       {PACK.credits} <span className={styles.unseen}>coins </span>for {PACK.price}
     </span>
   );
-  const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink label={price} className={styles.buyKey} />;
+  const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink buying label={price} className={styles.buyKey} />;
 
   useLayoutEffect(() => reshape(screen.current!, open, open ? grow : (grow * back) / 100), [open, grow, back]);
 

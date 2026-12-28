@@ -17,7 +17,7 @@ In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links th
 
 ## From photo to sprite
 
-The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` makes sure it is a photo, has it checked (`lib/photo-check.ts`), takes the free sprite of the address and browser and its share of the daily cap, or else one of the member's credits, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
+The home page shrinks the photo in the browser, which also drops its location. `app/api/sprite` makes sure it is a photo, has it checked (`lib/photo-check.ts`), takes the free sprite of the address and browser and its share of the daily cap, or else a credit of the member or the browser, and hands it to the generator in `lib/sprite-generator.ts`. That asks Jev which reference trainer is closest, has `api/draw.py` draw with that trainer's mannequin, and has `api/finish.py` clean the picture. The photo is never stored. The log gets the outcome and the cost of each sprite, about $0.075.
 
 The check asks a moderation service whether the photo is safe and then Jev whether a sprite can be made of it. Some photos are refused. For others the visitor is warned and may go on: of several people, the one nearest the camera is cut out and drawn. The page hears only which of three warnings it is, and never why a photo was refused, because that would tell people how to get around it.
 
@@ -124,7 +124,7 @@ It writes `sprite.png` and `scaled.png`, a copy of 1024 pixels square. It takes 
 
 ## Sign-in
 
-A guest signs in with a link sent to their email or with Google, and becomes a member. Only credits need it, and it gives no extra free sprites: those are counted by address on the network and by browser. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
+A guest signs in with a link sent to their email or with Google, and becomes a member. Nothing needs it, but it makes a guest's credits work in any browser. It gives no extra free sprites: those are counted by address on the network and by browser. [Better Auth](https://better-auth.com) does the work, set up in `lib/auth/auth.ts`, with its tables in `db/auth.sql`. `app/api/auth` opens only the endpoints the site uses. Of a person it keeps the email address and, for Google, the id of their account there.
 
 The emailed link opens a page that names the account, and its button signs in. That works once, for 5 minutes. An address gets 5 emails a day, one visitor can ask for 20 and the whole site sends at most 80. Over a limit the page says the same as always, and the log says that nothing was sent. Without `RESEND_API_KEY` the dev server prints the link to its log instead:
 
@@ -134,17 +134,19 @@ RESEND_API_KEY= npm run dev
 
 The email address in the menu at the top leads to `/account`: the member's credits, their sprites of the last 30 days and a button that deletes the account. A member's sprites are those they started while signed in, free or paid, in any browser. What a browser made before signing in stays with that browser and isn't listed. The page needs no access code, so nobody is kept from deleting their account.
 
-Deleting (`lib/account.ts`) removes the member with their sessions, Google account, emailed links and packs, in one transaction, and empties their runs. It is refused when they have more credits than the confirmation named, or when another member has signed in since. A drawing that is still running keeps its cost and no picture. A payment that arrives later adds nothing, and nobody is refunded by it. Stripe and Resend keep their own records.
+Deleting (`lib/account.ts`) removes the member with their sessions, Google account and emailed links, in one transaction, and empties their runs and packs. A pack's bare row stays, because the same payment reported again would add its credits anew. It is refused when they have more credits than the confirmation named, or when another member has signed in since. A drawing that is still running keeps its cost and no picture. A payment that arrives later adds nothing, and nobody is refunded by it. Stripe and Resend keep their own records.
 
 Google accepts the site's own address and `http://localhost:3000` only, so to try its button locally, run `PORT=3000 npm run dev`.
 
 ## Credits
 
-A member buys a pack of credits from the header and sees the balance there. A drawing uses one when there is no free sprite for it, and the button says so before it is pressed. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
+A member buys a pack of credits from the header and sees the balance there. A guest without a free sprite buys one from the home page, by way of a sign-in page that also offers the checkout as a guest. A drawing uses one when there is no free sprite for it, and the button says so before it is pressed. No balance is stored: a run's row holds the credit it was made with, and `lib/credits.ts` counts the ones that no run holds. The tables are in `db/credits.sql`.
 
-A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
+A guest's credits belong to a random value in a cookie of their browser (`lib/guest.ts`). The database and Stripe get only its hash. The pack also keeps the address they paid with, and `claimPacks` moves it to the member who signs in with that address, at each sign-in. From then on it is the member's alone. The address goes when the pack is moved, refunded or used up.
 
-The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address, their id here and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
+A refund, of a part too, or a lost dispute takes back what is unspent of that pack. To undo that by hand, empty `refunded` on its row in `credit_purchases`. On a guest's pack that isn't claimed yet, also put the address they paid with back in `email`, in lower case, or no sign-in can claim it. Credits count only while `STRIPE_SECRET_KEY` is of the kind that sold them, so what a test card bought ends when the live key is set.
+
+The button opens a page of Stripe's, where Stripe is the seller of record and adds the sales tax ([Managed Payments](https://docs.stripe.com/payments/managed-payments)). Stripe gets the member's email address and id, or the hash for a guest's browser, and the page to come back to. Two ways lead from a payment to the credits: Stripe calls `app/api/stripe/webhook`, and the buyer comes back through `app/api/credits/return`. Whichever is first adds them, and the other adds nothing.
 
 To change the price, make a new price in Stripe, set `STRIPE_PRICE_ID` to it and change the button's price in `lib/pack.ts`. The credits in a pack are in that file too. A checkout that is already open keeps the number it started with.
 
@@ -157,6 +159,8 @@ stripe listen --events checkout.session.completed,checkout.session.async_payment
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
 `npm run buy-pack` does a whole purchase by itself: it signs in as a new member on the dev server, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key and an address that isn't on localhost. The server must have no `RESEND_API_KEY`, so that it prints the sign-in link, and it needs a signing secret, which can be made up here. So stop a server started the usual way first, and the command starts its own. Each run leaves one member in the dev database. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
+
+`npm run buy-pack -- --guest` buys without an account, makes a sprite with the fake generator, signs in with the address it paid with and checks that the other nine credits moved. It always starts its own server.
 
 To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
@@ -202,7 +206,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | --- | --- |
 | `DATABASE_URL` | The home page, the Match tab, sign-in, credits, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
-| `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Redeploy after changing it. |
+| `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Buying a pack counts the buyer's address with it. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `lib/moderation.ts`, which asks whether a photo is safe, `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. The photo's safety check goes to OpenAI on the gateway's own account. A Vercel team with "No Fallback to Vercel Keys" on has to add an OpenAI key of its own to the gateway, or no photo passes the check and nothing is drawn. |
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`, and the seal on the answer of its check. At least 32 random characters. A new value makes the site forget which photos it has drawn and checked, and nothing else. |
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |

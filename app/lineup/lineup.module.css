@@ -62,8 +62,8 @@
   --px: calc(var(--mini) * 1px);
   /* A frame's width for its height, so that a small phone keeps the full height. */
   --shape: 0.65;
-  /* What the layout leaves for the box: around the row, and around the finished pair. */
-  --rest: 21.25rem;
+  /* What the layout leaves below the sky, around the row and around the finished pair. A page whose box is taller than most says so with --box. */
+  --rest: calc(7.75rem + var(--box, 13.5rem));
   --foot: 10rem;
 }
 
@@ -175,6 +175,11 @@
 /* A page without people keeps the path and the trees. */
 .page[data-empty="true"] :is(.words, .row) {
   --row: 5rem;
+}
+
+/* On a phone's browser between its bars, the second line's room is what a tall box lacks. */
+.page[data-box="true"] .words {
+  --lines: 1;
 }
 
 /* One whole example beside the visitor's place, as wide as the frames here are. */
@@ -574,6 +579,11 @@
   background: var(--fold);
   border: var(--px) solid var(--field);
   border-radius: 0;
+}
+
+/* As wide as the form and Google's button. */
+.wide {
+  width: min(20rem, 100%);
 }
 
 /* Google's rules for this button ask for its own mark on a neutral ground, by day and at night. */

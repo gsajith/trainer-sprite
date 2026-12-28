@@ -1,15 +1,20 @@
 // Where Stripe sends a buyer after paying. The webhook can be late, so this adds the credits too.
+import { cookies } from "next/headers";
+import { visitorKey } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
-import { addPack, canBuy, findCheckout, reason } from "@/lib/credits";
+import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
+import { guestValue } from "@/lib/guest";
+import { take } from "@/lib/match-store";
 
-/** The checkout comes from Stripe and names its member, so a made-up id, or somebody else's, gives the visitor nothing. */
+/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const id = query.get("session_id");
-  if (id && canBuy() && (await member(request.headers))) {
+  if (id && canBuy()) {
     try {
-      await addPack(await findCheckout(id));
+      const mayAsk = ((await member(request.headers)) || guestValue(await cookies())) && (await take(CHECKOUTS, visitorKey(request.headers)));
+      if (mayAsk) await addPack(await findCheckout(id));
     } catch (error) {
       console.error(`credits not added on return, so the webhook has to: ${reason(error)}`);
     }

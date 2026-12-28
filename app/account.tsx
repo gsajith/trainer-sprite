@@ -44,20 +44,21 @@ function usePage(): string | null {
   return query ? `${path}?${query}` : path;
 }
 
-/** Leads back to the page it is on. */
-export function SignInLink({ label = "Sign in", className }: { label?: ReactNode; className: string }) {
+/** Leads back to the page it is on. `buying` offers a pack there as well, and signing in then leads to the checkout. */
+export function SignInLink({ label = "Sign in", buying, className }: { label?: ReactNode; buying?: boolean; className: string }) {
   const page = usePage();
   if (!page) return null;
   return (
-    <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={className}>
+    <Link href={`/sign-in?${buying ? "buy=1&" : ""}next=${encodeURIComponent(page)}`} className={className}>
       {label}
     </Link>
   );
 }
 
-/** Goes to Stripe to pay for a pack, and from there back to the page it is on. */
-export function BuyPack({ credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { credits?: number; className: string; label?: ReactNode }) {
-  const page = usePage();
+/** Goes to Stripe to pay for a pack, and from there back to `back`, or else the page it is on. A guest's pack stays in this browser. */
+export function BuyPack({ guest = false, back, credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { guest?: boolean; back?: string; credits?: number; className: string; label?: ReactNode }) {
+  const here = usePage();
+  const page = back ?? here;
   const router = useRouter();
   const [state, setState] = useState<"ready" | "opening" | "failed">("ready");
 
@@ -70,13 +71,13 @@ export function BuyPack({ credits, className, label = `${inCredits(PACK.credits)
 
   async function buy(from: string) {
     setState("opening");
-    const checkout = await buyPack(from).catch(() => null);
+    const checkout = await buyPack(from, guest).catch(() => null);
     if (checkout) {
       if (credits !== undefined) sessionStorage.setItem(BEFORE_BUYING, String(credits));
       return window.location.assign(checkout);
     }
     setState("failed");
-    router.refresh(); // shows the way in, in case the sign-in has ended
+    router.refresh(); // shows a guest's page, in case the sign-in has ended
   }
 
   if (!page) return null;

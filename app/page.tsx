@@ -8,7 +8,7 @@ import { siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
 import { Unlock } from "./unlock";
-import { whoIsHere } from "./who";
+import { guestCredits, whoIsHere } from "./who";
 
 export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings
@@ -23,16 +23,17 @@ export default async function Home() {
       </Lineup>
     );
   const browser = jar.get(VISITOR_COOKIE)?.value;
-  const [last, account, free] = await Promise.all([
+  const [last, account, asGuest, free] = await Promise.all([
     lastRun(browser),
     whoIsHere(),
+    guestCredits(),
     hasFreeSprite(freeSpriteKey(browser ?? "", request), browser && browserKey(browser)).catch(() => undefined),
   ]);
-  const credits = typeof account === "object" ? account.credits : 0;
+  const credits = typeof account === "object" ? account.credits : asGuest;
   // Both are unknown when the database doesn't answer, so the page promises nothing.
   const usesCredit = !!credits && free === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
-  return <SpriteMaker pairs={pairs} last={last} account={account} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} />;
+  return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} />;
 }
 
 /** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */

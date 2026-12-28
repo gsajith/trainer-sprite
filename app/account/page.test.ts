@@ -34,7 +34,7 @@ const everything = async () => Object.fromEntries(await Promise.all(TABLES.map(a
 
 const start = async (member?: string, mayPay = false) => {
   const run = randomUUID();
-  expect(await startRun(run, `browser of ${run}`, mayPay ? "an address without a free sprite" : randomUUID(), undefined, member, mayPay)).toBeNull();
+  expect(await startRun(run, `browser of ${run}`, mayPay ? "an address without a free sprite" : randomUUID(), undefined, member, mayPay ? [member!] : [])).toBeNull();
   return run;
 };
 const PICTURE = { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.07 };
@@ -52,7 +52,7 @@ beforeEach(async () => {
       insert into sessions (id, "expiresAt", token, "updatedAt", "userId") values ('${who} 1', now() + interval '1 day', '${who} 1', now(), '${who}'), ('${who} 2', now() + interval '1 day', '${who} 2', now(), '${who}');
       insert into accounts (id, "accountId", "providerId", "userId", "updatedAt") values ('${who}', 'google ${who}', 'google', '${who}', now());
       insert into verifications (id, identifier, value, "expiresAt") values ('link ${who}', 'magic-link:${who}', '{"email":"${who.toUpperCase()}@example.com"}', now() + interval '5 minutes');
-      insert into credit_purchases (checkout_session, member_id, credits) values ('cs_test_${who}', '${who}', 10)`);
+      insert into credit_purchases (checkout_session, member_id, credits) values ('cs_test_${who === "ada" ? 1 : 2}', '${who}', 10)`);
   await db.exec(`insert into verifications (id, identifier, value, "expiresAt") values ('google', 'a sign-in on its way', 'not an address', now() + interval '5 minutes')`);
   await db.exec("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'the first', 'png', 'an address without a free sprite', 1)");
   setQuery(query);
@@ -92,7 +92,7 @@ test("a guest is sent to sign in, and can't delete anything", async () => {
   expect(await everything()).toEqual(before);
 });
 
-test("deleting leaves nothing of the member but bare runs, and everybody else's as it was", async () => {
+test("deleting leaves nothing of the member but bare runs and a bare pack, and everybody else's as it was", async () => {
   await draw("bob", true);
   await draw();
   const others = await everything();
@@ -106,13 +106,20 @@ test("deleting leaves nothing of the member but bare runs, and everybody else's 
   expect({ ...left, sprite_runs: theirs, free_spend: [] }).toEqual({
     ...others,
     free_spend: [],
-    ...Object.fromEntries(["members", "sessions", "accounts", "verifications", "credit_purchases"].map((table) => [table, others[table].filter((row) => !/ada/i.test(JSON.stringify(row)))])),
+    ...Object.fromEntries(["members", "sessions", "accounts", "verifications"].map((table) => [table, others[table].filter((row) => !/ada/i.test(JSON.stringify(row)))])),
+    credit_purchases: expect.arrayContaining([others.credit_purchases[1], { ...others.credit_purchases[0], member_id: null }]),
   });
   expect(bare).toHaveLength(4);
   for (const row of bare) expect(row).toMatchObject({ problem: "gone", made_by: null, credit_from: null, sprite: null, scaled: null, fingerprint: null });
-  expect(JSON.stringify(left)).not.toMatch(/ada/i);
+  expect(JSON.stringify(left)).not.toMatch(/\bada\b/i); // a random id can have these letters in it
   expect(signOut).toHaveBeenCalled();
   for (const run of runs) await expect(startRun(run, "another browser", randomUUID())).rejects.toThrow("the run could not start");
+});
+
+test("deleting forgets the address on what they bought as a guest too, and leaves those credits in their browser", async () => {
+  await db.query("insert into credit_purchases (checkout_session, browser, email, credits) values ('cs_test_guest', 'a browser', 'ada@example.com', 10), ('cs_test_other', 'a browser', 'bob@example.com', 10)");
+  await goneTo(deleteAccount(ADA.email, 10));
+  expect(await query("select browser, email from credit_purchases where browser is not null order by checkout_session", [])).toEqual([{ browser: "a browser", email: null }, { browser: "a browser", email: "bob@example.com" }]);
 });
 
 test("a drawing that ends after its account was deleted keeps its cost and no picture", async () => {

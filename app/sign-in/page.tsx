@@ -1,21 +1,33 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { canSignIn, hasGoogle, memberEmail } from "@/lib/auth/auth";
+import { canSignIn, hasGoogle, member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
-import { Lineup } from "../lineup/lineup";
+import { canBuy } from "@/lib/credits";
+import { buyPack } from "../actions";
+import { guestCredits } from "../who";
 import { signInProblem } from "./problem";
-import { SignInForm } from "./sign-in-form";
+import { SignInView } from "./sign-in-view";
 
 export const metadata: Metadata = { title: "Sign in" };
 
+/** With `buy` it is the way to a pack: as a guest, or after signing in, which leads here again and on to the checkout. */
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
-  const { next, error } = await searchParams;
+  const asked = await searchParams;
+  // A sign-in that failed on the way to a pack leads here with that page as its `next`.
+  const failed = asked.error ? /^\/sign-in\?(.*)/.exec(safeNext(asked.next))?.[1] : undefined;
+  const { next, buy } = failed ? Object.fromEntries(new URLSearchParams(failed)) : asked;
   const back = safeNext(next);
-  if (await memberEmail(await headers())) redirect(back);
+  const buying = buy === "1" && canBuy();
+  if (await member(await headers())) redirect((buying && !failed && (await buyPack(back, false))) || back);
   return (
-    <Lineup title="Sign in" text={canSignIn() ? null : "Sign-in isn't available yet."}>
-      {canSignIn() ? <SignInForm google={hasGoogle()} next={back} problem={signInProblem(error)} /> : null}
-    </Lineup>
+    <SignInView
+      back={back}
+      buying={buying}
+      credits={buying ? await guestCredits() : undefined}
+      open={canSignIn()}
+      google={hasGoogle()}
+      problem={signInProblem(asked.error)}
+    />
   );
 }

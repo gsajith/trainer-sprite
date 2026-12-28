@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,14 +9,23 @@ import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { AccountMenu } from "@/app/account";
 import { whoIsHere } from "@/app/who";
-import { creditBalance } from "./credits";
+import { ACCESS_COOKIE, accessToken } from "./access";
+import { eraseMember } from "./account";
+import { claimPacks, creditBalance, RECEIPT } from "./credits";
+import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
 import { SCHEMA } from "./test-schema";
 
 // The real tables and Stripe's own library. Only its network and who is signed in are faked.
 let signedIn: { id: string; email: string } | null;
 vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+/** The browser's cookies. What a request sets is kept, with its settings. */
+const jar = new Map<string, { value: string; [setting: string]: unknown }>();
+let address = "203.0.113.1";
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": address }),
+  cookies: async () => ({ get: (name: string) => jar.get(name), set: (name: string, value: string, settings: object) => void jar.set(name, { value, ...settings }) }),
+}));
 let page: string;
 vi.mock("next/navigation", () => ({ usePathname: () => page, useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
 
@@ -47,7 +57,7 @@ const spend = (count: number, pack = PAID.id) =>
 /** The buyer comes back from paying, and Stripe answers what it knows of the checkout. */
 const back = async (checkout: object = {}, next = "/match?a=1", id = PAID.id) => {
   network.mockImplementation(async () => Response.json({ ...PAID, ...checkout }));
-  const response = await comeBack(new Request(`${SITE}/api/credits/return?session_id=${id}&next=${encodeURIComponent(next)}`));
+  const response = await comeBack(new Request(`${SITE}/api/credits/return?session_id=${id}&next=${encodeURIComponent(next)}`, { headers: { "x-forwarded-for": address } }));
   return `${response.status} ${response.headers.get("location")}`;
 };
 const header = async () => {
@@ -60,6 +70,10 @@ beforeEach(async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada@example.com', true), ('bob', '', 'bob@example.com', true)`);
   setQuery(query);
   vi.stubGlobal("fetch", network);
+  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
+  jar.clear();
+  jar.set(ACCESS_COOKIE, { value: accessToken() });
+  address = "203.0.113.1";
   for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   signedIn = ADA;
@@ -136,7 +150,7 @@ test("the return asks Stripe only for a member and with an id, and never leads o
 
 test("the button opens a checkout with Managed Payments that leads back to the same page", async () => {
   network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
-  expect(await buyPack("/match?a=1")).toBe("https://checkout.stripe.com/c/1");
+  expect(await buyPack("/match?a=1", false)).toBe("https://checkout.stripe.com/c/1");
   const [url, init] = network.mock.calls[0];
   expect(String(url)).toBe("https://api.stripe.com/v1/checkout/sessions");
   expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({
@@ -152,21 +166,135 @@ test("the button opens a checkout with Managed Payments that leads back to the s
     success_url: `${SITE}/api/credits/return?session_id={CHECKOUT_SESSION_ID}&next=%2Fmatch%3Fa%3D1`,
     cancel_url: `${SITE}/match?a=1`,
   });
-  await buyPack("//evil.example");
+  await buyPack("//evil.example", false);
   expect(new URLSearchParams(String(network.mock.calls[1][1]?.body)).get("cancel_url")).toBe(`${SITE}/`);
 });
 
-test("a guest gets no checkout", async () => {
+/** A guest presses the button. Gives what Stripe was asked for, and leaves the browser its cookie. */
+async function guestBuys(): Promise<Record<string, string>> {
   signedIn = null;
-  expect(await buyPack("/")).toBeNull();
+  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
+  expect(await buyPack("/", true)).toBe("https://checkout.stripe.com/c/1");
+  return Object.fromEntries(new URLSearchParams(String(network.mock.lastCall![1]?.body)));
+}
+/** What Stripe then says of that checkout, once it is paid. */
+const paidBy = (asked: Record<string, string>, id = "cs_test_guest", email = "Ada@Example.com") => ({
+  id, client_reference_id: null, customer_details: { email }, metadata: { site: asked["metadata[site]"], credits: asked["metadata[credits]"], browser: asked["metadata[browser]"] },
+});
+const here = async () => guestKey({ get: (name) => jar.get(name) })!;
+
+test("a guest's checkout names their browser by a hash of its cookie, asks for the address and says on the receipt how to use the coins anywhere", async () => {
+  const asked = await guestBuys();
+  const cookie = jar.get("coins")!;
+  expect(cookie).toMatchObject({ value: expect.stringMatching(/^[\w-]{43}$/), httpOnly: true, sameSite: "lax", path: "/", maxAge: 400 * 24 * 60 * 60 });
+  expect(asked["metadata[browser]"]).toBe(createHash("sha256").update(cookie.value).digest("hex"));
+  expect(asked["payment_intent_data[description]"]).toBe(RECEIPT);
+  expect(Object.keys(asked)).not.toEqual(expect.arrayContaining(["customer_email"]));
+  expect(JSON.stringify(asked)).not.toContain(cookie.value);
+  expect((await guestBuys())["metadata[browser]"]).toBe(asked["metadata[browser]"]); // a second pack goes to the same browser
+});
+
+test("in production the cookie only travels encrypted, and no other subdomain can set it", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  await guestBuys();
+  expect(jar.get("__Host-coins")).toMatchObject({ secure: true, path: "/" });
+});
+
+test("a value that the server didn't make is replaced", async () => {
+  jar.set("coins", { value: "1" });
+  await guestBuys();
+  expect(jar.get("coins")!.value).toHaveLength(43);
+});
+
+test("a guest's payment counts once, for the browser that opened the checkout, whoever opens the return address", async () => {
+  const paid = paidBy(await guestBuys());
+  const mine = await here();
+  jar.delete("coins");
+  await guestBuys(); // another browser
+  await Promise.all([back(paid), report(paid), back(paid), report(paid)]);
+  expect([await creditBalance(mine), await creditBalance(await here()), await creditBalance("ada")]).toEqual([10, 0, 0]);
+});
+
+test("a guest's credits are there on return without any webhook", async () => {
+  const paid = paidBy(await guestBuys());
+  expect(await back(paid, "/")).toBe("303 /");
+  expect(await creditBalance(await here())).toBe(10);
+});
+
+test("one address asks Stripe at most 40 times an hour for a member too, on the way to its page and back", async () => {
+  const url = "https://checkout.stripe.com/x";
+  for (let i = 0; i < 20; i++) expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", url]);
+  network.mockClear();
+  expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", null]);
   expect(network).not.toHaveBeenCalled();
+  address = "203.0.113.2";
+  expect(await buyPack("/", false)).toBe(url);
+});
+
+test("a checkout needs the access code, and one address opens at most 40 an hour as a guest", async () => {
+  for (let i = 0; i < 40; i++) await guestBuys();
+  network.mockClear();
+  expect(await buyPack("/", true)).toBeNull();
+  expect(await back(paidBy({}))).toBe("303 /match?a=1"); // asks Stripe too, so it counts too
+  expect(network).not.toHaveBeenCalled();
+  address = "203.0.113.2";
+  await guestBuys();
+  jar.delete(ACCESS_COOKIE);
+  expect(await buyPack("/", true)).toBeNull();
+});
+
+test("a member whose sign-in has ended doesn't get a guest's checkout unseen", async () => {
+  signedIn = null;
+  expect(await buyPack("/", false)).toBeNull();
+  expect(network).not.toHaveBeenCalled();
+});
+
+test("a refund of a guest's pack takes its unspent credits and forgets the address, before the purchase too", async () => {
+  const paid = paidBy(await guestBuys());
+  await giveMoneyBack({}, {}, { ...paid, id: "cs_test_early" });
+  await report({ ...paid, id: "cs_test_early" });
+  await report(paid);
+  await spend(4, "cs_test_guest");
+  expect(await creditBalance(await here())).toBe(6);
+  await giveMoneyBack({}, {}, paid);
+  expect(await creditBalance(await here())).toBe(0);
+  expect((await db.query("select email from credit_purchases")).rows).toEqual([{ email: null }, { email: null }]);
+});
+
+test("a guest's pack that has moved to an account stays there when the payment is reported again, and a refund takes what is left", async () => {
+  const paid = paidBy(await guestBuys());
+  await report(paid);
+  await claimPacks("ada");
+  await report(paid);
+  await spend(4, "cs_test_guest");
+  expect([await creditBalance("ada"), await creditBalance(await here())]).toEqual([6, 0]);
+  await giveMoneyBack({}, {}, paid);
+  expect(await creditBalance("ada")).toBe(0);
+});
+
+test("a guest's payment that is reported again after its account was deleted gives nothing, to the browser or to a new account", async () => {
+  const paid = paidBy(await guestBuys());
+  await back(paid);
+  await claimPacks("ada");
+  await eraseMember(ADA);
+  await back(paid);
+  await report(paid);
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada again', '', 'ada@example.com', true)`);
+  await claimPacks("ada again");
+  expect([await creditBalance(await here()), await creditBalance("ada"), await creditBalance("ada again")]).toEqual([0, 0, 0]);
+});
+
+test("what a guest bought with a test card is worth nothing beside the live key", async () => {
+  await report(paidBy(await guestBuys()));
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_x");
+  expect(await creditBalance(await here())).toBe(0);
 });
 
 test("when Stripe refuses, the log gets its reason without its message, which can hold the address", async () => {
   network.mockImplementation(async () =>
     Response.json({ error: { type: "invalid_request_error", code: "email_invalid", message: `Invalid email: ${ADA.email}` } }, { status: 400, headers: { "request-id": "req_1" } }),
   );
-  expect(await buyPack("/")).toBeNull();
+  expect(await buyPack("/", false)).toBeNull();
   expect(consoleError.mock.calls).toEqual([["checkout didn't open: StripeInvalidRequestError email_invalid req_1"]]);
 });
 
@@ -185,7 +313,7 @@ test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("wi
   vi.stubEnv(name, "");
   expect(await header()).toContain("0 coins");
   expect(await header()).not.toContain("for $3");
-  expect(await buyPack("/")).toBeNull();
+  expect(await buyPack("/", false)).toBeNull();
   expect(await report()).toBe(503);
   expect(await back()).toBe("303 /match?a=1");
   expect(network).not.toHaveBeenCalled();

@@ -35,7 +35,11 @@ export default function TermsPage() {
       <h2>Coins</h2>
       <ul>
         <li>One coin makes one sprite. If a sprite drawing fails, you get the coin back.</li>
-        <li>You need an account to buy coins. You see the price before you pay, and tax may be added.</li>
+        <li>You can buy coins with or without an account. You see the price before you pay, and tax may be added.</li>
+        <li>
+          Coins you buy without an account stay in the browser you bought them in. To move them to an account, or to get them back if you clear your cookies,
+          sign in with the email you paid with.
+        </li>
         <li>Coins don&apos;t expire. They can&apos;t be exchanged for money or moved to another account.</li>
         <li>If you delete your account, you lose its unused coins.</li>
       </ul>
