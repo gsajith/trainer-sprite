@@ -227,7 +227,6 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, r
 function Privacy() {
   return (
     <div className={styles.privacy}>
-      Your photo goes to TypeSafe, Google and OpenAI to be drawn. We don&apos;t store it. Your sprite is kept for 30 days.
       <details>
         <summary>How photos are handled</summary>
         Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
