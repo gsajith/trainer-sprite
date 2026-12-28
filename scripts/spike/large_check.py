@@ -21,6 +21,7 @@ from multiprocessing import get_context
 import numpy as np
 from PIL import Image
 
+import clean_large
 import finish as f
 from clean_large import KEYS, SHIRTS
 
@@ -74,12 +75,35 @@ def scene(number):
     return raw, cells, boxes, said, key
 
 
+class Plain(Exception):
+    """The cleanup failed or ran out of time, and the picture was only scaled down. finish() gives that sprite without a word."""
+
+
+def finished(raw, people):
+    """What finish() gives, or Plain."""
+    usual, plain = f.cleaned_large, []
+
+    def noted(*args):
+        sprite, found = usual(*args)
+        plain.append(found["plain"])
+        return sprite, found
+
+    f.cleaned_large = noted
+    try:
+        made = f.finish(raw, "trainer", people)
+    finally:
+        f.cleaned_large = usual
+    if plain != [False]:
+        raise Plain("scaled down in a plain way")
+    return made
+
+
 def fault(number):
     """What is wrong with the sprite of this scene, or None."""
     raw, cells, boxes, said, key = scene(number)
     about = f"scene {number}: {len(boxes)} people, counted as {said}, on {key}"
     try:
-        made = f.finish(png(raw), "trainer", said)
+        made = finished(png(raw), said)
     except Exception as error:
         return f"{about}: {type(error).__name__}: {error}"
     solid = np.asarray(Image.open(io.BytesIO(made.sprite)).convert("RGBA"))[..., 3] > 0
@@ -135,29 +159,36 @@ WORST = {
     "random pixels, wide": lambda: (noise(1638, 2560), f.MOST_COUNTED),
     "faces everywhere": lambda: (faces(3), f.MOST_COUNTED),
     "uneven faces everywhere": lambda: (faces(2, 0.2), f.MOST_COUNTED),
-    "a usual group": lambda: (scene(0)[0], scene(0)[3]),  # quick, for the self-test
+}
+FOR_SELF_TEST = {
+    "a usual group": lambda: (scene(0)[0], scene(0)[3]),
+    "a shape without blocks": lambda: (np.where(np.pad(np.ones((300, 600, 1), bool), ((100, 100), (100, 100), (0, 0))), 90, KEYS[0]), 5),
 }
 
 
 def cost(name):
-    """The processor seconds finish() takes for this picture, and the most megabytes this process has had."""
-    pixels, people = WORST[name]()
+    """Whether the cleanup gave up, the processor seconds finish() takes for this picture, and the most megabytes this process has had."""
+    pixels, people = (WORST | FOR_SELF_TEST)[name]()
     raw, start = png(pixels), time.process_time()
-    f.finish(raw, "trainer", people)
+    try:
+        finished(raw, people)
+        plain = False
+    except Plain:
+        plain = True
     seconds = time.process_time() - start
-    return seconds, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1 << 20 if sys.platform == "darwin" else 1 << 10)
+    return plain, seconds, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1 << 20 if sys.platform == "darwin" else 1 << 10)
 
 
 def limits(names=WORST, most=LIMITS):
-    """Whether each picture stays within both limits."""
+    """Whether each picture is cleaned up within both limits."""
     os.environ["OPENBLAS_NUM_THREADS"] = "1"  # waiting threads would count as work
     within = True
     # One after the other, each in a new process, because the most memory a process has had never goes down.
     with ProcessPoolExecutor(1, mp_context=get_context("spawn"), max_tasks_per_child=1) as pool:
-        for name, (seconds, megabytes) in zip(names, pool.map(cost, names)):
+        for name, (plain, seconds, megabytes) in zip(names, pool.map(cost, names)):
             over = seconds > most[0] or megabytes > most[1]
-            within &= not over
-            print(f"{'OVER THE LIMIT, ' if over else ''}{name}: {seconds:.1f} of {most[0]} s, {megabytes} of {most[1]} MB", flush=True)
+            within &= not (over or plain)
+            print(f"{'OVER THE LIMIT, ' if over else ''}{name}: {seconds:.1f} of {most[0]} s, {megabytes} of {most[1]} MB{', GAVE UP and only scaled it down' if plain else ''}", flush=True)
     return within
 
 
@@ -185,6 +216,13 @@ def self_test():
             assert says in (fault(0) or ""), (says, "not noticed", fault(0))
     finally:
         f.finish = finish
+    # A cleanup that fails is quick and keeps everybody, so only this tells.
+    seconds, clean_large.MOST_SECONDS = clean_large.MOST_SECONDS, -1
+    try:
+        assert "Plain" in (fault(0) or ""), "the sweep didn't notice a cleanup that failed"
+    finally:
+        clean_large.MOST_SECONDS = seconds
+    assert not limits(["a shape without blocks"]), "the limits didn't notice a cleanup that failed"
     usual = ["a usual group"]
     assert limits(usual) and not limits(usual, (0, LIMITS[1])) and not limits(usual, (LIMITS[0], 1)), "a limit that isn't held"
     print("ok")
