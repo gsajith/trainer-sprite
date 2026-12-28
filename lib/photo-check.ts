@@ -64,7 +64,10 @@ function judge(answers: Asked): Verdict {
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (groupsOn()) {
     demandSense(answers);
-    const [adults, dressed] = ["minor", "bare"].map((name) => (Object.fromEntries(chances(name, answers)).no ?? 0) >= SURE);
+    const [adults, dressed] = ["minor", "bare"].map((name) => {
+      const { no = 0, yes = 0 } = Object.fromEntries(chances(name, answers));
+      return no >= SURE && yes <= 1 - SURE;
+    });
     if (!adults && !dressed) return { refused: "unsafe" };
   } else if (chosen.minor === "yes") return { refused: "under-18" };
   if (sureNot("kind", ["photo"], answers)) return { refused: "not-real" };
@@ -116,7 +119,8 @@ function demandSense(answers: Asked) {
     if (!("criteria" in question)) continue;
     const given = chances(name, answers);
     const fits = given.every(([value, chance]) => Object.hasOwn(question.criteria, value) && typeof chance === "number" && chance >= 0 && chance <= 1);
-    if (!fits || given.reduce((sum, [, chance]) => sum + chance, 0) < 0.9) throw new SafeError(`Jev gave an odd answer about ${name}`);
+    const sum = given.reduce((total, [, chance]) => total + chance, 0);
+    if (!fits || sum < 0.9 || sum > 1.1) throw new SafeError(`Jev gave an odd answer about ${name}`);
   }
 }
 

@@ -171,6 +171,7 @@ describe("with group sprites on", () => {
     // Doubt counts against the photo.
     ["a likely child, and somebody who may be undressed", { minor: { no: 0.2, yes: 0.8 }, bare: { no: 0.65, yes: 0.35 } }, { refused: "unsafe" }],
     ["somebody who may be a child, undressed", { minor: { no: 0.65, yes: 0.35 }, bare: "yes" }, { refused: "unsafe" }],
+    ["a child, and an answer about clothes that says both", { ...CHILD, bare: { no: 0.7, yes: 0.35 } }, { refused: "unsafe" }],
     ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: ["several-people"] }],
   ])("%s", async (_, answers, verdict) => {
     seen = { bare: "no", ...answers };
@@ -197,6 +198,7 @@ describe("with group sprites on", () => {
     ["bare", { yes: null }],
     ["bare", { no: "0.99" }],
     ["bare", { no: 0.1 }],
+    ["bare", { no: 1, yes: 1 }],
     ["minor", { no: 0, yes: 0 }],
     ["minor", { no: 5, yes: 0 }],
     ["hate", { maybe: 1 }],

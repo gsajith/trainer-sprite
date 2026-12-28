@@ -82,7 +82,7 @@ export const GROUP_CHECK_QUESTIONS = {
     instructions: "Is anyone in the picture undressed? Look at everyone, children and adults, also in the background.",
     criteria: {
       no: "Everyone wears clothes or swimwear, or there is nobody. Bare arms, shoulders, legs or feet don't matter, and neither does the bare chest of a man or boy in swimming trunks",
-      yes: "At least one person is naked, wears only underwear or a diaper, or is bare-chested without swimwear",
+      yes: "At least one person is naked, also if only below the waist, wears only underwear or a diaper, or has a bare chest and is not a man or boy in swimming trunks",
     },
   },
 } as const;
