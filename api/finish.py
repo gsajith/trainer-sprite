@@ -1,21 +1,20 @@
 """POST /api/finish with a raw picture as the body: the trainer sprite and its scaled copy, as JSON.
 
-A picture of two to four people says how many: /api/finish?people=3.
+A picture of several people says how many: /api/finish?people=3.
 
 Vercel runs this file beside the Next.js site. Only the site's own server may call it (lib/finish.ts), as every call
 costs processor time. The work is finish() in scripts/spike/finish.py. Nothing is stored, and no part of a picture is logged.
 """
-import base64, resource, sys, threading, time
+import base64, re, resource, sys, threading, time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts/spike"))
-from clean_group import MOST_PEOPLE
 from finish import Refused, finish
 from served import MOST_BYTES, ServerOnly
 
 ONE_AT_A_TIME = threading.Lock()  # requests can share an instance, and two large pictures its memory
-MOST_WAIT = 20  # seconds for the lock. The slowest pictures found take 24, or 31 for several people, and vercel.json stops a request at 60
+MOST_WAIT = 20  # seconds for the lock. The slowest pictures found take 24, or 31 for up to four people. More take 30 and a few at most, and vercel.json stops a request at 60
 
 
 class handler(ServerOnly):
@@ -23,7 +22,7 @@ class handler(ServerOnly):
 
     def answer(self, raw):
         people = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get("people", ["1"])
-        if people not in [[str(count)] for count in range(1, MOST_PEOPLE + 1)]:
+        if len(people) != 1 or not re.fullmatch("[1-9][0-9]{0,3}", people[0]):  # up to MOST_COUNTED of finish.py
             return 400, {"error": "a wrong number of people"}
         if not ONE_AT_A_TIME.acquire(timeout=MOST_WAIT):
             return 503, {"error": "busy"}

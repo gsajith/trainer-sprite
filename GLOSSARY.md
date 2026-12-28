@@ -33,7 +33,7 @@ The finished result: 80x80 pixels for a trainer sprite or 32x32 for an overworld
 _Avoid_: Avatar, character, output
 
 **Group sprite**:
-The one trainer sprite made from a group photo, with everybody in it: 144x96, 96x96 or 96x136 pixels, by the shape of the raw image, and at most 16 colors for each person.
+The one trainer sprite made from a group photo, with everybody in it. For two to four people it is 144x96, 96x96 or 96x136 pixels, by the shape of the raw image, with at most 16 colors for each person. For a large group its size follows the number of people, up to 256x128 or 192x192 pixels, with nothing empty around them and at most 64 colors.
 _Avoid_: Team sprite, party
 
 **Run**:
@@ -65,7 +65,7 @@ What an image model returns, before the finish step. Never shown to a visitor.
 _Avoid_: Sprite, draft
 
 **Finish step**:
-The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent. For a group sprite it is told how many people there are, and it keeps everybody where they were drawn.
+The code that turns a raw image into a sprite: crop, resize to the sprite's canvas, reduce the palette, make the background transparent. For a group sprite it is told how many people there are, and it keeps everybody where they were drawn. A large group it can't clean in time is only scaled down.
 _Avoid_: Post-processing, pixelation
 
 **Heads-high**:
