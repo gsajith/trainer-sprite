@@ -298,11 +298,12 @@ def group_test():
         left = crop(finished(raw, 3)[1])
         assert np.array_equal(left[..., 3], drawn[..., 3]) and alike(left[:, :66], drawn[:, :66]), (things, "beside three who touch")
 
-    # A small child apart from three who touch stays, whatever else is larger.
+    # A small child apart from three who touch stays, whatever else is larger, and also when the caller counts too few people.
     child = person(23, *CLOTHES[3], np.random.default_rng(5))[:, 5:17]
     raw, drawn = drawn_group(wide, 10, [(0, 0, 88), (22, 0, 84), (44, 0, 88)], (70, ball(20)), (94, ball(20)), (118, child))
-    left = crop(finished(raw, 4)[1])
-    assert np.array_equal(left[..., 3], drawn[..., 3]), "a child taken for a speck"
+    for people in (4, 2):
+        left = crop(finished(raw, people)[1])
+        assert np.array_equal(left[..., 3], drawn[..., 3]), (people, "a child taken for a speck")
 
     # A loop too thin to fill a block goes too, and nobody goes with it.
     raw, drawn = drawn_group(wide, 10, [(10, 0, 30), (40, 0, 28)])
@@ -310,6 +311,14 @@ def group_test():
     ImageDraw.Draw(loop).ellipse((850, 200, 1450, 800), outline=(40, 90, 200), width=2)
     loop.save(file, "PNG")
     assert alike(crop(finished(file.getvalue(), 2)[1]), drawn), "a thin loop changed the sprite"
+
+    # A stroke a few pixels thick and of two colors is too thin to find blocks in, and it is no end of the others.
+    raw, _ = drawn_group(wide, 10, [(10, 0, 50), (32, 0, 46)])
+    stroke, file = np.array(Image.open(io.BytesIO(raw))), io.BytesIO()
+    stroke[100:104, 50:1450] = (40, 90, 200)
+    stroke[102:104, 50:1450] = (240, 140, 40)
+    Image.fromarray(stroke).save(file, "PNG")
+    finished(file.getvalue(), 4)
 
     # Each ring is a figure whose box is nearly the whole picture, and reading all of those takes too long.
     rings = np.full((1024, 1024, 3), (255, 0, 255), np.uint8)

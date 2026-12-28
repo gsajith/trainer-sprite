@@ -131,7 +131,7 @@ def grid(rgb, mask, size=None):
     a larger one, was misread, and gets even lines."""
     try:
         lines = free_lines(rgb, mask)
-    except ValueError:  # a plain thing, such as a ball, has no blocks to find
+    except (ValueError, IndexError):  # a plain thing, such as a ball, has no blocks to find, and a stroke too few pixels
         if size is None:
             raise
         lines = None
