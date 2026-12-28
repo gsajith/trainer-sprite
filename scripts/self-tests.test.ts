@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const main = 'if __name__ == "__main__":\n';
 // Real Python, because the --out rule asks the script itself. `outside_repo` stands in for folders.py.
@@ -25,10 +25,11 @@ beforeEach(() => {
   mkdirSync(join(dir, "spike/style"), { recursive: true });
   // Stands in for uv: names the script it was given, and fails the one called broken.py. With
   // --out it runs the script, as uv would, and it runs source_checks.py
-  // for real, after saying which Python was asked for.
+  // for real, after saying which Python was asked for. It runs breaks.py and guarded.py for real too,
+  // on the computer's own python3, which has to be 3.11 or newer.
   writeFileSync(
     join(dir, "bin/uv"),
-    '#!/bin/sh\ncase $6 in *source_checks.py) echo "parsed $7 on $5"; shift 5; exec python3 "$@";; esac\nshift 4\n[ "$2" = --out ] && exec python3 "$@"\necho "ran $1 $2"\ncase $1 in *broken.py) exit 1;; esac\n',
+    '#!/bin/sh\ncase $6 in *source_checks.py) echo "parsed $7 on $5"; shift 5; exec python3 "$@";; *breaks.py) shift 5; exec python3 "$@";; esac\nshift 4\n[ "$2" = --out ] && exec python3 "$@"\necho "ran $1 $2"\ncase $1 in *broken.py) exit 1;; *guarded.py) exec python3 "$@";; esac\n',
     { mode: 0o755 },
   );
 });
@@ -109,4 +110,65 @@ test("fails on a module constant assigned twice", () => {
 
 test("fails when it finds no scripts", () => {
   expect(run({}).status).toBe(1);
+});
+
+// A script that guards one thing: its self-test fails with "the photo is missing" once photo.py lacks it.
+const guarded = tested
+  .replace("import argparse\n", "import argparse, photo\n")
+  .replace("p.parse_args()", 'p.parse_args()\n    assert photo.sent == ["photo"], "the photo is missing"');
+const listed = (over: Record<string, string> = {}) =>
+  "[[break]]\n" +
+  Object.entries({ name: "no photo", file: "spike/photo.py", old: '"photo"', new: "", says: "the photo is missing", ...over })
+    .map(([key, value]) => `${key} = '${value}'\n`)
+    .join("");
+
+/** Runs with a list of breaks beside guarded.py, in a repo, which breaks.py copies. */
+function runBreaks(breaks: string, photo = 'sent = ["photo"]\n') {
+  spawnSync("git", ["init", "-q", dir]);
+  // As in this repo. A copied cache would hide a break that leaves the file's size as it was.
+  writeFileSync(join(dir, ".gitignore"), "__pycache__/\n");
+  const ran = run({ "guarded.py": guarded, "photo.py": photo, "guarded.breaks": breaks });
+  expect(readFileSync(join(dir, "spike/photo.py"), "utf8")).toBe(photo);
+  return ran;
+}
+
+test("passes when the self-test notices every listed break", () => {
+  const { status, stdout } = runBreaks(listed() + listed({ name: "another", new: '"sheet"' }));
+  expect(stdout).toContain("guarded.breaks: no photo: caught\nguarded.breaks: another: caught");
+  expect(status).toBe(0);
+});
+
+test("keeps the provider's token from the broken self-test", () => {
+  vi.stubEnv("AI_GATEWAY_TOKEN", "photo");
+  // With the token this break would put the photo back, and stay green.
+  const { stdout } = runBreaks(listed({ new: '__import__("os").environ.get("AI_GATEWAY_TOKEN")' }));
+  vi.unstubAllEnvs();
+  expect(stdout).toContain("no photo: caught");
+});
+
+test.each([
+  ["stays green", listed({ new: '"photo", ' }), "no photo: stayed green"],
+  ["no longer applies", listed({ old: '"picture"' }), "no photo: no longer applies: its old text is 0 times"],
+  ["names a file that is gone", listed({ file: "spike/gone.py" }), "no photo: no longer applies: spike/gone.py isn't a file of this repo"],
+  ["names a file by a path out of the copy", listed({ file: "spike/../spike/photo.py" }), "no photo: no longer applies"],
+  ["changes nothing", listed({ new: '"photo"' }), "no photo: no longer applies"],
+  ["only crashes the script", listed({ new: "photo" }), "no photo: failed without saying 'the photo is missing'"],
+])("fails on a break that %s, and names it", (_, breaks, said) => {
+  const { status, stdout } = runBreaks(listed({ name: "good" }) + breaks);
+  expect(stdout).toContain("guarded.breaks: good: caught");
+  expect(stdout).toContain(`guarded.breaks: ${said}`);
+  expect(stdout).toContain("FAILED: spike/guarded.breaks");
+  expect(status).toBe(1);
+});
+
+test("fails on a list of breaks whose self-test fails with nothing broken", () => {
+  const { status, stdout } = runBreaks(listed({ old: '"other"' }), 'sent = ["other"]\n');
+  expect(stdout).toContain("guarded.breaks shows nothing");
+  expect(status).toBe(1);
+});
+
+test("fails on an empty list of breaks", () => {
+  const { status, stdout } = runBreaks("");
+  expect(stdout).toContain("guarded.breaks lists no breaks");
+  expect(status).toBe(1);
 });

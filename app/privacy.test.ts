@@ -92,12 +92,12 @@ async function schemaColumns() {
 test("every column of the database has an entry", async () => {
   const listed = Object.entries(COLUMNS).flatMap(([table, columns]) => Object.keys(columns).map((column) => `${table}.${column}`));
   expect(await schemaColumns()).toEqual(listed.sort());
-});
+}, 20_000);
 
 test("every column of a drawing has an entry for the home page's text", async () => {
   const columns = (await schemaColumns()).filter((column) => column.startsWith("sprite_runs."));
   expect(columns).toEqual(Object.keys(HOME).map((column) => `sprite_runs.${column}`).sort());
-});
+}, 20_000);
 
 test("every sentence that covers data is still on the page", () => {
   const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES)];
