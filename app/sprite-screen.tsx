@@ -231,8 +231,17 @@ function Privacy() {
     <div className={styles.privacy}>
       <details>
         <summary>How photos are handled</summary>
-        Your photo goes to TypeSafe, Google and OpenAI, whose models read it and draw the sprite. This site doesn&apos;t store or log it. It keeps the sprite for 30 days, with a fingerprint that recognizes the same photo but can&apos;t show it.
+        We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made. The outside services that help make it also receive the photo, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
       </details>
+      {/* In a new tab, because leaving this page loses the chosen photo. */}
+      <nav aria-label="Policies">
+        <a href="/privacy" target="_blank">
+          Privacy
+        </a>
+        <a href="/terms" target="_blank">
+          Terms
+        </a>
+      </nav>
     </div>
   );
 }

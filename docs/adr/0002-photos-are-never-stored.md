@@ -6,7 +6,7 @@ A finished sprite is only a few kilobytes, so it lives in Postgres and no file s
 
 Beside the sprite is a fingerprint of its photo, so the same photo isn't drawn and paid for twice. It is an HMAC with a server secret and never a plain hash: whoever holds the same file can't confirm that it was uploaded, even with the database. It covers the visitor too, so two visitors with one photo have two fingerprints. It is a column of the sprite's row and goes with the sprite. (Added 2026-12-27, issue #98.)
 
-The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page has to name the provider and that period. We cannot promise the photo is gone everywhere once the sprite is made.
+The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page says so, without naming a provider or a period (Gautham, 2026-12-27, issue #18). We cannot promise the photo is gone everywhere once the sprite is made.
 
 If the server dies halfway, the visitor uploads the photo again. We accept that cost to avoid storing photos.
 
