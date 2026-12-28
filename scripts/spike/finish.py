@@ -427,8 +427,8 @@ def server_test(pictures):
     # As lib/finish.test.ts has it, so both sides make the same one.
     allowed = {"Authorization": "Bearer 6a4dab5902c10166f1d437ad1047a56eeec62d6dc254e137f03a1789beba33e7"}
 
-    def ask(raw, headers=allowed, people=""):
-        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/finish{people}", raw, headers)
+    def ask(raw, headers=allowed):
+        request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/finish", raw, headers)
         try:
             with urllib.request.urlopen(request) as reply:
                 return reply.status, json.load(reply)
@@ -446,13 +446,13 @@ def server_test(pictures):
             status, body = ask(raw)
             assert status == 200 and base64.b64decode(body["sprite"]) == script, (name, status, "not what the script writes")
             assert base64.b64decode(body["scaled"]) == finish(raw, kind).scaled and body["problem"] is None, name
-    # How many people there are follows the address.
+    # How many people there are is in a header.
     several, _ = drawn_group((1536, 1024), 10, [(10, 0, 88), (50, 0, 50)])
     for people in (2, 21):
-        status, body = ask(several, people=f"?people={people}")
+        status, body = ask(several, headers=allowed | {"X-People": str(people)})
         assert status == 200 and base64.b64decode(body["sprite"]) == finish(several, "trainer", people).sprite, (people, status)
-    for wrong in ("0", "10000", "-5", "", "two", "02", "2&people=3", "more", "%D9%A5", "5%0A"):  # the last two are 5 in Arabic digits, and a line end after it
-        assert ask(b"raw", people=f"?people={wrong}") == (400, {"error": "a wrong number of people"}), wrong
+    for wrong in ("0", "10000", "-5", "", "two", "02", "2, 3", "more", "\xb2"):  # the last one is a small raised 2
+        assert ask(b"raw", headers=allowed | {"X-People": wrong}) == (400, {"error": "a wrong number of people"}), wrong
     # The body is refused unread, so these are short.
     for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer nope"}, {"Authorization": allowed["Authorization"][7:]}):
         assert ask(b"raw", headers=headers)[0] == 401, headers

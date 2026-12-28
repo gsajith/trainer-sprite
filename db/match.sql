@@ -11,7 +11,7 @@ create table if not exists reference_sprites (
 );
 
 -- What the image model gets beside a visitor's photo: the example sheet, named sheet, a grey mannequin for
--- each kept sprite, by its id, and the grey standing adult for photos of several people, named adult. Not
+-- each kept sprite, by its id, and the grey standing adult for photos of several people, named adult (ADULT in lib/draw.ts). Not
 -- ours to publish either. scripts/load-drawing-pictures.py fills it.
 create table if not exists drawing_pictures (
   name text primary key,

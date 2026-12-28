@@ -3,11 +3,11 @@ import { HELD, unspentCredits } from "./credits";
 import { deleteOldLimits, run as sql, type Statement } from "./match-store";
 import { SafeError } from "./safe-error";
 import { FREE_HASH_DAYS, FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
-import { type Made, MOST_SPRITE_COST } from "./sprite-generator";
+import { type Made, MOST_SPRITE_COST, mostFor } from "./sprite-generator";
 
 /** Failed drawings that give an address its free sprite back, per day. Each one can cost money. */
 const GIVE_BACKS = 5;
-/** What the failed drawings of a holder of credits may cost in 24 hours before the next has to wait, in drawings at the most one can cost. They get every credit back. */
+/** What the failed drawings of a holder of credits may cost in 24 hours before the next has to wait, in drawings at the most one of up to four people can cost. They get every credit back. */
 const PAID_FAILURES = 10;
 
 /** How often a start tries while others at the same moment are quicker. */
@@ -52,10 +52,10 @@ function dailyCap(): number {
 }
 
 /**
- * What a run holds of its day's cap until it ends, in dollars. Nothing for the fake generator on a dev server: every
+ * What a run that can cost so much holds until it ends, in dollars. Nothing for the fake generator on a dev server: every
  * worktree's server counts in the one dev database, so browser checks in one would use up the cap of the others.
  */
-const held = () => (process.env.NODE_ENV === "development" && process.env.SPRITE_FAKE ? 0 : MOST_SPRITE_COST);
+const heldFor = (most: number) => (process.env.NODE_ENV === "development" && process.env.SPRITE_FAKE ? 0 : most);
 
 /**
  * Ends drawings whose server died, empties the runs that are past their time and forgets old addresses, those in the
@@ -76,9 +76,10 @@ export async function deleteExpired(): Promise<number> {
  * Null when the run is new and the caller has to draw it. Else what to show instead: the same run, the sprite saved
  * for this fingerprint, the run this visitor already has going, or why there can't be a new one. A new run uses a free
  * sprite of the address `freeFor` and of the visitor's browser, and when it can't have one, a credit of the holders `payers`: a member, a guest's key, both or nobody. Either way it is that
- * member's sprite. Without a fingerprint no saved sprite counts.
+ * member's sprite. Without a fingerprint no saved sprite counts. `most` is the most this drawing can cost, in dollars.
  */
-export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = []): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
+export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = [], most = MOST_SPRITE_COST): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
+  const held = heldFor(most);
   const saved = async () => (fingerprint ? await first("fingerprint = $1 order by started desc", [fingerprint]) : undefined);
   await deleteExpired();
   const repeat = await saved();
@@ -113,7 +114,7 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
     throw new SafeError("the run could not start"); // the id was used before, by another visitor or for a sprite that is gone
   }
 
-  const free = await start(FREE, freeFor, () => reserve(id));
+  const free = await start(FREE, freeFor, () => reserve(id, held));
   if (free === null || typeof free === "object") return free;
   if (payers.length) {
     const paid = await start(credit(), payers, () => mayFail(payers)); // paid for already, so the daily cap doesn't count it
@@ -125,7 +126,7 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
 
 /**
  * What a start would answer now without drawing, or null when it would draw. The photo's check costs money and comes
- * before the start, so it is only made on a null. The start itself still decides. It takes what the start takes, all of it needed or not.
+ * before the start, so it is only made on a null. The start itself still decides. It takes what the start takes, all of it needed or not. Nobody has counted the people yet, so it goes by the cost of up to four.
  */
 export async function beforeStart(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = []): Promise<SpriteRun | "free-used" | "too-many" | null> {
   await deleteExpired(); // gives back what a drawing whose server died still holds
@@ -139,35 +140,35 @@ export async function beforeStart(id: string, visitor: string, freeFor: string, 
   return (await left(FREE, freeFor)) ? "too-many" : "free-used";
 }
 
-/** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. */
+/** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. It goes by the cost of up to four people, so the last of a day's cap can be too little for more. */
 export async function hasFreeSprite(freeFor: string, visitor?: string): Promise<boolean> {
   const [{ free }] = await sql(
     `select exists (${FREE.left}) and case when $3::numeric = 0 then $4::numeric > 0
        else coalesce((select usd from free_spend where day = ${TODAY}), 0) + $3::numeric <= $4::numeric end as free`,
-    [freeFor, visitor ?? null, held(), dailyCap()],
+    [freeFor, visitor ?? null, heldFor(MOST_SPRITE_COST), dailyCap()],
   );
   return free === true;
 }
 
 /** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */
-async function reserve(id: string): Promise<boolean> {
-  if (!held()) return dailyCap() > 0; // a cap of 0 still stops it, to see what the page says then
+async function reserve(id: string, held: number): Promise<boolean> {
+  if (!held) return dailyCap() > 0; // a cap of 0 still stops it, to see what the page says then
   const rows = await sql(
     `insert into free_spend as f (day, usd) select ${DAY}, $2::numeric from sprite_runs where id = $1 and $2::numeric <= $3::numeric
      on conflict (day) do update set usd = f.usd + excluded.usd where f.usd + excluded.usd <= $3::numeric
      returning day`,
-    [id, held(), dailyCap()],
+    [id, held, dailyCap()],
   );
   return rows.length > 0;
 }
 
 /** Whether these holders' failed drawings of the last 24 hours stay within the limit even if all that run now fail at the most they can cost. Asked once the new run is saved, so that starts at the same moment count each other. */
 async function mayFail(holders: string[]): Promise<boolean> {
-  // A run without a cost is still running, or its server died.
+  // A run without a cost is still running, or its server died. No row says how many people it draws, so it counts as the dearest.
   const [{ fits }] = await sql(
-    `select sum(coalesce(cost, $2::numeric)) <= ${PAID_FAILURES} * $2::numeric as fits from sprite_runs join credit_purchases p on checkout_session = credit_from
+    `select sum(coalesce(cost, $3::numeric)) <= ${PAID_FAILURES} * $2::numeric as fits from sprite_runs join credit_purchases p on checkout_session = credit_from
      where ${HELD} and (credit_slot is null or ${RUNNING}) and started > now() - interval '1 day'`,
-    [holders, MOST_SPRITE_COST],
+    [holders, MOST_SPRITE_COST, mostFor("more")],
   );
   return fits === true;
 }
@@ -210,9 +211,9 @@ const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id
 /**
  * Ends the run and settles a free one's reservation to the real cost, in one statement, so a second call changes nothing.
  * The fingerprint is kept only beside a sprite, so it always goes with it. A run without a visitor was emptied while it was
- * drawn, because its account was deleted. It keeps the cost and nothing else.
+ * drawn, because its account was deleted. It keeps the cost and nothing else. `most` is what its start was given.
  */
-export async function endRun(id: string, made: Made, fingerprint: string): Promise<void> {
+export async function endRun(id: string, made: Made, fingerprint: string, most = MOST_SPRITE_COST): Promise<void> {
   const [end, values] =
     "problem" in made
       ? [`problem = coalesce(problem, $4), ${GIVE_BACK}`, [made.problem]]
@@ -224,7 +225,7 @@ export async function endRun(id: string, made: Made, fingerprint: string): Promi
   await sql(
     `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started, free_for)
      update free_spend set usd = usd + $2::numeric - $3::numeric from ended where free_for is not null and day = ${DAY}`,
-    [id, made.cost, held(), ...values],
+    [id, made.cost, heldFor(most), ...values],
   );
 }
 

@@ -13,11 +13,11 @@ import { FLAWS } from "@/lib/photo-check";
 import { beforeStart, endRun, findRun, isRunId, startRun } from "@/lib/runs";
 import { SafeError } from "@/lib/safe-error";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
-import { type Made, siteGenerator } from "@/lib/sprite-generator";
+import { type Made, mostFor, siteGenerator } from "@/lib/sprite-generator";
 import { readUpTo } from "@/lib/upload";
 
 // Seconds, and it covers the drawing after the reply. The steps' own limits: 20 for the photo's check, 20 for the
-// match, 200 for the drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
+// match, which a group doesn't have, 200 for the drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
 export const maxDuration = 300;
 
 const reply = (status: number, body: SpriteReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -67,7 +67,8 @@ export async function POST(request: Request) {
     if (verdict.flaws.length && !anyway) return reply(200, { warning: FLAWS[verdict.flaws[0]], checked });
 
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
-    const other = await startRun(...wanted);
+    const most = mostFor(verdict.people);
+    const other = await startRun(...wanted, most);
     if (other) return instead(other);
 
     after(async () => {
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       const one = verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
       const made = await generate(one ?? photo, "front", verdict.people);
       console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
-      await keep(run, made, print);
+      await keep(run, made, print, most);
     });
     return reply(202, { run, state: "running", checked });
   } catch {
@@ -113,11 +114,11 @@ export async function GET(request: Request) {
 }
 
 /** The sprite is paid for by now, so a database that doesn't answer gets two more tries. */
-async function keep(run: string, made: Made, print: string) {
+async function keep(run: string, made: Made, print: string, most: number) {
   for (const wait of [0, 1000, 5000]) {
     await sleep(wait);
     try {
-      return await endRun(run, made, print);
+      return await endRun(run, made, print, most);
     } catch {}
   }
   console.error("sprite lost: no answer from the database");
