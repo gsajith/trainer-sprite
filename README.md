@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Only this machine can reach the server. Next.js refuses a second server in the same folder.
+`npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Only this machine can reach the server. Next.js refuses a second server in the same folder. When the database lacks a column that `db/*.sql` has, the server doesn't start and names it: run `npm run migrate` (see Deploy) with the dev database's address first. The site also starts without a database.
 
 In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links the env files from the main checkout, installs, and starts the dev server in the background, logging to `.dev-server.log`. The server stops when the worktree is removed. Orca runs the script for every worktree it creates.
 
@@ -27,7 +27,7 @@ A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) a
 
 A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
-`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
+`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them. For a photo of two to four people, which the site doesn't ask for yet, `scripts/spike/group.py` makes the requests: one picture of everybody, on a canvas that goes by who is in it.
 
 `next dev` runs no Python functions, so local work uses a fake generator. It draws a plain figure and calls nothing:
 
@@ -37,7 +37,7 @@ SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 
 On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
 
-With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square` or `tall` with a group sprite of that shape. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. The names are in `lib/photo-check.ts`. Production ignores both variables.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square` or `tall` with a group sprite of that shape. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. A number says how many people it counts: `2`, `3`, `4`, or `more` for five and up. The names are in `lib/photo-check.ts`. Production ignores both variables.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
@@ -53,7 +53,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 
-The three examples on the home page's machine are public and lie in `public/examples`. `SOURCES.md` there names the page each photo comes from.
+The seven examples on the home page's machine are public and lie in `public/examples`. `SOURCES.md` there names the page each photo comes from.
 
 ```sh
 PAIRS_FOLDER="<pairs folder>" npm run dev
@@ -158,9 +158,13 @@ stripe listen --events checkout.session.completed,checkout.session.async_payment
 
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
-`npm run buy-pack` does a whole purchase by itself: it signs in as a new member on the dev server, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key and an address that isn't on localhost. The server must have no `RESEND_API_KEY`, so that it prints the sign-in link, and it needs a signing secret, which can be made up here. So stop a server started the usual way first, and the command starts its own. Each run leaves one member in the dev database. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
+`npm run buy-pack` does a whole purchase by itself: it signs in as a new member on the dev server, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key and an address that isn't on localhost. The server must have no `RESEND_API_KEY`, so that it prints the sign-in link, and it needs `TYPESAFE_API_KEY` and a signing secret, which can both be made up here. So stop a server started the usual way first, and the command starts its own. When a run fails, it also prints the errors of the server it started, without addresses, keys and tokens. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
 
-`npm run buy-pack -- --guest` buys without an account, makes a sprite with the fake generator, signs in with the address it paid with and checks that the other nine credits moved. It always starts its own server.
+`npm run buy-pack -- --guest` buys without an account, makes a sprite with the fake generator, signs in with the address it paid with and checks that the other nine credits moved. Then a second browser buys as a guest and gets a refund, which takes the credits back, and signs in on the way to another pack, which leads on to its checkout. No webhook arrives here, so the script signs the one about the refund itself. It always starts its own server.
+
+The runs leave their rows in the dev database: a member and a pack from the first, and two of each and a fake sprite from the second. They may stay: the addresses are made up, on Resend's test domain, and a pack bought with a test card is worth nothing beside a live key.
+
+`.github/local-checks` runs both on a pull request's head, in a copy of the commit with a server of its own, so the dev server here can keep running. A failed check is reported in a public comment, so it prints only our own messages without their values, and the kind and code of any other error (`scripts/public-lines.ts`). The full output, with secrets taken out, is in the file that `git rev-parse --git-path buy-pack.log` names. They take about two minutes, and are skipped when the branch changes no file that `scripts/buy-pack-check.ts` lists: payments, sign-in, cookies, their tables, the home page's way to a pack and the packages.
 
 To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
@@ -190,6 +194,8 @@ npm run build
 npm run at-once
 ```
 
+A text that people see and that isn't approved yet goes into the code with the marker `TEXT_PENDING`, in the text or in a comment beside it. `npm test` fails while one is left in `app/` or `lib/`.
+
 A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
 GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
@@ -206,7 +212,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | --- | --- |
 | `DATABASE_URL` | The home page, the Match tab, sign-in, credits, `npm run migrate`, the `scripts/load-*.py` scripts and `scripts/tag-sprites.ts`. Development and Preview point at the Neon branch `dev`. |
 | `MATCH_ACCESS_CODE` | Opens the home page and the Match tab. Changing it locks everyone out until they enter the new one. |
-| `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Buying a pack counts the buyer's address with it. Redeploy after changing it. |
+| `TYPESAFE_API_KEY` | The calls to TypeSafe's Jev, which cost money. It also keys the hashes in `lib/access.ts`, and the keys that let the site call `api/draw.py` and `api/finish.py`, so a new value changes that too. Buying a pack counts the buyer's address with it, so without it none is for sale. Redeploy after changing it. |
 | `AI_GATEWAY_TOKEN` | `lib/moderation.ts`, which asks whether a photo is safe, `api/draw.py`, `scripts/spike/generate.py` and `one_sprite.py`. Each run spends money. Setting it for Production turns the home page's sprites on. The dev server falls back to `VERCEL_OIDC_TOKEN`, which `vercel env run` sets. The photo's safety check goes to OpenAI on the gateway's own account. A Vercel team with "No Fallback to Vercel Keys" on has to add an OpenAI key of its own to the gateway, or no photo passes the check and nothing is drawn. |
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`, and the seal on the answer of its check. At least 32 random characters. A new value makes the site forget which photos it has drawn and checked, and nothing else. |
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
@@ -223,7 +229,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
-| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this and the next two. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this, the next two and `TYPESAFE_API_KEY`. |
 | `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `SHOT_BROWSER` | `npm run buy-pack`: a Chromium to use instead of the one in Playwright's cache. Optional. |

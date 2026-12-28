@@ -4,3 +4,5 @@ at-once: npm run at-once
 # Compares every state of /screens with main (scripts/screens.ts). A look that changes on purpose is named in
 # scripts/screens-may-differ.txt.
 screens: npm run screens
+# Skips itself when the branch changes no file of payments, sign-in or cookies. Stripe's sandbox only.
+buy-pack: node scripts/buy-pack-check.ts
