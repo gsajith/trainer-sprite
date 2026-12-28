@@ -43,6 +43,10 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   /** The machine shows the pack keys, and what came of a press on one. */
   const [buying, setBuying] = useState(false);
   const [checkout, setCheckout] = useState<Checkout>({});
+  /** The last press on a pack key, until the keys go away. It `leaves` once the browser is on its way to Stripe's page. */
+  const press = useRef<{ leaves?: boolean }>(undefined);
+  /** A payment isn't confirmed yet. Kept apart from `state`, so that a wrong photo doesn't end the wait. */
+  const [awaiting, setAwaiting] = useState(false);
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -59,6 +63,12 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
   const returned = refreshing ? cameBack : undefined;
   const nextIsCredit = returned ? returned === "credit" && (usesCredit || left === 0) : usesCredit;
+
+  // Coins can come while the keys are out: a payment that is confirmed late, or one made in another tab.
+  if (buying && left) {
+    setBuying(false);
+    setCheckout({});
+  }
 
   /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
   const settle = useCallback((next: State, coin?: typeof cameBack) => {
@@ -96,13 +106,20 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       forgetBuying();
       setPhoto(null);
       setBuying(false);
-      setState((now) => (now.step === "unconfirmed" ? { step: "ready" } : now));
+      setAwaiting(false);
       return clearSearch();
     }
-    if (kept) setPhoto({ file: kept, url: URL.createObjectURL(kept) });
+    if (kept) {
+      setPhoto({ file: kept, url: URL.createObjectURL(kept) });
+      setState((now) => (now.step === "drawing" ? { ...now, chosen: false } : now)); // started in another tab, so of another photo
+    }
     const added = credits - Number(had);
-    if (added <= 0 && says === COINS_WAIT) return setState((now) => (now.step === "drawing" ? now : { step: "unconfirmed" })); // asked again when the page has been read again
+    if (added <= 0 && says === COINS_WAIT) {
+      setAwaiting(true); // asked again when the page has been read again
+      return setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
+    }
     const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
+    setAwaiting(false);
     forgetBuying();
     clearSearch();
     if (added > 0) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
@@ -115,7 +132,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   useEffect(() => comeBack(), [credits, visitor]);
 
   // The credits come once the payment is confirmed, and then the page goes on by itself.
-  const waits = state.step === "unconfirmed";
+  const waits = awaiting && (state.step === "ready" || state.step === "error");
   useEffect(() => {
     if (!waits) return;
     const timer = setInterval(refresh, LOOKS.every);
@@ -127,36 +144,60 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   }, [waits, refresh]);
 
   // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.
+  const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
+    if (!persisted) return;
+    stay();
+    setCheckout({});
+    refresh(); // it may be paid after all, in another tab
+  });
   useEffect(() => {
-    const asLeft = ({ persisted }: PageTransitionEvent) => {
-      if (!persisted) return;
-      forgetPhoto();
-      forgetBuying();
-      setCheckout({});
-      refresh(); // it may be paid after all, in another tab
-    };
-    window.addEventListener("pageshow", asLeft);
-    return () => window.removeEventListener("pageshow", asLeft);
-  }, [refresh]);
+    const listen = (event: PageTransitionEvent) => asLeft(event);
+    window.addEventListener("pageshow", listen);
+    return () => window.removeEventListener("pageshow", listen);
+  }, []);
+
+  /** The checkout is off, and what was kept for it goes. A payment that is still waited for needs its notes. */
+  function stay() {
+    press.current = undefined;
+    forgetPhoto();
+    if (!awaiting) forgetBuying();
+  }
+
+  // Back, or coins that came, put the keys away. That stops a checkout that is opening, even with the browser already on its way.
+  const putAway = useEffectEvent(() => {
+    if (press.current?.leaves) {
+      window.stop();
+      stay();
+    }
+    press.current = undefined;
+  });
+  useEffect(() => {
+    if (!buying) putAway();
+  }, [buying]);
 
   /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
   async function pay(pack: number) {
     if (credits === undefined) return;
+    const mine: typeof press.current = (press.current = {});
     setCheckout({ opening: pack });
     const small = photo && (await shrink(photo.file));
+    if (press.current !== mine) return;
     if (typeof small === "string") {
       setCheckout({});
       setBuying(false);
       return setState(failed(small));
     }
     const address = await buyPack("/", account === "guest", pack).catch(() => null);
+    if (press.current !== mine) return;
     if (!address) {
       setCheckout({ failed: true });
       return refresh(); // shows a guest's page, in case the sign-in has ended
     }
+    mine.leaves = true;
     sessionStorage.setItem(BEFORE_BUYING, String(credits));
     sessionStorage.setItem(FROM_KEYS, buyer(account));
     if (small) await keepPhoto(small); // last, because it can fill the storage
+    if (press.current !== mine) return forgetPhoto();
     location.assign(address);
   }
 
@@ -204,7 +245,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     <SpriteScreen
       pairs={pairs}
       account={account}
-      state={state}
+      state={awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
       photo={photo?.url}
       usesCredit={nextIsCredit}
       left={left}
@@ -233,7 +274,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
         flushSync(() => {
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
-          setState((now) => (!("file" in picked) ? failed(picked.error) : now.step === "unconfirmed" ? now : { step: "ready" }));
+          setState("file" in picked ? { step: "ready" } : failed(picked.error));
         });
         (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
