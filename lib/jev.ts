@@ -51,7 +51,7 @@ export async function requestJev(
       ),
       questions,
     }),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(10_000),
   }).catch(failed);
   if (!response.ok) throw new JevError(response.status);
   return response.json().catch(failed);

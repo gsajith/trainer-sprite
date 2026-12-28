@@ -6,6 +6,7 @@ import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/ac
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
 import { checkedPhoto } from "@/lib/photo";
+import { FLAWS } from "@/lib/photo-check";
 import { deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
@@ -22,6 +23,17 @@ vi.mock("next/headers", () => ({
 /** The id of the signed-in member, or null for a guest. */
 let signedIn: string | null = null;
 vi.mock("@/lib/auth/auth", () => ({ member: async () => signedIn && { id: signedIn, email: "" } }));
+
+/** The photos that went to the generator. */
+const drawnFrom: Buffer[] = [];
+vi.mock("@/lib/sprite-generator", async (original) => {
+  const real = await original<typeof import("@/lib/sprite-generator")>();
+  const siteGenerator = () => {
+    const generate = real.siteGenerator();
+    return generate && ((...asked: Parameters<typeof generate>) => (drawnFrom.push(asked[0]), generate(...asked)));
+  };
+  return { ...real, siteGenerator };
+});
 
 // What the route leaves for after its reply. A drawing runs when a test says so, and counts as paid once it does.
 let drawings: (() => Promise<void>)[] = [];
@@ -44,7 +56,11 @@ const post = (body: BodyInit = new Uint8Array(photo), headers: Record<string, st
   POST(new Request("http://site/api/sprite", {
     method: "POST", body, headers: { "x-forwarded-for": `198.51.100.${++addresses}`, host: "site", origin: "http://site", "x-run": randomUUID(), ...headers },
   }));
-const start = async (...args: Parameters<typeof post>) => (await post(...args)).json();
+/** What a start answers, without the signed answer of the photo's check when it draws. */
+const start = async (...args: Parameters<typeof post>) => {
+  const { checked, ...reply } = await (await post(...args)).json();
+  return "error" in reply ? { ...reply, ...(checked && { checked }) } : reply;
+};
 const look = async (run: string) => (await GET(new Request(`http://site/api/sprite?run=${run}`))).json();
 /** Starts a drawing, lets it finish and gives what the page then sees. */
 const draw = async (...args: Parameters<typeof post>) => {
@@ -73,6 +89,7 @@ beforeEach(async () => {
   vi.stubEnv("DATABASE_URL", "postgres://unused");
   vi.stubEnv("AI_GATEWAY_TOKEN", "");
   vi.stubEnv("SPRITE_FAKE", "1");
+  vi.stubEnv("CHECK_FAKE", "");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", SECRET);
   vi.stubGlobal("fetch", network);
   network.mockClear();
@@ -98,10 +115,10 @@ test("a photo gives a sprite and its scaled copy, and the log says what it cost"
   expect(rest).toEqual({ run, state: "done" });
   for (const [url, side] of [[sprite, 80], [scaled, 1024]])
     expect(await sharp(Buffer.from(url.replace("data:image/png;base64,", ""), "base64")).metadata()).toMatchObject({ format: "png", width: side, height: side });
-  expect(log.mock.calls).toEqual([["sprite: made, $0.0000"]]);
+  expect(log.mock.calls).toEqual([["check: fine"], ["sprite: made, $0.0000"]]);
 });
 
-test.each(["no-person", "several-people", "refused", "failed"])("%s reaches the page", async (problem) => {
+test.each(["refused", "failed"])("%s reaches the page", async (problem) => {
   vi.stubEnv("SPRITE_FAKE", problem);
   expect(await draw()).toEqual({ run: expect.any(String), state: "failed", error: problem });
 });
@@ -329,7 +346,7 @@ test("a failed drawing gives the free sprite back for the browser and the addres
 });
 
 test("other people's failures at an address don't use up the free sprite of the browser that fails next", async () => {
-  vi.stubEnv("SPRITE_FAKE", "no-person");
+  vi.stubEnv("SPRITE_FAKE", "refused");
   for (let i = 0; i < 5; i++) await draw(undefined, HOME);
   newBrowser();
   await draw(undefined, HOME); // not given back to the address
@@ -506,7 +523,8 @@ test("the photo is neither stored nor logged", async () => {
   const tables = await Promise.all(["free_spend", "reference_sprites", "drawing_pictures", "sprite_runs", "match_limits"].map((name) => db.query<Record<string, unknown>>(`select * from ${name}`)));
   expect(tables.slice(1, 3).flatMap(({ rows }) => rows)).toEqual([]);
   expect(tables[0].rows).toEqual([{ day: expect.any(Date), usd: "0.0000" }]);
-  expect(tables[4].rows).toEqual([]);
+  // How often this browser and this address had a photo checked, and how often the site did. Not what was found.
+  for (const limit of tables[4].rows) expect(limit).toEqual({ key: expect.stringMatching(/^check-((browser|address)-(hour|day):[0-9a-f]{64}|site:everyone)$/), since: expect.any(Date), used: expect.any(Number) });
   // A run holds what is listed here, so a new column has to be looked at.
   const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, free_browser: null, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
@@ -518,7 +536,7 @@ test("the photo is neither stored nor logged", async () => {
   const { fingerprint, visitor } = tables[3].rows[0];
   for (const file of [photo, (await checkedPhoto(photo))!])
     for (const hash of ["md5", "sha1", "sha256", "sha512"]) expect([fingerprint, visitor]).not.toContain(createHash(hash).update(file).digest("hex"));
-  expect([...log.mock.calls, ...consoleError.mock.calls].flat()).toEqual(["sprite: made, $0.0000", "sprite: failed, $0.0000"]);
+  expect([...log.mock.calls, ...consoleError.mock.calls].flat()).toEqual(["check: fine", "sprite: made, $0.0000", "check: fine", "sprite: failed, $0.0000"]);
 });
 
 /** Signs a member in whose address has no free sprite left, with one pack of so many credits. */
@@ -530,6 +548,8 @@ async function buyer(credits: number, id = "ada") {
 }
 const PAY = { ...AGAIN, "x-credit": "1" };
 const paidStart = (headers = {}) => post(undefined, { ...HOME, ...PAY, ...headers });
+/** Lets everyone have photos checked again, so that another limit comes first. */
+const forgetChecks = () => db.query("delete from match_limits");
 
 test("a sprite belongs to whoever was signed in when it was started, free or paid, and a guest's to no member", async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
@@ -637,7 +657,10 @@ test("deleting a paid sprite gives nothing back, and its id is never used again"
 
 test.each([["the most a drawing can cost", 0.1055, 10], ["the price of a picture", 0.0755, 13], ["a fifth of that", 0.0211, 46]])("a member whose failed paid drawings cost %s waits after $1.055 in a day, and keeps the credits", async (_, cost, failures) => {
   await buyer(1);
-  for (let i = 0; i < failures; i++) await end((await (await paidStart()).json()).run, cost, "refused");
+  for (let i = 0; i < failures; i++) {
+    await end((await (await paidStart()).json()).run, cost, "refused");
+    await forgetChecks();
+  }
   const refused = await paidStart();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "too-many-failed" }]);
   expect([await creditBalance("ada"), await runs()]).toEqual([1, failures + 1]); // and the free one
@@ -650,8 +673,9 @@ test("a paid drawing whose server died counts at the most it can cost", async ()
   for (let i = 0; i < 10; i++) {
     expect((await paidStart()).status).toBe(202);
     await db.query("update sprite_runs set started = now() - interval '7 minutes' where cost is null and problem is null");
+    await forgetChecks();
   }
-  expect((await paidStart()).status).toBe(429);
+  expect(await (await paidStart()).json()).toEqual({ error: "too-many-failed" });
 });
 
 test("a burst of paid drawings can't fail at more than that either", async () => {
@@ -678,4 +702,192 @@ test("a paid start that the database fails uses no credit", async () => {
   expect((await paidStart({ "x-again": "0" })).status).toBe(200); // the saved sprite, before any credit
   expect((await post(new Uint8Array(other), { ...HOME, "x-credit": "1" })).status).toBe(502);
   expect(await creditBalance("ada")).toBe(1);
+});
+
+// The check of the photo. CHECK_FAKE is what the fake one finds.
+const ANYWAY = { "x-anyway": "1" };
+const checks = () => log.mock.calls.filter(([line]) => String(line).startsWith("check:")).length;
+
+test.each(["unsafe", "under-18", "not-real", "no-person"])("a photo that is %s starts no drawing and takes nothing, whatever the visitor asks", async (reason) => {
+  vi.stubEnv("CHECK_FAKE", reason);
+  await buyer(1);
+  for (const headers of [HOME, { ...HOME, ...ANYWAY }, { ...HOME, ...PAY, ...ANYWAY }]) {
+    const response = await post(undefined, headers);
+    expect([response.status, await response.json()]).toEqual([422, { error: "refused", checked: expect.any(String) }]);
+  }
+  expect([drawings.length, await runs(), await creditBalance("ada")]).toEqual([0, 0, 1]);
+  vi.stubEnv("CHECK_FAKE", "");
+  expect((await post(new Uint8Array(other), HOME)).status).toBe(202); // the free sprite is still there
+});
+
+test("a photo with warnings waits for the visitor, and takes nothing until they go on", async () => {
+  vi.stubEnv("CHECK_FAKE", "feet,dark");
+  const warned = await post(undefined, HOME);
+  expect([warned.status, await warned.json()]).toEqual([200, { warning: "not-whole", checked: expect.any(String) }]);
+  expect([drawings.length, await runs()]).toEqual([0, 0]);
+  expect((await post(undefined, { ...HOME, ...ANYWAY })).status).toBe(202);
+  expect([drawings.length, await runs()]).toEqual([1, 1]);
+});
+
+test("the answer that the browser keeps can't be read there, and its length says nothing either", async () => {
+  const lengths = new Set<number>();
+  for (const found of ["unsafe", "under-18", "dark", Object.keys(FLAWS).join(",")]) {
+    vi.stubEnv("CHECK_FAKE", found);
+    const { checked } = (await (await post()).json()) as { checked: string };
+    expect(Buffer.from(checked, "base64url").toString("latin1")).not.toMatch(/refused|under|flaws|verdict/);
+    lengths.add(checked.length);
+  }
+  expect(lengths.size).toBe(1);
+});
+
+test("the same photo is answered from its first check, and only for the browser and the photo it was given for", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  const { checked } = await start(undefined, HOME);
+  vi.stubEnv("CHECK_FAKE", ""); // so another answer than the first shows a second check
+  const again = { ...HOME, "x-checked": checked };
+  expect(await start(undefined, again)).toEqual({ error: "refused", checked });
+  expect(checks()).toBe(1);
+  expect((await post(new Uint8Array(other), again)).status).toBe(202);
+  newBrowser();
+  expect((await post(undefined, { ...ELSEWHERE, "x-checked": checked })).status).toBe(202);
+  expect(checks()).toBe(3);
+});
+
+test("an answer that was changed, is a day old or was made up counts for nothing", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  const { checked } = (await start(undefined, HOME)) as { checked: string };
+  const bytes = Buffer.from(checked, "base64url");
+  bytes[bytes.length - 1] ^= 1;
+  const short = checked.slice(0, 30);
+  for (const made of [bytes.toString("base64url"), short, "x", ".", btoa('{"verdict":{"flaws":[]}}')]) expect(await start(undefined, { ...HOME, "x-checked": made })).toMatchObject({ error: "refused" });
+  expect(checks()).toBe(6);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
+  await start(undefined, { ...HOME, "x-checked": checked });
+  vi.useRealTimers();
+  expect(checks()).toBe(7);
+});
+
+test("a saved sprite, a running drawing and a visitor with nothing left need no check", async () => {
+  const first = await draw(undefined, HOME);
+  expect(checks()).toBe(1);
+  expect(await start(undefined, HOME)).toEqual(first);
+  expect(await start(new Uint8Array(other), HOME)).toEqual({ error: "free-used" });
+  await forgetBrowser();
+  const { run } = await start(new Uint8Array(other), ELSEWHERE);
+  expect(checks()).toBe(2);
+  expect(await start(undefined, { ...ELSEWHERE, ...AGAIN })).toEqual({ run, state: "running" });
+  vi.stubEnv("DAILY_BUDGET_USD", "0");
+  newBrowser();
+  expect(await start()).toEqual({ error: "too-many" });
+  expect(checks()).toBe(2);
+});
+
+/** Presses with a photo that is refused, so that no drawing gets in the way of the next one. */
+const press = (headers?: Record<string, string>) => post(undefined, headers);
+const age = (hours: number) => db.query(`update match_limits set since = since - interval '${hours} hours'`);
+
+test("a browser gets 10 checks an hour and 30 a day, wherever it is, and hears when the next one is", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 10; i++) expect((await press()).status).toBe(422);
+    const refused = await press();
+    expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+    await age(1.01);
+  }
+  const { wait } = (await (await press()).json()) as { wait: number };
+  expect(wait / 3600).toBeCloseTo(24 - 3 * 1.01, 1);
+  expect(checks()).toBe(30);
+  newBrowser();
+  expect((await press()).status).toBe(422);
+});
+
+test("an address gets 30 checks an hour, whatever the browser", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  const next = () => (newBrowser(), press(HOME));
+  for (let i = 0; i < 30; i++) expect((await next()).status).toBe(422);
+  const refused = await next();
+  expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+  newBrowser();
+  expect((await press(ELSEWHERE)).status).toBe(422);
+});
+
+test("the whole site gets 40,000 checks a day, and a visitor over their own limit uses up none of them", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 15; i++) await press();
+  await db.query("update match_limits set used = used + 39989 where key = 'check-site:everyone'"); // 39,999 with the 10 above
+  newBrowser();
+  expect((await press()).status).toBe(422);
+  const refused = await press();
+  expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+});
+
+test.each([["1", [422, 429]], ["0", [429, 429]], ["lots", [429, 429]]])("DAILY_CHECKS sets the site's limit: %s", async (setting, statuses) => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  vi.stubEnv("DAILY_CHECKS", setting);
+  expect([(await press()).status, (await press()).status]).toEqual(statuses);
+});
+
+test("while DAILY_CHECKS stops every check nobody hears a time to wait, and nobody's own limit is used", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  vi.stubEnv("DAILY_CHECKS", "0");
+  for (let i = 0; i <= 10; i++) expect(await (await press()).json()).toEqual({ error: "photo-limit" });
+  vi.stubEnv("DAILY_CHECKS", "");
+  expect((await press()).status).toBe(422);
+});
+
+/** The route with the real check, whose services answer as given. Nothing can be drawn. */
+async function withServices(answer: (host: string) => Response) {
+  vi.stubEnv("SPRITE_FAKE", "");
+  vi.stubEnv("AI_GATEWAY_TOKEN", "the-safety-key");
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
+  network.mockImplementation(async (url) => answer(new URL(String(url)).host));
+  const response = await post();
+  const called = network.mock.calls.map(([url]) => new URL(String(url)).host);
+  network.mockReset();
+  return { response, called };
+}
+const SAFE = { sexual: false, "self-harm": false, "self-harm/intent": false, "self-harm/instructions": false, "violence/graphic": false };
+const moderated = (found: object = {}) => Response.json({ results: [{ categories: { ...SAFE, ...found } }] });
+
+test("an unsafe photo goes to the safety service only, and neither the log nor the database says what it was", async () => {
+  const { response, called } = await withServices(() => moderated({ sexual: true }));
+  expect([response.status, await response.json()]).toEqual([422, { error: "refused", checked: expect.any(String) }]);
+  expect(called).toEqual(["ai-gateway.vercel.sh"]);
+  expect([drawings.length, await runs()]).toEqual([0, 0]);
+  expect(log.mock.calls).toEqual([["check: refused"]]);
+  const kept = JSON.stringify((await db.query("select * from match_limits")).rows);
+  expect(kept).not.toMatch(/sexual|refused/);
+});
+
+test.each([
+  ["the safety service", (host: string) => (host === "ai-gateway.vercel.sh" ? new Response("", { status: 500 }) : Response.json({})), "the safety check answered 500"],
+  ["Jev", (host: string) => (host === "ai-gateway.vercel.sh" ? moderated() : new Response("", { status: 503 })), "Jev answered 503"],
+])("when %s is down nothing is drawn or taken, and the page says so", async (_, answer, logged) => {
+  const { response } = await withServices(answer);
+  expect([response.status, await response.json()]).toEqual([502, { error: "unchecked" }]);
+  expect([drawings.length, await runs()]).toEqual([0, 0]);
+  expect(consoleError.mock.calls).toEqual([["check failed:", logged]]);
+});
+
+test("a picture that Jev can't read isn't a photo", async () => {
+  const { response } = await withServices((host) => (host === "ai-gateway.vercel.sh" ? moderated() : new Response("", { status: 400 })));
+  expect([response.status, await response.json()]).toEqual([415, { error: "not-a-photo" }]);
+});
+
+test("at the limit no service is asked", async () => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  for (let i = 0; i < 10; i++) await press();
+  const { response, called } = await withServices(() => moderated());
+  expect([response.status, called]).toEqual([429, []]);
+});
+
+test("of several people the one the check chose is drawn, cut out of the photo", async () => {
+  const two = await sharp({ create: { width: 1000, height: 400, channels: 3, background: "#00f" } })
+    .composite([{ input: { create: { width: 500, height: 400, channels: 3, background: "#f00" } }, left: 0, top: 0 }]).jpeg().toBuffer();
+  vi.stubEnv("CHECK_FAKE", "several-people"); // the left half
+  expect((await post(new Uint8Array(two), ANYWAY)).status).toBe(202);
+  await drawAll();
+  const { data, info } = await sharp(drawnFrom.at(-1)!).raw().toBuffer({ resolveWithObject: true });
+  expect([info.width, info.height]).toEqual([550, 400]);
+  expect(data[0]).toBeGreaterThan(200);
 });

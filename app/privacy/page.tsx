@@ -14,7 +14,7 @@ export default function PrivacyPage() {
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
         immediately afterwards.
       </p>
-      <p>The outside services that help make the sprite also receive the photo, and may keep their own copy for some time. We don&apos;t send them your name, email address or IP address.</p>
+      <p>The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We don&apos;t send them your name, email address or IP address.</p>
 
       <h2>What we keep</h2>
       <ul>
@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
-          sign in by email, for up to 90 days. For the same time, we remember that your browser has had its free sprite.
+          sign in by email, for up to 90 days. For the same time, we remember that your browser has had its free sprite. We also count, for a day, how many photos it sends.
         </li>
         <li>
           <b>Your messages to support.</b> We keep them until you ask us to delete them.
@@ -43,7 +43,7 @@ export default function PrivacyPage() {
       <h2>Who else receives your data</h2>
       <p>The companies that run parts of the site for us receive what they need to do it:</p>
       <ul>
-        <li>The outside services that help make the sprite receive your photo, as described above.</li>
+        <li>The outside services that check the photo and help make the sprite receive it, as described above.</li>
         <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
         <li>Our database provider stores your sprites, account and purchase records.</li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>

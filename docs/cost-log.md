@@ -228,3 +228,16 @@ One photo through the generator of the home page: Jev, `api/draw.py` and `api/fi
 The generator reports a flat $0.0005 for Jev, which is its price from 2027-01-01 rounded up.
 
 Jev can now also answer that a photo has no person in it. On 14 photos and 3 pictures without anyone, one run each, it counted all 17 right, and the new answer didn't change the count on any of the 14. That cost $0.0010 for 17 calls.
+
+## 2026-12-27: the photo check, and one person out of two
+
+The check before a drawing: the safety check through the gateway, then one call to Jev with 14 questions. 29 pictures, one run each, on a Mac. The median was 0.54 seconds for the two calls together. A check counts as at most $0.00025, all of it Jev's.
+
+Two photos with two people then went on to a drawing, with only the person nearest the camera cut out of the photo. Both sprites show that one person, whole.
+
+| Photo | Cost | Seconds |
+| --- | --- | --- |
+| 09 | $0.0742 | 23.2 |
+| 11 | $0.0740 | 21.2 |
+
+The cost is the drawing's, without the check. What the check got right and wrong is in pull request #153.

@@ -2,11 +2,12 @@
 import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { shrink } from "@/lib/shrink";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
-vi.mock("@/lib/shrink", () => ({ shrink: async (file: Blob) => file }));
+vi.mock("@/lib/shrink", () => ({ shrink: vi.fn(async (file: Blob): Promise<unknown> => file) }));
 vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 /** Each time the page is read again, which lasts until `refreshed`. */
 const refreshes: (() => void)[] = [];
@@ -33,6 +34,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetch);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fetch.mockClear();
+  sessionStorage.clear();
   answer = started;
 });
 afterEach(async () => {
@@ -155,4 +157,78 @@ test("once the page is read again, what it says counts, not what came back", asy
   await page.press();
   expect(page.screen().cameBack).toBe(false); // nor does it count again while the page is read once more
   expect(starts()).toEqual(["1", null]);
+});
+
+/** What the starts so far sent in one header. */
+const sent = (name: string) => fetch.mock.calls.flatMap(([, init]) => (init?.method === "POST" ? [new Headers(init.headers).get(name)] : []));
+
+test("a warning waits for the visitor, who goes on with the same photo, also after a drawing that failed", async () => {
+  answer = () => ({ warning: "unclear", checked: "the answer" });
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: false, left: 1 });
+  await page.press();
+  expect(page.screen().state).toEqual({ step: "warned", warning: "unclear" });
+  answer = started;
+  await page.press();
+  expect(page.screen().state).toMatchObject({ step: "drawing", chosen: true });
+  await page.hear();
+  await page.press();
+  expect(sent("x-anyway")).toEqual([null, "1", "1"]);
+  await page.hear();
+  await page.choose();
+  await page.press();
+  expect(sent("x-anyway").at(-1)).toBeNull(); // the visitor hasn't seen a warning about this one
+});
+
+test("the answer of a photo's check goes along with the same photo, and with no other", async () => {
+  answer = () => ({ error: "refused", checked: "the answer" });
+  const other = new File(["another photo"], "me.jpg", { type: "image/jpeg" });
+  const same = new File(["a photo"], "copy.jpg", { type: "image/jpeg" });
+  for (const file of [photo, other, same]) await ask(file, false);
+  expect(sent("x-checked")).toEqual([null, null, "the answer"]);
+});
+
+test("while the photo is looked at the page says so, and only then draws", async () => {
+  let reply = () => {};
+  fetch.mockImplementationOnce(async (_url, init) => {
+    await new Promise<void>((resolve) => (reply = resolve));
+    return { status: 202, json: async () => started(new Headers(init?.headers).get("x-run")!) };
+  });
+  const page = await open({ usesCredit: false, left: 1 });
+  let pressed: unknown;
+  await act(async () => {
+    pressed = page.screen().onMake();
+  });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(page.screen().state).toEqual({ step: "checking" });
+  await act(async () => {
+    reply();
+    await pressed;
+  });
+  expect(page.screen().state).toMatchObject({ step: "drawing", chosen: true });
+});
+
+test("after a lost answer the page asks for longer than the check of a photo can take", async () => {
+  const page = await open({ usesCredit: false, left: 1 });
+  fetch.mockRejectedValueOnce(new TypeError("the connection is gone"));
+  await page.press();
+  const unknown = async () => {
+    fetch.mockResolvedValueOnce({ status: 404, json: async () => ({ error: "failed" }) });
+    await page.hear();
+  };
+  for (let seconds = 2; seconds <= 22; seconds += 2) await unknown(); // the check can take 20
+  expect(page.screen().state.step).toBe("drawing");
+  await unknown();
+  expect(page.screen().state).toMatchObject({ step: "error", error: "failed" });
+});
+
+test("a limit says how long it lasts", async () => {
+  answer = () => ({ error: "photo-limit", wait: 700 });
+  expect(await ask(photo, false)).toEqual({ step: "error", error: "photo-limit", wait: 700 });
+});
+
+test.each(["not-a-photo", "refused"] as const)("a file the browser finds %s isn't sent", async (problem) => {
+  vi.mocked(shrink).mockResolvedValueOnce(problem);
+  expect(await ask(photo, false)).toEqual({ step: "error", error: problem });
+  expect(fetch).not.toHaveBeenCalled();
 });

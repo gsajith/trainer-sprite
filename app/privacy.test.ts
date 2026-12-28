@@ -9,7 +9,7 @@ import { SpriteScreen } from "./sprite-screen";
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 // The sentences of /privacy that cover something. A new column or service gets one here, and a rewrite of the page keeps them true.
-const PHOTO = "The outside services that help make the sprite also receive the photo, and may keep their own copy for some time.";
+const PHOTO = "The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time.";
 const SPRITE = "We keep it for 30 days and then delete it.";
 const SAME_PHOTO = "With it we keep a code that recognizes the same photo file but can’t show the photo.";
 const DRAWING = "It says things like when it was made and what it cost us, and it stays after the sprite is deleted.";
@@ -18,6 +18,7 @@ const FROM_GOOGLE = "If you sign in with Google, we don’t keep your name or pi
 const UNUSED_EMAIL = "If you ask for a sign-in email and don’t use it, we delete your address within a few days.";
 const ABUSE = "To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you sign in by email, for up to 90 days.";
 const BROWSER = "For the same time, we remember that your browser has had its free sprite.";
+const PHOTO_COUNT = "We also count, for a day, how many photos it sends.";
 const COOKIES = "We use cookies to remember which sprites are yours, whether you’ve had your free sprite, that you are signed in, and that you have access to the site.";
 
 /** Why a column needs no sentence. */
@@ -38,7 +39,7 @@ const COLUMNS: Record<string, Record<string, string | null>> = {
     visitor: COOKIES, sprite: SPRITE, scaled: SPRITE, fingerprint: SAME_PHOTO,
     free_for: ABUSE, free_slot: ABUSE, free_browser: BROWSER, credit_from: ACCOUNT, credit_slot: ACCOUNT, made_by: ACCOUNT,
   },
-  match_limits: { key: ABUSE, since: ABUSE, used: ABUSE },
+  match_limits: { key: ABUSE, since: ABUSE, used: PHOTO_COUNT },
   free_spend: { day: NOT_PERSONAL, usd: NOT_PERSONAL },
   reference_sprites: { id: NOT_PERSONAL, png: NOT_PERSONAL, kept: NOT_PERSONAL, enlarged: NOT_PERSONAL },
   drawing_pictures: { name: NOT_PERSONAL, png: NOT_PERSONAL },
@@ -48,6 +49,7 @@ const COLUMNS: Record<string, Record<string, string | null>> = {
 const SERVICES = {
   "AI gateway": PHOTO,
   TypeSafe: PHOTO,
+  OpenAI: PHOTO,
   Resend: "Our email provider delivers sign-in emails and the messages you send to support.",
   Stripe: "Our payment provider receives your email address and an account ID from us, and your payment details from you.",
   Google: "If you sign in with Google, Google knows that you signed in here.",

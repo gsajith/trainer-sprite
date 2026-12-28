@@ -270,8 +270,20 @@ button.frame,
   overflow: hidden;
 }
 
+/* A warning, which leaves the choice to the visitor. */
+.warns {
+  --px: 2px; /* the exclamation mark's pixels */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.125rem;
+  align-items: center;
+  padding-inline: 1.375rem 0.5rem;
+  background: var(--m-warn);
+}
+
 .problem b {
   display: block;
+  text-wrap: balance;
   font-family: var(--small-font);
 }
 
@@ -296,6 +308,14 @@ button.frame,
   border: var(--line) solid var(--m-rim);
   border-radius: 16px;
   box-shadow: 0 7px 0 var(--m-rim);
+}
+
+/* The way out beside the main key. */
+.other {
+  min-height: 50px;
+  font-size: 1.25rem;
+  color: var(--m-ink);
+  background: var(--m-pill);
 }
 
 .key small {
