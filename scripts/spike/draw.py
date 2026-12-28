@@ -485,6 +485,9 @@ def self_test():
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
 
+    group_test(ask, fake, json.loads(body))
+    large_group_test(ask, fake, json.loads(body))
+
     # A bill over what was held shows in the function's log, for either call, and the drawing still comes back. One of just that much doesn't.
     drawing = one_sprite.fake(png(Image.new("RGB", (64, 64), g.MAGENTA)))("/images/edits", None)[1]
     for people, most in ((1, g.most_for(MODEL)), ("more", large_group.MOST_PER_PICTURE)):
@@ -496,9 +499,6 @@ def self_test():
                 status, reply = ask(json.dumps(json.loads(body) | {"people": people}).encode())
             assert status == 200 and abs(reply["cost"] - float(listed) - bill) < 1e-9, (status, reply)
             assert [line for line in printed.getvalue().splitlines() if "HOLD" in line] == lines, ("a bill over what was held isn't in the log", printed.getvalue())
-
-    group_test(ask, fake, json.loads(body))
-    large_group_test(ask, fake, json.loads(body))
 
     # Two visitors at once: each picture call waits until the other one has started.
     listed, both = one_sprite.fake(png(Image.new("RGB", (64, 64), g.MAGENTA))), threading.Barrier(2, timeout=10)

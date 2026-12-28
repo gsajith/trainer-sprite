@@ -700,10 +700,11 @@ def self_test():
         run()
         assert drawn_by() == {muse: 16} and sum(bills) <= STOP_USD, (drawn_by(), sum(bills))
         # The last call of a run has no next one to stop, and the run still ends with exit 1.
-        args.out, args.only_photo, args.type, args.tries = Path(tmp) / "last", "01", "trainer", 1
-        del reply["cheap first"]
+        args.out, args.only_photo, args.tries = Path(tmp) / "last", "01", 1
+        sent.clear()
         stops("OVER THE HOLD")
-        args.only_photo, args.type, reply["cheap first"] = None, None, True
+        assert drawn_by() == {muse: 2}, drawn_by()
+        args.only_photo = None
         prices.clear()
         args.model = None
 
