@@ -43,9 +43,10 @@
   --stars: url(./meadow/stars-night.png);
 }
 
-/* Plain colors, from lib/palette.ts, there before the pictures are. */
+/* Plain colors, there before the pictures are. */
 .sky {
   inset-block: 0;
+  background: linear-gradient(var(--sky) var(--ground), var(--lawn) 0);
 }
 
 .stars {
@@ -88,7 +89,7 @@
 /* On a narrow window the two move out, so that they never meet under the links in the middle. */
 .scene > .corner {
   --out: min(-17.5 * var(--art), 50vw - 92px - 103.25 * var(--art));
-  top: calc(100lvh - 55 * var(--art));
+  top: max(100svh - 55 * var(--art), 100lvh - 64 * var(--art)); /* its cut-off foot stays below the window, also once the bars are gone */
   left: var(--out);
   width: calc(120 * var(--art));
   height: calc(64 * var(--art));
@@ -99,4 +100,17 @@
   right: var(--out);
   left: auto;
   background-image: var(--corner-right);
+}
+
+/* Safari on iPhone cuts the layers off at its bars. Behind the top one it shows the page's own background, */
+:root:has(.scene) {
+  background: var(--sky);
+}
+
+/* and behind the bottom one the color of a fixed strip at the window's edge, as long as that lies above the page. */
+.scene > .edge {
+  z-index: 1;
+  bottom: 0;
+  height: 4px;
+  background-color: var(--lawn);
 }
