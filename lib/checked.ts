@@ -5,14 +5,11 @@ import { checkPhoto, FLAWS, type Flaw, REFUSALS, type Verdict } from "./photo-ch
 
 const HOUR = 1;
 const DAY = 24;
-const PER_BROWSER: Limit[] = [{ name: "check-browser-hour", most: 10, hours: HOUR }, { name: "check-browser-day", most: 30, hours: DAY }];
+export const PER_BROWSER: Limit[] = [{ name: "check-browser-hour", most: 10, hours: HOUR }, { name: "check-browser-day", most: 30, hours: DAY }];
 // A cookie is easy to clear, so the address counts too. More than for a browser, because people share one.
-const PER_ADDRESS: Limit[] = [{ name: "check-address-hour", most: 30, hours: HOUR }, { name: "check-address-day", most: 90, hours: DAY }];
+export const PER_ADDRESS: Limit[] = [{ name: "check-address-hour", most: 30, hours: HOUR }, { name: "check-address-day", most: 90, hours: DAY }];
 // The last one taken, so that a visitor over their own limit uses up nobody else's checks.
-const IN_TOTAL: Limit = { name: "check-site", most: 500, hours: DAY };
-
-/** The most a check can cost, in dollars: one call to Jev (docs/cost-log.md). The safety service is free. */
-export const CHECK_COST = 0.00025;
+export const IN_TOTAL: Limit = { name: "check-site", most: 500, hours: DAY };
 
 type Visitor = { browser: string; address: string };
 type Checked = { verdict: Verdict; checked: string } | { wait: number };
