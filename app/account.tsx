@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { PACK } from "@/lib/pack";
 import { buyPack } from "./actions";
@@ -44,21 +44,20 @@ function usePage(): string | null {
   return query ? `${path}?${query}` : path;
 }
 
-/** Leads back to the page it is on. `buying` offers a pack there as well, and signing in then leads to the checkout. */
-export function SignInLink({ label = "Sign in", buying, className }: { label?: ReactNode; buying?: boolean; className: string }) {
+/** Leads back to the page it is on. */
+export function SignInLink({ className }: { className?: string }) {
   const page = usePage();
   if (!page) return null;
   return (
-    <Link href={`/sign-in?${buying ? "buy=1&" : ""}next=${encodeURIComponent(page)}`} className={className}>
-      {label}
+    <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={className}>
+      Sign in
     </Link>
   );
 }
 
-/** Goes to Stripe to pay for a pack, and from there back to `back`, or else the page it is on. A guest's pack stays in this browser. */
-export function BuyPack({ guest = false, back, credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { guest?: boolean; back?: string; credits?: number; className: string; label?: ReactNode }) {
-  const here = usePage();
-  const page = back ?? here;
+/** A member goes to Stripe to pay for the smallest pack, and from there back to the page it is on. */
+export function BuyPack({ credits, className }: { credits?: number; className: string }) {
+  const page = usePage();
   const router = useRouter();
   const [state, setState] = useState<"ready" | "opening" | "failed">("ready");
 
@@ -71,13 +70,13 @@ export function BuyPack({ guest = false, back, credits, className, label = `${in
 
   async function buy(from: string) {
     setState("opening");
-    const checkout = await buyPack(from, guest).catch(() => null);
+    const checkout = await buyPack(from, false).catch(() => null);
     if (checkout) {
       if (credits !== undefined) sessionStorage.setItem(BEFORE_BUYING, String(credits));
       return window.location.assign(checkout);
     }
     setState("failed");
-    router.refresh(); // shows a guest's page, in case the sign-in has ended
+    router.refresh(); // in case the sign-in has ended
   }
 
   if (!page) return null;
@@ -87,7 +86,7 @@ export function BuyPack({ guest = false, back, credits, className, label = `${in
         {state === "failed" ? "Checkout didn't open. Try again." : null}
       </div>
       <button type="button" className={className} disabled={state === "opening"} onClick={() => buy(page)}>
-        {state === "opening" ? "Opening checkout" : label}
+        {state === "opening" ? "Opening checkout" : `${inCredits(PACK.credits)} for $${PACK.dollars}`}
       </button>
     </>
   );

@@ -75,7 +75,7 @@ beforeEach(async () => {
   jar.clear();
   jar.set(ACCESS_COOKIE, { value: accessToken() });
   address = "203.0.113.1";
-  for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
+  for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   signedIn = ADA;
   page = "/";
@@ -113,7 +113,7 @@ test("a webhook with a bad, old or missing signature is refused", async () => {
 
 test("a payment that takes days counts once it has gone through", async () => {
   await report({ payment_status: "unpaid" });
-  await back({ payment_status: "unpaid" });
+  expect(await back({ payment_status: "unpaid" }, "/")).toBe("303 /?coins=wait"); // or the page would take it for a cancelled checkout
   expect(await creditBalance("ada")).toBe(0);
   await report({}, { type: "checkout.session.async_payment_succeeded" });
   expect(await creditBalance("ada")).toBe(10);
@@ -141,7 +141,7 @@ test("without the database Stripe has to retry, and then the credits arrive", as
 });
 
 test("the return asks Stripe only for a member and with an id, and never leads off the site", async () => {
-  expect(await back({}, "//evil.example")).toBe("303 /");
+  expect(await back({}, "//evil.example")).toBe("303 /?coins=added");
   network.mockClear();
   expect(await back({}, "/", "")).toBe("303 /");
   signedIn = null;
@@ -169,6 +169,22 @@ test("the button opens a checkout with Managed Payments that leads back to the s
   });
   await buyPack("//evil.example", false);
   expect(new URLSearchParams(String(network.mock.calls[1][1]?.body)).get("cancel_url")).toBe(`${SITE}/`);
+});
+
+test.each([[10, "price_1"], [30, "price_30"], [100, "price_100"]])("a pack of %i is sold at its own price and brings its own number of credits", async (credits, price) => {
+  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
+  await buyPack("/", false, credits);
+  const asked = Object.fromEntries(new URLSearchParams(String(network.mock.lastCall![1]?.body)));
+  expect(asked).toMatchObject({ "line_items[0][price]": price, "line_items[0][quantity]": "1", "metadata[credits]": String(credits) });
+  await report({ metadata: { site: asked["metadata[site]"], credits: asked["metadata[credits]"] } });
+  expect(await creditBalance("ada")).toBe(credits);
+});
+
+test("a pack that isn't for sale opens no checkout, whatever the browser asks for", async () => {
+  consoleError.mockClear();
+  for (const made of [1000, 0, "30", null]) expect(await buyPack("/", false, made as number)).toBeNull();
+  expect(network).not.toHaveBeenCalled();
+  expect(consoleError).not.toHaveBeenCalled(); // turned away, and not stopped by something that broke
 });
 
 /** A guest presses the button. Gives what Stripe was asked for, and leaves the browser its cookie. */
@@ -218,7 +234,7 @@ test("a guest's payment counts once, for the browser that opened the checkout, w
 
 test("a guest's credits are there on return without any webhook", async () => {
   const paid = paidBy(await guestBuys());
-  expect(await back(paid, "/")).toBe("303 /");
+  expect(await back(paid, "/")).toBe("303 /?coins=added"); // only then does the page start a sprite by itself
   expect(await creditBalance(await here())).toBe(10);
 });
 
@@ -310,13 +326,13 @@ test("the header shows the balance and the button, but no button on the sign-in 
   expect(await header()).not.toContain("for $3");
 });
 
-test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET", "TYPESAFE_API_KEY"])("without %s nothing is for sale", async (name) => {
+test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_PRICE_ID_30", "STRIPE_PRICE_ID_100", "STRIPE_WEBHOOK_SECRET", "TYPESAFE_API_KEY"])("without %s nothing is for sale", async (name) => {
   vi.stubEnv(name, "");
   expect(canBuy()).toBe(false);
   expect(await header()).toContain("0 coins");
   expect(await header()).not.toContain("for $3");
   expect(await buyPack("/", false)).toBeNull();
-  expect(await report()).toBe(name === "TYPESAFE_API_KEY" ? 200 : 503); // a pack already sold still arrives, and its refund too
+  expect(await report()).toBe(name === "STRIPE_SECRET_KEY" || name === "STRIPE_WEBHOOK_SECRET" ? 503 : 200); // a pack already sold still arrives, and its refund too
   expect(await back()).toBe("303 /match?a=1");
   expect(network).not.toHaveBeenCalled();
 });

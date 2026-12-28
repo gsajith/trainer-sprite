@@ -1,21 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
 import { spriteSize } from "@/lib/sprite-size";
-import { type Account, inCredits } from "./account";
+import { type Account, inCredits, SignInLink } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
 import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
+import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { Output } from "./machine/output";
 
 export type State =
-  /** `added` is how many credits a payment just brought. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
-  | { step: "ready"; added?: number; earlierFailed?: boolean }
+  /** `added` is how many credits a payment just brought, and with `starts` the first of them goes to the chosen photo without a press. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
+  | { step: "ready"; added?: number; starts?: boolean; earlierFailed?: boolean }
+  /** Back from paying, and the credits aren't there yet. */
+  | { step: "unconfirmed" }
   /** The photo is on its way and is looked at. Nothing is used up yet. */
   | { step: "checking" }
   /** It may not work out, and the visitor decides. */
@@ -25,6 +28,12 @@ export type State =
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
   | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
+
+/** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
+export type Checkout = { opening?: number; failed?: boolean };
+
+/** Back from paying, the visitor sees the photo and the new count for so long before the sprite starts, in milliseconds. */
+const LOOK_FIRST = 900;
 
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   // Every refusal says the same, so that nobody can try out what passes (issue #26).
@@ -54,6 +63,7 @@ const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn."
 
 /** What the strip above the keys says. */
 function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
+  if (state.step === "unconfirmed") return { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
@@ -80,6 +90,12 @@ type Props = {
   cameBack?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
+  /** The machine shows the pack keys. */
+  buying?: boolean;
+  checkout?: Checkout;
+  onBuying?: (buying: boolean) => void;
+  /** Goes to pay for the pack of so many credits. */
+  onPack?: (credits: number) => void;
   /** Whether group sprites are on (lib/groups.ts), which only the server knows. */
   groups?: boolean;
   words?: RefObject<HTMLDivElement | null>;
@@ -96,7 +112,7 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -120,13 +136,21 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
   const another = state.step === "done" && !state.chosen && !!photo;
   const pick = () => picker.current?.click();
-  const take = (file: File | undefined) => file && !drawing && !checking && !stage && onPhoto(file);
+  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto(file);
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
+    if (had === 0 && forSale) return onBuying?.(true); // nothing to spend, so nothing is sent either
     setBefore(had ?? null);
     onMake();
   };
+  const starts = state.step === "ready" && !!state.starts && !!photo;
+  const start = useEffectEvent(make);
+  useEffect(() => {
+    if (!starts) return;
+    const timer = setTimeout(() => start(), LOOK_FIRST);
+    return () => clearTimeout(timer);
+  }, [starts]);
   const makes = usesCredit ? "Make my sprite, 1 coin" : "Make my sprite";
   const button = (label: string, onClick: () => void, className = styles.primary) => (
     <button key={label} type="button" className={className} onClick={onClick}>
@@ -191,19 +215,20 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const error = state.step === "error" && !making ? state.error : undefined;
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
-    if (checking) return { label: "One moment..." };
+    if (checking || state.step === "unconfirmed") return { label: "One moment..." };
     const draw = { label: state.step === "warned" ? "Continue anyway" : "Make my sprite", costs: !!had, press: make };
     if (error === "locked") return { label: "Enter the code", press: () => location.reload() };
     if (error === "unavailable" || error === "too-many-failed") return undefined;
     return photo && !(error && PHOTO_PROBLEMS.includes(error)) ? draw : { label: "Choose a photo", press: pick };
   };
   let news: string | undefined;
-  if (checking) news = "One moment...";
+  if (buying) news = "You're out of coins!";
+  else if (checking) news = "One moment...";
   else if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
-  if (stage || output || checking || state.step === "warned" || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
+  if (stage || output || checking || buying || state.step === "unconfirmed" || state.step === "warned" || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
     return (
       <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
         {output && state.step === "done" ? (
@@ -224,22 +249,30 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
           />
         ) : (
           <Input
-            account={account}
             sign={sign}
             stage={stage}
             photo={photo}
             old={old}
             left={had}
             spending={making && !!had}
-            forSale={forSale}
+            buying={buying}
+            onBuying={forSale ? onBuying : undefined}
+            onPack={(credits) => onPack?.(credits)}
             busy={checking || making}
-            problem={making ? undefined : said(state, groups)}
+            opening={checkout?.opening}
+            problem={buying ? (checkout?.failed ? { title: "Checkout didn't open. Try again." } : undefined) : making ? undefined : said(state, groups)}
             main={main()}
             other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}
             onPick={pick}
           >
-            <Privacy />
+            <Privacy>
+              {buying && account === "guest" ? (
+                <p className={machine.browser}>
+                  Coins stay in this browser. <SignInLink /> to use them everywhere.
+                </p>
+              ) : null}
+            </Privacy>
           </Input>
         )}
         {input}
@@ -263,13 +296,17 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   );
 }
 
-function Privacy() {
+/** The children stand in the place of the part about photos, which keeps its room unseen. So the page stays as tall as it was, and the machine, which it centers, where it was. */
+function Privacy({ children }: { children?: ReactNode }) {
   return (
     <div className={styles.privacy}>
-      <details>
-        <summary>How photos are handled</summary>
-        We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made, or right away if we can&apos;t use it. The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
-      </details>
+      <div className={machine.shared}>
+        <details inert={!!children}>
+          <summary>How photos are handled</summary>
+          We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made, or right away if we can&apos;t use it. The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
+        </details>
+        {children}
+      </div>
       {/* In a new tab, because leaving this page loses the chosen photo. */}
       <nav aria-label="Policies">
         <a href="/privacy" target="_blank">

@@ -1,12 +1,12 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { PACK } from "@/lib/pack";
 import { sized } from "@/lib/sprite-size";
-import { type Account, BuyPack, SignInLink } from "../account";
 import { Art } from "../lineup/art";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
+import { OutOfCoins, PackKeys } from "./buy";
+import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
@@ -28,7 +28,6 @@ export const EXAMPLES: Example[] = [
 ];
 
 type Props = {
-  account?: Account;
   sign?: Sign;
   stage?: Stage;
   /** The chosen photo's address in the browser. */
@@ -39,8 +38,13 @@ type Props = {
   left?: number;
   /** One of them goes into the slot. */
   spending: boolean;
-  /** Whether credits can be bought. */
-  forSale: boolean;
+  /** The pack keys are out, and the chest stands where the examples were. */
+  buying: boolean;
+  /** Takes them out and puts them away. Without it nothing is for sale. */
+  onBuying?: (buying: boolean) => void;
+  onPack: (credits: number) => void;
+  /** The pack whose checkout is opening. */
+  opening?: number;
   /** The photo is looked at or drawn, so it can't be changed. */
   busy: boolean;
   /** What went wrong, or with `warns` what may. */
@@ -55,29 +59,38 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ account, sign, stage, photo, old, left, spending, forSale, busy, problem, main, other, mainKey, onPick, children }: Props) {
+export function Input({ sign, stage, photo, old, left, spending, buying, onBuying, onPack, opening, busy, problem, main, other, mainKey, onPick, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
   const making = isMaking(stage);
-  const price = (
-    <span>
-      {PACK.credits} <span className={styles.unseen}>coins </span>for {PACK.price}
-    </span>
-  );
-  const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink buying label={price} className={styles.buyKey} />;
+  const backKey = useRef<HTMLButtonElement>(null);
+  const slotKey = useRef<HTMLButtonElement>(null);
+  const fromSlot = useRef(false);
+  useFlip(screen, buying);
 
   useLayoutEffect(() => reshape(screen.current!, open, open ? grow : (grow * back) / 100), [open, grow, back]);
+
+  // The pressed key is gone, and the keyboard's place with it.
+  const was = useRef(buying);
+  useEffect(() => {
+    if (was.current === buying) return;
+    was.current = buying;
+    (buying ? backKey : fromSlot.current ? slotKey : mainKey)?.current?.focus({ preventScroll: true });
+    if (!buying) fromSlot.current = false;
+  }, [buying, mainKey]);
 
   return (
     <Cabinet
       sign={sign}
       stage={stage}
+      buying={buying}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`}>
-          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy} onPick={onPick} />
-          <Examples holds={busy || !!stage} />
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying}>
+          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
+          <Examples holds={busy || buying || !!stage} />
+          {buying ? <OutOfCoins wide={!photo} back={backKey} onBack={() => onBuying?.(false)} /> : null}
           {stage === "waiting" ? (
             <div className={styles.wait}>
               <span>
@@ -99,18 +112,34 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
               </div>
             ) : null}
           </div>
-          <div className={styles.keys}>
-            <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
-              {making ? "Making..." : (main?.label ?? "Make my sprite")}
-              {main?.costs && !making ? <small>Costs 1 coin</small> : null}
-            </button>
-            {other ? (
-              <button type="button" className={`${styles.key} ${styles.other}`} onClick={other.press}>
-                {other.label}
+          {buying ? (
+            <PackKeys opening={opening} onPack={onPack} />
+          ) : (
+            <div className={styles.keys}>
+              <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
+                {making ? "Making..." : (main?.label ?? "Make my sprite")}
+                {main?.costs && !making ? <small>Costs 1 coin</small> : null}
               </button>
-            ) : null}
-            <Slot left={left} spending={spending} buy={buy} look={look} />
-          </div>
+              {other ? (
+                <button type="button" className={`${styles.key} ${styles.other}`} onClick={other.press}>
+                  {other.label}
+                </button>
+              ) : null}
+              <Slot
+                left={left}
+                spending={spending}
+                onEmpty={
+                  onBuying &&
+                  (() => {
+                    fromSlot.current = true;
+                    onBuying(true);
+                  })
+                }
+                emptyKey={slotKey}
+                look={look}
+              />
+            </div>
+          )}
         </>
       }
     >
@@ -120,10 +149,10 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
 }
 
 /** A blank spot at the start of the row, for the visitor's photo. */
-function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; onPick: () => void }) {
+function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; /** Flipped away. */ away: boolean; onPick: () => void }) {
   if (!photo)
     return (
-      <button type="button" className={styles.frame} data-part onClick={onPick}>
+      <button type="button" className={styles.frame} data-part data-flips inert={away} onClick={onPick}>
         <span className={styles.plus} aria-hidden="true">
           +
         </span>
@@ -147,7 +176,7 @@ function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?
 
 const SHOWN = 3;
 
-/** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds`. */
+/** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds` or isn't on screen. */
 function Examples({ holds }: { holds: boolean }) {
   const { look, colors } = useLook();
   const row = useRef<HTMLDivElement>(null);
@@ -157,7 +186,8 @@ function Examples({ holds }: { holds: boolean }) {
   useEffect(() => {
     if (holds) return void moves.current.forEach((move) => move.updatePlaybackRate(3)); // a step on its way ends before the tiles flip
     const timer = setInterval(() => {
-      if (isStill() || !row.current!.querySelector<HTMLImageElement>("[data-waits] img")?.complete) return;
+      const shows = row.current!.querySelector<HTMLElement>("[data-part]")!.offsetWidth > 0; // the row itself has no box to measure
+      if (isStill() || !shows || !row.current!.querySelector<HTMLImageElement>("[data-waits] img")?.complete) return;
       setRow((now) => ({ first: (now.first || EXAMPLES.length) - 1, folds: true }));
     }, EVERY);
     return () => clearInterval(timer);
@@ -180,7 +210,7 @@ function Examples({ holds }: { holds: boolean }) {
     <div ref={row} className={styles.examples} data-folds={folds} aria-hidden="true">
       {(folds ? tiles : [...tiles.slice(0, SHOWN), next]).map(({ name, low, i, ...size }) => (
         <div key={name} className={styles.frame} data-part={i < 0 ? undefined : ""} data-waits={i < 0 ? "" : undefined} data-example>
-          <div className={styles.card} style={{ "--i": Math.max(i, 0) } as CSSProperties}>
+          <div className={styles.card} data-flips style={{ "--i": Math.max(i, 0) } as CSSProperties}>
             <div className={styles.front}>
               {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
               <img src={`/examples/${name}/photo.jpg`} alt="" className={styles.photo} />
