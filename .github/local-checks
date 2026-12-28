@@ -1,3 +1,5 @@
 # Checks that stay off GitHub Actions. work-issue's local-check.sh runs them on the commit.
 # Needs .env.local with the dev database.
 at-once: npm run at-once
+# Skips itself when the branch changes no file of payments, sign-in or cookies. Stripe's sandbox only.
+buy-pack: node scripts/buy-pack-check.ts
