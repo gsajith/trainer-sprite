@@ -223,9 +223,9 @@ def sheet(folder):
 
 def self_test():
     refuses_repo(p, "--out")
-    # Three people of different heights on one line, the last two of them touching.
+    # Three people on one line, a shorter one apart and two that touch.
     raw, shirts = np.full((1024, 1536, 3), (255, 0, 255), np.uint8), ((200, 40, 40), (40, 160, 60), (40, 70, 200))
-    for (left, tall), shirt in zip(((8, 76), (50, 68), (86, 76)), shirts):
+    for (left, tall), shirt in zip(((8, 68), (50, 76), (86, 76)), shirts):
         cells, solid = c.trainer_figure(tall)
         cells[24:, :30] = shirt
         y, x = MARGIN + (78 - tall) * BLOCK, left * BLOCK
@@ -242,7 +242,7 @@ def self_test():
         part = sprite[40:70, a:b]
         near = [(np.abs(part[..., :3].astype(int) - other).max(axis=2) < 50)[part[..., 3] > 0].sum() for other in shirts]
         assert shirts[int(np.argmax(near))] == shirt and max(near) > 300, (shirt, near)
-    short = np.flatnonzero(sprite[:, edges[1] + 8:edges[2] - 8, 3].any(axis=1))
+    short = np.flatnonzero(sprite[:, :edges[1] - 4, 3].any(axis=1))
     assert 66 <= len(short) <= 70, "the shorter one was stretched"
 
     good = dict.fromkeys(RULES, True) | {"small": 1, "words": "<b>red</b> shirt"}
