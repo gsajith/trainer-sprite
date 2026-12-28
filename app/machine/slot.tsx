@@ -103,7 +103,7 @@ export function Slot({ left, spending, buy, look }: Props) {
         <>
           <span className={styles.arrow} />
           <span className={styles.lane}>
-            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" />
+            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" onMouseEnter={turn} />
             {count === undefined ? null : <Count count={count} />}
           </span>
         </>
