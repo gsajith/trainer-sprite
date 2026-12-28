@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
-import { COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
@@ -19,11 +19,13 @@ const SENT = "sprite-run";
 /** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
 const CHECKED = "photo-checked-";
 
-/** Session storage: the checkout was opened from the pack keys, so backing out leads to them again. */
+/** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
 const FROM_KEYS = "from-pack-keys";
 
 /** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
 const LOOKS = { every: 4000, until: 5 * 60_000 };
+
+const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
@@ -80,26 +82,37 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
   }, [loaded]);
 
+  const visitor = buyer(account);
   /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again, whatever the last run was. */
   const comeBack = useEffectEvent(() => {
     const had = sessionStorage.getItem(BEFORE_BUYING);
     if (had === null || credits === undefined) return;
+    const boughtBy = sessionStorage.getItem(FROM_KEYS);
+    const says = location.search.slice(1);
     const kept = keptPhoto();
     forgetPhoto();
+    if (boughtBy !== null && boughtBy !== visitor) {
+      // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
+      forgetBuying();
+      setPhoto(null);
+      setBuying(false);
+      setState((now) => (now.step === "unconfirmed" ? { step: "ready" } : now));
+      return clearSearch();
+    }
     if (kept) setPhoto({ file: kept, url: URL.createObjectURL(kept) });
     const added = credits - Number(had);
-    if (added <= 0 && location.search === `?${COINS_WAIT}`) return setState((now) => (now.step === "drawing" ? now : { step: "unconfirmed" })); // asked again when the page has been read again
-    const fromKeys = sessionStorage.getItem(FROM_KEYS) !== null;
+    if (added <= 0 && says === COINS_WAIT) return setState((now) => (now.step === "drawing" ? now : { step: "unconfirmed" })); // asked again when the page has been read again
+    const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
     forgetBuying();
-    if (location.search === `?${COINS_WAIT}`) history.replaceState(null, "", "/");
-    if (added > 0) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: fromKeys }));
-    else if (fromKeys) {
+    clearSearch();
+    if (added > 0) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
+    else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
       setBuying(left === 0);
     }
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
-  useEffect(() => comeBack(), [credits]);
+  useEffect(() => comeBack(), [credits, visitor]);
 
   // The credits come once the payment is confirmed, and then the page goes on by itself.
   const waits = state.step === "unconfirmed";
@@ -142,7 +155,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       return refresh(); // shows a guest's page, in case the sign-in has ended
     }
     sessionStorage.setItem(BEFORE_BUYING, String(credits));
-    sessionStorage.setItem(FROM_KEYS, "");
+    sessionStorage.setItem(FROM_KEYS, buyer(account));
     if (small) await keepPhoto(small); // last, because it can fill the storage
     location.assign(address);
   }
@@ -227,6 +240,11 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       onMake={() => photo && make(photo.file)}
     />
   );
+}
+
+/** Takes the return route's word out of the address, so that a reload doesn't hear it again. */
+function clearSearch() {
+  if ([COINS_ADDED, COINS_WAIT].includes(location.search.slice(1))) history.replaceState(null, "", "/");
 }
 
 function forgetBuying() {

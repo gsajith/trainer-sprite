@@ -141,7 +141,7 @@ test("without the database Stripe has to retry, and then the credits arrive", as
 });
 
 test("the return asks Stripe only for a member and with an id, and never leads off the site", async () => {
-  expect(await back({}, "//evil.example")).toBe("303 /");
+  expect(await back({}, "//evil.example")).toBe("303 /?coins=added");
   network.mockClear();
   expect(await back({}, "/", "")).toBe("303 /");
   signedIn = null;
@@ -234,7 +234,7 @@ test("a guest's payment counts once, for the browser that opened the checkout, w
 
 test("a guest's credits are there on return without any webhook", async () => {
   const paid = paidBy(await guestBuys());
-  expect(await back(paid, "/")).toBe("303 /");
+  expect(await back(paid, "/")).toBe("303 /?coins=added"); // only then does the page start a sprite by itself
   expect(await creditBalance(await here())).toBe(10);
 });
 

@@ -6,9 +6,9 @@ import { safeNext } from "@/lib/auth/safe-next";
 import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
-import { COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 
-/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page hears when the pack couldn't be added yet, or it would take the buyer for one who backed out. */
+/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page hears whether the pack was added, because only a buyer who paid gets a sprite started by itself. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const id = query.get("session_id");
@@ -22,5 +22,5 @@ export async function GET(request: Request) {
     }
   }
   const page = safeNext(query.get("next"));
-  return new Response(null, { status: 303, headers: { Location: id && !added && page === "/" ? `/?${COINS_WAIT}` : page } });
+  return new Response(null, { status: 303, headers: { Location: id && page === "/" ? `/?${added ? COINS_ADDED : COINS_WAIT}` : page } });
 }

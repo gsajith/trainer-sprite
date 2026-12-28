@@ -15,5 +15,7 @@ export const packOf = (credits: unknown): Pack | undefined => PACKS.find((pack) 
 /** How many dollars fewer it costs than as many credits in packs of the smallest size. */
 export const saved = ({ credits, dollars }: Pack) => (credits / PACK.credits) * PACK.dollars - dollars;
 
-/** In the home page's address after paying: the credits aren't there yet, because the payment isn't confirmed or something didn't answer. */
+/** In the home page's address after paying, from the route that asked Stripe: the credits are there. */
+export const COINS_ADDED = "coins=added";
+/** Or they aren't there yet, because the payment isn't confirmed or something didn't answer. */
 export const COINS_WAIT = "coins=wait";

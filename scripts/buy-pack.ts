@@ -49,7 +49,7 @@ export function printable(error: unknown, settings: Record<string, string | unde
   return line
     .replace(/\b[a-z]+:\/\/\S+/gi, "<address>")
     .replace(/\S+(@|%40)[\w.-]+/g, "<email>")
-    .replace(/\b(sk|rk|whsec)_\w+/g, "<key>")
+    .replace(/\b(sk|rk|whsec|price)_\w+/g, "<key>")
     .replace(/[\w-]{32,}/g, "<token>");
 }
 

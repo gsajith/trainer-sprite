@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shrink } from "@/lib/shrink";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
+import type { Account } from "./account";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
@@ -37,6 +38,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fetch.mockClear();
   sessionStorage.clear();
+  history.replaceState(null, "", "/");
   answer = started;
 });
 afterEach(async () => {
@@ -248,7 +250,7 @@ async function pays(more: object = {}, chooses = true) {
   assign.mockRestore();
   return { gone, screen, leave: () => act(async () => root.unmount()) };
 }
-type Arrival = Home & { credits?: number; account?: "guest" };
+type Arrival = Home & { credits?: number; account?: Account };
 /** The home page as it loads. */
 async function arrive(home: Arrival) {
   const root = createRoot(document.createElement("div"));
@@ -303,8 +305,10 @@ test("nobody pays for a photo that can't be sent", async () => {
 
 test("back from paying, the photo is there again and starts with a credit, and the browser keeps nothing", async () => {
   await (await pays()).leave();
+  at("/?coins=added");
   const { screen } = await arrive({ usesCredit: true, left: 30, credits: 30 });
   expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: false, state: { step: "ready", added: 30, starts: true } });
+  expect(location.search).toBe("");
   expect(sessionStorage.length).toBe(0);
   await act(async () => screen().onMake()); // what the screen does by itself
   expect(starts()).toEqual(["1"]);
@@ -316,6 +320,33 @@ test("back from a cancelled checkout, the pack keys are there again with the pho
   expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: true, state: { step: "ready" } });
   expect(screen().state).not.toHaveProperty("starts");
   expect(sessionStorage.length).toBe(0);
+});
+
+test("coins that came some other way start nothing when the checkout was cancelled", async () => {
+  await (await pays()).leave();
+  const { screen } = await arrive({ usesCredit: true, left: 12, credits: 12 });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "ready", added: 12, starts: false } });
+});
+
+test.each([["/", "guest"], ["/?coins=added", "guest"], ["/?coins=wait", "guest"], ["/?coins=added", "ada@example.com"]])("back at %s, somebody other than the buyer (%s) sees no photo and nothing starts", async (address, buyer) => {
+  const as = (email: string) => (email === "guest" ? "guest" : { email, credits: 0, canBuy: true }) as Arrival["account"];
+  await (await pays({ account: as(buyer) })).leave();
+  at(address);
+  const { screen } = await arrive({ usesCredit: true, left: 12, credits: 12, account: as("bob@example.com") });
+  expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "ready" } });
+  expect(screen().state).not.toHaveProperty("starts");
+  expect(sessionStorage.length).toBe(0);
+  expect(location.search).toBe("");
+});
+
+test.each([0, 12])("somebody with %i coins who signs in while a payment is waited for doesn't get the photo or a start", async (credits) => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const { screen, show } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest" });
+  expect(screen().state).toEqual({ step: "unconfirmed" });
+  await show({ usesCredit: !!credits, left: credits, credits, account: { email: "bob@example.com", credits, canBuy: true } });
+  expect(screen()).toMatchObject({ photo: undefined, state: { step: "ready" } });
+  expect(screen().state).not.toHaveProperty("starts");
 });
 
 test("a payment that isn't confirmed yet is waited for, and then the sprite starts", async () => {
