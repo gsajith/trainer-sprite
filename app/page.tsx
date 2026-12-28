@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn } from "@/lib/auth/auth";
 import { canBuy } from "@/lib/credits";
-import { examplePairs, screensOpen } from "@/lib/pairs";
+import { rowPairs } from "@/lib/pairs";
 import { hasFreeSprite, newestRun } from "@/lib/runs";
 import { siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
@@ -14,7 +14,7 @@ export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings
   const request = await headers();
   // These people's photos may not be public, so only a dev server with PAIRS_FOLDER has them.
-  const pairs = screensOpen(request) ? (await examplePairs()).pairs : [];
+  const pairs = await rowPairs(request);
   if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
   if (!hasAccess(jar.get(ACCESS_COOKIE)?.value))
     return (

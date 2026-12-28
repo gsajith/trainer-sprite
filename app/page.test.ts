@@ -62,11 +62,24 @@ test("the privacy page and the terms are linked beside the upload control, with 
   for (const photo of [undefined, "blob:photo"]) expect(screen({ step: "ready" }, { photo })).toMatch(/href="\/privacy".*href="\/terms"/);
 });
 
-test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names the support address and says coin, not credit", (_, Page) => {
+test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names the support address and says coin", (_, Page) => {
   const html = renderToStaticMarkup(createElement(Page));
   expect(html).toContain('href="mailto:support@spritebooth.com"');
   expect(html).toContain("coin");
-  expect(html).not.toMatch(/credit/i);
+});
+
+// No company or model names and no mention of AI. The names are those docs/spend-paths.md gives.
+const BANNED = /\b(AI|models?|credits?|Google|TypeSafe|Jev|Resend|Stripe)\b/i;
+// Where Google may stand: the way to sign in, and this one sentence of the privacy page.
+const ALLOWED = /If you sign in with Google, Google knows that you signed in here\.|sign in with Google/gi;
+
+test.each([
+  ["/privacy", () => renderToStaticMarkup(createElement(PrivacyPage))],
+  ["/terms", () => renderToStaticMarkup(createElement(TermsPage))],
+  ["How photos are handled", () => screen({ step: "ready" }, {}).match(/<details>.*?<\/details>/)![0]],
+])("%s has no banned word", (_, html) => {
+  const text = html().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text.replace(ALLOWED, "")).not.toMatch(BANNED);
 });
 
 test("a reload shows the run in progress, then its sprite, then still its sprite", async () => {
