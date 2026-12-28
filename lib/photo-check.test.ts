@@ -12,7 +12,8 @@ let found: object;
 /** What Jev sees. A good photo, until a test changes something. */
 const GOOD = { hate: "no", minor: "no", kind: "photo", people: "1", stance: "standing", facing: "front", lowest: "feet", headTop: "inside", face: "clear", covered: "no", light: "normal", sharpness: "sharp", angle: "usual" };
 let seen: Partial<Record<keyof typeof GOOD, string | Record<string, number>>>;
-let box: { top: number; bottom: number; left: number; right: number };
+const WHERE = { top: 0.05, bottom: 0.95, left: 0.3, right: 0.7 };
+let box: typeof WHERE;
 let services: Record<string, () => Response | Promise<Response>>;
 
 beforeEach(() => {
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
   found = {};
   seen = {};
-  box = { top: 0.05, bottom: 0.95, left: 0.3, right: 0.7 };
+  box = { ...WHERE };
   services = {
     "ai-gateway.vercel.sh": () => Response.json({ results: [{ flagged: false, categories: { ...SAFE, ...found } }] }),
     "api.typesafe.ai": () => {
@@ -112,6 +113,17 @@ test("a person who fills less than 45% of the photo's height is small", async ()
 test.each(["2", "3", "4", "more"])("with %s people it says so, and where the one to draw is", async (people) => {
   seen = { people };
   expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"], person: box });
+});
+
+test.each<[Record<string, number>, object]>([
+  [{ "1": 0.4, "3": 0.25, "4": 0.2, more: 0.15 }, { people: "3", flaws: ["several-people"], person: WHERE }],
+  [{ "0": 0.4, "3": 0.1, "4": 0.2, more: 0.3 }, { people: "more", flaws: ["several-people"], person: WHERE }],
+  [{ "1": 0.55, "3": 0.2, "4": 0.25 }, { people: "1", flaws: [] }],
+  [{ "2": 0.5, "3": 0.3, "4": 0.15 }, { people: "2", flaws: ["several-people"], person: WHERE }],
+  [{ "0": 0.5, "1": 0.3, "3": 0.2 }, { refused: "no-person" }],
+])("in doubt about %o, three and up count together", async (people, verdict) => {
+  seen = { people };
+  expect(await checkPhoto(photo)).toEqual(verdict);
 });
 
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;

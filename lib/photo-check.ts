@@ -58,6 +58,7 @@ function judge(answers: Asked): Verdict {
   const { box } = (answers.bodyBox ?? {}) as { box?: Box };
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
   if (!box) throw new SafeError("Jev left out bodyBox");
+  chosen.people = counted(answers);
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (chosen.minor === "yes") return { refused: "under-18" };
@@ -88,6 +89,15 @@ function judge(answers: Asked): Verdict {
 
 function likeliest(name: string, answers: Asked): string {
   return chances(name, answers).sort(([, a], [, b]) => b - a)[0][0];
+}
+
+/** Three and up count as one answer first. Split over three answers, a doubtful photo of a group would lose to one person or nobody. */
+function counted(answers: Asked): Choices["people"] {
+  const sorted = chances("people", answers).sort(([, a], [, b]) => b - a) as [Choices["people"], number][];
+  const group = sorted.filter(([count]) => ["3", "4", "more"].includes(count));
+  const fewer = sorted.find((one) => !group.includes(one));
+  const sum = group.reduce((total, [, chance]) => total + chance, 0);
+  return (!fewer || sum > fewer[1] ? group[0] : fewer)[0];
 }
 
 /** Whether it is surely something else than these. */
