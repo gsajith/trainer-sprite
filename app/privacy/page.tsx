@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <b>Your account, if you make one.</b> We keep your email address, your sign-in, and which sprites and purchases are yours. If you sign in with Google,
-          we don&apos;t keep your name or picture.
+          we don&apos;t keep your name or picture. If you ask for a sign-in email and don&apos;t use it, we delete your address within a few days.
         </li>
         <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
@@ -43,10 +43,12 @@ export default function PrivacyPage() {
       <h2>Who else receives your data</h2>
       <p>The companies that run parts of the site for us receive what they need to do it:</p>
       <ul>
+        <li>The outside services that help make the sprite receive your photo, as described above.</li>
         <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
         <li>Our database provider stores your sprites, account and purchase records.</li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
         <li>Our payment provider receives your email address and an account ID from us, and your payment details from you. We never see your card details.</li>
+        <li>If you sign in with Google, Google knows that you signed in here.</li>
       </ul>
       <p>
         We don&apos;t sell your data, and we don&apos;t share it with anyone else unless the law requires it. Some of these companies handle data outside your
