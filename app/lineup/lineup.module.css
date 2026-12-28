@@ -454,12 +454,18 @@
   margin-right: -0.75rem;
 }
 
-/* All text that stands on the scene itself has an edge in the sky's color, one drawn pixel of the scene wide. It keeps the letters clear of the trees, the moon and the stars, and can't be seen on plain sky. */
+/* All text that stands on the scene itself has an edge in the sky's color. On big text it is one drawn pixel of the scene wide. It keeps the letters clear of the trees, the moon and the stars, and can't be seen on plain sky. */
 .name,
 .words h1,
 .header > .quiet {
   -webkit-text-stroke: 8px var(--sky);
   paint-order: stroke fill;
+}
+
+/* Browsers draw an underline in the stroke's color unless it has its own. The thinner edge leaves the line whole under a "g". */
+.header > .quiet {
+  -webkit-text-stroke-width: 4px;
+  text-decoration-color: var(--ink);
 }
 
 :is(.primary, .second, .quiet, .google):disabled {
