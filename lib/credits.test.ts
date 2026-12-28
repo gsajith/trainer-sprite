@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -11,7 +12,7 @@ import { AccountMenu } from "@/app/account";
 import { whoIsHere } from "@/app/who";
 import { ACCESS_COOKIE, accessToken } from "./access";
 import { eraseMember } from "./account";
-import { claimPacks, creditBalance, RECEIPT } from "./credits";
+import { canBuy, claimPacks, creditBalance, RECEIPT } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
 import { SCHEMA } from "./test-schema";
@@ -309,14 +310,24 @@ test("the header shows the balance and the button, but no button on the sign-in 
   expect(await header()).not.toContain("for $3");
 });
 
-test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET"])("without %s nothing is for sale", async (name) => {
+test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_WEBHOOK_SECRET", "TYPESAFE_API_KEY"])("without %s nothing is for sale", async (name) => {
   vi.stubEnv(name, "");
+  expect(canBuy()).toBe(false);
   expect(await header()).toContain("0 coins");
   expect(await header()).not.toContain("for $3");
   expect(await buyPack("/", false)).toBeNull();
-  expect(await report()).toBe(503);
+  expect(await report()).toBe(name === "TYPESAFE_API_KEY" ? 200 : 503); // a pack already sold still arrives, and its refund too
   expect(await back()).toBe("303 /match?a=1");
   expect(network).not.toHaveBeenCalled();
+});
+
+// Both have the checkout from Stripe itself, signed or asked for, so nobody can make one up. Another caller has to as well, and gets a place here.
+test("only Stripe's webhook and the buyer's return add a pack", () => {
+  const files = ["app", "lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => `${folder}/${name}`));
+  const named = (file: string) => readFileSync(file, "utf8").match(/\baddPack\b/g)?.length ?? 0;
+  const callers = [...files, "proxy.ts"].filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && file !== "lib/credits.ts" && named(file));
+  expect(callers.sort()).toEqual(["app/api/credits/return/route.ts", "app/api/stripe/webhook/route.ts"]);
+  expect(named("lib/credits.ts")).toBe(1); // where it is made
 });
 
 test("without the database the header leaves the balance out", async () => {
