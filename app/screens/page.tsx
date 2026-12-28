@@ -19,6 +19,6 @@ const group = async (shape: Shape) => `data:image/png;base64,${(await fakeSprite
 // On the dev server only. Every state of the site by its own link, with nothing sent to a model.
 export default async function ScreensPage() {
   if (!screensOpen(await headers())) notFound();
-  const groups = { wide: await group("wide"), square: await group("square"), tall: await group("tall") };
-  return <Tuner {...await examplePairs()} groups={groups} fonts={FONTS} />;
+  const [examples, wide, square, tall] = await Promise.all([examplePairs(), group("wide"), group("square"), group("tall")]);
+  return <Tuner {...examples} groups={{ wide, square, tall }} fonts={FONTS} />;
 }
