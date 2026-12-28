@@ -327,7 +327,9 @@ def tokens(value, longest):
 def written(value, longest):
     """The one way a value of a trait list goes into the image prompt, for one person and for a group of any size: a string as one
     plain line, cut to `longest` characters and to TOKENS_EACH for each, or AS_PHOTO when nothing is left of it. Also about how many tokens that takes. An error for
-    anything but a string."""
+    anything but a string or null, which says "None"."""
+    if value is None:
+        value = "None"
     if not isinstance(value, str):
         raise ValueError("not a string")
     if not plain(value, longest):
@@ -340,10 +342,10 @@ def written(value, longest):
 
 
 def read_traits(data):
-    """The trait list in a reply: the traits it has as strings, as written() has them, and nothing else. A reply without a list, or
+    """The trait list in a reply: the traits it has as strings or null, as written() has them, and nothing else. A reply without a list, or
     one that text_of() refuses, raises KeyError, TypeError, ValueError or IndexError."""
     said = object_in(text_of(data))
-    traits = {name: written(said[name], LONGEST_TRAIT)[0] for name in TRAITS if isinstance(said.get(name), str)}
+    traits = {name: written(said[name], LONGEST_TRAIT)[0] for name in TRAITS if name in said and isinstance(said[name], str | None)}
     if "pink_or_purple_clothing" in said:
         traits["pink_or_purple_clothing"] = str(said["pink_or_purple_clothing"]).lower() == "true"
     return traits

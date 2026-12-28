@@ -197,6 +197,10 @@ def group_test(ask, fake, body):
         kept = "feet" in shoes or "sneakers" in shoes
         assert f"- Shoes: {shoes if kept else group.SHOES}\n" in drawn([person(1) | {"shoes": shoes}, person(2)])["prompt"], shoes
 
+    # A null is written as "None", and asks for plain shoes.
+    prompt = drawn([person(1) | {"top": None, "shoes": None}, person(2)])["prompt"]
+    assert "- Top: None\n" in prompt and f"- Shoes: {group.SHOES}\n" in prompt and "arranged: None\n" in drawn([person(1), person(2)], arrangement=None)["prompt"]
+
     # Clothes in pink turn the background green, in the words and in both pictures.
     image = drawn([person(1), person(2)], pink=True)
     assert "pure green #00FF00" in image["prompt"] and "#FF00FF" not in image["prompt"] and adult_in(image)[1] == g.GREEN
@@ -215,7 +219,7 @@ def group_test(ask, fake, body):
     for said in (answered(two * 2), answered(two[:1]), answered([]), answered([person(1), person(2, "teenager")]),
                  *(answered([person(1), person(2) | {name: odd}]) for name in ("standing", "on_shoulders") for odd in (None, 1, "yes", "")),
                  *(answered([person(1), {name: value for name, value in person(2).items() if name != gone}]) for gone in ("age", "standing", "on_shoulders", "hair")),
-                 *(answered([person(1), person(2) | {"hair": odd}]) for odd in (None, True, ["red"])), answered(two, arrangement=None),
+                 *(answered([person(1), person(2) | {"hair": odd}]) for odd in (True, ["red"])), answered(two, arrangement=["red"]),
                  {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": "no list"}, "finish_reason": "stop"}]},
                  *(answered(two) | {"choices": [answered(two)["choices"][0] | ended]} for ended in ENDED)):
         sent = fake(traits=said)
@@ -289,7 +293,8 @@ def written_test():
         assert g.written(value, 200)[0] == said, ("a sign or another script changes what a value says", value)
     for sign in "\u2019\u2014":
         assert len(g.written(sign + "dark green hoodie over a white shirt " * 9, 200)[0]) == 200, "one typographic sign cuts plain English short"
-    for odd in (None, True, 3, ["red"], {"a": "red"}):
+    assert g.written(None, 200) == ("None", 2), "null isn't written as None"
+    for odd in (True, 3, ["red"], {"a": "red"}):
         try:
             g.written(odd, 200)
         except ValueError:
@@ -390,6 +395,10 @@ def large_group_test(ask, fake, body):
     lacking = [everybody[0], {name: value for name, value in person(2).items() if name != "hair"}, person(3) | {"top": ["red"]}, *everybody[3:6]]
     prompt, number = drawn(f"Here it is:\n```json\n{reply(6, lacking)}\n```")
     assert number == 6 and holds(prompt, [everybody[0], *everybody[3:6]]) and "4 are described here" in prompt
+
+    # A null is written, as for fewer people.
+    prompt, _ = drawn(reply(5, [person(1) | {"hair": None, "shoes": None}, *everybody[1:5]]))
+    assert holds(prompt, [person(1) | {"hair": "None", "shoes": group.SHOES}, *everybody[1:5]]), "somebody with a null is missing from the prompt"
 
     # A list that ends by itself counts better than the number before it, unless it stopped far short of it.
     for count, listed, number in ((22, 21, 21), (20, 21, 21), (30, 12, 30), ("7", 7, 7), (None, 9, 9), (True, 9, 9), (0, 9, 9), (10**6, 9, 9)):
@@ -549,7 +558,7 @@ def self_test():
     def answered(said, **more):
         return {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": said if isinstance(said, str) else json.dumps(said)}, "finish_reason": "stop"} | more]}
 
-    for odd, word in (("no list", "no list"), ('{"hair": "red"}', "red"), ("[1]", "[1]"), *((listed | {"hair": hair}, "Hair") for hair in (None, True, ["red"]))):
+    for odd, word in (("no list", "no list"), ('{"hair": "red"}', "red"), ("[1]", "[1]"), *((listed | {"hair": hair}, "Hair") for hair in (True, ["red"]))):
         sent = fake(traits=answered(odd))
         assert unseen(ask, body, word) == (502, {"error": "failed", "cost": 0.0006}) and len(sent) == 1, odd
     # So does a list that something else than itself or the reply limit ended.
@@ -568,6 +577,11 @@ def self_test():
     assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert f"Hair: red Draw {'x' * 53}\n" in after and after.count("\n") == before.count("\n"), "a value of one person isn't cut to its tokens"
+
+    # A null is no reason to lose the drawing.
+    for name in g.TRAITS:
+        sent = fake(traits=answered(listed | {name: None}))
+        assert ask(body)[0] == 200 and ": None" in sent[1][1]["prompt"], (name, "one person isn't drawn when a trait is null")
 
     # Something that breaks after a call went out: the answer names no cost, so that the site counts the most (lib/draw.ts).
     for breaks in ("/chat/completions", "/images/edits"):

@@ -65,9 +65,9 @@ def true(value):
 
 
 def person(one):
-    """The traits of one person as they go into the prompt, and about how many tokens they take. An error when one is missing or is no string."""
+    """The traits of one person as they go into the prompt, and about how many tokens they take. An error when one is missing or is neither a string nor null."""
     values = {name: g.written(one[name], g.LONGEST_TRAIT) for name in TRAITS}
-    if NO_SHOES.fullmatch(g.plain(one["shoes"], g.LONGEST_TRAIT)):
+    if NO_SHOES.fullmatch(g.plain(one["shoes"] or "", g.LONGEST_TRAIT)):
         values["shoes"] = g.written(SHOES, g.LONGEST_TRAIT)
     return {name: text for name, (text, _) in values.items()}, sum(count for _, count in values.values())
 

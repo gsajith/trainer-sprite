@@ -248,3 +248,17 @@ file = "scripts/spike/generate.py"
 old = '(rest, 4)'
 new = '(rest, 9)'
 says = 'counted too low'
+
+[[break]]
+name = "a null in the trait list of one person loses the drawing"
+file = "scripts/spike/generate.py"
+old = 'isinstance(said[name], str | None)'
+new = 'isinstance(said[name], str)'
+says = "one person isn't drawn when a trait is null"
+
+[[break]]
+name = "a null in the trait list of a group is an error"
+file = "scripts/spike/generate.py"
+old = 'if value is None:'
+new = 'if False:'
+says = "raise ValueError"

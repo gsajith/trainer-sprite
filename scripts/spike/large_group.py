@@ -79,7 +79,7 @@ def read_traits(data):
     for one in listed:
         try:
             traits, taken = person(one)
-        except (KeyError, ValueError):  # a trait is missing or is no string
+        except (KeyError, ValueError):  # a trait is missing, or is neither a string nor null
             continue
         left -= LABELS + taken
         if left < 0:
