@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const visitor = browserKey(browser);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
-  const mayPay = request.headers.get("x-credit") === "1"; // the button said that it uses a credit
+  const mayPay = request.headers.get("x-credit") === "1"; // the next coin was a credit when the key was pressed
 
   try {
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
