@@ -49,7 +49,7 @@ test("a sticker is the sprite, its stroke and a shadow two pixels right and down
 /** Its pixels, as the page reads them from a canvas. */
 const read = async (shape: Shape): Promise<Pixels> => ({ ...CANVASES[shape], data: new Uint8ClampedArray(await sharp((await fakeSprite(shape)).sprite).ensureAlpha().raw().toBuffer()) });
 /** A group with the least and the most around it is enough: the borders are what its size could cut off. */
-const GROUPS = (["square", "wide", "tall"] as const).flatMap((shape) => ([[0, false], [3, true]] as const).map(([stroke, shadow]) => [shape, stroke, shadow, () => read(shape)] as const));
+const GROUPS = (["square", "wide", "tall", "large-wide", "large-square"] as const).flatMap((shape) => ([[0, false], [3, true]] as const).map(([stroke, shadow]) => [shape, stroke, shadow, () => read(shape)] as const));
 
 test.each([...SETTINGS.map(([stroke, shadow]) => ["80 x 80", stroke, shadow, sprite] as const), ...GROUPS])("%s with stroke %i and shadow %s: both files show what the preview shows, all of it", async (_name, stroke, shadow, make) => {
   const whole = await make();

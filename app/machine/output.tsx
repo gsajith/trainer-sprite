@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
+import { isGroup, isLarge, sized, spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
@@ -122,7 +122,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
       sign={sign}
       stage={stage}
       screen={
-        <div data-screen className={`${styles.screen} ${styles.result}`} data-place={place} style={sized(size)}>
+        <div data-screen className={`${styles.screen} ${styles.result}`} data-place={place} data-large={isLarge(size)} style={sized(size)}>
           <div className={styles.duo}>
             {photo ? (
               <div className={styles.beside}>
