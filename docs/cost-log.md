@@ -244,4 +244,6 @@ For issue #146: one wide picture of everybody (1536x1024, for a 128x80 canvas) a
 
 "Passed" means the count is right and every person has a whole figure, their own hair, top and bottoms, the closest skin tone, both eyes and a readable pose, with at most one small thing wrong. The rule was written first, and people were judged one by one with the way hidden. Both failures are hair that the trait list named wrongly: "bald" for very short, and "light brown and grey" for grey. In the picture of five the cleanup turned a choker into what looks like a beard, which the rule let pass as one small thing.
 
+The pictures of everybody were scored with the 19 to 49 colors they have at up to 16 per person, over today's limit of 16 per sprite. Copies in 16 colors were made and not scored.
+
 The standard cleanup keeps only the largest separate figure, so `scripts/spike/group_sheet.py` cleans each figure on its own.

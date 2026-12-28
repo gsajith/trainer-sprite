@@ -14,10 +14,11 @@
 
 DIR/drawings.json lists the drawings: id, photo, way ("together" or "each"), people (places in the photo from the left,
 from 0), cost and seconds. One made up for the sheet has "must_fail": true, and its own PNG in DIR/sprites/.
-DIR/photos.json holds, per photo: file, title, boxes (the crop of each person) and people (what to look for on each).
+DIR/photos.json holds, per photo: file (its name in DIR/photos/), title, boxes (the crop of each person) and people (what to look for on each).
 DIR/scores.json holds, per code: each of RULES as true or false, small (how many small things are wrong) and words. And
 "counts": the number of people seen in each drawing of everybody, by its id. Score the tiles before looking at codes.json,
 and count after, because the whole drawing shows the way.
+DIR/notes.json holds the words around the results: title, and the lines at the top and the end.
 """
 import argparse, base64, html, io, json, random, tempfile
 from pathlib import Path
@@ -41,13 +42,14 @@ WAYS = {"together": "One sprite of everybody", "each": "One sprite per person"}
 
 
 def figures(rgb):
-    """The mask of each separate figure. clean.py keeps the largest one, so each it finds is painted over for the next."""
+    """The mask of each separate figure, and the background color. clean.py keeps the largest figure, so each it finds is
+    painted over for the next."""
     left, found = rgb.copy(), []
-    key = np.median(rgb[:8].reshape(-1, 3), axis=0).astype(np.uint8)
+    key = c.key_background(rgb)[1].astype(np.uint8)  # clean.py's own, or a figure painted over could be found again
     while True:
         mask = c.key_background(left)[0]
         if not mask.any() or found and mask.sum() < SPECK * found[0].sum():
-            return found
+            return found, key
         found.append(mask)
         left[mask] = key
 
@@ -56,12 +58,12 @@ def together(image, people):
     """The sprite of everybody: each separate figure through the standard cleanup, put back where it was drawn."""
     rgb = np.asarray(image.convert("RGB"))
     tall = c.CANVASES["trainer"].height
-    canvas, masks = np.zeros((tall, WIDE, 4), np.uint8), figures(rgb)
+    canvas, (masks, key) = np.zeros((tall, WIDE, 4), np.uint8), figures(rgb)
     usual = c.CANVASES["trainer"]
     c.CANVASES["trainer"] = usual._replace(width=WIDE)
     try:
         for mask in masks:
-            alone = np.full_like(rgb, np.median(rgb[:8].reshape(-1, 3), axis=0).astype(np.uint8))
+            alone = np.full_like(rgb, key)
             alone[mask] = rgb[mask]
             held = max(1, people - len(masks) + 1)  # the most people this figure can be, when some of them touch
             settings = c.preset("standard", "trainer") | {"fewest": LEAST_ROWS, "colors": min(64, 16 * held)}
@@ -118,6 +120,8 @@ def finish_all(folder):
 
 def blind(folder, seed=None):
     """A tile per drawn person: the person in the photo, what to look for, and the sprite at 6 times and at its own size."""
+    if (folder / "codes.json").exists():
+        raise SystemExit("codes.json exists. New codes would give every score to somebody else: move it, blind/ and scores.json away first")
     photos, order, codes = read(folder, "photos.json"), [], {}
     for drawing in read(folder, "drawings.json"):
         sprite, people = sprite_of(folder, drawing), drawing["people"]
@@ -186,7 +190,7 @@ h3{{font-size:17px;margin:20px 0 6px}}.art{{background:#d5dbe0;padding:4px 0;dis
 def sheet(folder):
     photos, drawings, codes, scores = (read(folder, f"{name}.json") for name in ("photos", "drawings", "codes", "scores"))
     people, passed = judged(drawings, codes, scores)
-    notes = read(folder, "notes.json")  # title, top and end: the words around the results
+    notes = read(folder, "notes.json")
     page = [f"<h1>{html.escape(notes['title'])}</h1>", *(f"<p>{html.escape(line)}</p>" for line in notes["top"])]
     for name, photo in photos.items():
         here = [at for at in passed if at[0] == name]
@@ -232,7 +236,10 @@ def self_test():
         block = np.ones((BLOCK, BLOCK), np.uint8)
         big, mask = np.kron(cells, block[..., None]), np.kron(solid, block).astype(bool)
         raw[y:y + len(big), x:x + big.shape[1]][mask] = big[mask]
-    assert len(figures(raw)) == 2
+    assert len(figures(raw)[0]) == 2
+    grey = np.full((200, 200, 3), 128, np.uint8)  # top rows of another color than the border as a whole
+    grey[:8], grey[60:140, 80:120] = 255, (200, 0, 0)
+    assert len(figures(grey)[0]) <= 2
     sprite = together(Image.fromarray(raw), 3)
     assert sprite.shape == (80, WIDE, 4) and c.CANVASES["trainer"].width == 80
     rows = np.flatnonzero(sprite[..., 3].any(axis=1))
@@ -271,6 +278,12 @@ def self_test():
         Image.fromarray(sprite).save(folder / "sprites/fake.png")
         blind(folder, seed=1)
         codes = read(folder, "codes.json")
+        try:
+            blind(folder)
+        except SystemExit:
+            assert read(folder, "codes.json") == codes
+        else:
+            raise AssertionError("the codes were dealt again")
         assert len(codes) == 7 == len(list((folder / "blind").iterdir()))
         of = {(at["drawing"], at["person"]): code for code, at in codes.items()}
         scores = {code: good for code in codes} | {"counts": {"a": 3, "fake": 3}} | {of["fake", 1]: good | {"clothes": False}}
