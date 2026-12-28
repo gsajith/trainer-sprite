@@ -17,9 +17,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });
 /** What the server says when it is asked how the drawing goes. */
 let outcome: (run: string) => SpriteReply;
+const started = (run: string): SpriteReply => ({ run, state: "running" });
+/** What it says to a start. */
+let answer = started;
 const fetch = vi.fn(async (url: string, init?: RequestInit) => {
   const sent = new Headers(init?.headers).get("x-run");
-  const reply: SpriteReply = sent ? { run: sent, state: "running" } : outcome(url.split("run=")[1]);
+  const reply: SpriteReply = sent ? answer(sent) : outcome(url.split("run=")[1]);
   return { status: 200, json: async () => reply };
 });
 /** The `x-credit` of every start so far. */
@@ -30,6 +33,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetch);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fetch.mockClear();
+  answer = started;
 });
 afterEach(async () => {
   await act(refreshed); // React counts a transition that never ends in the next test too
@@ -81,6 +85,26 @@ test.each([
   expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error", creditBack: true } });
   await page.press();
   expect(starts()).toEqual(["1", sent]);
+});
+
+test("a second failure right after the first gives its credit back too", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 1 });
+  await page.press();
+  await page.refresh({ usesCredit: false, left: 0 });
+  await page.hear();
+  await page.press();
+  await page.hear();
+  expect(page.screen().state).toEqual({ step: "error", error: "failed", creditBack: true });
+});
+
+test("a refused start took no credit, so the press after it isn't for one", async () => {
+  answer = () => ({ error: "free-used" });
+  const page = await open({ usesCredit: false, left: 0 });
+  await page.press();
+  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error" } });
+  await page.press();
+  expect(starts()).toEqual([null, null]);
 });
 
 test("once the page is read again, what it says counts, not the credit that came back", async () => {
