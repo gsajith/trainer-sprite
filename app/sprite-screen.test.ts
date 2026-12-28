@@ -148,5 +148,5 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
 });
 
 test("the examples on the machine have the size of their files", () => {
-  for (const { name, ...size } of EXAMPLES) expect(size).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
+  for (const { name, width, height } of EXAMPLES) expect({ width, height }).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });
