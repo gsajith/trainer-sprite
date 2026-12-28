@@ -129,7 +129,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
               </div>
             ) : null}
             <div className={styles.well}>
-              <canvas ref={preview} role="img" aria-label="Your trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
+              <canvas ref={preview} role="img" aria-label="Trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
             </div>
             {onNew ? (
               <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
