@@ -59,6 +59,15 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+// npm run dev makes these up when they are missing (scripts/dev.mjs). A production site has nothing in their place.
+test("without its access settings the site stays closed in production", async () => {
+  for (const name of ["AI_GATEWAY_TOKEN", "VERCEL_PROJECT_PRODUCTION_URL"]) vi.stubEnv(name, "set");
+  vi.stubEnv("NODE_ENV", "production");
+  expect(await page()).toMatch(BUTTON);
+  for (const name of ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"]) vi.stubEnv(name, undefined);
+  expect(await page()).toContain("available yet</h1>");
+});
+
 test("the privacy page and the terms are linked beside the upload control, with or without a photo", () => {
   for (const photo of [undefined, "blob:photo"]) expect(screen({ step: "ready" }, { photo })).toMatch(/href="\/privacy".*href="\/terms"/);
 });

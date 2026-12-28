@@ -13,6 +13,8 @@ npm run dev
 
 `npm run dev` picks a free port and writes the site's address to `.dev-url`. The file goes when the server stops. Only this machine can reach the server. Next.js refuses a second server in the same folder. When the database lacks a column that `db/*.sql` has, the server doesn't start and names it: run `npm run migrate` (see Deploy) with the dev database's address first. The site also starts without a database.
 
+When `MATCH_ACCESS_CODE` or `TYPESAFE_API_KEY` is missing, `npm run dev` makes it up for that run and says so. Without the key it also turns on the fake generator (see "From photo to sprite"), because Jev refuses a made-up one. With both made up, `npm run access-cookie` prints the cookie that opens the home page of that server and no other. It is new after every start. In a private window's console, set it with `document.cookie = "<what it printed>"` and reload. In a window that has once been given an access code on localhost, on any port, delete the old `match-access` cookie first: a page can't replace it, and the browser says nothing. The home page still needs `DATABASE_URL`. `next build` and `next start` make nothing up, so a production site without these settings stays closed.
+
 In a new git worktree, run `bash scripts/worktree-setup.sh` instead. It links the env files from the main checkout, installs, and starts the dev server in the background, logging to `.dev-server.log`. The server stops when the worktree is removed. Orca runs the script for every worktree it creates.
 
 ## From photo to sprite
@@ -207,7 +209,15 @@ A text that people see and that isn't approved yet goes into the code with the m
 
 A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
-GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
+The white outline around the examples on the home page's machine has to be one art pixel wide on every side. A comparison with main can't tell when main is wrong, so this measures it in headless browsers at 1x, 1.5x, 2x and 3x, on the dev server that `.dev-url` names or on one of its own. `.github/local-checks` lists it too. It takes a few seconds and is skipped when the branch changes no CSS or outline file. `-- --always` runs it anyway:
+
+```sh
+npm run outline
+```
+
+`npm test` also fails when a style sheet sets `--art`, the size of a sprite's pixel, to a fraction without `round()` or a rule for the screen's resolution. The one exception is listed in `app/lineup/art-size.test.ts`.
+
+GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex and, without its settings, stays closed. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
 ## Deploy
 
@@ -241,7 +251,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before `AI_GATEWAY_TOKEN` on Production (`docs/spend-paths.md`). The button to buy credits shows only with this, the next two and `TYPESAFE_API_KEY`. |
 | `STRIPE_PRICE_ID` | The Stripe price of one pack. Its product needs a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
-| `SHOT_BROWSER` | `npm run buy-pack`: a Chromium to use instead of the one in Playwright's cache. Optional. |
+| `SHOT_BROWSER` | `npm run buy-pack` and `npm run outline`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
