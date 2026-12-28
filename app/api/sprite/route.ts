@@ -62,8 +62,8 @@ export async function POST(request: Request) {
     if (answer instanceof Response) return answer;
     if (!("verdict" in answer)) return reply(429, { error: "photo-limit", wait: answer.wait });
     const { verdict, checked } = answer;
-    // The count of five or more has its own reply. No other says what was found, so nobody can try out what passes.
-    if ("refused" in verdict) return reply(422, { error: verdict.refused === "five-or-more" ? verdict.refused : "refused", checked });
+    // Neither reply says what was found, so nobody can try out what passes.
+    if ("refused" in verdict) return reply(422, { error: "refused", checked });
     if (verdict.flaws.length && !anyway) return reply(200, { warning: FLAWS[verdict.flaws[0]], checked });
 
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).

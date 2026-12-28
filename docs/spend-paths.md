@@ -13,7 +13,7 @@ All keys are read on the server only.
 
 ## What bounds the check of a photo
 
-Every photo is checked before a free sprite or a credit is taken (`lib/checked.ts`). A photo that is turned away, or that the visitor doesn't go on with, takes neither and costs at most one call to Jev, $0.00025. An unsafe one never gets to Jev. With `GROUP_SPRITES` on, Jev answers one question more in the same call, and a photo of five or more people is turned away too.
+Every photo is checked before a free sprite or a credit is taken (`lib/checked.ts`). A photo that is turned away, or that the visitor doesn't go on with, takes neither and costs at most one call to Jev, $0.00025. An unsafe one never gets to Jev. With `GROUP_SPRITES` on, Jev answers one question more in the same call.
 
 - **10 an hour and 30 a day per browser**, told apart by the site's own cookie.
 - **30 an hour and 90 a day per browser with a credit**, its member's or one it holds without an account, that is unspent when the check starts.

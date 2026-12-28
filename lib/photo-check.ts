@@ -8,7 +8,7 @@ import { SafeError } from "./safe-error";
 import type { Warning } from "./sprite-api";
 import { PERSON } from "./trait-questions";
 
-export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person", "five-or-more"] as const;
+export const REFUSALS = ["unsafe", "under-18", "not-real", "no-person"] as const;
 /** What the sprite will likely get wrong, the worst first, and what the visitor hears about it. */
 export const FLAWS = {
   "several-people": "several-people",
@@ -59,7 +59,7 @@ function judge(answers: Asked): Verdict {
   const { box } = (answers.bodyBox ?? {}) as { box?: Box };
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
   if (!box) throw new SafeError("Jev left out bodyBox");
-  chosen.people = countOf(answers);
+  chosen.people = counted(answers);
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (groupsOn()) {
@@ -70,8 +70,10 @@ function judge(answers: Asked): Verdict {
   if (sureNot("kind", ["photo"], answers)) return { refused: "not-real" };
   if (chosen.people === "0") return { refused: "no-person" };
 
+  const several = chosen.people !== "1";
   const back = chosen.facing === "back";
-  const found: Record<Exclude<Flaw, "several-people">, boolean> = {
+  const found: Record<Flaw, boolean> = {
+    "several-people": several,
     "upper-body": chosen.lowest === "chest",
     legs: chosen.lowest === "waist",
     "lower-legs": chosen.lowest === "thighs",
@@ -87,13 +89,7 @@ function judge(answers: Asked): Verdict {
     blurry: chosen.sharpness === "blurry",
     colors: sureNot("light", ["normal", "dark"], answers),
   };
-  return counted(chosen.people, (Object.keys(FLAWS) as Flaw[]).filter((flaw) => flaw !== "several-people" && found[flaw]), box);
-}
-
-/** The verdict on a photo that isn't refused for what it shows. `flaws` are the ones apart from the count, and `box` is where the person nearest to the camera is. */
-export function counted(people: People, flaws: Flaw[], box: Box): Verdict {
-  if (groupsOn()) return people === "more" ? { refused: "five-or-more" } : { people, flaws };
-  return people === "1" ? { people, flaws } : { people, flaws: ["several-people", ...flaws], person: box };
+  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && !groupsOn() && { person: box }) };
 }
 
 function likeliest(name: string, answers: Asked): string {
@@ -101,7 +97,7 @@ function likeliest(name: string, answers: Asked): string {
 }
 
 /** Three and up count as one answer first. Split over three answers, a doubtful photo of a group would lose to one person or nobody. */
-function countOf(answers: Asked): Choices["people"] {
+function counted(answers: Asked): Choices["people"] {
   const sorted = chances("people", answers).sort(([, a], [, b]) => b - a) as [Choices["people"], number][];
   const group = sorted.filter(([count]) => ["3", "4", "more"].includes(count));
   const fewer = sorted.find((one) => !group.includes(one));

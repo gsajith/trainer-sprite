@@ -221,7 +221,7 @@ Every setting the site reads, and the service it belongs to. Only the ones in bo
 | --- | --- |
 | **`DAILY_BUDGET_USD`** | Free sprites a day |
 | **`DAILY_CHECKS`** | Photo checks a day |
-| `GROUP_SPRITES` | Our own code. `1` lets the photo check pass two to four people and children, anything else is off. Off in Production until issue #178. A drawing still shows one person until issue #174. The check stays one call to each service |
+| `GROUP_SPRITES` | Our own code. With `1` the photo check lets children pass, and photos of several people with a warning. Anything else is off. Off in Production until issue #178. The check stays one call to each service |
 | `AI_GATEWAY_TOKEN` | Gateway: the picture, the trait list and the safety check |
 | `TYPESAFE_API_KEY` | Jev. Also signs the access cookie, the hashes and the calls to the Python functions |
 | `DATABASE_URL` | Database |

@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 import { creditBalance } from "./credits";
 import { groupsOn } from "./groups";
 import { type Limit, take, waitFor } from "./match-store";
-import { checkPhoto, counted, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
+import { checkPhoto, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
@@ -52,8 +52,8 @@ function fakeVerdict(): Verdict | undefined {
   const refused = REFUSALS.find((name) => name === found[0]);
   if (refused) return { refused };
   const people = (["2", "3", "4", "more"] satisfies People[]).find((count) => found.includes(count)) ?? (found.includes("several-people") ? "2" : "1");
-  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => flaw !== "several-people" && found.includes(flaw));
-  return counted(people, flaws, { top: 0, bottom: 1, left: 0, right: 0.5 });
+  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.includes(flaw) || (flaw === "several-people" && people !== "1"));
+  return { people, flaws, ...(flaws.includes("several-people") && !groupsOn() && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
 }
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();

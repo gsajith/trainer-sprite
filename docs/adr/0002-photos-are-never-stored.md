@@ -8,7 +8,7 @@ Beside the sprite is a fingerprint of its photo, so the same photo isn't drawn a
 
 Before a drawing the photo also goes to a service that says whether it is safe, and then to Jev, which says whether a sprite can be made of it. (Added 2026-12-27, issue #26.) An unsafe photo goes no further than the first. What was found is not in the database or the log: the browser that sent the photo keeps the answer, encrypted, so that the same photo isn't checked twice. The log says only whether a photo was refused, warned about or fine.
 
-With group sprites on (`GROUP_SPRITES`, off unless set) a photo may show children. The same two services look at it, and Jev is also asked whether anybody in it is undressed. The page hears one reason for a refusal, five or more people, and the log doesn't say that one either. The encrypted answer counts only under the setting it was given in. (Added 2026-12-28, issue #173.)
+With group sprites on (`GROUP_SPRITES`, off unless set) a photo may show children. The same two services look at it, and Jev is also asked whether anybody in it is undressed. The encrypted answer counts only under the setting it was given in. (Added 2026-12-28, issue #173.)
 
 The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page says so, without naming a provider or a period (Gautham, 2026-12-27, issue #18). We cannot promise the photo is gone everywhere once the sprite is made.
 

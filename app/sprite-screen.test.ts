@@ -4,7 +4,6 @@ import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
-import type { SpriteError } from "@/lib/sprite-api";
 import { spriteSize } from "@/lib/sprite-size";
 import { AccountView } from "./account/account-view";
 import { EXAMPLES } from "./machine/input";
@@ -114,14 +113,15 @@ test.each<[State, string, string]>([
   expect(page.key(key)).toBeDefined();
 });
 
-test.each<[SpriteError, string]>([
-  ["refused", "We couldn't use that photoTry a clear photo of one to four people."],
-  ["five-or-more", "That's more than four peopleWe can draw up to four."],
-])("with group sprites on, %s says %s, and the way on is another photo", async (error, words) => {
+test("with group sprites on, a refusal and the warning about several people have words of their own, and the other warnings don't", async () => {
   const page = await open({ step: "checking" }, { groups: true });
-  await page.show({ step: "error", error });
-  expect(page.strip()).toBe(words);
-  expect(page.key("Choose a photo")).toBeDefined();
+  await page.show({ step: "error", error: "refused" });
+  expect(page.strip()).toBe("We couldn't use that photoTry a clear photo of the people you want drawn.");
+  await page.show({ step: "warned", warning: "several-people" });
+  expect(page.strip()).toBe("There's more than one personSprites get less detailed with more people.");
+  expect(page.key("Continue anyway")).toBeDefined();
+  await page.show({ step: "warned", warning: "unclear" });
+  expect(page.strip()).toBe("This photo may be hard to drawWe recommend a bright, sharp photo of you standing and facing the camera.");
 });
 
 test("a failure from before the check had fewer cases is still told", async () => {

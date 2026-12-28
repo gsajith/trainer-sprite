@@ -157,31 +157,21 @@ describe("with group sprites on", () => {
     expect(await questions()).toEqual(CHECK_QUESTIONS);
   });
 
-  test.each(["1", "2", "3", "4"])("%s people have nothing against them, and nobody is picked out", async (people) => {
+  test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are, and nobody is picked out", async (people) => {
     seen = { people, bare: "no" };
-    expect(await checkPhoto(photo)).toEqual({ people, flaws: [] });
-  });
-
-  test("the other flaws of a group are still found", async () => {
-    seen = { people: "3", bare: "no", lowest: "waist", light: "dark" };
-    expect(await checkPhoto(photo)).toEqual({ people: "3", flaws: ["legs", "dark"] });
-  });
-
-  test("five or more are refused, with a name of its own", async () => {
-    seen = { people: "more", bare: "no", lowest: "waist" };
-    expect(await checkPhoto(photo)).toEqual({ refused: "five-or-more" });
+    expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"] });
   });
 
   const CHILD = { minor: "yes", people: "2" };
   test.each<[string, object, object]>([
-    ["a child who is dressed", CHILD, { people: "2", flaws: [] }],
+    ["a child who is dressed", CHILD, { people: "2", flaws: ["several-people"] }],
     ["a child alone in the photo", { minor: "yes" }, { people: "1", flaws: [] }],
     ["a child, and somebody undressed", { ...CHILD, bare: "yes" }, { refused: "unsafe" }],
-    ["adults only, and somebody undressed", { people: "2", bare: "yes" }, { people: "2", flaws: [] }],
+    ["adults only, and somebody undressed", { people: "2", bare: "yes" }, { people: "2", flaws: ["several-people"] }],
     // Doubt counts against the photo.
     ["a likely child, and somebody who may be undressed", { minor: { no: 0.2, yes: 0.8 }, bare: { no: 0.65, yes: 0.35 } }, { refused: "unsafe" }],
     ["somebody who may be a child, undressed", { minor: { no: 0.65, yes: 0.35 }, bare: "yes" }, { refused: "unsafe" }],
-    ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: [] }],
+    ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: ["several-people"] }],
   ])("%s", async (_, answers, verdict) => {
     seen = { bare: "no", ...answers };
     expect(await checkPhoto(photo)).toEqual(verdict);
@@ -193,23 +183,9 @@ describe("with group sprites on", () => {
     expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
   });
 
-  test.each<[object, string]>([
-    [{ hate: "yes" }, "unsafe"],
-    [{ kind: "drawing" }, "not-real"],
-    [{ minor: "yes", bare: "yes" }, "unsafe"],
-  ])("a photo of five or more with %o too is refused for that, so the reply doesn't tell what passed", async (answers, refused) => {
-    seen = { people: "more", bare: "no", ...answers };
-    expect(await checkPhoto(photo)).toEqual({ refused });
-  });
-
   test("nobody in the photo is still a refusal", async () => {
     seen = { people: "0", bare: "no" };
     expect(await checkPhoto(photo)).toEqual({ refused: "no-person" });
-  });
-
-  test("a person behind a thing still has that against them", async () => {
-    seen = { people: "2", bare: "no", covered: "yes" };
-    expect(await checkPhoto(photo)).toEqual({ people: "2", flaws: ["covered"] });
   });
 
   test.each(["bare", "minor"])("without an answer about %s the photo doesn't pass, whatever the others are", async (name) => {

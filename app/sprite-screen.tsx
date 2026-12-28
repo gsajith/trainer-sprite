@@ -29,8 +29,6 @@ export type State =
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   // Every refusal says the same, so that nobody can try out what passes (issue #26).
   refused: { title: "We couldn't use that photo", text: "Try a clear photo of one adult." },
-  // Only the check with group sprites on says this.
-  "five-or-more": { title: "That's more than four people", text: "We can draw up to four." },
   failed: { title: "That didn't work" },
   unchecked: { title: "That didn't work", text: "Please try again." },
   "photo-limit": { title: "No more photos right now" },
@@ -42,10 +40,8 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-many": { title: "Our server is overloaded right now.", text: "Please try again later or buy coins to use the premium server." },
   "too-many-failed": { title: "Too many of your drawings failed today, please try again tomorrow." },
 };
-/** What a refusal asks for while group sprites are on. */
-const REFUSED_WITH_GROUPS = "Try a clear photo of one to four people.";
 /** With these the photo is the trouble, so the way on is another one. */
-const PHOTO_PROBLEMS: SpriteError[] = ["refused", "five-or-more", "too-large", "not-a-photo"];
+const PHOTO_PROBLEMS: SpriteError[] = ["refused", "too-large", "not-a-photo"];
 
 const WARNINGS: Record<Warning, { title: string; text: string }> = {
   "several-people": { title: "There's more than one person", text: "We're not good at drawing more than one person yet." },
@@ -53,12 +49,15 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
   unclear: { title: "This photo may be hard to draw", text: "We recommend a bright, sharp photo of you standing and facing the camera." },
 };
 
+/** What these two say after their titles while group sprites are on. */
+const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn.", "several-people": "Sprites get less detailed with more people." };
+
 /** What the strip above the keys says. */
 function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
-  if (state.step === "warned") return { ...WARNINGS[state.warning], warns: true };
+  if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
-  const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: REFUSED_WITH_GROUPS } : problem;
+  const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: WITH_GROUPS.refused } : problem;
   return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
 }
 

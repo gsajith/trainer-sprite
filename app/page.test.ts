@@ -103,7 +103,7 @@ test("a reload after a failure says why", async () => {
   expect(await page()).toContain("We couldn&#x27;t use that photo");
 });
 
-test.each([["", "one adult"], ["0", "one adult"], ["1", "one to four people"]])("with GROUP_SPRITES=%j the page asks for a photo of %s after a refusal", async (setting, who) => {
+test.each([["", "one adult"], ["0", "one adult"], ["1", "the people you want drawn"]])("with GROUP_SPRITES=%j the page asks for a photo of %s after a refusal", async (setting, who) => {
   vi.stubEnv("GROUP_SPRITES", setting);
   const run = randomUUID();
   await startRun(run, browserKey("this browser"), randomUUID());
