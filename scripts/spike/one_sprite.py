@@ -12,13 +12,14 @@ picture -> cleaned sprite, with the locked prompt, inputs and cleanup of generat
 
 DIR holds examples/, style/ and generated/. The photo is saved as generated/ID/photo.jpg, and the result
 lands beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line printed is JSON: the result's id,
-or the error and what it cost.
+or the error and what it cost. A call billed more than was held for it is an error too, and exits 1. The picture is
+saved all the same.
 
 Each day has a call log of its own in generated/calls/, so generate.py's spend limit counts per day.
 To raise or lower the limit for one day, write the dollars in that day's folder: generated/calls/2026-01-31/limit.json.
 To stop it from outside, put a file named HOLD in generated/. One run at a time.
 """
-import argparse, base64, fcntl, io, json, re, shutil, sys, tempfile, time
+import argparse, base64, contextlib, fcntl, io, json, re, shutil, sys, tempfile, time
 from datetime import datetime
 from pathlib import Path
 
@@ -86,7 +87,7 @@ def draw(a, day):
     shutil.copy(listed, home / "traits.json")
 
     before = [c for c in g.calls if c["model"] == a.model]
-    if not g.billed(a.model) and sum(g.charge(c) > 0 for c in before) >= g.UNPRICED:
+    if not g.billed(a.model) and sum(g.counted(c) > 0 for c in before) >= g.UNPRICED:
         raise Stop(f"{a.model} reported no price for {g.UNPRICED} calls today, so it is stopped until tomorrow.")
     tries = [c["try"] for c in before if (c["photo"], c["type"]) == (a.photo, a.type)]
     count = len(g.calls)
@@ -126,6 +127,7 @@ def make(a):
         except BlockingIOError:
             return {"error": "Another sprite is being made. Wait for it to finish.", "cost": 0}
         g.args = argparse.Namespace(out=day)
+        g.over.clear()
         g.calls[:] = g.read_log("calls.jsonl")
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
@@ -143,7 +145,9 @@ def make(a):
                 raise Stop(f"The model answered {call['status']}: {call['error']}")
         except (Stop, SystemExit) as stop:
             write(day / "spent.json", g.spent())
-            return {"error": str(stop), "cost": g.spent() - before}
+            # A call can fail and be billed over its hold too. The stop that follows such a bill says so itself.
+            why = str(stop) if not g.over or g.over[0] in str(stop) else f"{g.over[0]}. {stop}"
+            return {"error": why, "cost": g.spent() - before}
         write(day / "spent.json", g.spent())
 
         cost, stamp = g.spent() - before, now.strftime("%Y%m%d-%H%M%S-%f")
@@ -157,10 +161,17 @@ def make(a):
             prices = generated / "calls" / "prices.json"
             known = json.loads(prices.read_text()) if prices.exists() else {}
             write(prices, known | {f"{a.type} {a.model}": cost})
-        return finish(home, result)
+        done = finish(home, result)
+        return {"error": f"{g.over[0]}. The picture is saved, and Generate sprite shows it for free.", "cost": cost} if g.over else done
 
 
-def fake(picture, cost="0.0741"):
+def answer(a):
+    """Prints how the run ended for the page. Returns the exit code."""
+    print(json.dumps(make(a)), flush=True)
+    return 1 if g.over else 0
+
+
+def fake(picture, cost="0.0741", traits_cost="0.0006"):
     """Stands in for the gateway."""
     names = re.findall(r"^- (\w+):", (g.HERE / f"prompts/traits.{g.TRAITS_VERSION}.txt").read_text(), re.M)
     traits = dict.fromkeys(names, "none") | {"pink_or_purple_clothing": False}
@@ -168,7 +179,7 @@ def fake(picture, cost="0.0741"):
 
     def post(path, body):
         if path == "/chat/completions":
-            return 200, {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": json.dumps(traits)}}]}, 0.1
+            return 200, {"gateway": {"cost": traits_cost}, "choices": [{"message": {"content": json.dumps(traits)}}]}, 0.1
         return 200, {"gateway": {"cost": cost}, "data": [{"b64_json": data}]}, 1.0
 
     return post
@@ -273,8 +284,8 @@ def self_test():
 
         # A trait list with a key missing is asked for again, not kept.
         def forget():
-            (home / "traits.json").unlink()
-            (day / "traits-abc.json").unlink()
+            (home / "traits.json").unlink(missing_ok=True)
+            (day / "traits-abc.json").unlink(missing_ok=True)
 
         forget()
         listing = {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": '{"hair": "red"}'}}]}
@@ -296,6 +307,25 @@ def self_test():
             fcntl.flock(running, fcntl.LOCK_EX)
             assert "Another" in make(a)["error"]
         assert not sent
+
+        # A bill over the hold: the page hears it, no other call follows, and a picture that was drawn is kept.
+        # Also when the call failed: a trait list or a picture that can't be read. Each bill is over the one before, which is held by then.
+        no_list = lambda path, body: (200, listing | {"gateway": {"cost": "0.0062"}, "choices": []}, 0.1)
+        for post, paid, kept, also in ((fake(buf.getvalue(), traits_cost="0.0061"), 1, 0, "No more calls"), (fake(buf.getvalue(), "0.1001"), 2, 1, "is saved"),
+                                       (no_list, 1, 0, "The trait list failed"), (fake(b"no picture", "0.1002"), 2, 0, "The model answered no-image")):
+            forget()
+            sent.clear()
+            raws = len(list(home.glob("*-raw.png")))
+            gateway(post)
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = answer(a)
+            said = json.loads(printed.getvalue().splitlines()[-1])
+            assert said["error"].count("OVER THE HOLD") == 1 and also in said["error"] and code == 1 and len(sent) == paid, (said, code, len(sent))
+            assert len(list(home.glob("*-raw.png"))) == raws + kept, "a paid picture wasn't kept"
+        forget()
+        gateway(fake(buf.getvalue()))
+        assert answer(a) == 0, "a run stopped for the bill of an earlier one"
+        sent.clear()
 
         # Interrupted while the picture is drawn: the page counts the most it could have cost.
         def interrupt(path, body):
@@ -333,4 +363,4 @@ if __name__ == "__main__":
         home.mkdir(parents=True, exist_ok=True)
         (home / "photo.part").write_bytes(sys.stdin.buffer.read())
         (home / "photo.part").replace(home / "photo.jpg")
-        print(json.dumps(make(args)))
+        sys.exit(answer(args))

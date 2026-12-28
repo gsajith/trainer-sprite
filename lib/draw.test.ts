@@ -63,3 +63,9 @@ test("without an answer the cost is the most it can be", async () => {
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
   expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
 });
+
+test("a drawing that broke after a paid call names no cost, and counts as the most it can be", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", answer(500, { error: "the drawing failed" }));
+  expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+});

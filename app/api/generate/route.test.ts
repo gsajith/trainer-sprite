@@ -11,7 +11,7 @@ vi.mock("next/headers", () => ({
 }));
 
 // Stands in for uv and the script: notes how it was called, saves a result as the script would, and
-// answers with it. The model "bytedance/seedream-5.5" is refused, and mannequin 6.6 crashes it. The
+// answers with it. The model "bytedance/seedream-5.5" is refused, mannequin 6.6 crashes it, and 6.7 is billed more than was held. The
 // local model's script gets no --model, and says the PC is busy for mannequin 2.2.
 const UV = `#!${process.execPath}
 const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
@@ -22,7 +22,10 @@ appendFileSync(at("folder") + "/runs.jsonl", JSON.stringify({ local, env: proces
 mkdirSync(home, { recursive: true });
 if (at("mannequin") === "6.6") process.exit(1);
 console.log("a line of the script's log");
-if (local && at("mannequin") === "2.2") {
+if (at("mannequin") === "6.7") {
+  console.log(JSON.stringify({ error: "OVER THE HOLD: billed $0.12, held $0.1", cost: 0.1206 }));
+  process.exitCode = 1;
+} else if (local && at("mannequin") === "2.2") {
   console.log(JSON.stringify({ error: "The PC can't draw right now.", cost: 0, busy: true }));
 } else if (!local && at("model").startsWith("bytedance")) {
   console.log(JSON.stringify({ error: "The model answered 400: refused", cost: 0.0006 }));
@@ -52,7 +55,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "sprites-"));
   for (const at of ["bin", "style/mannequins-all/kept", "style/mannequins-v2", "generated/calls"]) mkdirSync(join(folder, at), { recursive: true });
   writeFileSync(join(folder, "bin/uv"), UV, { mode: 0o755 });
-  for (const id of ["2.1", "2.2", "4.5", "6.6"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
+  for (const id of ["2.1", "2.2", "4.5", "6.6", "6.7"]) writeFileSync(join(folder, `style/mannequins-all/kept/${id}.png`), `grey ${id}`);
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1A.png"), "grey 1A");
   writeFileSync(join(folder, "style/mannequins-v2/overworld-1B.png"), "grey 1B");
   vi.stubEnv("PATH", `${join(folder, "bin")}:${process.env.PATH}`);
@@ -181,6 +184,12 @@ test("a failed call shows the error and its cost, and isn't tried again", async 
   expect(crashed.status).toBe(502);
   expect((await crashed.json()).cost).toBeNull();
   expect(runs()).toHaveLength(2);
+});
+
+test("the page hears of a bill over what was held, though the script exits 1", async () => {
+  const response = await send({ ...SUNBURST, mannequin: "6.7" });
+  expect(response.status).toBe(502);
+  expect(await response.json()).toMatchObject({ error: "OVER THE HOLD: billed $0.12, held $0.1", cost: 0.1206 });
 });
 
 test("refuses without access, and choices or photos it can't use, before anything runs", async () => {
