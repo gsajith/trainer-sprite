@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts/spike"))
 import generate
-from draw import draw
+from draw import MayBePaid, draw
 from served import ServerOnly
 
 generate.TIMEOUT = 90  # seconds for each of the two calls, so both fit in this function's maxDuration in vercel.json
@@ -26,7 +26,10 @@ class handler(ServerOnly):
             asked = json.loads(body)
             pictures = [base64.b64decode(asked[name], validate=True) for name in ("photo", "sheet", "mannequin")]
             made = draw(asked["model"], *pictures, asked.get("people", 1))
-        except Exception as error:  # its message could hold something of the photo. Nothing was paid: draw() handles what follows a call
+        except MayBePaid as error:  # without a cost, so the site counts the most it could be. The message is the name of what broke
+            print("draw failed after a call:", error, file=sys.stderr)
+            return 500, {"error": "the drawing failed"}
+        except Exception as error:  # its message could hold something of the photo. Nothing was paid
             print("draw failed:", type(error).__name__, file=sys.stderr)
             return 500, {"error": "the drawing failed", "cost": 0}
         print(f"draw: {made.problem or 'drawn'}, provider {made.status}, ${made.cost:.4f}, {made.seconds} s")

@@ -310,7 +310,7 @@ For issue #201, through the site's own drawing step (`scripts/spike/draw.py`), p
 
 "Passed" is by a rule written before the run. The list's number is right up to 14 people and at most 10% off above, with nobody listed twice. A drawing of up to 21 people has the right number, the rows and order of the photo, nobody's looks swapped, two eyes on every face and nobody cut off. A larger one keeps the rows, is at most 20% off the number, and may have rough faces. Each drawing costs at most $0.105 with its list. Whoever judged also wrote the prompts.
 
-The square picture broke the cost line. 1536x1536 comes back as 2,073 output tokens, against 1,449 for 1024x1024 and 1,109 for 2304x1152, so the picture alone cost $0.1043. The code now holds $0.12 for the picture of a large group, $0.125 with its list. The rest of the run is under $0.105.
+The square picture broke the cost line. 1536x1536 comes back as 2,073 output tokens, against 1,109 for 2304x1152 and, by OpenAI's calculator and not from a bill of ours, 1,449 for 1024x1024, so the picture alone cost $0.1043. The code now holds $0.12 for the picture of a large group, $0.125 with its list. The rest of the run is under $0.105.
 
 The lists of the 21 and the 39 people ran into their limit, at 2,496 tokens. Whoever they left out was drawn from the photo. The crowd's list ended by itself after nine people.
 
