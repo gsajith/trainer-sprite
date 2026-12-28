@@ -10,7 +10,7 @@ import { GROUPS, SCREENS } from "./states";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the fonts to compare. */
-const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", wait: 6 };
+const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", wait: 22 };
 const START = { ...LOOK, ...VIEW };
 type Values = typeof START;
 type Key = keyof Values;
@@ -50,7 +50,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "hop", name: "The others hop", flag: true },
       { key: "hopTime", name: "One round of hops", min: 1000, max: 8000, step: 100, unit: "ms" },
       { key: "reveal", name: "Sprite appears over", min: 0, max: 3000, step: 50, unit: "ms" },
-      { key: "wait", name: "Pretend wait here", min: 1, max: 30, unit: "s" },
     ],
   },
   {
@@ -80,7 +79,17 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     name: "Machine",
     rows: [
       { key: "coinTurn", name: "The coin turns in", min: 200, max: 3000, step: 50, unit: "ms" },
-      { key: "spend", name: "Coin in, then waiting after", min: 600, max: 5000, step: 50, unit: "ms" },
+      { key: "signAt", name: "Bar and flips start at", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "flip", name: "One example flips in", min: 50, max: 2000, step: 50, unit: "ms" },
+      { key: "flipGap", name: "The next one starts after", min: 0, max: 600, step: 10, unit: "ms" },
+      { key: "growAt", name: "The machine grows at", min: 0, max: 4000, step: 50, unit: "ms" },
+      { key: "grow", name: "It grows in", min: 50, max: 3000, step: 50, unit: "ms" },
+      { key: "usual", name: "The bar fills in", min: 2, max: 60, unit: "s" },
+      { key: "wait", name: "Pretend wait here", min: 1, max: 60, unit: "s" },
+      { key: "swap", name: "The sprite flips in", min: 50, max: 2000, step: 50, unit: "ms" },
+      { key: "optionsAt", name: "The rest follows after", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "options", name: "It fades in over", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "back", name: "The way back takes", min: 10, max: 200, step: 5, unit: "%" },
     ],
   },
   {
@@ -100,6 +109,8 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
   const [own, setOwn] = useState<string>();
   const [open, setOpen] = useState(false);
   const [bare, setBare] = useState(true);
+  const [plays, setPlays] = useState(false);
+  const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
   const [copied, setCopied] = useState(false);
   const view = useRef<HTMLDivElement>(null);
@@ -114,15 +125,23 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
     setId(query.get("state") ?? "empty");
     setValues(read(query.get("look")));
     setBare(query.has("bare"));
+    setPlays(query.has("play"));
     setOpen(matchMedia("(min-width: 60rem)").matches);
     setReady(true);
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || plays) return; // a reload plays it again
     const timer = setTimeout(() => history.replaceState(null, "", address(id, values, bare)), 200); // Safari refuses over 100 in 10 seconds
     return () => clearTimeout(timer);
-  }, [ready, id, values, bare]);
+  }, [ready, id, values, bare, plays]);
+
+  // A link with `play` presses the key by itself, once the pictures are there.
+  useEffect(() => {
+    if (!plays || !ready) return;
+    const timer = setTimeout(() => mainKey.current?.click(), 1200);
+    return () => clearTimeout(timer);
+  }, [plays, ready]);
 
   useEffect(() => {
     enlarge(you.sprite).then((large) => large && setScaled(large));
@@ -194,7 +213,9 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                 usesCredit={!!screen.usesCredit}
                 left={screen.left}
                 sign={screen.sign}
-                spending={screen.spending}
+                mainKey={mainKey}
+                copies={screen.copies}
+                onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                 forSale
                 onPhoto={(file) => {
                   if (own) URL.revokeObjectURL(own);
@@ -221,7 +242,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                 </optgroup>
               ))}
             </select>
-            <button type="button" onClick={() => play()}>
+            <button type="button" onClick={() => (mainKey.current && !screen.id.startsWith("empty") ? mainKey.current.click() : play())}>
               Play
             </button>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>

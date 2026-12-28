@@ -23,8 +23,6 @@ type Props = {
   account?: Account;
   title: string;
   text?: ReactNode;
-  /** Whether the title says that something went wrong. */
-  problem?: boolean;
   /** Takes the focus when the button that had it goes away. */
   words?: RefObject<HTMLDivElement | null>;
   /** Opens the photo picker from the empty frame. The button below does the same for the keyboard. */
@@ -61,7 +59,7 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
   };
 
 /** Every screen of the site but the home page's machine: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, problem, words, onFrame, onDrop, children }: Props) {
+export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, children }: Props) {
   const { look, night, colors, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
@@ -76,7 +74,7 @@ export function Lineup({ pairs = [], you, account, title, text, problem, words, 
         </Link>
         {account ? <AccountMenu account={account} /> : null}
       </header>
-      <div ref={words} tabIndex={words && -1} className={styles.words} role={problem ? "alert" : undefined} aria-live={problem ? undefined : "polite"}>
+      <div ref={words} tabIndex={words && -1} className={styles.words} aria-live="polite">
         <h1 data-long={title.length > 30}>{title}</h1>
       </div>
       <Scene colors={colors} night={night} size={look.mini} look={look} state={`${title} ${done}`} />

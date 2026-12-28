@@ -1,0 +1,45 @@
+/** The browser's own names for a smooth start and stop, as the flips in the styles have them. */
+const SMOOTH = "cubic-bezier(0.45, 0, 0.55, 1)";
+export const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const box = (part: HTMLElement) => ({
+  left: `${part.offsetLeft}px`,
+  top: `${part.offsetTop}px`,
+  width: `${part.offsetWidth}px`,
+  height: `${part.offsetHeight}px`,
+  borderWidth: getComputedStyle(part).borderTopWidth,
+});
+
+/** The tiles share the open screen's one box, each with a third of it, so that the gaps between them close as slowly as the rest moves. They overlap a little, which hides their round corners. */
+const LAP = 10;
+const shared = ([photo, ...tiles]: ReturnType<typeof box>[]) => [
+  photo,
+  ...tiles.map((tile, i) => {
+    const third = parseFloat(tile.width) / tiles.length;
+    const before = i ? LAP : 0;
+    return { ...tile, left: `${parseFloat(tile.left) + i * third - before}px`, width: `${third + before + (i < tiles.length - 1 ? LAP : 0)}px` };
+  }),
+];
+
+/** Moves the screen and what is on it from the one layout to the other. The styles know both, so only the way between them is measured. */
+export function reshape(screen: HTMLElement, open: boolean, time: number) {
+  const before = screen.dataset.open;
+  if (before === String(open)) return;
+  const parts = [...screen.children].filter((part): part is HTMLElement => part instanceof HTMLElement && "part" in part.dataset);
+  const from = { height: screen.offsetHeight, parts: parts.map(box) };
+  screen.dataset.open = String(open);
+  if (before === undefined) return; // as it came in
+  if (isStill()) return void screen.animate({ opacity: [0, 1] }, 300);
+  const to = { height: screen.offsetHeight, parts: parts.map(box) };
+  const [first, last] = open ? [from.parts, shared(to.parts)] : [shared(from.parts), to.parts];
+  const how: KeyframeAnimationOptions = { duration: time, easing: SMOOTH, fill: "both" };
+  screen.dataset.moving = "";
+  const moves = [screen.animate({ height: [`${from.height}px`, `${to.height}px`] }, how), ...parts.map((part, i) => part.animate([first[i], last[i]], how))];
+  Promise.all(moves.map((move) => move.finished)).then(
+    () => {
+      delete screen.dataset.moving;
+      moves.forEach((move) => move.cancel());
+    },
+    () => {}, // the screen went away meanwhile
+  );
+}

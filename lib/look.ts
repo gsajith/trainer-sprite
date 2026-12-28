@@ -45,8 +45,22 @@ export const LOOK = {
   starlight: 45,
   /** How many of them twinkle at any moment, at most. */
   twinkle: 2,
-  /** The machine on the home page: how long the coin takes to turn, and how long the machine stays after a press before the waiting screen comes. */
+  /** The machine on the home page: how long its coin takes to turn. */
   coinTurn: 900,
-  spend: 1700,
+  /** From the press to the sprite, in milliseconds from the press: the sign shows the bar and the examples start to flip, then the machine starts to grow. */
+  signAt: 500,
+  growAt: 1000,
+  /** How long one example flips, how much later the next one starts, and how long the machine grows. */
+  flip: 400,
+  flipGap: 100,
+  grow: 600,
+  /** The usual wait for a sprite, in seconds. The bar on the sign fills in this time. */
+  usual: 22,
+  /** The sprite is there: the box and the keys flip round, and after a pause the rest fades in. */
+  swap: 500,
+  optionsAt: 300,
+  options: 400,
+  /** On the way back every part takes this much of its time, in percent. */
+  back: 65,
 };
 export type Look = typeof LOOK;

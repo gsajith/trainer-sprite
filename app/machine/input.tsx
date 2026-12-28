@@ -1,12 +1,15 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { PACK } from "@/lib/pack";
 import { type Account, BuyPack, SignInLink } from "../account";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
-import { Machine, type Sign } from "./machine";
+import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
+import { isMaking, isOpen, type Stage } from "./move";
+import { NoOptions } from "./output";
+import { reshape } from "./reshape";
 import { Slot } from "./slot";
 
 /** The examples on the screen, by their folders in `public/examples`, where SOURCES.md says whose photos they are. */
@@ -15,25 +18,33 @@ export const EXAMPLES = ["jersey", "coat", "bob"];
 type Props = {
   account?: Account;
   sign?: Sign;
+  stage?: Stage;
   /** The chosen photo's address in the browser. */
   photo?: string;
+  /** The one before, which leaves its place after "New photo". */
+  old?: string;
   /** How many sprites this visitor can still make. Unknown when the database didn't answer. */
   left?: number;
-  /** The main key was pressed, and one of them goes into the slot. */
+  /** One of them goes into the slot. */
   spending: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;
-  news?: string;
+  /** What went wrong, when it did. */
+  problem?: { title: string; text?: string };
+  /** What the main key does. Without it the key is off. */
+  main?: { label: string; press: () => void; costs?: boolean };
   mainKey?: RefObject<HTMLButtonElement | null>;
   onPick: () => void;
-  onMake: () => void;
-  onDrop: (file: File | undefined) => void;
   children?: ReactNode;
 };
 
-/** The machine before a drawing: it takes a photo and a coin. */
-export function Input({ account, sign, photo, left, spending, forSale, news, mainKey, onPick, onMake, onDrop, children }: Props) {
+/** The machine before the sprite: it takes a photo and a coin, and grows into the other one while the sprite is drawn. */
+export function Input({ account, sign, stage, photo, old, left, spending, forSale, problem, main, mainKey, onPick, children }: Props) {
   const { look } = useLook();
+  const { grow, back } = look;
+  const screen = useRef<HTMLDivElement>(null);
+  const open = isOpen(stage);
+  const making = isMaking(stage);
   const price = (
     <span>
       {PACK.credits} <span className={styles.unseen}>credits </span>for {PACK.price}
@@ -41,46 +52,67 @@ export function Input({ account, sign, photo, left, spending, forSale, news, mai
   );
   const buy = !forSale ? null : typeof account === "object" ? <BuyPack credits={account.credits} label={price} className={styles.buyKey} /> : <SignInLink label={price} className={styles.buyKey} />;
 
+  useLayoutEffect(() => reshape(screen.current!, open, open ? grow : (grow * back) / 100), [open, grow, back]);
+
   return (
-    <Machine
-      account={account}
+    <Cabinet
       sign={sign}
-      news={news}
-      onDrop={onDrop}
+      stage={stage}
       screen={
-        <div className={`${styles.screen} ${styles.row}`}>
-          <PhotoFrame photo={photo} busy={spending} onPick={onPick} />
+        <div ref={screen} className={`${styles.screen} ${styles.row}`}>
+          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={making} onPick={onPick} />
           <Examples />
+          {stage === "waiting" ? (
+            <div className={styles.wait}>
+              <span>
+                Takes <span className={styles.whole}>15-30</span> seconds...
+              </span>
+              <span className={styles.squares} />
+            </div>
+          ) : null}
+          <NoOptions />
         </div>
       }
       keys={
-        <div className={styles.keys}>
-          <button ref={mainKey} type="button" className={styles.key} aria-disabled={spending} onClick={spending ? undefined : photo ? onMake : onPick}>
-            {spending ? "Making..." : photo ? "Make my sprite" : "Choose a photo"}
-            {photo && left && !spending ? <small>Costs 1 coin</small> : null}
-          </button>
-          <Slot left={left} spending={spending} buy={buy} look={look} />
-        </div>
+        <>
+          <div className={styles.problem} role="alert" hidden={!problem || making}>
+            {problem && !making ? (
+              <>
+                <b>{problem.title}</b>
+                {problem.text}
+              </>
+            ) : null}
+          </div>
+          <div className={styles.keys}>
+            <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main} onClick={making ? undefined : main?.press}>
+              {making ? "Making..." : (main?.label ?? "Make my sprite")}
+              {main?.costs && !making ? <small>Costs 1 coin</small> : null}
+            </button>
+            <Slot left={left} spending={spending} buy={buy} look={look} />
+          </div>
+        </>
       }
     >
       {children}
-    </Machine>
+    </Cabinet>
   );
 }
 
 /** A blank spot at the start of the row, for the visitor's photo. */
-function PhotoFrame({ photo, busy, onPick }: { photo?: string; busy: boolean; onPick: () => void }) {
+function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; onPick: () => void }) {
   if (!photo)
     return (
-      <button type="button" className={styles.frame} onClick={onPick}>
+      <button type="button" className={styles.frame} data-part onClick={onPick}>
         <span className={styles.plus} aria-hidden="true">
           +
         </span>
         Yours
+        {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
+        {old ? <img src={old} alt="" className={styles.photo} decoding="sync" data-old data-leaves={leaves} /> : null}
       </button>
     );
   return (
-    <div className={styles.frame}>
+    <div className={styles.frame} data-part>
       {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
       <img key={photo} src={photo} alt="Your photo" className={styles.photo} />
       {busy ? null : (
@@ -92,18 +124,23 @@ function PhotoFrame({ photo, busy, onPick }: { photo?: string; busy: boolean; on
   );
 }
 
-/** Three photos, each with the sprite made from it, for the eye only. */
+/** Three photos, each with the sprite made from it, for the eye only. On its back each is a blank tile. */
 function Examples() {
   const { look, colors } = useLook();
-  return EXAMPLES.map((name) => (
-    <div key={name} className={styles.frame} data-example aria-hidden="true">
-      {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
-      <img src={`/examples/${name}/photo.jpg`} alt="" className={styles.photo} />
-      <span className={styles.sticker}>
-        <Edge sprite={`/examples/${name}/sprite.png`} look={look} color={colors.lit} />
-        {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
-        <img src={`/examples/${name}/sprite.png`} alt="" />
-      </span>
+  return EXAMPLES.map((name, i) => (
+    <div key={name} className={styles.frame} data-part data-example aria-hidden="true">
+      <div className={styles.card} style={{ "--i": i } as CSSProperties}>
+        <div className={styles.front}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
+          <img src={`/examples/${name}/photo.jpg`} alt="" className={styles.photo} />
+          <span className={styles.sticker}>
+            <Edge sprite={`/examples/${name}/sprite.png`} look={look} color={colors.lit} />
+            {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
+            <img src={`/examples/${name}/sprite.png`} alt="" />
+          </span>
+        </div>
+        <div className={styles.blank} />
+      </div>
     </div>
   ));
 }
