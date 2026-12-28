@@ -277,7 +277,7 @@ test("a pack key goes to Stripe's page for that pack, and the photo stays in thi
   const { gone } = await pays();
   expect(buyPack).toHaveBeenCalledWith("/", true, 30);
   expect(gone).toBe("https://checkout.stripe.com/c/1");
-  expect(sessionStorage.getItem("photo")).toBe(`data:image/jpeg;base64,${btoa("a photo")}`);
+  expect(sessionStorage.getItem("photo")).toBe(`guest data:image/jpeg;base64,${btoa("a photo")}`);
   expect(fetch).not.toHaveBeenCalled(); // nothing of it went to our server
 });
 
@@ -454,9 +454,13 @@ test("Back with the browser on its way loads the home page again, with the photo
   const replace = vi.spyOn(location, "replace").mockImplementation(() => {});
   const page = await pays();
   await act(async () => page.screen().onBuying!(false));
-  expect(replace).toHaveBeenCalledExactlyOnceWith(location.href);
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/");
   replace.mockRestore();
   await page.leave();
+  const kept = Object.entries(sessionStorage);
+  const other = await arrive({ usesCredit: false, left: 0, credits: 0, account: { email: "bob@example.com", credits: 0, canBuy: true } });
+  expect(other.screen().photo).toBeUndefined(); // somebody else in that tab
+  for (const [key, value] of kept) sessionStorage.setItem(key, value);
   const last: SpriteReply = { run: "earlier", state: "done", sprite: "data:,", scaled: "data:," };
   const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest", last } as Arrival);
   expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: false, state: { step: "ready" } });
@@ -487,6 +491,21 @@ test("the browser's Back from a second checkout goes on waiting for the first pa
   expect(screen()).toMatchObject({ buying: false, state: { step: "ready", added: 30, starts: true } });
 });
 
+test("Back at the last moment of a second checkout goes on waiting for the first payment", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const replace = vi.spyOn(location, "replace").mockImplementation(() => {});
+  const page = await pays();
+  await act(async () => page.screen().onBuying!(false));
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/?coins=wait");
+  replace.mockRestore();
+  await page.leave();
+  const { screen, show } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest" });
+  expect(screen()).toMatchObject({ buying: false, state: { step: "unconfirmed" } });
+  await show({ usesCredit: true, left: 30, credits: 30, account: "guest" });
+  expect(screen().state).toEqual({ step: "ready", added: 30, starts: true });
+});
+
 test("the browser leaves only once the page that a guest's answer brings is all there, because Safari shows an error page otherwise", async () => {
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   let bring: (page: Promise<void>) => void;
@@ -496,7 +515,8 @@ test("the browser leaves only once the page that a guest's answer brings is all 
     const [page, setPage] = useState<Promise<void>>();
     bring = (next) => startTransition(() => setPage(next));
     if (page) use(page);
-    return createElement(SpriteMaker, { pairs: [], forSale: true, usesCredit: false, left: 0, credits: 0, account: "guest" });
+    const known = page ? undefined : 0; // the database doesn't answer for the page that comes
+    return createElement(SpriteMaker, { pairs: [], forSale: true, usesCredit: false, left: known, credits: known, account: "guest" });
   };
   buyPack.mockImplementationOnce(async () => {
     bring(new Promise((resolve) => (arrives = resolve)));
@@ -510,5 +530,6 @@ test("the browser leaves only once the page that a guest's answer brings is all 
   expect(assign).not.toHaveBeenCalled();
   await act(async () => arrives());
   expect(assign).toHaveBeenCalledExactlyOnceWith("https://checkout.stripe.com/c/1");
+  expect(sessionStorage.getItem("credits-before")).toBe("0"); // as at the press
   assign.mockRestore();
 });

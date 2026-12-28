@@ -12,8 +12,8 @@ beforeEach(() => {
 
 test("a photo comes back byte for byte, and isn't made smaller a second time", async () => {
   const bytes = Uint8Array.from({ length: 70_000 }, (_, i) => i % 256);
-  expect(await keepPhoto(new Blob([bytes], { type: "image/jpeg" }))).toBe(true);
-  const photo = keptPhoto()!;
+  expect(await keepPhoto(new Blob([bytes], { type: "image/jpeg" }), "guest")).toBe(true);
+  const photo = keptPhoto("guest")!;
   expect(photo.type).toBe("image/jpeg");
   expect(new Uint8Array(await photo.arrayBuffer())).toEqual(bytes);
   expect(await shrink(photo)).toBe(photo);
@@ -21,12 +21,18 @@ test("a photo comes back byte for byte, and isn't made smaller a second time", a
 });
 
 test("it is gone once it is forgotten, and nothing is made of what isn't a photo", async () => {
-  await keepPhoto(new Blob(["a photo"], { type: "image/jpeg" }));
+  await keepPhoto(new Blob(["a photo"], { type: "image/jpeg" }), "guest");
   forgetPhoto();
   expect(sessionStorage.length).toBe(0);
-  expect(keptPhoto()).toBeUndefined();
-  sessionStorage.setItem("photo", "https://example.com/a.jpg");
-  expect(keptPhoto()).toBeUndefined();
+  expect(keptPhoto("guest")).toBeUndefined();
+  sessionStorage.setItem("photo", "guest https://example.com/a.jpg");
+  expect(keptPhoto("guest")).toBeUndefined();
+});
+
+test("only its owner gets it", async () => {
+  await keepPhoto(new Blob(["a photo"], { type: "image/jpeg" }), "ada@example.com");
+  for (const other of ["guest", "bob@example.com", "ada@example.co"]) expect(keptPhoto(other)).toBeUndefined();
+  expect(await keptPhoto("ada@example.com")!.text()).toBe("a photo");
 });
 
 test("a full storage loses the photo and nothing else", async () => {
@@ -34,5 +40,5 @@ test("a full storage loses the photo and nothing else", async () => {
     throw new DOMException("full", "QuotaExceededError");
   };
   vi.stubGlobal("sessionStorage", { setItem });
-  expect(await keepPhoto(new Blob(["a photo"], { type: "image/jpeg" }))).toBe(false);
+  expect(await keepPhoto(new Blob(["a photo"], { type: "image/jpeg" }), "guest")).toBe(false);
 });

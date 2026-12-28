@@ -45,8 +45,8 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const [checkout, setCheckout] = useState<Checkout>({});
   /** The last press on a pack key, until the keys go away. It `leaves` once the browser is on its way to Stripe's page. */
   const press = useRef<{ leaves?: boolean }>(undefined);
-  /** Where that press leads, and the photo that has to be there again afterwards. */
-  const [way, setWay] = useState<{ press: typeof press.current; address: string; photo: Blob | null }>();
+  /** Where that press leads, with the photo that has to be there again afterwards and the credits at the press. */
+  const [way, setWay] = useState<{ press: typeof press.current; address: string; photo: Blob | null; had: number }>();
   const [, startAsking] = useTransition();
   /** A payment isn't confirmed yet. Kept apart from `state`, so that a wrong photo doesn't end the wait. */
   const [awaiting, setAwaiting] = useState(false);
@@ -99,7 +99,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
     const says = location.search.slice(1);
-    const kept = keptPhoto();
+    const kept = keptPhoto(visitor);
     forgetPhoto();
     if (boughtBy !== null && boughtBy !== visitor) {
       // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
@@ -173,7 +173,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (press.current?.leaves) {
       // The browser is on its way to Stripe's page. Only another page change stops that everywhere, `window.stop()` doesn't in Safari's engine. So the home page comes in again, with the photo and without the keys.
       if (!awaiting) sessionStorage.removeItem(FROM_KEYS);
-      return location.replace(location.href);
+      return location.replace(`/${location.search}`); // without a #, which would load nothing
     }
     setCheckout({});
     setBuying(open);
@@ -195,17 +195,17 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     startAsking(async () => {
       const address = await buyPack("/", account === "guest", pack).catch(() => null);
       if (press.current !== mine) return;
-      if (address) return startAsking(() => setWay({ press: mine, address, photo: small }));
+      if (address) return startAsking(() => setWay({ press: mine, address, photo: small, had: credits }));
       setCheckout({ failed: true });
       refresh(); // shows a guest's page, in case the sign-in has ended
     });
   }
 
-  const leave = useEffectEvent(async ({ press: mine, address, photo: small }: NonNullable<typeof way>) => {
+  const leave = useEffectEvent(async ({ press: mine, address, photo: small, had }: NonNullable<typeof way>) => {
     if (!mine || press.current !== mine) return;
-    sessionStorage.setItem(BEFORE_BUYING, String(credits));
+    sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
-    if (small) await keepPhoto(small); // last, because it can fill the storage
+    if (small) await keepPhoto(small, visitor); // last, because it can fill the storage
     if (press.current !== mine) return forgetCheckout();
     mine.leaves = true;
     location.assign(address);
