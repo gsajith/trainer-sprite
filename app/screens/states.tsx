@@ -10,6 +10,7 @@ import { SignInView } from "../sign-in/sign-in-view";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import type { Sign } from "../machine/machine";
+import { isStill } from "../machine/reshape";
 import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
 import { ChestScreen } from "./chest-screen";
@@ -30,6 +31,8 @@ const RUN = "00000000-0000-4000-8000-000000000000";
 const UNTIL = "January 26, 2027";
 
 const ready = (): State => ({ step: "ready" });
+/** The sprite starts by itself, but not with reduced motion: `npm run screens` takes its pictures so, and would catch any moment of it. */
+const paid = (): State => ({ step: "ready", added: 30, starts: typeof window !== "undefined" && !isStill() });
 const drawing = (): State => ({ step: "drawing", chosen: true });
 const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
@@ -67,8 +70,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "out-opening", name: "Out of coins, the checkout opens", state: ready, account: guest, photo: true, left: 0, buying: true, checkout: { opening: 30 } },
       { id: "out-failed", name: "Out of coins, the checkout didn't open", state: ready, account: guest, photo: true, left: 0, buying: true, checkout: { failed: true } },
       { id: "unconfirmed", name: "Back from paying, not confirmed yet", state: () => ({ step: "unconfirmed" }), account: guest, photo: true, left: 0 },
-      { id: "bought-chosen", name: "Back from paying, the sprite starts", state: () => ({ step: "ready", added: 30, starts: true }), account: guest, photo: true, usesCredit: true, left: 30, next: "guest-done" },
-      { id: "bought-fails", name: "Back from paying, the drawing will fail", state: () => ({ step: "ready", added: 30, starts: true }), account: guest, photo: true, usesCredit: true, left: 30, next: "bought-failed" },
+      { id: "bought-chosen", name: "Back from paying, the sprite starts", state: paid, account: guest, photo: true, usesCredit: true, left: 30, next: "guest-done" },
+      { id: "bought-fails", name: "Back from paying, the drawing will fail", state: paid, account: guest, photo: true, usesCredit: true, left: 30, next: "bought-failed" },
       { id: "bought-failed", name: "Paid, and the drawing failed", state: problem("failed", true), account: guest, photo: true, usesCredit: true, left: 30, next: "guest-done" },
       { id: "bought-refused", name: "Paid, and the photo is turned down", state: problem("refused"), account: guest, photo: true, usesCredit: true, left: 30 },
       { id: "guest-done", name: "Paid, done", state: done, account: guest, photo: true, usesCredit: true, left: 29 },
