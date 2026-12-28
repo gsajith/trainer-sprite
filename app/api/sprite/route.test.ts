@@ -1121,6 +1121,19 @@ test("the last of a day's cap can be enough for four people and too little for f
   expect((await post(new Uint8Array(other), { ...HOME, ...ANYWAY })).status).toBe(202);
 });
 
+test("where that is so, a button that named a credit draws five with the credit, and four with the free sprite", async () => {
+  await buyer(1);
+  await db.query("delete from free_spend");
+  vi.stubEnv("DAILY_BUDGET_USD", "0.12");
+  for (const [people, left] of [["more", 0], ["4", 0]] as const) {
+    groupOf(people);
+    await forgetBrowser();
+    expect(await draw(undefined, { ...PAY, ...ANYWAY })).toMatchObject({ state: "done" });
+    expect(await creditBalance("ada")).toBe(left);
+  }
+  expect((await db.query("select credit_from from sprite_runs order by started desc limit 2")).rows).toEqual([{ credit_from: null }, { credit_from: "cs_live_ada" }]);
+});
+
 test.each(["4", "more"])("a group of %s takes one free sprite, or one credit of a member or a guest, and a failure gives it back", async (people) => {
   const key = await guestBuyer(1);
   const guest = jar.get(guestCookie())!;

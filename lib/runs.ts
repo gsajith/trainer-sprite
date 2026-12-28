@@ -140,12 +140,12 @@ export async function beforeStart(id: string, visitor: string, freeFor: string, 
   return (await left(FREE, freeFor)) ? "too-many" : "free-used";
 }
 
-/** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. It goes by the cost of up to four people, so the last of a day's cap can be too little for more. */
-export async function hasFreeSprite(freeFor: string, visitor?: string): Promise<boolean> {
+/** Whether a start would be free now, for what the page says of it. The start itself decides. Without a visitor, on a first visit, the address alone counts. `most` is the most the drawing can cost: that of up to four people, unless said. */
+export async function hasFreeSprite(freeFor: string, visitor?: string, most = MOST_SPRITE_COST): Promise<boolean> {
   const [{ free }] = await sql(
     `select exists (${FREE.left}) and case when $3::numeric = 0 then $4::numeric > 0
        else coalesce((select usd from free_spend where day = ${TODAY}), 0) + $3::numeric <= $4::numeric end as free`,
-    [freeFor, visitor ?? null, heldFor(MOST_SPRITE_COST), dailyCap()],
+    [freeFor, visitor ?? null, heldFor(most), dailyCap()],
   );
   return free === true;
 }
