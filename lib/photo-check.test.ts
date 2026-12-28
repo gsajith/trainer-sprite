@@ -217,6 +217,19 @@ describe("with group sprites on", () => {
     await expect(checkPhoto(photo)).rejects.toThrow(`Jev left out ${name}`);
   });
 
+  test.each<[string, Record<string, unknown>]>([
+    ["bare", { yes: null }],
+    ["bare", { no: "0.99" }],
+    ["bare", { no: 0.1 }],
+    ["minor", { no: 0, yes: 0 }],
+    ["minor", { no: 5, yes: 0 }],
+    ["hate", { maybe: 1 }],
+    ["people", { "5": 1 }],
+  ])("an answer about %s that makes no sense, %o, lets nothing through", async (name, odd) => {
+    seen = { minor: "yes", bare: "no", [name]: odd };
+    await expect(checkPhoto(photo)).rejects.toThrow(`Jev gave an odd answer about ${name}`);
+  });
+
   test.each(FAILURES)("when %s the photo doesn't pass either", async (_, host, answer) => {
     seen = { bare: "no" };
     services[host] = answer;

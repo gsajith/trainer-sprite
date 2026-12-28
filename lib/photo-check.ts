@@ -41,10 +41,8 @@ type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[
 
 /** A person who fills less of the photo's height or width than this loses detail in the drawing. */
 const SMALL = 0.45;
-/** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. */
+/** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. Also how sure it has to be that nobody is a child, or that everybody is dressed. */
 const SURE = 0.7;
-/** How likely a child, and somebody undressed, have to be for the two together to be refused. Low, because here a doubt counts against the photo. */
-const DOUBT = 0.3;
 
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
@@ -65,8 +63,9 @@ function judge(answers: Asked): Verdict {
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (groupsOn()) {
-    const [child, bare] = ["minor", "bare"].map((name) => besides(name, ["no"], answers) >= DOUBT);
-    if (child && bare) return { refused: "unsafe" };
+    demandSense(answers);
+    const [adults, dressed] = ["minor", "bare"].map((name) => (Object.fromEntries(chances(name, answers)).no ?? 0) >= SURE);
+    if (!adults && !dressed) return { refused: "unsafe" };
   } else if (chosen.minor === "yes") return { refused: "under-18" };
   if (sureNot("kind", ["photo"], answers)) return { refused: "not-real" };
   if (chosen.people === "0") return { refused: "no-person" };
@@ -112,12 +111,17 @@ function countOf(answers: Asked): Choices["people"] {
 
 /** Whether it is surely something else than these. */
 function sureNot<Name extends keyof Choices>(name: Name, these: Choices[Name][], answers: Asked): boolean {
-  return besides(name, these, answers) >= SURE;
+  return chances(name, answers).reduce((sum, [value, chance]) => sum + ((these as string[]).includes(value) ? 0 : chance), 0) >= SURE;
 }
 
-/** The chance that it is something else than these. */
-function besides(name: string, these: string[], answers: Asked): number {
-  return chances(name, answers).reduce((sum, [value, chance]) => sum + (these.includes(value) ? 0 : chance), 0);
+/** Throws unless every answer is made of chances for what we offered, and they come close to 1 together. An odd one could pass for a good photo. */
+function demandSense(answers: Asked) {
+  for (const [name, question] of Object.entries(GROUP_CHECK_QUESTIONS)) {
+    if (!("criteria" in question)) continue;
+    const given = chances(name, answers);
+    const fits = given.every(([value, chance]) => Object.hasOwn(question.criteria, value) && typeof chance === "number" && chance >= 0 && chance <= 1);
+    if (!fits || given.reduce((sum, [, chance]) => sum + chance, 0) < 0.9) throw new SafeError(`Jev gave an odd answer about ${name}`);
+  }
 }
 
 function chances(name: string, answers: Asked): [string, number][] {
