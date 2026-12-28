@@ -221,14 +221,19 @@ def drawn_group(size, block, people, *extras):
     scene = np.zeros((size[1] // block, size[0] // block, 4), np.uint8)
     for (left, below, tall), clothes in zip(people, CLOTHES):
         scene[len(scene) - below - tall:len(scene) - below, left:left + 22] = np.dstack([person(tall, *clothes, rng), np.full((tall, 22), 255)])
-    for left, side, color in extras:  # plain things: the first column, the side and the color of each
-        scene[-side:, left:left + side] = (*color, 255)
+    for left, cells in extras:  # others on the lowest row: the first column and the cells of each
+        scene[-len(cells):, left:left + cells.shape[1]] = np.dstack([cells, np.full(cells.shape[:2], 255)])
     big = scene.repeat(block, 0).repeat(block, 1)
     raw = np.full((size[1], size[0], 3), (255, 0, 255), np.uint8)
     raw[:len(big), :big.shape[1]][big[..., 3] > 0] = big[big[..., 3] > 0][:, :3]
     file = io.BytesIO()
     Image.fromarray(raw).save(file, "PNG")
     return file.getvalue(), crop(scene)
+
+
+def ball(side):
+    """A plain thing without eyes, drawn without blocks."""
+    return np.full((side, side, 3), (240, 140, 40), np.uint8)
 
 
 def alike(cells, drawn):
@@ -282,17 +287,22 @@ def group_test():
 
     # A speck beside two people goes, as beside one. A ball is too large for that, and has no blocks to tell its size by.
     for side, stays in ((8, False), (14, True)):
-        raw, drawn = drawn_group(wide, 10, [(10, 0, 88), (40, 0, 60)], (90, side, (240, 140, 40)))
+        raw, drawn = drawn_group(wide, 10, [(10, 0, 88), (40, 0, 60)], (90, ball(side)))
         _, sprite, _ = finished(raw, 2)
         left, expected = crop(sprite), drawn if stays else crop(drawn[:, :60])
         assert alike(left[:, :52], drawn[:, :52]) and np.array_equal(left[..., 3], expected[..., 3]), (side, "the wrong things stayed")
 
     # Three who touch: a thing apart is measured against one of them, and takes none of their colors.
-    ball = 240, 140, 40
-    for things in ([(90, 16, ball)], [(80, 18, ball), (110, 18, ball)]):
+    for things in ([(90, ball(16))], [(80, ball(18)), (110, ball(18))]):
         raw, drawn = drawn_group(wide, 10, [(0, 0, 88), (22, 0, 84), (44, 0, 88)], *things)
         left = crop(finished(raw, 3)[1])
         assert np.array_equal(left[..., 3], drawn[..., 3]) and alike(left[:, :66], drawn[:, :66]), (things, "beside three who touch")
+
+    # A small child apart from three who touch stays, whatever else is larger.
+    child = person(23, *CLOTHES[3], np.random.default_rng(5))[:, 5:17]
+    raw, drawn = drawn_group(wide, 10, [(0, 0, 88), (22, 0, 84), (44, 0, 88)], (70, ball(20)), (94, ball(20)), (118, child))
+    left = crop(finished(raw, 4)[1])
+    assert np.array_equal(left[..., 3], drawn[..., 3]), "a child taken for a speck"
 
     # A loop too thin to fill a block goes too, and nobody goes with it.
     raw, drawn = drawn_group(wide, 10, [(10, 0, 30), (40, 0, 28)])

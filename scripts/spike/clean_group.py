@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from clean import Canvas, NoFigure, crop, fewest_colors, figures, opaque, preset, right_height, style, usable
+from clean import SPECK, Canvas, NoFigure, crop, fewest_colors, figures, opaque, preset, right_height, style, usable
 from shade import face_box, face_skin
 from snap import FACE, RARITY, SHADES, bend, fit, free_lines, read_blocks, skin_like
 
@@ -53,6 +53,7 @@ class Drawn(NamedTuple):
     eyes: bool  # whether a face was found by its eyes. A ball or a bag has none
     people: int  # the most this figure can be
     box: tuple[int, int, int, int]  # left, top, right and bottom in the raw picture
+    pixels: int  # how many of them it covers there
 
 
 def canvas_for(width, height):
@@ -165,7 +166,7 @@ def read(rgb, mask, box, lines, people):
     if not eyes and len(cells) >= LEAST_ROWS:  # closed eyes or dark glasses: then where one person's face usually is
         down, across = face_box(cells)
         faces = [Face(down, across, down, face_skin(cells))]
-    return Drawn(cells, faces, eyes, people, (left + start, top + first, left + end, top + last))
+    return Drawn(cells, faces, eyes, people, (left + start, top + first, left + end, top + last), int(mask.sum()))
 
 
 def through(drawn, axis, held):
@@ -251,6 +252,9 @@ def cleaned_group(image, people):
         drawn = [at, *drawn] if at else drawn
     if not drawn:
         raise NoFigure("no figure in the picture")
+    # Who has eyes is no speck. Anything else is measured against one person: the largest figure can be all those not seen apart.
+    one = max(at.pixels for at in drawn) / max(1, people - sum(at.eyes for at in drawn[1:]))
+    drawn = [at for at in drawn if at.eyes or at.pixels > SPECK * one]
     sizes, places, (tall, wide) = laid_out(drawn, canvas)
 
     sprite = np.zeros((canvas.height, canvas.width, 4), np.uint8)

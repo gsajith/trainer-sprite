@@ -145,12 +145,8 @@ def figures(rgb, people=1):
         return labels, [], key, flat
     sizes = ndimage.sum(~near, labels, range(1, n + 1))
     order = np.argsort(-sizes, kind="stable")
-    # Specks are no figures. They would move the crop. The largest figure can be everybody who has no other yet, and a child
-    # apart from three who touch must not be a speck beside those.
-    count = 0
-    while count < n and sizes[order[count]] > SPECK * sizes.max() / max(1, people - count):
-        count += 1
-    return labels, 1 + order[:count], key, flat
+    # Specks are no figures. They would move the crop. The largest figure can be several people, so for a group more pieces pass.
+    return labels, 1 + order[sizes[order] > SPECK * sizes.max() / people], key, flat
 
 
 def key_background(rgb):
