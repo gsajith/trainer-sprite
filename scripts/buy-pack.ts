@@ -2,10 +2,10 @@
 // test card in a headless browser, and prints the balance before and after. Sandbox only. It prints no
 // key, cookie, address of a page or email address, because what it prints can end up in this public repo.
 //
-// `npm run buy-pack -- --guest` buys without signing in, makes a sprite with one coin, then signs in with the
-// address it paid with and prints what moved. Then another browser buys as a guest, gets a refund, and signs in
-// on the way to a second pack, up to its checkout. It always starts its own server, with the fake generator,
-// no free sprites and a made-up access code.
+// `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, waits for the sprite that
+// makes itself, then signs in with the address it paid with and prints what moved. Then another browser buys as a
+// guest, gets a refund, and backs out of a second checkout. It always starts its own server, with the fake
+// generator, no free sprites and a made-up access code.
 //
 // When it fails it also prints the errors of the server it started.
 //
@@ -20,6 +20,7 @@ import { parseEnv, stripVTControlCharacters } from "node:util";
 import { chromium, type Page } from "playwright-core";
 import Stripe from "stripe";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
+import { PACK, PACKS } from "../lib/pack.ts";
 
 /** Why a run isn't allowed, or null. */
 export function refusal(key: string | undefined, url: string): string | null {
@@ -193,28 +194,38 @@ async function payWithTestCard(page: Page, address?: string): Promise<string> {
 /** The coins a guest sees on the home page. */
 const guestCoins = async (page: Page) => Number(/\d+/.exec((await page.getByText(/^\d+ coins?$/).textContent({ timeout: 30_000 })) ?? "")![0]);
 
-/** Buys a pack without signing in, in a browser that has given the access code. Gives the checkout's id. */
-async function buyAsGuest(page: Page, url: string, address: string): Promise<string> {
+/** Opens the home page in a browser that has given the access code. */
+async function visit(page: Page, url: string) {
   // As app/match/actions.ts sets it.
   await page.context().addCookies([{ name: ACCESS_COOKIE, value: accessToken(), url, httpOnly: true, sameSite: "Lax" }]);
   await page.goto(url);
-  await page.getByRole("link", { name: /coins for/ }).click();
-  await page.getByRole("button", { name: "Checkout as guest" }).click();
+}
+
+/** Pays with the test card on the page that a pack key opened, and comes back to the home page. Gives the checkout's id. */
+async function payAsGuest(page: Page, url: string, address: string): Promise<string> {
   const checkout = await payWithTestCard(page, address);
   await page.waitForURL(`${url}/`, { timeout: 90_000 });
-  console.log(`coins after paying as a guest: ${await guestCoins(page)}`);
   return checkout;
 }
 
-/** A guest buys, spends one coin in the same browser and signs in with the address they paid with. */
+const packKey = (page: Page, credits: number) => page.getByRole("button", { name: new RegExp(`^${credits} coins`) });
+const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ });
+
+/** A guest with a photo buys 30, the sprite makes itself, and they sign in with the address they paid with. */
 async function spendAndClaim(page: Page, { url, log }: Server) {
   const address = newAddress();
-  await buyAsGuest(page, url, address);
-
+  await visit(page, url);
   const photo = await page.screenshot({ type: "jpeg" });
   await page.locator('input[type="file"]').setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photo });
+  let sent = 0;
+  page.on("request", (request) => (sent += request.method() === "POST" && new URL(request.url()).pathname === "/api/sprite" ? 1 : 0));
   await page.getByRole("button", { name: /Make my sprite/ }).click();
-  await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 });
+  await packKey(page, 30).click();
+  await testCheckout(page);
+  if (sent) throw new Error("the photo went to the server before it was paid for");
+  await payAsGuest(page, url, address);
+  await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 }); // nobody pressed anything
+  console.log(`starts after paying as a guest with a photo: ${sent}`);
   await page.getByRole("button", { name: /New photo/ }).click();
   await page.getByRole("button", { name: "Choose a photo" }).waitFor();
   const before = await guestCoins(page);
@@ -228,30 +239,45 @@ async function spendAndClaim(page: Page, { url, log }: Server) {
   await page.waitForURL(`${url}/sign-in?next=/account`);
   await page.goto(url);
   await page.getByRole("button", { name: /New photo/ }).click(); // the sprite made above shows first
-  await page.getByRole("link", { name: /coins for/ }).waitFor();
+  await coinSlot(page).waitFor();
   console.log("coins in the browser after signing out: 0");
-  if (before !== 9 || moved !== 9) throw new Error("the coins don't add up");
+  if (sent !== 1 || before !== 29 || moved !== 29) throw new Error("the coins don't add up");
 }
 
-/** A guest gets their money back, and the coins go. Then they sign in on the way to another pack, which leads on to its checkout. */
+/** A guest without a photo buys 10 and gets their money back, and the coins go. Then they back out of another checkout. */
 async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = newAddress();
-  await refund(await buyAsGuest(page, url, address), url, settings);
+  await visit(page, url);
+  await coinSlot(page).click();
+  await packKey(page, 10).click();
+  const checkout = await payAsGuest(page, url, address);
+  console.log(`coins after paying as a guest: ${await guestCoins(page)}`);
+  await refund(checkout, url, settings);
   await page.goto(url);
-  const buy = page.getByRole("link", { name: /coins for/ }); // a guest with coins doesn't see it
-  if (!(await buy.waitFor().then(() => true, () => false))) throw new Error("the refund didn't take the coins back");
+  if (!(await coinSlot(page).waitFor().then(() => true, () => false))) throw new Error("the refund didn't take the coins back"); // a guest with coins can't press it
   console.log("coins in the browser after the refund: 0");
 
-  await buy.click();
-  await openEmailedLink(page, url, log, address);
+  await coinSlot(page).click();
+  await packKey(page, 100).click();
   await testCheckout(page);
-  console.log("signing in on the way to a pack led on to its checkout");
   await page.goBack();
   if (page.url() !== `${url}/`) throw new Error("Back from the checkout didn't lead to the page they came from");
-  await page.goto(`${url}/account`);
+  await packKey(page, 100).waitFor();
+  console.log("backing out of a checkout led to the pack keys again");
+  await signIn(page, url, log, address);
   const claimed = await balance(page);
   console.log(`coins on the account after the refund: ${claimed}`);
   if (claimed !== 0) throw new Error("the refunded pack moved to the account");
+}
+
+/** Stripe charges what the page says for every pack. */
+async function comparePrices(settings: NodeJS.ProcessEnv) {
+  const stripe = new Stripe(settings.STRIPE_SECRET_KEY!);
+  for (const { credits, dollars } of PACKS) {
+    const price = await stripe.prices.retrieve(settings[credits === PACK.credits ? "STRIPE_PRICE_ID" : `STRIPE_PRICE_ID_${credits}`] ?? "");
+    if (price.unit_amount !== dollars * 100 || price.currency !== "usd" || price.type !== "one_time") throw new Error("a pack costs something else in Stripe than on the page");
+  }
+  console.log("Stripe charges what the page says for each pack");
 }
 
 /** Refunds the payment in Stripe's sandbox and tells the server as Stripe would, because no webhook reaches it. */
@@ -275,6 +301,7 @@ async function main() {
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE"]) if (guest || !settings[name]) process.env[name] = madeUp();
   // Enough to sell: Stripe's webhooks don't arrive here, and the buyer's return adds the pack.
   settings.STRIPE_WEBHOOK_SECRET ||= `whsec_${madeUp()}`;
+  if (!guest) await comparePrices(settings);
   const server = await devServer(settings, guest);
   // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {

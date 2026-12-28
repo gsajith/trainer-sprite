@@ -81,7 +81,7 @@ The right to make one sprite, bought in a pack and held by a member, or by a gue
 _Avoid_: Token, point, and "credit" in any text a person sees
 
 **Pack**:
-Ten credits sold together through Stripe Checkout.
+10, 30 or 100 credits sold together through Stripe Checkout.
 _Avoid_: Bundle, plan, subscription
 
 **Daily cap**:
