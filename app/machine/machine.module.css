@@ -962,6 +962,17 @@ button.frame:active .plus {
     bottom: -14px;
   }
 
+  /* These screens can't draw 1.5px, and an outline would come out thicker on one side. The larger sprites stand further right, to leave as much of the photo in view. */
+  @media (max-resolution: 1.5dppx) {
+    .stage {
+      --art: 2px;
+    }
+
+    .sticker {
+      right: -48px;
+    }
+  }
+
   .result,
   .row[data-open="true"] {
     --art: 3px;
