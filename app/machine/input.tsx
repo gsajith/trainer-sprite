@@ -16,7 +16,7 @@ import { Slot } from "./slot";
 
 type Example = { name: string; width: number; height: number; low?: boolean };
 
-/** The examples, by their folders in `public/examples`, where SOURCES.md says whose photos they are. The first three show, and the row steps to the right from there: the third leaves first, and the last one comes in. The size is the sprite's, for the styles, because the page doesn't read the file. A `low` figure crouches, so its sprite is drawn smaller than the standing ones. */
+/** The examples, by their folders in `public/examples`, where SOURCES.md says whose photos they are. The first three show, on a phone two. The row steps to the right from there: the last one in view leaves, and the last of this list comes in. The size is the sprite's, for the styles, because the page doesn't read the file. A `low` figure crouches, so its sprite is drawn smaller than the standing ones. */
 export const EXAMPLES: Example[] = [
   { name: "jersey", width: 80, height: 80 },
   { name: "coat", width: 80, height: 80 },
@@ -60,9 +60,6 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
-  const [two, setTwo] = useState(false); // TRIAL #190: ?row=2 shows the second phone layout
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only there after the first render
-  useEffect(() => setTwo(new URLSearchParams(location.search).get("row") === "2"), []);
   const making = isMaking(stage);
   const price = (
     <span>
@@ -78,7 +75,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       sign={sign}
       stage={stage}
       screen={
-        <div ref={screen} data-screen data-two={two} className={`${styles.screen} ${styles.row}`}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy} onPick={onPick} />
           <Examples holds={busy || !!stage} />
           {stage === "waiting" ? (
@@ -150,7 +147,7 @@ function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?
 
 const SHOWN = 3;
 
-/** Three photos, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds`. */
+/** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds`. */
 function Examples({ holds }: { holds: boolean }) {
   const { look, colors } = useLook();
   const row = useRef<HTMLDivElement>(null);

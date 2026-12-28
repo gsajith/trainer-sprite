@@ -25,7 +25,7 @@ const shared = ([photo, ...tiles]: ReturnType<typeof box>[]) => [
 export function reshape(screen: HTMLElement, open: boolean, time: number) {
   const before = screen.dataset.open;
   if (before === String(open)) return;
-  const parts = [...screen.querySelectorAll<HTMLElement>("[data-part]")].filter((part) => part.offsetParent); // on a phone not every example shows
+  const parts = [...screen.querySelectorAll<HTMLElement>("[data-part]")].filter((part) => part.offsetParent); // a phone shows only two of the three examples
   screen.getAnimations().forEach((move) => move.finish()); // the flip from the finished sprite can still be shrinking it, which would spoil the measuring
   const from = { height: screen.offsetHeight, parts: parts.map(box) };
   screen.dataset.open = String(open);

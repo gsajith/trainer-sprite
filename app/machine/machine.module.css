@@ -18,7 +18,7 @@
 .stage {
   /* A phone's sizes. The wide ones are at the end. */
   --line: 4px;
-  --art: 1px; /* one pixel of an example's sprite */
+  --art: round(1.33px, 1px / var(--dots)); /* one pixel of an example's sprite, in whole pixels of the screen, so that it stays sharp and its outline even */
   display: grid;
   align-content: center;
   justify-self: center;
@@ -146,9 +146,9 @@
 
 .row {
   display: grid;
-  grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr));
+  grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr));
   gap: 8px;
-  height: clamp(9rem, 45cqi, 12.5rem);
+  height: clamp(11rem, 55cqi, 15rem);
   padding: 12px 14px 18px 12px; /* the stickers stand out at the lower right */
 }
 
@@ -289,9 +289,9 @@ button.frame,
   image-rendering: pixelated;
 }
 
-/* Smaller, so that a crouching figure isn't larger than the standing ones. In whole pixels of the screen, which keep its outline even. */
+/* Smaller, so that a crouching figure isn't larger than the standing ones. */
 .sticker[data-low] {
-  --art: round(0.77px, 1px / var(--dots));
+  --art: 1px;
 }
 
 /* What went wrong, between the screen and the keys. */
@@ -919,28 +919,15 @@ button.frame:active .plus {
   }
 }
 
-/* TRIAL #190: the second phone layout, with two larger examples. */
+/* A phone shows two of the three. Of the four tiles in a step, the third is the one that leaves. */
 @container (max-width: 47.99rem) {
-  .row[data-two="true"]:not([data-open="true"]) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    height: clamp(11rem, 55cqi, 15rem);
-  }
-
-  .row[data-two="true"] .examples:not([data-folds="true"]) > :nth-child(3),
-  .row[data-two="true"] .examples[data-folds="true"] > :nth-child(4) {
+  .examples[data-folds="false"] > :nth-child(3),
+  .examples[data-folds="true"] > :nth-child(4) {
     display: none;
   }
 
-  .row[data-two="true"] .examples[data-folds="true"] > :nth-child(3) {
+  .examples[data-folds="true"] > :nth-child(3) {
     grid-column: 2;
-  }
-
-  .row[data-two="true"] .sticker {
-    --art: round(1.33px, 1px / var(--dots));
-  }
-
-  .row[data-two="true"] .sticker[data-low] {
-    --art: 1px;
   }
 }
 
@@ -991,6 +978,7 @@ button.frame:active .plus {
   }
 
   .row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     height: 246px;
     padding: 18px 22px 24px 18px;
@@ -1022,10 +1010,6 @@ button.frame:active .plus {
   .sticker {
     right: -12px;
     bottom: -14px;
-  }
-
-  .sticker[data-low] {
-    --art: round(1.15px, 1px / var(--dots));
   }
 
   .result,
