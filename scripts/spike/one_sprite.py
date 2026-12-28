@@ -12,7 +12,8 @@ picture -> cleaned sprite, with the locked prompt, inputs and cleanup of generat
 
 DIR holds examples/, style/ and generated/. The photo is saved as generated/ID/photo.jpg, and the result
 lands beside it: TIME-raw.png, TIME-sprite.png and TIME.json. The last line printed is JSON: the result's id,
-or the error and what it cost.
+or the error and what it cost. A call billed more than was held for it is an error too, and exits 1. The picture is
+saved all the same.
 
 Each day has a call log of its own in generated/calls/, so generate.py's spend limit counts per day.
 To raise or lower the limit for one day, write the dollars in that day's folder: generated/calls/2026-01-31/limit.json.
@@ -86,7 +87,7 @@ def draw(a, day):
     shutil.copy(listed, home / "traits.json")
 
     before = [c for c in g.calls if c["model"] == a.model]
-    if not g.billed(a.model) and sum(g.charge(c) > 0 for c in before) >= g.UNPRICED:
+    if not g.billed(a.model) and sum(g.counted(c) > 0 for c in before) >= g.UNPRICED:
         raise Stop(f"{a.model} reported no price for {g.UNPRICED} calls today, so it is stopped until tomorrow.")
     tries = [c["try"] for c in before if (c["photo"], c["type"]) == (a.photo, a.type)]
     count = len(g.calls)
@@ -126,6 +127,7 @@ def make(a):
         except BlockingIOError:
             return {"error": "Another sprite is being made. Wait for it to finish.", "cost": 0}
         g.args = argparse.Namespace(out=day)
+        g.over.clear()
         g.calls[:] = g.read_log("calls.jsonl")
         finished = {c["id"] for c in g.calls}
         g.calls.extend(c | {"status": 0, "cost_usd": None} for c in g.read_log("started.jsonl") if c["id"] not in finished)
@@ -157,10 +159,11 @@ def make(a):
             prices = generated / "calls" / "prices.json"
             known = json.loads(prices.read_text()) if prices.exists() else {}
             write(prices, known | {f"{a.type} {a.model}": cost})
-        return finish(home, result)
+        done = finish(home, result)
+        return {"error": f"{g.over[0]}. The picture is saved: generate again to see it.", "cost": cost} if g.over else done
 
 
-def fake(picture, cost="0.0741"):
+def fake(picture, cost="0.0741", traits_cost="0.0006"):
     """Stands in for the gateway."""
     names = re.findall(r"^- (\w+):", (g.HERE / f"prompts/traits.{g.TRAITS_VERSION}.txt").read_text(), re.M)
     traits = dict.fromkeys(names, "none") | {"pink_or_purple_clothing": False}
@@ -168,7 +171,7 @@ def fake(picture, cost="0.0741"):
 
     def post(path, body):
         if path == "/chat/completions":
-            return 200, {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": json.dumps(traits)}}]}, 0.1
+            return 200, {"gateway": {"cost": traits_cost}, "choices": [{"message": {"content": json.dumps(traits)}}]}, 0.1
         return 200, {"gateway": {"cost": cost}, "data": [{"b64_json": data}]}, 1.0
 
     return post
@@ -297,6 +300,20 @@ def self_test():
             assert "Another" in make(a)["error"]
         assert not sent
 
+        # A bill over the hold: the page hears it, no other call follows, and a picture that was drawn is kept.
+        for traits, picture, paid, kept in (("0.0061", "0.0741", 1, 0), ("0.0006", "0.1001", 2, 1)):
+            forget()
+            sent.clear()
+            drawing, raws = fake(buf.getvalue(), picture, traits), len(list(home.glob("*-raw.png")))
+            gateway(drawing)
+            said = make(a)
+            assert "OVER THE HOLD" in said["error"] and g.over and len(sent) == paid, (said, len(sent))
+            assert len(list(home.glob("*-raw.png"))) == raws + kept, "a paid picture wasn't kept"
+        forget()
+        gateway(fake(buf.getvalue()))
+        assert "id" in make(a) and not g.over, "a run stopped for the bill of an earlier one"
+        sent.clear()
+
         # Interrupted while the picture is drawn: the page counts the most it could have cost.
         def interrupt(path, body):
             raise KeyboardInterrupt
@@ -333,4 +350,5 @@ if __name__ == "__main__":
         home.mkdir(parents=True, exist_ok=True)
         (home / "photo.part").write_bytes(sys.stdin.buffer.read())
         (home / "photo.part").replace(home / "photo.jpg")
-        print(json.dumps(make(args)))
+        print(json.dumps(make(args)), flush=True)
+        sys.exit(bool(g.over))

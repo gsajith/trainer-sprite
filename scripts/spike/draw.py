@@ -74,6 +74,16 @@ def paid(model, status, data, **held):
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "openai/gpt-image-2.6-sunburst"
+# What a picture of each size takes in output tokens at medium quality, for the self-test. "Billed" is from the paid run of
+# 2026-12-28 in docs/cost-log.md. "Guess" is no bill of ours: it is what OpenAI's calculator gave on 2026-12-28
+# (developers.openai.com/api/docs/guides/image-generation), which gives the two billed numbers too.
+OUTPUT_TOKENS = {
+    "1024x1024": 1449,  # guess
+    "1536x1024": 1132,  # guess
+    "1024x1536": 1132,  # guess
+    "2304x1152": 1109,  # billed
+    "1536x1536": 2073,  # billed
+}
 ONE_PERSON = "30479ea6c43453bc81e8c7752fdf9078ce3c0e4516914f918ac7170ca32f11bc"
 
 
@@ -331,8 +341,9 @@ def large_group_test(ask, fake, body):
 
     # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
-    # took 1,000 tokens in the list's request, and 2,073 come out for the square picture, the dearest shape. Our own English counts as
-    # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers.
+    # took 1,000 tokens in the list's request, and OUTPUT_TOKENS has what comes out. Our own English counts as 4 characters to a
+    # token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers. Two to four people are
+    # counted with this longest prompt too, though theirs is shorter: their list is a reply of at most 2,500 tokens.
     assert [lg.tokens(text, 99) for text in ("brown", "red brown", "caf\u00e9 brown", "red  brown", "red\nbrown", "a 1200!", "1e+15")] == [3, 3, 9, 8, 8, 5, 5], "a word that can take more than it did in the reply is counted too low"
     ours = 0  # the longest of the prompt without what the list says
     for value in ("word " * 99, "?! " * 99, "Zq" * 99, 1e15, 9):
@@ -343,13 +354,19 @@ def large_group_test(ask, fake, body):
         assert len(values) == 14 * people and len(set(values)) == 1, "the list isn't cut between two people"
         assert people * one + group.LONGEST_ARRANGEMENT <= lg.LONGEST_LIST < (people + 1) * one + group.LONGEST_ARRANGEMENT, "the list isn't as long as it may be"
         ours = max(ours, (len(prompt) - len(told) - group.LONGEST_ARRANGEMENT) / 4)
-    asked, image = costs
-    assert image["size"] == "1536x1536", "not the dearest shape of a picture"
-    pictures = [(1024, 1024), real_sheet, tuple(map(int, image["size"].split("x")))]
-    seen = sum(min(math.ceil(wide / 32) * math.ceil(tall / 32), 1536) for wide, tall in pictures)
+    asked, _ = costs
     list_cost = (len(asked["messages"][0]["content"][0]["text"]) / 4 + 1000) * 0.25e-6 + asked["max_tokens"] * 1.5e-6
-    picture_cost = (ours + lg.LONGEST_LIST) * 5e-6 + seen * 8e-6 + 2073 * 30e-6
-    assert list_cost <= g.most_for(g.VISION_MODEL) and picture_cost <= large_group.MOST_PER_PICTURE, ("dearer than what is held for it", list_cost, picture_cost)
+    assert list_cost <= g.most_for(g.VISION_MODEL), ("dearer than what is held for it", list_cost)
+    for module, most in ((group, g.most_for(MODEL)), (lg, lg.MOST_PER_PICTURE)):
+        canvases = [one for one in vars(module).values() if isinstance(one, group.Canvas)]
+        assert canvases, f"{module.__name__}.py has no canvas to check"
+        for canvas in canvases:
+            size = f"{canvas.width}x{canvas.height}"
+            assert size in OUTPUT_TOKENS, f"OUTPUT_TOKENS doesn't say what a picture of {size} takes, a canvas of {module.__name__}.py"
+            pictures = (1024, 1024), real_sheet, (canvas.width, canvas.height)
+            seen = sum(min(math.ceil(wide / 32) * math.ceil(tall / 32), 1536) for wide, tall in pictures)
+            picture_cost = (ours + lg.LONGEST_LIST) * 5e-6 + seen * 8e-6 + OUTPUT_TOKENS[size] * 30e-6
+            assert picture_cost <= most, ("dearer than what is held for it", size, picture_cost)
     for name, picture in (("MOST_COST", g.most_for(MODEL)), ("MOST_LARGE_COST", large_group.MOST_PER_PICTURE)):
         most = float(re.search(rf"\b{name} = ([\d.]+)", (ROOT / "lib/draw.ts").read_text())[1])
         assert abs(g.most_for(g.VISION_MODEL) + picture - most) < 1e-9, "lib/draw.ts has another most than the two calls add up to"
@@ -467,6 +484,18 @@ def self_test():
     assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
+
+    # A bill over what was held shows in the function's log, for either call, and the drawing still comes back. One of just that much doesn't.
+    drawing = one_sprite.fake(png(Image.new("RGB", (64, 64), g.MAGENTA)))("/images/edits", None)[1]
+    for people, most in ((1, g.most_for(MODEL)), ("more", large_group.MOST_PER_PICTURE)):
+        for listed, bill, lines in (("0.005", most, []), ("0.0051", most, [f"OVER THE HOLD: {g.VISION_MODEL} billed $0.0051, held $0.005"]),
+                                    ("0.005", most + 0.01, [f"OVER THE HOLD: {MODEL} billed ${most + 0.01}, held ${most}"])):
+            fake(200, drawing | {"gateway": {"cost": str(bill)}}, {"gateway": {"cost": listed}, "choices": [
+                {"message": {"content": json.dumps(dict.fromkeys(g.TRAITS, "none") | {"pink_or_purple_clothing": False})}, "finish_reason": "stop"}]})
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                status, reply = ask(json.dumps(json.loads(body) | {"people": people}).encode())
+            assert status == 200 and abs(reply["cost"] - float(listed) - bill) < 1e-9, (status, reply)
+            assert [line for line in printed.getvalue().splitlines() if "HOLD" in line] == lines, ("a bill over what was held isn't in the log", printed.getvalue())
 
     group_test(ask, fake, json.loads(body))
     large_group_test(ask, fake, json.loads(body))

@@ -115,7 +115,11 @@ export async function generate(photo: Buffer, { mode, model, mannequin, way }: C
   const run = promisify(execFile)("uv", [...UV, script, ...args], { env: env as NodeJS.ProcessEnv });
   run.child.stdin!.on("error", () => {}); // the script ended before reading it, and its exit says why
   run.child.stdin!.end(photo);
-  const { stdout } = await run;
+  // Exit 1 with an answer: a call was billed more than was held for it. A crash gives no answer, and its error goes on.
+  const { stdout } = await run.catch((error: { stdout?: string }) => {
+    if (error.stdout?.trim().split("\n").at(-1)?.startsWith('{"error"')) return { stdout: error.stdout };
+    throw error;
+  });
   const said = JSON.parse(stdout.trim().split("\n").at(-1)!) as { id: string } | Refused;
   return "id" in said ? load(folder, said.id) : said;
 }

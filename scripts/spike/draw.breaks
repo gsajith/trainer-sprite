@@ -170,3 +170,18 @@ file = "scripts/spike/draw.py"
 old = '{"most": large_group.MOST_PER_PICTURE} if large else {}'
 new = '{}'
 says = 'is counted too low'
+
+[[break]]
+name = "a canvas has a size whose output tokens nobody looked up"
+file = "scripts/spike/draw.py"
+old = """    "1024x1536": 1132,  # guess
+"""
+new = ''
+says = "OUTPUT_TOKENS doesn't say what a picture of 1024x1536 takes"
+
+[[break]]
+name = "a bill over what was held isn't printed"
+file = "scripts/spike/generate.py"
+old = '        print(over[-1], flush=True)'
+new = '        pass'
+says = "a bill over what was held isn't in the log"
