@@ -16,6 +16,7 @@ LONGEST_ARRANGEMENT = 400  # characters. Of 7 real ones the longest had 179
 TRAITS = ("who", "held_by", "hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes",
           "carried_or_worn_item", "arms", "legs", "size")
 BLOCK = g.BLOCK["trainer"]
+SHOES = "plain shoes that suit the outfit"  # when the list has none, or people stand on the ends of their trousers
 
 
 class Canvas(NamedTuple):
@@ -69,11 +70,14 @@ def read_traits(data, people):
         raise ValueError("another number of people")
     if any(one["age"] not in ("adult", "child") for one in said["people"]):
         raise ValueError("neither adult nor child")
-    return {"arrangement": line(said["arrangement"], LONGEST_ARRANGEMENT),
-            "pink_or_purple_clothing": true(said["pink_or_purple_clothing"]),
-            "people": [{name: line(one[name], g.LONGEST_TRAIT) for name in TRAITS} |
-                       {"adult": one["age"] == "adult", "standing": true(one["standing"]), "on_shoulders": true(one["on_shoulders"])}
-                       for one in said["people"]]}
+    people = [{name: line(one[name], g.LONGEST_TRAIT) for name in TRAITS} |
+              {"adult": one["age"] == "adult", "standing": true(one["standing"]), "on_shoulders": true(one["on_shoulders"])}
+              for one in said["people"]]
+    for one in people:
+        if re.match(r"(none|not|unseen|hidden)\b", one["shoes"], re.I):  # "bare feet" is an answer
+            one["shoes"] = SHOES
+    return {"arrangement": line(said["arrangement"], LONGEST_ARRANGEMENT), "people": people,
+            "pink_or_purple_clothing": true(said["pink_or_purple_clothing"])}
 
 
 def adult(im):

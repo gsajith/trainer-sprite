@@ -27,7 +27,7 @@ A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) a
 
 A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
-`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
+`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them. For a photo of two to four people, which the site doesn't ask for yet, `scripts/spike/group.py` makes the requests: one picture of everybody, on a canvas that goes by who is in it.
 
 `next dev` runs no Python functions, so local work uses a fake generator. It draws a plain figure and calls nothing:
 

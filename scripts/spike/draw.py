@@ -125,6 +125,10 @@ def group_test(ask, fake, body):
         assert foot == (height + rows * 12) // 2 - 24 and foot - top == 76 * 12 and right - left == 240
     assert "No adult stands up" in drawn([low, held])["prompt"] and "No adult stands up" not in drawn([low, person(1)])["prompt"]
 
+    # Shoes the photo cuts off are drawn all the same, and bare feet stay bare.
+    text = drawn([person(1) | {"shoes": "none visible"}, person(2) | {"shoes": "Not visible"}, person(3) | {"shoes": "bare feet"}])["prompt"]
+    assert text.count(f"- Shoes: {group.SHOES}") == 2 and "- Shoes: bare feet" in text
+
     # Clothes in pink turn the background green, in the words and in both pictures.
     image = drawn([person(1), person(2)], pink=True)
     assert "pure green #00FF00" in image["prompt"] and "#FF00FF" not in image["prompt"] and adult_in(image)[1] == g.GREEN
