@@ -180,6 +180,13 @@ new = ''
 says = "OUTPUT_TOKENS doesn't say what a picture of 1024x1536 takes"
 
 [[break]]
+name = "a drawing that breaks after a call counts as free"
+file = "scripts/spike/draw.py"
+old = '        raise MayBePaid(type(error).__name__) from None'
+new = '        raise'
+says = 'is answered with a cost of 0'
+
+[[break]]
 name = "a bill over what was held isn't printed"
 file = "scripts/spike/generate.py"
 old = '        print(over[-1], flush=True)'

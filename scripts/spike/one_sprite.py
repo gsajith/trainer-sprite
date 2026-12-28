@@ -160,7 +160,7 @@ def make(a):
             known = json.loads(prices.read_text()) if prices.exists() else {}
             write(prices, known | {f"{a.type} {a.model}": cost})
         done = finish(home, result)
-        return {"error": f"{g.over[0]}. The picture is saved: generate again to see it.", "cost": cost} if g.over else done
+        return {"error": f"{g.over[0]}. The picture is saved, and Generate sprite shows it for free.", "cost": cost} if g.over else done
 
 
 def fake(picture, cost="0.0741", traits_cost="0.0006"):

@@ -36,16 +36,27 @@ class Drawn(NamedTuple):
     people: int | None = None  # how many a large group has, as counted from the photo
 
 
+class MayBePaid(Exception):
+    """Something broke after a call went out, so nobody knows what the drawing cost."""
+
+
 def draw(model, photo, sheet, mannequin, people=1):
     """One picture of everybody from the bytes of three. For five or more, people is large_group.MORE.
-    No error after a paid call: the caller has to hear what it cost."""
+    Any error but MayBePaid comes before the first call, when nothing was paid."""
     large = people == large_group.MORE
     if not large and (type(people) is not int or not 1 <= people <= group.MOST):
         raise ValueError("neither one to four people nor more")
     photo = g.shrink(io.BytesIO(photo))
     sheet, mannequin = (Image.open(io.BytesIO(data), formats=["PNG"]).convert("RGBA") for data in (sheet, mannequin))
     grey = g.mannequin(mannequin, "trainer") if people == 1 else group.adult(mannequin)
+    try:
+        return drawn(model, photo, sheet, grey, people, large)
+    except Exception as error:
+        raise MayBePaid(type(error).__name__) from None
 
+
+def drawn(model, photo, sheet, grey, people, large):
+    """The two paid calls and what came of them."""
     status, data, waited = g.ask_traits(photo) if people == 1 else large_group.ask_traits(photo) if large else group.ask_traits(photo, people)
     cost, counted = paid(g.VISION_MODEL, status, data), None
     try:
@@ -62,10 +73,10 @@ def draw(model, photo, sheet, mannequin, people=1):
 
     status, data, seconds = g.image_call(model, prompt, pictures, size)
     cost += paid(model, status, data, **({"most": large_group.MOST_PER_PICTURE} if large else {}))
-    drawn = g.picture_in(data) if status == 200 else None
-    problem = None if drawn else "refused" if status == 400 and REFUSED in json.dumps(data) else "failed"
+    picture = g.picture_in(data) if status == 200 else None
+    problem = None if picture else "refused" if status == 400 and REFUSED in json.dumps(data) else "failed"
     pack = large_group.webp_bytes if large else g.png_bytes
-    return Drawn(drawn and pack(drawn), cost, problem, status, round(waited + seconds, 1), counted)
+    return Drawn(picture and pack(picture), cost, problem, status, round(waited + seconds, 1), counted)
 
 
 def paid(model, status, data, **held):
@@ -484,6 +495,19 @@ def self_test():
     assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
+
+    # Something that breaks after a call went out: the answer names no cost, so that the site counts the most (lib/draw.ts).
+    for breaks in ("/chat/completions", "/images/edits"):
+        fake()
+        answers = g.post
+
+        def post(path, asked):
+            if path == breaks:
+                raise OSError("words of the photo")
+            return answers(path, asked)
+
+        g.post = post
+        assert unseen(ask, body, "words of the photo") == (500, {"error": "the drawing failed"}), "a drawing that may be paid for is answered with a cost of 0"
 
     group_test(ask, fake, json.loads(body))
     large_group_test(ask, fake, json.loads(body))
