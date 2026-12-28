@@ -149,6 +149,14 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   expect(style("li img")).toEqual([String(width), String(height)]);
 });
 
+test("a member's coins are in the header of a sprite's own page, which has no slot to show them", () => {
+  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
+  const body = document.createElement("div");
+  const account = { email: "ada@example.com", credits: 7, canBuy: true };
+  act(() => createRoot(body).render(createElement(SpriteView, { run: "1", sprite: "data:,", until: "January 26, 2027", mine: true, account })));
+  expect(body.querySelector("header button")!.textContent).toBe("7 coins");
+});
+
 test("the examples on the machine have the size of their files", () => {
   for (const { name, ...size } of EXAMPLES) expect(size).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });

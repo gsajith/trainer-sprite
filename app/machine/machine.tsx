@@ -19,6 +19,8 @@ export type Sign = keyof typeof SIGNS;
 
 type Props = {
   account?: Account;
+  /** The machine shows a member's coins itself, so the header doesn't. */
+  counted?: boolean;
   /** For a screen reader, when something happened that only the eye can see. */
   news?: string;
   /** Which of the two machines stands here. */
@@ -31,7 +33,7 @@ type Props = {
 };
 
 /** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
-export function Machine({ account, news, face, stage, onDrop, children }: Props) {
+export function Machine({ account, counted, news, face, stage, onDrop, children }: Props) {
   const { look, night, colors, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
   const was = useRef<{ face: string; top: number; height: number; screen: number }>(null);
@@ -55,7 +57,7 @@ export function Machine({ account, news, face, stage, onDrop, children }: Props)
   return (
     <main className={`${page.page} ${styles.page}`} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
       <Scene colors={colors} night={night} size={look.mini} look={look} state="" feet="calc(50% + 82px)" />
-      <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted /> : null}</header>
+      <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted={counted} /> : null}</header>
       <div ref={place} className={styles.stage}>
         <h1 className={styles.logo}>
           <Link href="/">spritebooth</Link>
