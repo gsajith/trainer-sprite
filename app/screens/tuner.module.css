@@ -25,6 +25,11 @@
   margin: 0 auto;
 }
 
+/* The buy key has no pressed look of its own, and a press here does nothing else. */
+.screen [data-buy] :is(a, button):active {
+  transform: translateY(3px);
+}
+
 .tools {
   box-sizing: border-box;
   display: grid;
