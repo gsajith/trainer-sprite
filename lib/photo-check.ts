@@ -43,12 +43,14 @@ const SMALL = 0.45;
 /** How sure Jev has to be of these, because it takes good photos for them: one in stark black and white for a drawing, a low camera for a steep one. Also how sure it has to be that nobody is a child, or that everybody is dressed. */
 const SURE = 0.7;
 
+/** The questions as they are sent under the setting as it is now. */
+export const askedNow = () => worded(groupsOn() ? GROUP_CHECK_QUESTIONS : CHECK_QUESTIONS);
+
 /** The photo is a JPEG that checkedPhoto made. Throws when either service gives no answer. An unsafe photo goes to the first one only. */
 export async function checkPhoto(photo: Buffer): Promise<Verdict> {
   if (await isUnsafe(photo)) return { refused: "unsafe" };
   const name = "picture-photo";
-  const questions = groupsOn() ? GROUP_CHECK_QUESTIONS : CHECK_QUESTIONS;
-  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name }, worded(questions));
+  const answers = await callJev({ [name]: { format: "jpeg", base64: photo.toString("base64") } }, { photo: name }, askedNow());
   return judge(answers);
 }
 
