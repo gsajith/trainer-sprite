@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
@@ -17,7 +17,7 @@ const failed = (error: SpriteError): State => ({ step: "error", error });
 
 type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: boolean; left?: number; forSale: boolean };
 
-/** Photo in, sprite and both downloads out. After a reload it goes on with the visitor's last run. */
+/** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
 export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
@@ -25,6 +25,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const router = useRouter();
   const words = useRef<HTMLDivElement>(null);
   const mainKey = useRef<HTMLButtonElement>(null);
+  const saveKey = useRef<HTMLAnchorElement>(null);
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const chosen = drawing && state.chosen;
@@ -32,8 +33,15 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const paid = drawing && state.paid;
   const credits = typeof account === "object" ? account.credits : undefined;
 
+  /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
+  const settle = useCallback((next: State) => {
+    const waiting = document.activeElement === words.current;
+    flushSync(() => setState(next));
+    if (waiting) saveKey.current?.focus();
+  }, []);
+
   useEffect(() => {
-    if (photo) return () => URL.revokeObjectURL(photo.url);
+    if (photo) return () => void setTimeout(() => URL.revokeObjectURL(photo.url), 5000); // it is still on screen for a moment while it leaves
   }, [photo]);
 
   useEffect(() => {
@@ -66,7 +74,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         if (!next) return again();
         const now = shown(before && !("run" in next) ? before : next, chosen);
         // A run that ended without a sprite gave its credit back. A refused start never took one.
-        setState(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
+        settle(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         router.refresh();
       }, 2000);
@@ -76,13 +84,13 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen, before, paid, router]);
+  }, [run, chosen, before, paid, router, settle]);
 
-  async function make(file: File, again: boolean, named: boolean) {
+  async function make(file: File, named: boolean) {
     flushSync(() => setState({ step: "drawing", chosen: true }));
-    words.current?.focus(); // the pressed button goes away while it draws, and the keyboard's place with it. The machine stays until its coin is in.
-    const next = await ask(file, again, named);
-    setState(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
+    words.current?.focus(); // the pressed button goes away while it draws, and the keyboard's place with it. The machine's own key stays, and it has no such words.
+    const next = await ask(file, named);
+    settle(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
     router.refresh(); // the start can have used a credit
   }
 
@@ -97,6 +105,14 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
       forSale={forSale}
       words={words}
       mainKey={mainKey}
+      saveKey={saveKey}
+      onNew={() => {
+        flushSync(() => {
+          setPhoto(null);
+          setState({ step: "ready" });
+        });
+        mainKey.current?.focus();
+      }}
       onPhoto={(file) => {
         const picked = check(file);
         flushSync(() => {
@@ -105,7 +121,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         });
         (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
-      onMake={(again, named) => photo && make(photo.file, again, named)}
+      onMake={(named) => photo && make(photo.file, named)}
     />
   );
 }
@@ -118,14 +134,14 @@ export function shown(reply: SpriteReply, chosen = true, saved = false): State {
 }
 
 /** `mayPay` says that the button named the credit. Without it the server uses none, even if the free sprite has gone since the page loaded. */
-async function ask(file: File, again: boolean, mayPay: boolean): Promise<State> {
+async function ask(file: File, mayPay: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(again && { "x-again": "1" }), ...(mayPay && { "x-credit": "1" }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if ("error" in reply || reply.run === run) return shown(reply);

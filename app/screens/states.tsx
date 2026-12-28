@@ -19,7 +19,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string };
 /** One state of the site: the home page's own, or else another page. `left` is the count beside the coin. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode }
-  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; spending?: boolean; sign?: Sign }
+  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean }
 );
 
 const EMAIL = "ada@example.com";
@@ -39,17 +39,18 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "empty", name: "Empty", state: ready, account: guest, left: 1 },
       { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true, left: 1 },
-      { id: "spending", name: "The last coin goes in", state: drawing, account: guest, photo: true, left: 1, spending: true },
+      { id: "chosen-fails", name: "Photo chosen, the drawing will fail", state: ready, account: guest, photo: true, left: 1, next: "failed" },
       { id: "empty-none", name: "Empty, none left, guest", state: ready, account: guest, left: 0 },
       { id: "chosen-none", name: "Photo chosen, none left, guest", state: ready, account: guest, photo: true, left: 0, next: "free-used" },
       { id: "empty-unknown", name: "Empty, the database doesn't answer", state: ready, account: guest },
       { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
-      { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true },
+      { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
       { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true },
       { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
+      { id: "done-copies", name: "Done, the share key copies", state: done, account: guest, photo: true, copies: true },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
     ],
@@ -57,29 +58,29 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Credits",
     screens: [
-      { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true },
-      { id: "no-credits", name: "Member, no credits", state: problem("free-used"), account: member(0), photo: true },
+      { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true, left: 0 },
+      { id: "no-credits", name: "Member, no credits", state: problem("free-used"), account: member(0), photo: true, left: 0 },
       { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
       { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },
-      { id: "member-spending", name: "Member, a coin goes in", state: drawing, account: member(10), photo: true, usesCredit: true, left: 10, spending: true },
+      { id: "member-chosen-fails", name: "Member, photo chosen, the drawing will fail", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "failed-credit" },
       { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
-      { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true },
-      { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true },
+      { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
+      { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
     ],
   },
   {
     name: "Problems",
     screens: [
-      { id: "no-person", name: "No person", state: problem("no-person"), account: guest, photo: true },
-      { id: "several-people", name: "Several people", state: problem("several-people"), account: guest, photo: true },
-      { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true },
-      { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true },
-      { id: "failed-credit", name: "Drawing failed, credit back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done" },
-      { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest },
-      { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest },
-      { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest },
-      { id: "too-many-failed", name: "Too many failed today", state: problem("too-many-failed"), account: member(10), photo: true, usesCredit: true },
+      { id: "no-person", name: "No person", state: problem("no-person"), account: guest, photo: true, left: 1 },
+      { id: "several-people", name: "Several people", state: problem("several-people"), account: guest, photo: true, left: 1 },
+      { id: "refused", name: "Photo turned down", state: problem("refused"), account: guest, photo: true, left: 1 },
+      { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true, left: 1 },
+      { id: "failed-credit", name: "Drawing failed, credit back", state: problem("failed", true), account: member(10), photo: true, usesCredit: true, next: "member-done", left: 10 },
+      { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest, left: 1 },
+      { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest, left: 1 },
+      { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest, left: 1 },
+      { id: "too-many-failed", name: "Too many failed today", state: problem("too-many-failed"), account: member(10), photo: true, usesCredit: true, left: 10 },
       { id: "locked", name: "Access ended", state: problem("locked"), photo: true },
     ],
   },

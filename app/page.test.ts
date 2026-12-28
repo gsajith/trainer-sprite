@@ -13,6 +13,7 @@ import Home from "./page";
 import { type Account } from "./account";
 import { Lineup } from "./lineup/lineup";
 import { Input } from "./machine/input";
+import { Output } from "./machine/output";
 import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 
@@ -25,14 +26,15 @@ let signedIn: { id: string; email: string } | null = null;
 vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 // The real ones, which also tell what the screen gave them.
-vi.mock("./machine/input", async (original) => ({ Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
+vi.mock("./machine/input", async (original) => ({ ...(await original<object>()), Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
+vi.mock("./machine/output", async (original) => ({ ...(await original<object>()), Output: vi.fn((await original<typeof import("./machine/output")>()).Output) }));
 vi.mock("./lineup/lineup", async (original) => ({ ...(await original<object>()), Lineup: vi.fn((await original<typeof import("./lineup/lineup")>()).Lineup) }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 /** The home page with a chosen photo, which only a browser can have. */
 const screen = (state: State, more: Partial<Parameters<typeof SpriteScreen>[0]>) =>
-  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onMake: () => {}, ...more }));
+  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
 const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
 /** The buttons in there, each with its label and its press. */
 const buttons = (node: ReactNode): [string, () => void][] =>
@@ -60,7 +62,11 @@ test("a reload shows the run in progress, then its sprite, then still its sprite
   await startRun(run, browserKey("this browser"), randomUUID());
   expect(await page()).toContain("About half a minute");
   await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
-  for (let visit = 0; visit < 2; visit++) expect(await page()).toContain(`src="data:image/png;base64,${btoa("small")}"`);
+  for (let visit = 0; visit < 2; visit++) {
+    vi.mocked(Output).mockClear();
+    await page();
+    expect(vi.mocked(Output).mock.lastCall?.[0].sprite).toBe(`data:image/png;base64,${btoa("small")}`);
+  }
 });
 
 test("a reload after a failure says why", async () => {
@@ -124,35 +130,32 @@ test("only a member whose free sprite has gone uses a credit", async () => {
 
 test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin and says so to the server: %s", (left, names) => {
   const onMake = vi.fn();
-  expect(screen({ step: "ready" }, { left, onMake }).includes("Costs 1 coin")).toBe(names);
-  vi.mocked(Input).mock.lastCall![0].onMake();
-  expect(onMake.mock.calls).toEqual([[false, names]]);
+  for (const state of [{ step: "ready" }, { step: "error", error: "failed" }] as State[]) {
+    expect(screen(state, { left, onMake }).includes("Costs 1 coin")).toBe(names);
+    vi.mocked(Input).mock.lastCall![0].main!.press();
+    expect(onMake.mock.lastCall).toEqual([names]);
+  }
 });
 
 test.each([true, false])("on the other screens a button that draws names the credit and says so to the server: %s", (usesCredit) => {
   const onMake = vi.fn();
   const member: Account = { email: "ada", credits: 9, canBuy: true };
-  const done: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
-  for (const state of [done, { ...done, chosen: false }, { step: "ready", earlierFailed: true }, { step: "error", error: "failed" }] as State[]) {
+  const earlier: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
+  for (const state of [earlier, { step: "ready", earlierFailed: true }] as State[]) {
     screen(state, { usesCredit, left: 9, account: member, onMake });
     const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
     press();
-    expect([label.endsWith(", 1 credit"), onMake.mock.lastCall![1]]).toEqual([usesCredit, usesCredit]);
+    expect([label.endsWith(", 1 credit"), onMake.mock.lastCall![0]]).toEqual([usesCredit, usesCredit]);
   }
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {
-  const html = screen({ step: "error", error: "free-used" }, { account: "guest" });
-  expect(html).toMatch(/You&#x27;ve already used your free sprite\..*10 credits for \$3\..*<a [^>]*href="\/sign-in\?next=%2F">Sign in to buy<\/a>/);
-  const member = screen({ step: "error", error: "free-used" }, { account: { email: "ada", credits: 0, canBuy: false } });
-  expect(member).toMatch(/<button[^>]*>10 credits for \$3<\/button>/);
-  expect(member).not.toContain("Sign in to buy");
-});
-
-test("a member can draw the same photo again and a guest can't", () => {
-  const done: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
-  expect(screen(done, { account: { email: "ada", credits: 9, canBuy: true }, usesCredit: true })).toContain("Make another, 1 credit");
-  expect(screen(done, { account: "guest" })).not.toContain("Make another");
+  const text = (html: string) => html.replace(/<span class="[^"]*">credits <\/span>/, "credits ");
+  const guest = text(screen({ step: "error", error: "free-used" }, { account: "guest", left: 0 }));
+  expect(guest).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*href="\/sign-in\?next=%2F"><span>10 credits for \$3<\/span><\/a>/);
+  const member = text(screen({ step: "error", error: "free-used" }, { account: { email: "ada", credits: 0, canBuy: false }, left: 0 }));
+  expect(member).toMatch(/<button[^>]*><span>10 credits for \$3<\/span><\/button>/);
+  expect(member).not.toContain("/sign-in?");
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {

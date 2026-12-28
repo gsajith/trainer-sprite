@@ -4,7 +4,7 @@ export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "onCoral" | "coin" | "onCoin" | "flower"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "off" | "onOff",
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "off" | "onOff",
   string
 >;
 
@@ -36,6 +36,7 @@ const DAY: Palette = {
   body: "#f3eedf",
   pill: "#fffaee",
   screen: "#20264a",
+  well: "#161b38",
   frame: "#8fa2f0",
   slot: "#e2dccb",
   slotRing: "#b9b3a4",
@@ -75,6 +76,7 @@ const NIGHT: Palette = {
   body: "#4a4f8c",
   pill: "#f5f1ff",
   screen: "#161a3c",
+  well: "#0e1130",
   frame: "#8fa2f0",
   slot: "#343974",
   slotRing: "#6f74b0",
@@ -101,8 +103,8 @@ export const textPairs = (c: Palette) => [
   { name: "The machine's screen", colors: [c.lit, c.screen] as const },
   { name: "The machine's sign", colors: [c.signText, c.sign] as const },
   { name: "The count", colors: [c.lit, c.rim] as const },
-  { name: "Change", colors: [c.ink, c.pill] as const },
-  { name: "The buy key", colors: [c.ink, c.buy] as const },
+  { name: "The machine's light keys", colors: [c.ink, c.pill] as const },
+  { name: "The buy key and a chosen one", colors: [c.ink, c.buy] as const },
   { name: "The main key while it is off", colors: [c.onOff, c.off] as const },
   { name: "Text beside the slot", colors: [c.text, c.slot] as const },
   { name: "Text on the grass", colors: [c.text, c.leaf] as const },

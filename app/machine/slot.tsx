@@ -5,6 +5,7 @@ import type { Look } from "@/lib/look";
 import { inCredits } from "../account";
 import { COIN, drawCoin, REST } from "./coin";
 import styles from "./machine.module.css";
+import { isStill } from "./reshape";
 
 /** Milliseconds from the press: the coin turns edge-on, slides into the slot, and what comes next takes its place. */
 const EDGE_ON = 220;
@@ -12,7 +13,6 @@ const SLIDE = { from: 160, time: 380 };
 const GULP = 180;
 const NEXT = 1290;
 
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const smooth = (at: number) => (at < 0.5 ? 2 * at * at : 1 - (2 - 2 * at) ** 2 / 2);
 
 type Props = {
@@ -29,12 +29,12 @@ type Props = {
 export function Slot({ left, spending, buy, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
   const turning = useRef(false);
-  // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one.
-  const [step, setStep] = useState<"rest" | "gulp" | "in" | "next">("rest");
-  const paid = spending && step !== "rest";
+  // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
+  const [step, setStep] = useState<"rest" | "gulp" | "in" | "next" | "back">("rest");
+  const paid = spending && step !== "rest" && step !== "back";
   const count = left === undefined ? undefined : paid ? left - 1 : left;
-  const empty = count === 0 && (!paid || step === "next");
-  const coinShows = !empty && step !== "in";
+  const empty = count === 0 && !spending; // no offer to buy while the last one is being spent
+  const coinShows = !empty && count !== 0 && step !== "in";
 
   useEffect(() => {
     if (coinShows) drawCoin(coin.current!.getContext("2d")!, REST);
@@ -48,7 +48,7 @@ export function Slot({ left, spending, buy, look }: Props) {
     const start = performance.now();
     let frame = 0;
     const go = () => {
-      if (still()) return setStep("next");
+      if (isStill()) return setStep("next");
       const time = performance.now() - start;
       const slide = Math.min(Math.max((time - SLIDE.from) / SLIDE.time, 0), 1);
       const inside = SLIDE.from + SLIDE.time;
@@ -65,13 +65,13 @@ export function Slot({ left, spending, buy, look }: Props) {
     return () => {
       cancelAnimationFrame(frame);
       canvas.removeAttribute("style");
-      setStep("rest");
+      setStep("back");
     };
   }, [spending]);
 
   /** One turn in 16 steps, for fun. */
   function turn() {
-    if (turning.current || spending || !coinShows || still()) return;
+    if (turning.current || spending || !coinShows || isStill()) return;
     turning.current = true;
     const start = performance.now();
     const go = () => {
@@ -97,7 +97,7 @@ export function Slot({ left, spending, buy, look }: Props) {
         <>
           <span className={styles.arrow} />
           <span className={styles.lane}>
-            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" />
+            <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} data-back={!spending && step === "back"} hidden={!coinShows} aria-hidden="true" />
           </span>
           {count === undefined ? null : <Count count={count} />}
         </>
