@@ -47,7 +47,7 @@ type Props = {
   usesCredit: boolean;
   /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
   left?: number;
-  /** The last drawing failed and gave its coin back, which `left` doesn't count yet. */
+  /** The last drawing failed and gave its credit or free sprite back, which `left` doesn't count yet. */
   cameBack?: boolean;
   /** Whether credits can be bought. */
   forSale: boolean;

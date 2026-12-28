@@ -21,7 +21,7 @@ type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; usesCredit: b
 export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
-  /** The coin that the last drawing gave back when it failed, for as long as `refreshing`. Undefined when none came back or nobody knows which. */
+  /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
   const [cameBack, setCameBack] = useState<"credit" | "free sprite">();
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
   const router = useRouter();
@@ -36,7 +36,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
   const credits = typeof account === "object" ? account.credits : undefined;
-  // Until the page has been read again its props are from while the coin that came back was gone. So the next one is of the same kind.
+  // Until the page has been read again its props are from while the credit or free sprite that came back was gone. So the next one is of the same kind.
   // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
   const returned = refreshing ? cameBack : undefined;
   const nextIsCredit = returned ? returned === "credit" && (usesCredit || left === 0) : usesCredit;
@@ -84,7 +84,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         if (gone) return;
         if (!next) return again();
         const now = shown(before && !("run" in next) ? before : next, chosen);
-        // A run that ended without a sprite gave its coin back. A refused start never took one.
+        // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         refresh();
         const gaveBack = "run" in next && next.state === "failed" && paid !== undefined;
@@ -102,7 +102,9 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
     flushSync(() => setState({ step: "drawing", chosen: true }));
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
     const next = await ask(file, nextIsCredit);
-    settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next);
+    // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
+    const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
+    settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
     refresh(); // the start can have used a credit
   }
 

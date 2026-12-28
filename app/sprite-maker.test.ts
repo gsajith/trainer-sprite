@@ -114,6 +114,24 @@ test.each([[true, "1"], [false, null]])("a refused start gave no coin back, so t
   expect(starts()).toEqual([sent, sent]);
 });
 
+test.each<[string, Home, Home, string | null, (run: string) => SpriteReply]>([
+  ["free drawing, then a server error", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, null, () => ({ error: "failed" })],
+  ["paid drawing, then a server error", { usesCredit: true, left: 1 }, { usesCredit: false, left: 0 }, "1", () => ({ error: "failed" })],
+  ["free drawing, then a saved sprite", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, null, () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," })],
+])("a start that took nothing leaves what came back: a failed %s", async (_name, before, during, sent, nothing) => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open(before);
+  await page.press();
+  await page.refresh(during);
+  await page.hear();
+  answer = nothing;
+  await page.press();
+  expect(page.screen().cameBack).toBe(true);
+  await page.choose();
+  await page.press();
+  expect(starts()).toEqual([sent, sent, sent]);
+});
+
 test("a start that is refused after a failure forgets the coin that came back before it", async () => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ usesCredit: true, left: 1 });
