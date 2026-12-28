@@ -1,12 +1,13 @@
 "use client";
 
-import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { LOOK } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { load } from "../lineup/figure";
 import { Tuning, useNight } from "../lineup/lineup";
 import { SpriteScreen } from "../sprite-screen";
 import { GROUPS, SCREENS } from "./states";
+import { stay } from "./stay";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, and the fonts to compare. */
@@ -187,19 +188,10 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
 
   const sample = { pairs, sprite: you.sprite, scaled };
   const font = { "--pixel-font": fonts[values.pixelFont], "--em": values.pixelFont === "Jersey 20" ? 34 : 1 } as CSSProperties;
-  /** Nothing here reaches outside: no mail, no sign-out, no deletion, no checkout. */
-  const stay = (event: MouseEvent) => {
-    const button = (event.target as Element).closest("button");
-    if (button && !button.hasAttribute("popovertarget") && ("page" in screen || button.closest("[popover]"))) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  };
-
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <div ref={view} className={styles.view} data-view hidden={!ready}>
-        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties} onClickCapture={stay}>
+        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties} onClickCapture={(event) => stay(event, "page" in screen)}>
           <Tuning value={{ look: values, night, style: font }}>
             {"page" in screen ? (
               screen.page(sample)
