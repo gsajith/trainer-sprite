@@ -44,9 +44,12 @@ export function printable(error: unknown, settings: Record<string, string | unde
     .replace(/[\w-]{32,}/g, "<token>");
 }
 
-/** What a server wrote to its error output, as lines that may be printed: the last 20, each once, without the places in the code. */
-export const errorLines = (output: string, settings?: Record<string, string | undefined>) =>
-  [...new Set(stripVTControlCharacters(output).split("\n").map((line) => printable(line.trim(), settings)))].filter((line) => line && !line.startsWith("at ")).slice(-20);
+/** The errors in what a server wrote to its error output, as lines that may be printed: the last 20, each once, without the code that Next.js quotes. */
+export const errorLines = (output: string, settings?: Record<string, string | undefined>) => {
+  const lines = stripVTControlCharacters(output).split("\n").map((line) => line.trim());
+  const errors = lines.filter((line) => /error|fail|lacks|refuse|broke|no answer|\bnot\b|didn't/i.test(line) && !/^(at |>? ?\d+ \|)/.test(line));
+  return [...new Set(errors.map((line) => printable(line, settings)))].slice(-20);
+};
 
 /** The environment first, then .env.local: the same order as the server. */
 const readSettings = (): NodeJS.ProcessEnv => ({ ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env });
@@ -232,7 +235,7 @@ async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJ
   await testCheckout(page);
   console.log("signing in on the way to a pack led on to its checkout");
   await page.goBack();
-  if (new URL(page.url()).origin !== url) throw new Error("Back from the checkout opened a checkout again");
+  if (page.url() !== `${url}/`) throw new Error("Back from the checkout didn't lead to the page they came from");
   await page.goto(`${url}/account`);
   const claimed = await balance(page);
   console.log(`coins on the account after the refund: ${claimed}`);

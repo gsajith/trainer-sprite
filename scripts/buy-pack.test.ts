@@ -24,6 +24,8 @@ test("the server's errors name what broke, and nothing private", () => {
   const output = [
     '\u001b[31m⨯\u001b[39m Error [NeonDbError]: column "refunded" of relation "credit_purchases" does not exist',
     "    at async run (lib/match-store.ts:51:3)",
+    "> 51 |   throw new Error(secret)",
+    "  digest: '1906560860'",
     "Error: Cookies can only be modified in a Server Action or Route Handler.",
     "Error: Cookies can only be modified in a Server Action or Route Handler.",
     "",
