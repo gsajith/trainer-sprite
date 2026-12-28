@@ -129,7 +129,7 @@ function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?
         </span>
         Yours
         {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-        {old ? <img src={old} alt="" className={styles.photo} decoding="sync" data-old data-leaves={leaves} /> : null}
+        {old ? <img src={old} alt="" className={styles.photo} decoding="sync" data-photo data-old data-leaves={leaves} /> : null}
       </button>
     );
   return (

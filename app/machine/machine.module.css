@@ -728,6 +728,7 @@ button.frame:active .plus {
 }
 
 .result[data-place] .well {
+  grid-template-columns: minmax(0, 1fr); /* the canvas has clear columns on both sides, which may stick out */
   height: calc((var(--rows) + 10) * var(--art) + 6px);
 }
 
@@ -753,6 +754,11 @@ button.frame:active .plus {
 
 .result[data-place="under"] .well {
   width: 100%;
+}
+
+/* Without a photo it isn't in a row, and would shrink to the canvas. */
+.result[data-place] .well:first-child {
+  flex: none;
 }
 
 /* After a reload there is no photo for the key to lie on, so it has a line above the sprite. */
