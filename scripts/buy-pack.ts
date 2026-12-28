@@ -182,8 +182,8 @@ async function main() {
   if (refused) throw new Error(refused);
 
   const guest = process.argv.includes("--guest");
-  // The access cookie is made from these two, here and on the server. The fake generator calls nobody with the key.
-  if (guest) for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE"]) process.env[name] = randomBytes(24).toString("hex");
+  // A guest's access cookie is made from these two, here and on the server. A member's run needs the first, to count checkouts, and any value will do.
+  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE"]) if (guest || !settings[name]) process.env[name] = randomBytes(24).toString("hex");
   const server = await devServer(settings, guest);
   // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {

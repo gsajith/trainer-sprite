@@ -46,7 +46,7 @@ A drawing uses a credit of the member, or of the browser that bought a pack with
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
-- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So the failed drawings of 24 hours on one buyer's packs may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about 950 photos that the image model refuses. Deleting the account ends this count along with the credits, so going on costs another pack.
+- **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So the failed drawings of 24 hours on the packs of one account or browser may cost ten times the most one can, $1.055. A running one, or one whose server died, counts as $0.1055. A start that could go over that is refused, and the credits stay. Ten of the dearest failures reach it, 13 at the price of a picture, or about 950 photos that the image model refuses. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
 ### Set the live Stripe key before `AI_GATEWAY_TOKEN`
@@ -74,7 +74,7 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 
 Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), the daily job and the `/cleanup` page.
 
-Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale. A guest needs the access code for it and gets 40 calls an hour per address (`lib/credits.ts`).
+Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale. An address gets 40 such calls an hour for buying (`lib/credits.ts`), and a guest needs the access code too.
 
 The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
 

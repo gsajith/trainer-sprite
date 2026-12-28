@@ -32,7 +32,7 @@ beforeEach(() => {
   setQuery(async () => [{ balance: 0 }]);
   vi.stubGlobal("fetch", stripe);
   stripe.mockReset().mockImplementation(async () => Response.json({ id: "cs_test_1", object: "checkout.session", url: CHECKOUT }));
-  for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_WEBHOOK_SECRET: "whsec_x", BETTER_AUTH_URL: "http://localhost" }))
+  for (const [name, value] of Object.entries({ TYPESAFE_API_KEY: "set", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_WEBHOOK_SECRET: "whsec_x", BETTER_AUTH_URL: "http://localhost" }))
     vi.stubEnv(name, value);
 });
 afterEach(() => vi.unstubAllEnvs());

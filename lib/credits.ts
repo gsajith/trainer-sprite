@@ -15,8 +15,8 @@ const stripe = () =>
 /** What a guest's receipt says, under "Summary". It is the only text of ours that Managed Payments puts there. */
 export const RECEIPT = "Sign in to SpriteBooth with this email to use your coins anywhere.";
 
-/** Per address. A guest needs no account to have us ask Stripe, on the way to its page and on the way back. */
-export const GUEST_CHECKOUTS = { name: "guest-checkout", most: 40, hours: 1 };
+/** Per address, how often a buyer can have us ask Stripe: on the way to its page and on the way back. */
+export const CHECKOUTS = { name: "checkout", most: 40, hours: 1 };
 
 /** Who pays: a member, or a guest by their browser's key (lib/guest.ts). Stripe asks a guest for their address. */
 export type Buyer = { id: string; email: string } | { browser: string };

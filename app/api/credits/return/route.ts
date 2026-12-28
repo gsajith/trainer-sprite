@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { visitorKey } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
-import { addPack, canBuy, findCheckout, GUEST_CHECKOUTS, reason } from "@/lib/credits";
+import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
 
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const id = query.get("session_id");
   if (id && canBuy()) {
     try {
-      const mayAsk = (await member(request.headers)) || (guestValue(await cookies()) && (await take(GUEST_CHECKOUTS, visitorKey(request.headers))));
+      const mayAsk = ((await member(request.headers)) || guestValue(await cookies())) && (await take(CHECKOUTS, visitorKey(request.headers)));
       if (mayAsk) await addPack(await findCheckout(id));
     } catch (error) {
       console.error(`credits not added on return, so the webhook has to: ${reason(error)}`);

@@ -221,6 +221,16 @@ test("a guest's credits are there on return without any webhook", async () => {
   expect(await creditBalance(await here())).toBe(10);
 });
 
+test("one address asks Stripe at most 40 times an hour for a member too, on the way to its page and back", async () => {
+  const url = "https://checkout.stripe.com/x";
+  for (let i = 0; i < 20; i++) expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", url]);
+  network.mockClear();
+  expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", null]);
+  expect(network).not.toHaveBeenCalled();
+  address = "203.0.113.2";
+  expect(await buyPack("/", false)).toBe(url);
+});
+
 test("a checkout needs the access code, and one address opens at most 40 an hour as a guest", async () => {
   for (let i = 0; i < 40; i++) await guestBuys();
   network.mockClear();
