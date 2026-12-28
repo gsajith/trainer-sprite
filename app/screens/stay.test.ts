@@ -27,6 +27,16 @@ test("the machine's other keys still work there", () => {
   expect(event.stopPropagation).not.toHaveBeenCalled();
 });
 
+test.each<[string, string[], boolean]>([
+  ["a button beside the machine, such as Delete,", ["button"], true],
+  ["an outline or shadow key on the machine's screen", ["button", "[data-screen]"], false],
+])("on another page %s gets no click: %j, %j", (_, found, swallowed) => {
+  const event = click(found);
+  stay(event, true);
+  expect(event.preventDefault.mock.calls.length > 0).toBe(swallowed);
+  expect(event.stopPropagation.mock.calls.length > 0).toBe(swallowed);
+});
+
 test("the slot marks its buy key for that", () => {
   const buy = createElement("button", null, "buy");
   expect(renderToStaticMarkup(createElement(Slot, { left: 0, spending: false, buy, look: LOOK }))).toMatch(/data-buy="true"><button>buy/);
