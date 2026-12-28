@@ -205,7 +205,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
 
   if (stage || output || checking || state.step === "warned" || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
     return (
-      <Machine account={account} news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
+      <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
         {output && state.step === "done" ? (
           <Output
             sign={sign}

@@ -12,5 +12,8 @@ export function spriteSize(sprite: string): Size {
   return { width: number(16), height: number(20) };
 }
 
+/** Whether a sprite is larger than one person's ever is, 80 by 80. */
+export const isGroup = ({ width, height }: Size) => width > 80 || height > 80;
+
 /** For the styles, which multiply it by the size of one of the sprite's pixels. */
 export const sized = ({ width, height }: Size) => ({ "--columns": width, "--rows": height }) as CSSProperties;

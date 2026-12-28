@@ -1,24 +1,18 @@
 import Link from "next/link";
 import { type Account } from "@/app/account";
-import { Lineup } from "@/app/lineup/lineup";
 import styles from "@/app/lineup/lineup.module.css";
-import { spriteSize } from "@/lib/sprite-size";
+import { Machine } from "@/app/machine/machine";
+import { Output } from "@/app/machine/output";
 import { DeleteSprite } from "./delete-sprite";
 
-type Props = { run: string; sprite: string; scaled: string; until: string; mine: boolean; account?: Account };
+type Props = { run: string; sprite: string; until: string; mine: boolean; account?: Account };
 
-/** One finished sprite on its own page. Its maker can delete it there, and anybody else can go and make one. */
-export function SpriteView({ run, sprite, scaled, until, mine, account }: Props) {
-  const { width, height } = spriteSize(sprite);
+/** One finished sprite on its own page: the machine as it was when the sprite was done, without the photo, which the site never stores. Its maker can delete it there, and anybody else can go and make one. */
+export function SpriteView({ run, sprite, until, mine, account }: Props) {
   return (
-    <Lineup title={mine ? "Your sprite" : "Meet this sprite"} you={{ sprite }} account={account} text={`This page is here until ${until}.`}>
-      <a href={scaled} download="sprite-large.png" className={styles.primary}>
-        Download
-      </a>
-      <div className={styles.also}>
-        <a href={sprite} download="sprite.png" className={styles.quiet}>
-          {`${width} x ${height}`}
-        </a>
+    <Machine face="output" account={account}>
+      <Output sprite={sprite} run={run}>
+        <div>This page is here until {until}.</div>
         {mine ? (
           <DeleteSprite run={run} />
         ) : (
@@ -26,7 +20,7 @@ export function SpriteView({ run, sprite, scaled, until, mine, account }: Props)
             Make your own
           </Link>
         )}
-      </div>
-    </Lineup>
+      </Output>
+    </Machine>
   );
 }

@@ -5,7 +5,7 @@ import { createContext, type CSSProperties, type DragEvent, type ReactNode, type
 import { LOOK, type Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { both, PALETTES } from "@/lib/palette";
-import { sized, spriteSize } from "@/lib/sprite-size";
+import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
 import { type Account, AccountMenu } from "../account";
 import { Art } from "./art";
 import { Edge } from "./edge";
@@ -60,19 +60,20 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
     },
   };
 
-/** Every screen of the site but the home page's machine: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+/** Every screen of the site but the machine's, which are the home page and a sprite's own: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
 export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, box, children }: Props) {
   const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
   const right = people.filter((_, i) => i % 2 === 0);
   const done = !!you?.sprite;
-  const size = sized(you?.sprite ? spriteSize(you.sprite) : PLACEHOLDER);
+  const own = you?.sprite ? spriteSize(you.sprite) : PLACEHOLDER;
+  const size = sized(own);
 
   return (
     <>
       <Scene night={night} />
-      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
+      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
         <header className={styles.header}>
           <Link href="/" className={styles.name}>
             SpriteBooth
@@ -159,6 +160,8 @@ const variables = (look: Look) =>
     "--mini-w": look.miniWide,
     "--yours-s": look.yours,
     "--yours-w": look.yoursWide,
+    "--group-s": look.groupYours,
+    "--group-w": look.groupYoursWide,
     "--overlap": look.overlap / 100,
     "--drop": `${look.drop}px`,
     "--title-s": `${look.title}px`,
