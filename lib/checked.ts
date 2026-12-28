@@ -1,19 +1,24 @@
 // The check of a visitor's photo: from the answer they already have, or a new one within the limits.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import { creditBalance } from "./credits";
 import { type Limit, take, waitFor } from "./match-store";
 import { checkPhoto, FLAWS, type Flaw, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
-export const PER_BROWSER: Limit[] = [{ name: "check-browser-hour", most: 10, hours: HOUR }, { name: "check-browser-day", most: 30, hours: DAY }];
-// A cookie is easy to clear, so the address counts too. More than for a browser, because people share one.
+const perBrowser = (hour: number, day: number): Limit[] => [{ name: "check-browser-hour", most: hour, hours: HOUR }, { name: "check-browser-day", most: day, hours: DAY }];
+export const PER_BROWSER = perBrowser(10, 30);
+/** For a member with an unspent credit. It has the names of the limits above, so checks from before the sign-in or the purchase count too. */
+export const PER_BROWSER_WITH_CREDIT = perBrowser(30, 90);
+// A cookie is easy to clear, so the address counts too. More than for a browser without credits, because people share one.
 export const PER_ADDRESS: Limit[] = [{ name: "check-address-hour", most: 30, hours: HOUR }, { name: "check-address-day", most: 90, hours: DAY }];
 /** Checks a day for the whole site, unless DAILY_CHECKS says otherwise. */
 export const MOST_CHECKS = 40_000;
 /** The last one taken, so that a visitor over their own limit uses up nobody else's checks. A setting that isn't a number lets none through. */
 const inTotal = (): Limit => ({ name: "check-site", most: Math.floor(Number(process.env.DAILY_CHECKS || MOST_CHECKS)) || 0, hours: DAY });
 
-type Visitor = { browser: string; address: string };
+/** `member` is the id of the signed-in member, if there is one. */
+type Visitor = { browser: string; address: string; member?: string };
 type Checked = { verdict: Verdict; checked: string } | { wait?: number };
 
 /**
@@ -21,15 +26,16 @@ type Checked = { verdict: Verdict; checked: string } | { wait?: number };
  * covers the visitor, so an answer counts for one photo in one browser. At a limit there is no verdict, and `wait` says how
  * many seconds it lasts, unless nobody knows. Throws when a service gives no answer.
  */
-export async function photoVerdict(photo: Buffer, print: string, known: string | null, { browser, address }: Visitor): Promise<Checked> {
+export async function photoVerdict(photo: Buffer, print: string, known: string | null, { browser, address, member }: Visitor): Promise<Checked> {
   const before = known && opened(known, print);
   if (before) return { verdict: before, checked: known };
 
   const site = inTotal();
   if (site.most < 1) return { wait: undefined }; // until the setting changes, so it uses up nobody's own limit
 
+  const browserLimits = member && (await creditBalance(member)) > 0 ? PER_BROWSER_WITH_CREDIT : PER_BROWSER;
   // Counted before the calls, never after (ADR 0003). A check that then fails still counts, because it can have cost something.
-  for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[site], undefined]] as const)
+  for (const [limits, who] of [[browserLimits, browser], [PER_ADDRESS, address], [[site], undefined]] as const)
     for (const limit of limits)
       if (!(await take(limit, who))) return { wait: await waitFor(limit, who) };
 
