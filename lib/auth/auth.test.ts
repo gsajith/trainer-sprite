@@ -13,6 +13,7 @@ import { setQuery } from "@/lib/match-store";
 import { startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
 import { auth, memberEmail } from "./auth";
+import { sendSignInEmail } from "./email";
 
 // The real config over an in-process Postgres. Only Resend and Google's token address are faked.
 const { db, inBackground } = await vi.hoisted(async () => {
@@ -222,11 +223,40 @@ test("the answer doesn't wait for the email, so its timing tells nothing", async
   await Promise.all(inBackground);
 });
 
-test("one visitor gets 20 emails a day sent, and everybody together 80", async () => {
+/** How many emails count toward the limit for everybody together. */
+const counted = async () => (await rows("match_limits")).find(({ key }) => key === "sign-in-email:everyone")?.used ?? 0;
+
+test.each(["development", "production"])("in %s one visitor gets 20 emails a day sent, and everybody together 80", async (mode) => {
+  vi.stubEnv("NODE_ENV", mode);
   for (let i = 0; i < 21; i++) await ask(`a${i}@example.com`, {}, { "x-forwarded-for": "203.0.113.1" });
   expect(sent).toHaveLength(20);
-  for (let i = 0; i < 61; i++) await ask(`b${i}@example.com`, {}, { "x-forwarded-for": `198.51.100.${i}` });
+  for (let i = 0; i < 61; i++) {
+    expect(await counted()).toBe(sent.length);
+    await ask(`b${i}@example.com`, {}, { "x-forwarded-for": `198.51.100.${i}` });
+  }
   expect(sent).toHaveLength(80);
+  expect(await counted()).toBe(80);
+});
+
+test("a link that is only printed doesn't count toward the 80, and still comes when they are used up", async () => {
+  for (const used of [3, 80]) {
+    await db.query("delete from match_limits");
+    await db.query("insert into match_limits (key, since, used) values ('sign-in-email:everyone', now(), $1)", [used]);
+    vi.stubEnv("RESEND_API_KEY", "");
+    log.mockClear();
+    for (let i = 0; i < 10; i++) await ask(`delivered+buy-pack-${i}@resend.dev`);
+    expect(log.mock.calls.filter(([line]) => String(line).startsWith("sign-in link: "))).toHaveLength(10);
+    expect(await counted()).toBe(used);
+  }
+  expect(network).not.toHaveBeenCalled();
+});
+
+// canEmail() already refuses such a request, so this calls what comes after it.
+test("in production an email counts even when the key is missing, as before", async () => {
+  vi.stubEnv("RESEND_API_KEY", "");
+  vi.stubEnv("NODE_ENV", "production");
+  await sendSignInEmail(ADA, `${SITE}/sign-in/link`, "a visitor");
+  expect(await counted()).toBe(1);
 });
 
 test.each(["/magic-link/verify", "/link-social", "/update-user", "/get-access-token", "/get-session", "/sign-up/email", "/sign-out/"])(

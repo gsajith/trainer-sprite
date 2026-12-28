@@ -113,6 +113,17 @@ test.each<[State, string, string]>([
   expect(page.key(key)).toBeDefined();
 });
 
+test("with group sprites on, a refusal and the warning about several people have words of their own, and the other warnings don't", async () => {
+  const page = await open({ step: "checking" }, { groups: true });
+  await page.show({ step: "error", error: "refused" });
+  expect(page.strip()).toBe("We couldn't use that photoTry a clear photo of the people you want drawn.");
+  await page.show({ step: "warned", warning: "several-people" });
+  expect(page.strip()).toBe("There's more than one personSprites get less detailed with more people.");
+  expect(page.key("Continue anyway")).toBeDefined();
+  await page.show({ step: "warned", warning: "unclear" });
+  expect(page.strip()).toBe("This photo may be hard to drawWe recommend a bright, sharp photo of you standing and facing the camera.");
+});
+
 test("a failure from before the check had fewer cases is still told", async () => {
   const page = await open({ step: "error", error: "no-person" as "refused" });
   expect(page.strip()).toContain("We couldn't use that photo");

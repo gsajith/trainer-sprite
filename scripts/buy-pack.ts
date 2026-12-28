@@ -1,16 +1,17 @@
-// `npm run buy-pack`: signs in as a new member on this worktree's dev server, buys one pack with Stripe's
+// `npm run buy-pack`: signs in as a new member on a dev server of its own, buys one pack with Stripe's
 // test card in a headless browser, and prints the balance before and after. Sandbox only. It prints no
 // key, cookie, address of a page or email address, because what it prints can end up in this public repo.
 //
 // `npm run buy-pack -- --guest` buys without signing in, makes a sprite with one coin, then signs in with the
 // address it paid with and prints what moved. Then another browser buys as a guest, gets a refund, and signs in
-// on the way to a second pack, up to its checkout. It always starts its own server, with the fake generator,
-// no free sprites and a made-up access code.
+// on the way to a second pack, up to its checkout. Its server has the fake generator, no free sprites and a
+// made-up access code.
 //
-// When it fails it also prints the errors of the server it started.
+// When it fails it also prints the errors of its server.
 //
-// It uses the server that .dev-url names, or starts one for this run when none answers. Either way the
-// server must have no RESEND_API_KEY, so that it prints the sign-in link instead of emailing it.
+// It starts its server without a RESEND_API_KEY, so that it prints the sign-in links instead of emailing them.
+// It doesn't start while the server that .dev-url names is running: that one can have the key, and Next.js
+// allows one server per folder.
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -22,11 +23,7 @@ import Stripe from "stripe";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
 
 /** Why a run isn't allowed, or null. */
-export function refusal(key: string | undefined, url: string): string | null {
-  if (!/^(sk|rk)_test_/.test(key ?? "")) return "STRIPE_SECRET_KEY isn't a test key";
-  const address = URL.parse(url);
-  return address?.protocol === "http:" && address.hostname === "localhost" ? null : "the dev server's address isn't on localhost";
-}
+export const refusal = (key: string | undefined) => (/^(sk|rk)_test_/.test(key ?? "") ? null : "STRIPE_SECRET_KEY isn't a test key");
 
 /** The server can have another key than the one read here, so the checkout itself has to say it is a test. */
 export function isTestCheckout(url: string): boolean {
@@ -68,20 +65,13 @@ export const readSettings = (): NodeJS.ProcessEnv => ({ ...(existsSync(".env.loc
 /** The error output of the server that this run started. */
 let serverErrors = "";
 
-const RESTART = "Stop the dev server in this folder and run this again, and it starts its own.";
+type Server = { url: string; log: () => string; child: ChildProcess };
 
-type Server = { url: string; log: () => string; child?: ChildProcess };
-
-/** The running server and its log, or one started for this run. */
+/** Starts a server for this run. */
 async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<Server> {
   const running = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
-  if (running) {
-    const refused = refusal(settings.STRIPE_SECRET_KEY, running); // before anything is sent there
-    if (refused) throw new Error(refused);
-    if ((await fetch(running).catch(() => null)) && guest) throw new Error(`a server is running, and a guest's run needs its own. ${RESTART}`);
-    if (await fetch(running).catch(() => null))
-      return { url: running, log: () => (existsSync(".dev-server.log") ? readFileSync(".dev-server.log", "utf8") : "") };
-  }
+  if (running && (await fetch(running).catch(() => null)))
+    throw new Error("a dev server is running in this folder. If it has a RESEND_API_KEY it would send a real email to a made-up address. Stop it and run this again, and it starts its own without the key.");
   let output = "";
   const child = spawn(process.execPath, ["scripts/dev.mjs"], {
     env: {
@@ -110,7 +100,7 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
 
 const madeUp = () => randomBytes(24).toString("hex");
 
-/** Resend's own test address, so nothing bounces if this server does send mail. */
+/** Resend's own test address, so nothing would bounce if a server did send mail. */
 const newAddress = () => `delivered+buy-pack-${randomUUID().slice(0, 8)}@resend.dev`;
 
 /** Signs in on the account page. */
@@ -123,21 +113,18 @@ async function signIn(page: Page, url: string, log: () => string, address: strin
 /** Signs in on the sign-in page it is on, by the emailed link, which a server without RESEND_API_KEY prints to its log. */
 async function openEmailedLink(page: Page, url: string, log: () => string, address: string) {
   const links = () => stripVTControlCharacters(log()).match(/(?<=sign-in link: )\S+/g) ?? [];
-  const overLimit = () => log().split("over a daily limit").length;
   const seen = links().length;
-  const limited = overLimit();
   await page.getByLabel("Email").fill(address);
   await page.getByRole("button", { name: "Email me a link" }).click();
   for (let waited = 0; waited < 20_000; waited += 500) {
     await sleep(500);
-    if (overLimit() > limited) throw new Error("the sign-in email limit is used up: 80 a day in total, and 20 from one computer on a server this run didn't start");
     const link = links()[seen];
     if (!link) continue;
-    if (new URL(link).origin !== url) throw new Error(`the sign-in link leads to another server. ${RESTART}`);
+    if (new URL(link).origin !== url) throw new Error("the sign-in link leads to another server");
     await page.goto(link);
     return page.getByRole("button", { name: "Sign in" }).click();
   }
-  throw new Error(`no sign-in link in the server's log: it emails them, or its log isn't .dev-server.log. ${RESTART}`);
+  throw new Error("no sign-in link in the server's log");
 }
 
 async function balance(page: Page): Promise<number> {
@@ -267,7 +254,7 @@ async function refund(checkout: string, url: string, settings: NodeJS.ProcessEnv
 
 async function main() {
   const settings = readSettings();
-  const refused = refusal(settings.STRIPE_SECRET_KEY, "http://localhost");
+  const refused = refusal(settings.STRIPE_SECRET_KEY);
   if (refused) throw new Error(refused);
 
   const guest = process.argv.includes("--guest");
@@ -278,7 +265,7 @@ async function main() {
   const server = await devServer(settings, guest);
   // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {
-    server.child?.kill();
+    server.child.kill();
     throw error;
   });
   try {
@@ -294,7 +281,7 @@ async function main() {
     await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ coins?$/ })).click();
     const buy = page.getByRole("button", { name: /coins for/ });
     if (!(await buy.waitFor({ timeout: 5000 }).then(() => true, () => false)))
-      throw new Error(`the server sells no packs: it lacks a STRIPE_ setting. ${RESTART}`);
+      throw new Error("the server sells no packs: it lacks a STRIPE_ setting");
     await buy.click();
     await payWithTestCard(page);
     await page.waitForURL(`${server.url}/account`, { timeout: 90_000 });
@@ -303,7 +290,7 @@ async function main() {
     if (after <= before) throw new Error("paid, but the balance didn't go up");
   } finally {
     await browser.close();
-    server.child?.kill();
+    server.child.kill();
   }
 }
 
