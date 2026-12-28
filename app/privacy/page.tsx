@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
-          sign in by email, for up to 90 days.
+          sign in by email, for up to 90 days. For the same time, we remember that your browser has had its free sprite.
         </li>
         <li>
           <b>Your messages to support.</b> We keep them until you ask us to delete them.
@@ -38,7 +38,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Cookies</h2>
-      <p>We use cookies to remember which sprites are yours, that you are signed in, and that you have access to the site. We have no ads and no tracking or analytics cookies.</p>
+      <p>We use cookies to remember which sprites are yours, whether you&apos;ve had your free sprite, that you are signed in, and that you have access to the site. We have no ads and no tracking or analytics cookies.</p>
 
       <h2>Who else receives your data</h2>
       <p>The companies that run parts of the site for us receive what they need to do it:</p>

@@ -61,7 +61,7 @@ A picture holding the sprite and the site link, sized for X or Instagram.
 _Avoid_: Social image, poster
 
 **Free sprite**:
-The one sprite a visitor gets without paying or signing in. Visitors are told apart by network address here, so people who share one share it.
+The one sprite a visitor gets without paying or signing in. Visitors are told apart by network address and by browser here, so people who share an address share it, and a new address doesn't bring another in the same browser.
 _Avoid_: Trial, demo
 
 **Credit**:

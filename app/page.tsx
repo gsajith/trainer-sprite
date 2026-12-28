@@ -26,7 +26,7 @@ export default async function Home() {
   const [last, account, free] = await Promise.all([
     lastRun(browser),
     whoIsHere(),
-    hasFreeSprite(freeSpriteKey(browser ?? "", request)).catch(() => undefined),
+    hasFreeSprite(freeSpriteKey(browser ?? "", request), browser && browserKey(browser)).catch(() => undefined),
   ]);
   const credits = typeof account === "object" ? account.credits : 0;
   // Both are unknown when the database doesn't answer, so the page promises nothing.
