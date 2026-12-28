@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { expect, test } from "vitest";
+import { MOST_CHECKS, PER_ADDRESS, PER_BROWSER } from "./checked";
 import { FREE_HASH_DAYS, VISITOR_COOKIE_DAYS } from "./sprite-api";
 
 // Holds docs/spend-paths.md to what the code says.
@@ -13,6 +14,13 @@ test("the days the spend doc quotes are the code's", () => {
   const hashes = [...doc.replace(cookie, "").matchAll(/(\d+) days/g)].map(([, days]) => Number(days));
   expect(hashes).not.toEqual([]);
   expect(hashes.filter((days) => days !== FREE_HASH_DAYS)).toEqual([]);
+});
+
+test("the limits on checks the spend doc quotes are the code's", () => {
+  const quoted = (pattern: RegExp) => doc.match(pattern)?.slice(1).map(Number);
+  expect(quoted(/\*\*(\d+) an hour and (\d+) a day per browser\*\*/)).toEqual(PER_BROWSER.map(({ most }) => most));
+  expect(quoted(/\*\*(\d+) an hour and (\d+) a day per address\*\*/)).toEqual(PER_ADDRESS.map(({ most }) => most));
+  expect(doc).toContain(`**${MOST_CHECKS.toLocaleString("en-US")} a day for the whole site**`);
 });
 
 /** Every string and JSX text in the pages' source. Comments aren't among them. */

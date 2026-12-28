@@ -6,6 +6,8 @@ A finished sprite is only a few kilobytes, so it lives in Postgres and no file s
 
 Beside the sprite is a fingerprint of its photo, so the same photo isn't drawn and paid for twice. It is an HMAC with a server secret and never a plain hash: whoever holds the same file can't confirm that it was uploaded, even with the database. It covers the visitor too, so two visitors with one photo have two fingerprints. It is a column of the sprite's row and goes with the sprite. (Added 2026-12-27, issue #98.)
 
+Before a drawing the photo also goes to a service that says whether it is safe, and then to Jev, which says whether a sprite can be made of it. (Added 2026-12-27, issue #26.) An unsafe photo goes no further than the first. What was found is not in the database or the log: the browser that sent the photo keeps the answer, encrypted, so that the same photo isn't checked twice. The log says only whether a photo was refused, warned about or fine.
+
 The provider may keep its own copy for abuse checks after we have dropped ours. The privacy page says so, without naming a provider or a period (Gautham, 2026-12-27, issue #18). We cannot promise the photo is gone everywhere once the sprite is made.
 
 If the server dies halfway, the visitor uploads the photo again. We accept that cost to avoid storing photos.

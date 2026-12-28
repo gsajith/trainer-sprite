@@ -150,14 +150,19 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
 
   // Only after a press on this page, so that a link to a waiting state stays there.
   const [playing, setPlaying] = useState<string>();
+  const looks = id === "checking";
   useEffect(() => {
     if (!playing) return;
-    const timer = setTimeout(() => {
-      setPlaying(undefined);
-      setId(playing);
-    }, values.wait * 1000);
+    const timer = setTimeout(
+      () => {
+        if (looks) return setId("waiting");
+        setPlaying(undefined);
+        setId(playing);
+      },
+      looks ? 1000 : values.wait * 1000,
+    );
     return () => clearTimeout(timer);
-  }, [playing, values.wait]);
+  }, [playing, looks, values.wait]);
 
   // The open controls take a third of a phone, so the row moves into what is left.
   useEffect(() => {
@@ -169,7 +174,7 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
     setPlaying(undefined);
   }
   function play(then = "done") {
-    setId("waiting");
+    setId("checking");
     setPlaying(then);
   }
   /** A drag on one slider is one step to undo. */
