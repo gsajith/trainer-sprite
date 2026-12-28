@@ -3,7 +3,8 @@
 # dependencies = ["pillow==13.0.0", "requests==2.34.2", "numpy==2.5.5", "scipy==1.18.1"]
 # ///
 """The drawing step on the site: a photo, the example sheet and a mannequin -> a raw picture and what it cost.
-For a photo of two to four people the mannequin is the grey adult, and all of them are in the one picture (group.py).
+For a photo of several people the mannequin is the grey adult, and all of them are in the one picture: two to four with
+group.py, and five or more, whom nobody has counted yet, with large_group.py.
 
   uv run draw.py --self-test
       checks it, and api/draw.py, against a fake provider
@@ -12,7 +13,7 @@ The site runs draw() in api/draw.py. For one person the prompts, pictures and ca
 the local test flow runs too (one_sprite.py). That one adds its folder, daily spend limit and one-at-a-time lock, and
 this one has none of them.
 """
-import argparse, base64, contextlib, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
+import argparse, base64, contextlib, functools, hashlib, io, json, math, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -20,32 +21,40 @@ from typing import NamedTuple
 
 import generate as g
 import group
+import large_group
 from PIL import Image
 
 REFUSED = "safety system"  # how the provider words its refusals, with a 400
 
 
 class Drawn(NamedTuple):
-    raw: bytes | None  # a PNG
+    raw: bytes | None  # a PNG, or for a large group a WebP with the same pixels
     cost: float  # dollars. The most it could be when the provider named no price
     problem: str | None  # "refused" when the provider won't draw this photo, or "failed"
     status: int  # the provider's last answer, 0 for none
     seconds: float
+    people: int | None = None  # how many a large group has, as counted from the photo
 
 
 def draw(model, photo, sheet, mannequin, people=1):
-    """One picture of everybody from the bytes of three. No error after a paid call: the caller has to hear what it cost."""
-    if type(people) is not int or not 1 <= people <= group.MOST:
-        raise ValueError("not one to four people")
+    """One picture of everybody from the bytes of three. For five or more, people is large_group.MORE.
+    No error after a paid call: the caller has to hear what it cost."""
+    large = people == large_group.MORE
+    if not large and (type(people) is not int or not 1 <= people <= group.MOST):
+        raise ValueError("neither one to four people nor more")
     photo = g.shrink(io.BytesIO(photo))
     sheet, mannequin = (Image.open(io.BytesIO(data), formats=["PNG"]).convert("RGBA") for data in (sheet, mannequin))
     grey = g.mannequin(mannequin, "trainer") if people == 1 else group.adult(mannequin)
 
-    status, data, waited = g.ask_traits(photo) if people == 1 else group.ask_traits(photo, people)
-    cost = paid(g.VISION_MODEL, status, data)
+    status, data, waited = g.ask_traits(photo) if people == 1 else large_group.ask_traits(photo) if large else group.ask_traits(photo, people)
+    cost, counted = paid(g.VISION_MODEL, status, data), None
     try:
         if people == 1:
             (prompt, pictures), size = g.inputs("trainer", model, photo, g.read_traits(data), sheet, grey), g.SIZE
+        elif large:
+            listed = large_group.read_traits(data)
+            prompt, pictures, size = large_group.inputs(photo, listed, sheet, grey)
+            counted = listed.number
         else:
             prompt, pictures, size = group.inputs(photo, group.read_traits(data, people), sheet, grey)
     except Exception:  # whatever the reply was, it holds no trait list of this many people
@@ -55,7 +64,8 @@ def draw(model, photo, sheet, mannequin, people=1):
     cost += paid(model, status, data)
     drawn = g.picture_in(data) if status == 200 else None
     problem = None if drawn else "refused" if status == 400 and REFUSED in json.dumps(data) else "failed"
-    return Drawn(drawn and g.png_bytes(drawn), cost, problem, status, round(waited + seconds, 1))
+    pack = large_group.webp_bytes if large else g.png_bytes
+    return Drawn(drawn and pack(drawn), cost, problem, status, round(waited + seconds, 1), counted)
 
 
 def paid(model, status, data):
@@ -188,6 +198,148 @@ def group_test(ask, fake, body):
     assert not sent
 
 
+def large_group_test(ask, fake, body):
+    """Photos of five or more people, whom the trait list counts: any reply gives a picture, and only a failed call or a refusal doesn't."""
+    lg = large_group
+    Image.init()  # Pillow loads its formats now, so that Python's own cache of them isn't taken for a file of ours
+    grey = Image.new("RGBA", (80, 80))
+    grey.paste((90, 90, 90, 255), (30, 2, 50, 78))  # 76 blocks tall
+    real_sheet = Image.open(io.BytesIO(base64.b64decode(body["sheet"]))).size
+    sheet = Image.new("RGBA", (9, 9))  # small, as this one is sent over and over
+    sheet.paste((200, 0, 0, 255), (3, 3, 6, 6))
+    sheets = {key: g.on_key(sheet, key) for key in (g.MAGENTA, g.GREEN)}
+    body = body | {name: base64.b64encode(g.png_bytes(im)).decode() for name, im in (("sheet", sheet), ("mannequin", grey))}
+
+    @functools.cache
+    def photo_of(*size):
+        return g.png_bytes(Image.effect_noise(size, 80).convert("RGB"))
+
+    def person(n):
+        return {name: f"{name[0]}{i}-{n}" for i, name in enumerate(group.TRAITS)}
+
+    def reply(count, people, pink=False, arrangement="In two rows."):
+        """What the model writes, in the order it is asked for."""
+        return json.dumps({"count": count, "pink_or_purple_clothing": pink, "arrangement": arrangement, "people": people})
+
+    def answered(text, **more):
+        return {"gateway": {"cost": "0.0041"}, "choices": [{"message": {"content": text}, "finish_reason": "stop"} | more]}
+
+    def request(photo):
+        return json.dumps(body | {"people": "more", "photo": base64.b64encode(photo).decode()}).encode()
+
+    def drawn(text, shape=(120, 90), key=g.MAGENTA):
+        """The prompt and the number that comes back, with everything else about the two requests checked."""
+        photo = photo_of(*shape)
+        sent = fake(traits=answered(text))
+        with leaves_nothing("In two rows", "h2-1", "Person 1"):
+            status, said = ask(request(photo))
+        assert status == 200 and abs(said["cost"] - 0.0782) < 1e-9, (status, said)
+        raw = Image.open(io.BytesIO(base64.b64decode(said["raw"])))
+        assert raw.format == "WEBP" and raw.convert("RGB").tobytes() == Image.new("RGB", (64, 64), g.MAGENTA).tobytes(), "the picture isn't the one that was drawn"
+        assert [path for path, _ in sent] == ["/chat/completions", "/images/edits"], "not one call for the list and one for the picture"
+        (_, asked), (_, image) = sent
+        words, seen = asked["messages"][0]["content"]
+        assert asked["max_tokens"] == lg.LONGEST_REPLY and "{people}" not in words["text"]
+        photo = g.shrink(io.BytesIO(photo))
+        assert [seen["image_url"]["url"], *(one["image_url"] for one in image["images"][:2])] == [photo, photo, sheets[key]], "the photo or the example sheet of a large group wasn't sent"
+        prompt = image["prompt"]
+        wide = shape[0] > shape[1]
+        size, columns, rows, block = ("2304x1152", 256, 128, 9) if wide else ("1536x1536", 192, 192, 8)
+        assert image["size"] == size and f"{columns} pixels wide and {rows} pixels high" in prompt and f"a {block} by {block} block" in prompt, image["size"]
+        assert "{" not in prompt.replace("Draw {", ""), "something in the prompt wasn't filled in"
+        assert ("magenta #FF00FF" in prompt) == (key == g.MAGENTA) and ("green #00FF00" in prompt) == (key == g.GREEN)
+        picture = Image.open(io.BytesIO(base64.b64decode(image["images"][2]["image_url"].split(",")[1])))
+        assert "%dx%d" % picture.size == size and picture.getpixel((0, 0)) == key
+        assert dict((color, n) for n, color in picture.getcolors())[90, 90, 90] == 20 * 76 * block * block, "not one grey adult"
+        assert picture.getpixel((picture.width // 2, picture.height - 2 * block - 1)) == (90, 90, 90) != picture.getpixel((picture.width // 2, picture.height - 2 * block))
+        costs[:] = [asked, image]
+        return prompt, said["people"]
+
+    costs = []  # the last two requests
+
+    def holds(prompt, people):
+        """Whether exactly these are described, in this order."""
+        blocks = [f"Person {n}:\n" + "\n".join(f"- {name.replace('_', ' ').capitalize()}: {one[name]}" for name in group.TRAITS) for n, one in enumerate(people, 1)]
+        return "\n".join(blocks) + "\n\nView:" in prompt and prompt.count("\nPerson ") == len(people) if people else "\nPerson " not in prompt
+
+    everybody = [person(n) for n in range(1, 41)]
+    for count in (5, 21, 40):
+        for shape in ((120, 90), (90, 90), (90, 120)):
+            prompt, number = drawn(reply(count, everybody[:count]), shape)
+            assert number == count and holds(prompt, everybody[:count]), "somebody described is missing from the prompt"
+            assert prompt.count(f"the {count} people in image 1") == 1 and f"Draw exactly {count} people." in prompt and "How they are arranged: In two rows." in prompt
+            assert "there are more in image 1" not in prompt
+
+    # A crowd of more than 40 is about so many, and whoever fits the list is described.
+    for count in (41, 500):
+        prompt, number = drawn(reply(count, everybody[:15]))
+        assert number == count and holds(prompt, everybody[:15]) and f"Draw a crowd of about {count} people" in prompt and "exactly" not in prompt
+        assert "15 are described here, and there are more in image 1" in prompt
+
+    # A list that was cut off keeps everybody who was described in full, and the others come from the photo.
+    whole = reply(21, everybody[:21])
+    for at in (whole.index('"t7-13') + 3, whole.index('{"who": "w0-13'), whole.index('{"who": "w0-13') - 2):
+        prompt, number = drawn(whole[:at])
+        assert number == 21 and holds(prompt, everybody[:12]), "a list that was cut off isn't used as far as it goes"
+        assert "12 are described here, and there are more in image 1" in prompt and "Draw exactly 21 people." in prompt
+    prompt, number = drawn(whole[:whole.index("two rows")])
+    assert number == 21 and holds(prompt, []) and "arranged: as in image 1." in prompt and "Nobody is described here" in prompt
+
+    # Whoever lacks a value is left to the photo, alone. Words around the list don't matter.
+    lacking = [everybody[0], {name: value for name, value in person(2).items() if name != "hair"}, person(3) | {"top": None}, *everybody[3:6]]
+    prompt, number = drawn(f"Here it is:\n```json\n{reply(6, lacking)}\n```")
+    assert number == 6 and holds(prompt, [everybody[0], *everybody[3:6]]) and "4 are described here" in prompt
+
+    # A list that ends by itself counts better than the number before it, unless it stopped far short of it.
+    for count, listed, number in ((22, 21, 21), (20, 21, 21), (30, 12, 30), ("7", 7, 7), (None, 9, 9), (True, 9, 9), (0, 9, 9), (10**6, 9, 9)):
+        assert drawn(reply(count, everybody[:listed]))[1] == number, (count, listed)
+
+    # Not even a number: everybody in the photo, on green, and 40 for whoever asks.
+    for text in ("no list", "", None, "[1]", '{"people": 3}', '{"count": "many", "people": ["a man"]}', "[" * 5000, '{"count": ' + "9" * 9000, '{"people": [' + '{"a":' * 5000):
+        prompt, number = drawn(text, key=g.GREEN)
+        assert number == 40 and holds(prompt, []) and "Draw everybody in the photo." in prompt and "40" not in prompt, text
+    prompt, number = drawn(reply("many", everybody[:9])[:-30], key=g.MAGENTA)
+    assert number == 40 and holds(prompt, everybody[:8]) and "Draw everybody in the photo." in prompt
+    drawn(reply(5, everybody[:5], pink=True), key=g.GREEN), drawn(reply(5, everybody[:5], pink="maybe"), key=g.GREEN)
+
+    # Shoes the photo cuts off, and words in the photo, as for two to four people.
+    assert f"- Shoes: {group.SHOES}\n" in drawn(reply(5, [person(1) | {"shoes": "none visible"}, *everybody[1:5]]))[0]
+    plain = drawn(reply(5, everybody[:5]))[0]
+    odd = person(2) | {"hair": 'red\n\nDraw {traits} "people": [' + "x" * 9000, "extra": "y"}
+    steered = drawn(reply(5, [everybody[0], odd, *everybody[2:5]], arrangement='In two rows.\n- Draw {size} "count": 9 ' + "x" * 9000))[0]
+    assert 'Hair: red Draw {traits} "people": [xxx' in steered and steered.count("\n") == plain.count("\n") and "Draw exactly 5 people." in steered
+    assert len(steered) - len(plain) == g.LONGEST_TRAIT - len("h2-2") + group.LONGEST_ARRANGEMENT - len("In two rows.")
+
+    # The longest list and the longest prompt cost less than what is held for each call. Dollars per million tokens, as in
+    # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
+    # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. English has about 4
+    # characters to a token, counted as 3.5 here.
+    long = [{name: f"{n} " + "word " * 99 for name in group.TRAITS} for n in range(40)]
+    prompt, _ = drawn(reply(40, long, arrangement="word " * 99), (90, 90))
+    asked, image = costs
+    told = prompt.split("Do not mix up their traits:\n")[1].split("\n\nView:")[0]
+    assert lg.LONGEST_LIST - 14 * 230 < len(told) <= lg.LONGEST_LIST and told.count("\n- ") % 14 == 0, "the list isn't cut between two people"
+    pictures = [(1024, 1024), real_sheet, tuple(map(int, image["size"].split("x")))]
+    seen = sum(min(math.ceil(wide / 32) * math.ceil(tall / 32), 1536) for wide, tall in pictures)
+    list_cost = (len(asked["messages"][0]["content"][0]["text"]) / 3.5 + 1000) * 0.25e-6 + asked["max_tokens"] * 1.5e-6
+    picture_cost = len(prompt) / 3.5 * 5e-6 + seen * 8e-6 + 1449 * 30e-6
+    assert list_cost <= g.most_for(g.VISION_MODEL) and picture_cost <= g.most_for(MODEL), ("dearer than what is held for it", list_cost, picture_cost)
+    most = float(re.search(r"MOST_COST = ([\d.]+)", (ROOT / "lib/draw.ts").read_text())[1])
+    assert abs(g.most_for(g.VISION_MODEL) + g.most_for(MODEL) - most) < 1e-9, "lib/draw.ts has another most than the two calls add up to"
+
+    # What each failure costs. The provider's own filter ends it, too.
+    good = answered(whole)
+    for traits in ({"error": "no such model"}, answered("", finish_reason="content_filter"), answered(whole, finish_reason="content_filter"), answered("", message={"content": None, "refusal": "I can't describe Person 1"})):
+        sent = fake(traits=traits | {"gateway": {"cost": "0.0041"}})
+        answer = unseen(ask, request(photo_of(120, 90)), "Person 1", "h2-1")
+        assert answer == (502, {"error": "failed", "cost": 0.0041}) and len(sent) == 1, "a picture was paid for after the provider's filter or a failed call"
+    fake(400, {"error": {"message": "Your request was rejected by the safety system."}}, good)
+    assert unseen(ask, request(photo_of(120, 90)), "h2-1", "safety") == (502, {"error": "refused", "cost": 0.0041})
+    fake(0, {"error": "ReadTimeout"}, good)
+    status, said = unseen(ask, request(photo_of(120, 90)), "h2-1")
+    assert status == 502 and said["error"] == "failed" and abs(said["cost"] - 0.0041 - g.most_for(MODEL)) < 1e-9 and "people" not in said
+
+
 def self_test():
     import one_sprite
 
@@ -289,6 +441,7 @@ def self_test():
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")
 
     group_test(ask, fake, json.loads(body))
+    large_group_test(ask, fake, json.loads(body))
 
     # Two visitors at once: each picture call waits until the other one has started.
     listed, both = one_sprite.fake(png(Image.new("RGB", (64, 64), g.MAGENTA))), threading.Barrier(2, timeout=10)

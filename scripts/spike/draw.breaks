@@ -82,3 +82,63 @@ old = "    except Exception:  # whatever the reply was, it holds no trait list o
 new = """    except Exception:  # whatever the reply was, it holds no trait list of this many people
         open("reply.txt", "w").write(str(data))"""
 says = 'a file was written'
+
+[[break]]
+name = "the photo is missing from a large group's trait request"
+file = "scripts/spike/large_group.py"
+old = 'v1.txt").read_text(), photo, '
+new = 'v1.txt").read_text(), "", '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "the photo is missing from a large group's picture request"
+file = "scripts/spike/large_group.py"
+old = 'return prompt, (photo, g.on_key(sheet, key), '
+new = 'return prompt, (g.on_key(sheet, key), g.on_key(sheet, key), '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "one of a large group is missing from the prompt"
+file = "scripts/spike/large_group.py"
+old = 'for n, one in enumerate(listed.people, 1)'
+new = 'for n, one in enumerate(listed.people[:20], 1)'
+says = 'somebody described is missing from the prompt'
+
+[[break]]
+name = "a trait list of a large group that was cut off is thrown away"
+file = "scripts/spike/large_group.py"
+old = """            return found, False
+"""
+new = """            return [], False
+"""
+says = "a list that was cut off isn't used as far as it goes"
+
+[[break]]
+name = "a large group is drawn after the provider's filter ended its trait list"
+file = "scripts/spike/large_group.py"
+old = 'choice.get("finish_reason") == "content_filter" or '
+new = ''
+says = "a picture was paid for after the provider's filter"
+
+[[break]]
+name = "a large group's trait list may be longer than a picture can cost"
+file = "scripts/spike/large_group.py"
+old = 'LONGEST_LIST = 10_000'
+new = 'LONGEST_LIST = 20_000'
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's traits are printed"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            print(listed)"""
+says = 'something of the photo was printed'
+
+[[break]]
+name = "a file is written for a large group"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            open("traits.txt", "w").write(str(listed))"""
+says = 'a file was written'

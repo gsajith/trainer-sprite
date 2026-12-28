@@ -1,4 +1,5 @@
-"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person.
+"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person. large_group.py
+does the same for five or more.
 
 The people are drawn in one picture, arranged as in the photo. The model that lists their traits also says who is an adult,
 who stands and who sits on shoulders. Those are fixed choices, because they pick the canvas and the size to draw at.
@@ -26,6 +27,7 @@ class Canvas(NamedTuple):
     rows: int
     width: int  # the picture around it
     height: int
+    block: int = BLOCK  # picture pixels to one sprite pixel
 
 
 SQUARE = Canvas(80, 80, 1024, 1024)  # one adult with children held or close
@@ -92,7 +94,7 @@ def guide(grey, canvas):
     """The grey adult in the picture we ask for, on clear, standing where the people stand."""
     page = Image.new("RGBA", (canvas.columns, canvas.rows))
     page.paste(grey, ((canvas.columns - grey.width) // 2, canvas.rows - 2 - grey.height))
-    page = page.resize((canvas.columns * BLOCK, canvas.rows * BLOCK), Image.Resampling.NEAREST)
+    page = page.resize((canvas.columns * canvas.block, canvas.rows * canvas.block), Image.Resampling.NEAREST)
     picture = Image.new("RGBA", (canvas.width, canvas.height))
     picture.paste(page, ((canvas.width - page.width) // 2, (canvas.height - page.height) // 2))
     return picture
