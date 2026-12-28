@@ -208,16 +208,14 @@ test.each([true, false])("on the other screens a button that draws names the cre
   expect(onMake).toHaveBeenCalledTimes(2);
 });
 
-test("without sprites left everybody can buy, and a guest reads where the coins go and how to use them anywhere", () => {
+test("without sprites left everybody can buy, a guest by way of the sign-in page", () => {
   const text = (html: string) => html.replace(/<span class="[^"]*">coins <\/span>/, "coins ");
-  const none = (account: Account) => text(screen({ step: "error", error: "free-used" }, { account, left: 0 }));
-  const NOTE = /Coins stay in this browser\. <a [^>]*href="\/sign-in\?next=%2F">Sign in<\/a> with the email you paid with to use them anywhere\./;
-  const member = none({ email: "ada", credits: 0, canBuy: false });
-  for (const html of [none("guest"), member]) expect(html).toMatch(/You&#x27;ve already used your free sprite\..*<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
-  expect(none("guest")).toMatch(NOTE);
-  expect(member).not.toContain("Coins stay in this browser");
-  expect(screen({ step: "ready" }, { account: "guest", left: 1 })).not.toContain("Coins stay in this browser");
-  expect(screen({ step: "ready" }, { account: "guest", left: 0, forSale: false })).not.toContain("Coins stay in this browser");
+  const none = (account: Account, more = {}) => text(screen({ step: "error", error: "free-used" }, { account, left: 0, ...more }));
+  expect(none({ email: "ada", credits: 0, canBuy: false })).toMatch(/You&#x27;ve already used your free sprite\..*<button[^>]*><span>10 coins for \$3<\/span><\/button>/);
+  const GUESTS = 'href="/sign-in?buy=1&amp;next=%2F"';
+  expect(none("guest")).toMatch(/You&#x27;ve already used your free sprite\..*<a [^>]*><span>10 coins for \$3<\/span><\/a>/);
+  expect(none("guest")).toContain(GUESTS);
+  expect(none("guest", { forSale: false })).not.toContain(GUESTS);
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {

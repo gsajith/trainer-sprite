@@ -6,7 +6,7 @@ import type { Pair } from "@/lib/pairs";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
 import { signInProblem } from "../sign-in/problem";
-import { SignInForm } from "../sign-in/sign-in-form";
+import { SignInView } from "../sign-in/sign-in-view";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import type { Sign } from "../machine/machine";
@@ -63,6 +63,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true, left: 0 },
       { id: "no-credits", name: "Member, no coins", state: problem("free-used"), account: member(0), photo: true, left: 0 },
       { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
+      { id: "guest-coins", name: "Guest with coins, photo chosen", state: ready, account: guest, photo: true, usesCredit: true, left: 10 },
       { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },
       { id: "member-chosen-fails", name: "Member, photo chosen, the drawing will fail", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "failed-credit" },
       { id: "member-998", name: "Member, 998 left", state: ready, account: member(998), photo: true, usesCredit: true, left: 998, next: "member-done" },
@@ -94,9 +95,12 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Sign in",
     screens: [
-      { id: "sign-in", name: "Sign in", page: () => <Lineup title="Sign in"><SignInForm key="ready" google next="/" problem={null} /></Lineup> },
-      { id: "sign-in-sent", name: "Link sent", page: () => <Lineup title="Sign in"><SignInForm key="sent" google next="/" problem={null} sent={EMAIL} /></Lineup> },
-      { id: "sign-in-problem", name: "Link expired", page: () => <Lineup title="Sign in"><SignInForm key="problem" google next="/" problem={signInProblem("link")} /></Lineup> },
+      { id: "sign-in", name: "Sign in", page: () => <SignInView key="ready" open google back="/" problem={null} /> },
+      { id: "sign-in-sent", name: "Link sent", page: () => <SignInView key="sent" open google back="/" problem={null} sent={EMAIL} /> },
+      { id: "sign-in-problem", name: "Link expired", page: () => <SignInView key="problem" open google back="/" problem={signInProblem("link")} /> },
+      { id: "sign-in-buying", name: "On the way to a pack", page: () => <SignInView key="buying" buying open google back="/" problem={null} /> },
+      { id: "sign-in-buying-sent", name: "On the way to a pack, link sent", page: () => <SignInView key="buying-sent" buying open google back="/" problem={null} sent={EMAIL} /> },
+      { id: "sign-in-buying-problem", name: "On the way to a pack, link expired", page: () => <SignInView key="buying-problem" buying open google back="/" problem={signInProblem("link")} /> },
       { id: "sign-in-link", name: "Opened the link", page: () => <Confirm email={EMAIL} current={null} token="" next="/" /> },
     ],
   },

@@ -19,7 +19,11 @@ const UNUSED_EMAIL = "If you ask for a sign-in email and don’t use it, we dele
 const ABUSE = "To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you sign in by email, for up to 90 days.";
 const BROWSER = "For the same time, we remember that your browser has had its free sprite.";
 const PHOTO_COUNT = "We also count, for a day, how many photos it sends.";
-const COOKIES = "We use cookies to remember which sprites are yours, whether you’ve had your free sprite, that you are signed in, and that you have access to the site.";
+const COOKIES = "We use cookies to remember which sprites and coins are yours, whether you’ve had your free sprite, that you are signed in, and that you have access to the site.";
+
+const GUEST_ADDRESS = "We delete the address once you sign in with it, use up the coins or get a refund.";
+const GUEST_BROWSER = "We keep the email address you paid with, so that you can move the coins to an account, and a code that recognizes your browser.";
+const PAYMENT = "The basic record of each drawing stays, and so does a payment code for each purchase, so that no payment counts twice.";
 
 /** Why a column needs no sentence. */
 const EMPTY = null; // always empty, as db/auth.sql says
@@ -33,7 +37,7 @@ const COLUMNS: Record<string, Record<string, string | null>> = {
     accessToken: EMPTY, refreshToken: EMPTY, idToken: EMPTY, accessTokenExpiresAt: EMPTY, refreshTokenExpiresAt: EMPTY, password: EMPTY,
   },
   verifications: { id: UNUSED_EMAIL, identifier: UNUSED_EMAIL, value: UNUSED_EMAIL, expiresAt: UNUSED_EMAIL, createdAt: UNUSED_EMAIL, updatedAt: UNUSED_EMAIL },
-  credit_purchases: { checkout_session: ACCOUNT, member_id: ACCOUNT, credits: ACCOUNT, bought: ACCOUNT, refunded: ACCOUNT },
+  credit_purchases: { checkout_session: PAYMENT, member_id: ACCOUNT, browser: GUEST_BROWSER, email: GUEST_ADDRESS, credits: ACCOUNT, bought: ACCOUNT, refunded: ACCOUNT },
   sprite_runs: {
     id: DRAWING, kind: DRAWING, started: DRAWING, cost: DRAWING, problem: DRAWING,
     visitor: COOKIES, sprite: SPRITE, scaled: SPRITE, fingerprint: SAME_PHOTO,
@@ -51,7 +55,7 @@ const SERVICES = {
   TypeSafe: PHOTO,
   OpenAI: PHOTO,
   Resend: "Our email provider delivers sign-in emails and the messages you send to support.",
-  Stripe: "Our payment provider receives your email address and an account ID from us, and your payment details from you.",
+  Stripe: "From us it receives your email address and an account ID if you’re signed in, or a code for your browser if you aren’t.",
   Google: "If you sign in with Google, Google knows that you signed in here.",
   hosting: "Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.",
   database: "Our database provider stores your sprites, account and purchase records.",

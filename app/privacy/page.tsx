@@ -29,6 +29,10 @@ export default function PrivacyPage() {
           we don&apos;t keep your name or picture. If you ask for a sign-in email and don&apos;t use it, we delete your address within a few days.
         </li>
         <li>
+          <b>Coins you buy without an account.</b> We keep the email address you paid with, so that you can move the coins to an account, and a code that
+          recognizes your browser. We delete the address once you sign in with it, use up the coins or get a refund. The rest of the purchase record stays.
+        </li>
+        <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
           sign in by email, for up to 90 days. For the same time, we remember that your browser has had its free sprite. We also count, for a day, how many photos it sends.
         </li>
@@ -38,7 +42,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>Cookies</h2>
-      <p>We use cookies to remember which sprites are yours, whether you&apos;ve had your free sprite, that you are signed in, and that you have access to the site. We have no ads and no tracking or analytics cookies.</p>
+      <p>We use cookies to remember which sprites and coins are yours, whether you&apos;ve had your free sprite, that you are signed in, and that you have access to the site. We have no ads and no tracking or analytics cookies.</p>
 
       <h2>Who else receives your data</h2>
       <p>The companies that run parts of the site for us receive what they need to do it:</p>
@@ -47,7 +51,10 @@ export default function PrivacyPage() {
         <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
         <li>Our database provider stores your sprites, account and purchase records.</li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
-        <li>Our payment provider receives your email address and an account ID from us, and your payment details from you. We never see your card details.</li>
+        <li>
+          Our payment provider receives your email address and payment details from you. From us it receives your email address and an account ID if you&apos;re
+          signed in, or a code for your browser if you aren&apos;t. We never see your card details.
+        </li>
         <li>If you sign in with Google, Google knows that you signed in here.</li>
       </ul>
       <p>
@@ -63,11 +70,12 @@ export default function PrivacyPage() {
         To delete a sprite, open its page in the browser you made it with and press Delete. If that doesn&apos;t work, email us the page&apos;s link.
       </p>
       <p>
-        To delete your account, open <Link href="/account">your account</Link> and press &quot;Delete your account&quot;. That deletes your email address, your
-        purchase records and every sprite you made while signed in. You lose any unused coins.
+        To delete your account, open <Link href="/account">your account</Link> and press &quot;Delete your account&quot;. That deletes your email address and
+        every sprite you made while signed in, and takes your account off your purchase records. You lose any unused coins.
       </p>
       <p>
-        The basic record of each drawing stays, and the protection against abuse runs out as described above. Backups can hold deleted data for a short time, and
+        The basic record of each drawing stays, and so does a payment code for each purchase, so that no payment counts twice. The protection against abuse runs
+        out as described above. Backups can hold deleted data for a short time, and
         our payment provider keeps its own record of each sale.
       </p>
 
