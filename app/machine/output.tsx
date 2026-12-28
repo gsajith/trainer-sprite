@@ -114,7 +114,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
       sign={sign}
       stage={stage}
       screen={
-        <div className={`${styles.screen} ${styles.result}`}>
+        <div data-screen className={`${styles.screen} ${styles.result}`}>
           <div className={styles.duo}>
             {photo ? (
               <div className={styles.beside}>
@@ -178,14 +178,6 @@ function Options({ stroke, shadow, onStroke, onShadow }: { stroke: number; shado
     </div>
   );
 }
-
-const nothing = () => {};
-/** The room that the options need, for the machine that grows into this one. */
-export const NoOptions = () => (
-  <div className={styles.room} aria-hidden="true" inert>
-    <Options stroke={1} shadow onStroke={nothing} onShadow={nothing} />
-  </div>
-);
 
 /** A row of keys. The chosen one stays pressed in. */
 function Choice<T extends number | boolean>({ name, options, value, onChange }: { name: string; options: [string, T][]; value: T; onChange: (value: T) => void }) {

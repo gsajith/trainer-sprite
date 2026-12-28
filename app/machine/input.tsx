@@ -8,7 +8,6 @@ import { useLook } from "../lineup/lineup";
 import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
-import { NoOptions } from "./output";
 import { reshape } from "./reshape";
 import { Slot } from "./slot";
 
@@ -59,7 +58,7 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       sign={sign}
       stage={stage}
       screen={
-        <div ref={screen} className={`${styles.screen} ${styles.row}`}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={making} onPick={onPick} />
           <Examples />
           {stage === "waiting" ? (
@@ -70,7 +69,6 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
               <span className={styles.squares} />
             </div>
           ) : null}
-          <NoOptions />
         </div>
       }
       keys={
