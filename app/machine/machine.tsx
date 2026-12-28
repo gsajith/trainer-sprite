@@ -33,19 +33,25 @@ type Props = {
 export function Machine({ account, news, face, stage, onDrop, children }: Props) {
   const { look, night, colors, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const was = useRef<{ face: string; top: number; height: number; screen: number }>(null);
+  const was = useRef<{ face: string; top: number; height: number; screen: number; photo: Box | null }>(null);
 
   // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the options. So the second one starts where the first one stood, as tall as it was.
   useLayoutEffect(() => {
     const machine = place.current!.querySelector<HTMLElement>("[data-machine]")!;
     const screen = machine.querySelector<HTMLElement>("[data-screen]")!;
-    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight };
+    const photo = screen.querySelector<HTMLElement>("[data-photo]")?.parentElement;
+    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, photo: photo ? inside(photo, screen) : null };
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
     const how = { duration: look.swap / 2, easing: "ease-out" };
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
     screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
+    // A group's sprite takes the photo another place, so the photo goes there from where it was.
+    if (before.photo && now.photo && !same(before.photo, now.photo)) {
+      const from = { left: `${before.photo.left - now.photo.left}px`, top: `${before.photo.top - now.photo.top}px`, width: `${before.photo.width}px`, height: `${before.photo.height}px` };
+      photo!.firstElementChild!.animate([from, { left: "0px", top: "0px", width: `${now.photo.width}px`, height: `${now.photo.height}px` }], how);
+    }
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const top = machine.getBoundingClientRect().top + scrollY;
     place.current!.animate({ transform: [`translateY(${before.top - top}px)`, "none"] }, how);
@@ -66,6 +72,18 @@ export function Machine({ account, news, face, stage, onDrop, children }: Props)
       </div>
     </main>
   );
+}
+
+type Box = { left: number; top: number; width: number; height: number };
+const same = (a: Box, b: Box) => a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+/** Where a part lies on the screen, whatever a flip does to it meanwhile. */
+function inside(part: HTMLElement, screen: HTMLElement): Box {
+  const box = { left: 0, top: 0, width: part.offsetWidth, height: part.offsetHeight };
+  for (let one: HTMLElement | null = part; one && one !== screen; one = one.offsetParent as HTMLElement | null) {
+    box.left += one.offsetLeft;
+    box.top += one.offsetTop;
+  }
+  return box;
 }
 
 type CabinetProps = {

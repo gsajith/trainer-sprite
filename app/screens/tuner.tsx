@@ -59,6 +59,8 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     rows: [
       { key: "yours", name: "Yours grows to, phone", min: 1, max: 5, unit: "x" },
       { key: "yoursWide", name: "Yours grows to, desktop", min: 1, max: 6, unit: "x" },
+      { key: "groupYours", name: "A group's grows to, phone", min: 1, max: 4, unit: "x" },
+      { key: "groupYoursWide", name: "A group's grows to, desktop", min: 1, max: 6, unit: "x" },
       { key: "move", name: "The move takes", min: 0, max: 3000, step: 50, unit: "ms" },
       { key: "moves", name: "It moves", options: { smoothly: "eased", "in steps": "stepped" } },
       { key: "under", name: "Space under the headline", min: 0, max: 160, step: 4, unit: "px" },

@@ -128,7 +128,7 @@ function PhotoFrame({ photo, old, leaves, busy, onPick }: { photo?: string; old?
   return (
     <div className={styles.frame} data-part>
       {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-      <img key={photo} src={photo} alt="Your photo" className={styles.photo} />
+      <img key={photo} src={photo} alt="Your photo" className={styles.photo} data-photo />
       {busy ? null : (
         <button type="button" className={styles.change} onClick={onPick}>
           Change<span className={styles.unseen}> photo</span>

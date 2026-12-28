@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
-import { spriteSize } from "@/lib/sprite-size";
+import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
@@ -43,6 +43,8 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
   const size = spriteSize(sprite);
   const room = 2 * (stroke + (shadow ? 2 : 0));
   const [width, height] = [size.width + room, size.height + room];
+  // A group's sprite stands under the photo when it is wider than tall, else beside it. Without a photo it has the full width.
+  const place = !isGroup(size) ? undefined : photo && size.width <= size.height ? "beside" : "under";
 
   useEffect(() => {
     let gone = false;
@@ -117,12 +119,12 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
       sign={sign}
       stage={stage}
       screen={
-        <div data-screen className={`${styles.screen} ${styles.result}`}>
+        <div data-screen className={`${styles.screen} ${styles.result}`} data-place={place} style={sized(size)}>
           <div className={styles.duo}>
             {photo ? (
               <div className={styles.beside}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-                <img src={photo} alt="Your photo" className={styles.photo} decoding="sync" />
+                <img src={photo} alt="Your photo" className={styles.photo} decoding="sync" data-photo />
               </div>
             ) : null}
             <div className={styles.well}>

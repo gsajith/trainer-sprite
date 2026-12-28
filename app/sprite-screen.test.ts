@@ -148,6 +148,24 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   expect(style("li img")).toEqual([String(width), String(height)]);
 });
 
+test.each<[Shape, string | undefined, string | undefined]>([
+  ["person", undefined, undefined],
+  ["wide", "under", "under"],
+  ["square", "beside", "under"],
+  ["tall", "beside", "under"],
+])("the %s sprite's place by the photo is %s, and %s without a photo", async (shape, withPhoto, without) => {
+  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
+  const sprite = address((await fakeSprite(shape)).sprite);
+  const body = document.createElement("div");
+  const root = createRoot(body);
+  const place = async (photo?: string) => {
+    await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: { ...EARLIER_DONE, sprite, chosen: true }, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    return body.querySelector<HTMLElement>("[data-screen]")!.dataset.place;
+  };
+  expect(await place("blob:photo")).toBe(withPhoto);
+  expect(await place()).toBe(without);
+});
+
 test("the examples on the machine have the size of their files", () => {
   for (const { name, ...size } of EXAMPLES) expect(size).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });
