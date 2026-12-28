@@ -811,14 +811,20 @@ test("an address gets 30 checks an hour, whatever the browser", async () => {
   expect((await press(ELSEWHERE)).status).toBe(422);
 });
 
-test("the whole site gets 500 checks a day, and a visitor over their own limit uses up none of them", async () => {
+test("the whole site gets 40,000 checks a day, and a visitor over their own limit uses up none of them", async () => {
   vi.stubEnv("CHECK_FAKE", "no-person");
   for (let i = 0; i < 15; i++) await press();
-  await db.query("update match_limits set used = used + 489 where key = 'check-site:everyone'"); // 499 with the 10 above
+  await db.query("update match_limits set used = used + 39989 where key = 'check-site:everyone'"); // 39,999 with the 10 above
   newBrowser();
   expect((await press()).status).toBe(422);
   const refused = await press();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+});
+
+test.each([["1", [422, 429]], ["0", [429, 429]], ["lots", [429, 429]]])("DAILY_CHECKS sets the site's limit: %s", async (setting, statuses) => {
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  vi.stubEnv("DAILY_CHECKS", setting);
+  expect([(await press()).status, (await press()).status]).toEqual(statuses);
 });
 
 /** The route with the real check, whose services answer as given. Nothing can be drawn. */

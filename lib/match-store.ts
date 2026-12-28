@@ -44,6 +44,7 @@ export const runTogether: Together = (statements) => connected().together(statem
 
 /** Uses one of a limit. False, and nothing used, when none are left in the window. */
 export async function take({ name, most, hours }: Limit, who = "everyone"): Promise<boolean> {
+  if (most < 1) return false; // the statement below always lets the first one through
   // One statement, so requests at the same moment can't share the last one (ADR 0003).
   const rows = await run(
     `insert into match_limits as l (key, since, used) values ($1, now(), 1)

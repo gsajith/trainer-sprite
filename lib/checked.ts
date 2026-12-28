@@ -8,8 +8,10 @@ const DAY = 24;
 export const PER_BROWSER: Limit[] = [{ name: "check-browser-hour", most: 10, hours: HOUR }, { name: "check-browser-day", most: 30, hours: DAY }];
 // A cookie is easy to clear, so the address counts too. More than for a browser, because people share one.
 export const PER_ADDRESS: Limit[] = [{ name: "check-address-hour", most: 30, hours: HOUR }, { name: "check-address-day", most: 90, hours: DAY }];
-// The last one taken, so that a visitor over their own limit uses up nobody else's checks.
-export const IN_TOTAL: Limit = { name: "check-site", most: 500, hours: DAY };
+/** Checks a day for the whole site, unless DAILY_CHECKS says otherwise. */
+export const MOST_CHECKS = 40_000;
+/** The last one taken, so that a visitor over their own limit uses up nobody else's checks. A setting that isn't a number lets none through. */
+const inTotal = (): Limit => ({ name: "check-site", most: Math.floor(Number(process.env.DAILY_CHECKS || MOST_CHECKS)) || 0, hours: DAY });
 
 type Visitor = { browser: string; address: string };
 type Checked = { verdict: Verdict; checked: string } | { wait: number };
@@ -24,7 +26,7 @@ export async function photoVerdict(photo: Buffer, print: string, known: string |
   if (before) return { verdict: before, checked: known };
 
   // Counted before the calls, never after (ADR 0003). A check that then fails still counts, because it can have cost something.
-  for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[IN_TOTAL], undefined]] as const)
+  for (const [limits, who] of [[PER_BROWSER, browser], [PER_ADDRESS, address], [[inTotal()], undefined]] as const)
     for (const limit of limits)
       if (!(await take(limit, who))) return { wait: await waitFor(limit, who) };
 
