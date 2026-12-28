@@ -70,14 +70,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
-    name: "Night",
-    rows: [
-      { key: "stars", name: "Star count", min: 0, max: 100, unit: "%" },
-      { key: "starlight", name: "Star brightness", min: 0, max: 100, unit: "%" },
-      { key: "twinkle", name: "Stars twinkling, up to", min: 0, max: 50 },
-    ],
-  },
-  {
     name: "Machine",
     rows: [
       { key: "coinTurn", name: "The coin turns in", min: 200, max: 3000, step: 50, unit: "ms" },
@@ -199,34 +191,36 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   const font = { "--pixel-font": fonts[values.pixelFont] } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
-      <div ref={view} className={styles.view} data-view hidden={!ready}>
-        <div className={styles.screen} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties} onClickCapture={(event) => stay(event, "page" in screen && !screen.live)}>
-          <Tuning value={{ look: values, night, style: font }}>
-            {"page" in screen ? (
-              screen.page(sample)
-            ) : (
-              <SpriteScreen
-                key={String(night)}
-                pairs={pairs}
-                account={screen.account}
-                state={screen.state(sample)}
-                photo={screen.photo ? (own ?? photo) : undefined}
-                usesCredit={!!screen.usesCredit}
-                left={screen.left}
-                sign={screen.sign}
-                mainKey={mainKey}
-                copies={screen.copies}
-                onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
-                forSale
-                onPhoto={(file) => {
-                  if (own) URL.revokeObjectURL(own);
-                  setOwn(URL.createObjectURL(file)); // stays in the browser
-                  show(typeof screen.account === "object" && screen.usesCredit ? "member-chosen" : "chosen");
-                }}
-                onMake={() => play(screen.next)}
-              />
-            )}
-          </Tuning>
+      <div className={styles.frame} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties}>
+        <div ref={view} className={styles.view} data-view hidden={!ready}>
+          <div className={styles.screen} onClickCapture={(event) => stay(event, "page" in screen && !screen.live)}>
+            <Tuning value={{ look: values, night, style: font }}>
+              {"page" in screen ? (
+                screen.page(sample)
+              ) : (
+                <SpriteScreen
+                  key={String(night)}
+                  pairs={pairs}
+                  account={screen.account}
+                  state={screen.state(sample)}
+                  photo={screen.photo ? (own ?? photo) : undefined}
+                  usesCredit={!!screen.usesCredit}
+                  left={screen.left}
+                  sign={screen.sign}
+                  mainKey={mainKey}
+                  copies={screen.copies}
+                  onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
+                  forSale
+                  onPhoto={(file) => {
+                    if (own) URL.revokeObjectURL(own);
+                    setOwn(URL.createObjectURL(file)); // stays in the browser
+                    show(typeof screen.account === "object" && screen.usesCredit ? "member-chosen" : "chosen");
+                  }}
+                  onMake={() => play(screen.next)}
+                />
+              )}
+            </Tuning>
+          </div>
         </div>
       </div>
       {bare ? null : (
