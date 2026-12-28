@@ -67,13 +67,16 @@ async function devServer(settings: NodeJS.ProcessEnv): Promise<{ url: string; lo
 /** Signs in by the emailed link, which a server without RESEND_API_KEY prints to its log. */
 async function signIn(page: Page, url: string, log: () => string) {
   const links = () => stripVTControlCharacters(log()).match(/(?<=sign-in link: )\S+/g) ?? [];
+  const overLimit = () => log().split("over a daily limit").length;
   const seen = links().length;
+  const limited = overLimit();
   await page.goto(`${url}/sign-in?next=/account`);
   // Resend's own test address, so nothing bounces if this server does send mail.
   await page.getByLabel("Email").fill(`delivered+buy-pack-${randomUUID().slice(0, 8)}@resend.dev`);
   await page.getByRole("button", { name: "Email me a link" }).click();
   for (let waited = 0; waited < 20_000; waited += 500) {
     await sleep(500);
+    if (overLimit() > limited) throw new Error("the sign-in email limit is used up: 20 a day from one computer, 80 in total");
     const link = links()[seen];
     if (!link) continue;
     if (new URL(link).origin !== url) throw new Error(`the sign-in link leads to another server. ${RESTART}`);
