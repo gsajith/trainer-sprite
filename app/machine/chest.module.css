@@ -1,0 +1,26 @@
+/* The chest's box. The canvas is larger, so that coins can fly past its edges: whatever holds the chest cuts them off, with overflow: clip. */
+.chest {
+  position: relative;
+  display: block;
+  width: 250px;
+  height: 204px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation; /* quick presses don't zoom */
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chest[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Two pixels of the page for each cell, on every screen. */
+.chest canvas {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
