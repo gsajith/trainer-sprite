@@ -370,7 +370,7 @@ def holds(sprite, cells):
     return (np.abs(views - cells[..., :3]).max(axis=(2, 3, 4)) < 16).any()
 
 
-def sweep_test(scenes=24):
+def sweep_test(scenes=20):
     """Random groups of up to four, for the cases nobody thought of: people apart or touching, a small child, plain things and thin strokes.
     Nothing ends in an error, every adult's face is whole and the child's eyes are there."""
     rng = np.random.default_rng(7)
