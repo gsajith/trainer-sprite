@@ -28,6 +28,7 @@ EMPTY = (255, 0, 255)
 LOST = 120.0  # most one lost cell can cost, as a color distance
 EVEN = 0.1  # cost of drawing a line of the sprite away from its even place
 FACE = 5.0  # how much more a cell of the face counts when lines go
+SAMPLED = 100_000  # about how many pixels choose the colors of a large group's picture
 RARITY = 0.3  # 0 is a plain majority vote; higher keeps more small marks, and more noise
 PULL = 1.0  # cost of a bent line far from its straight place, which is what makes it leave only for a real edge
 BESIDE = 3.0  # cost of a bent line far from where it runs through the next blocks
@@ -62,12 +63,12 @@ def regular(line, size):
     return np.abs(wave[starts + span] - wave[starts]).sum() / max((total[starts + span] - total[starts]).sum(), 1)
 
 
-def block_size(rgb, mask):
+def block_size(rgb, mask, sizes=SIZES):
     """The largest size that fits nearly as well as the best: half the true size always fits too."""
     lines = [edges(rgb, mask, axis) for axis in (0, 1)]
-    score = np.array([sum(regular(line, size) for line in lines) for size in SIZES])
+    score = np.array([sum(regular(line, size) for line in lines) for size in sizes])
     peaks = np.flatnonzero((score[1:-1] > score[:-2]) & (score[1:-1] >= score[2:])) + 1
-    return SIZES[max(i for i in peaks if score[i] >= 0.75 * score[peaks].max())]
+    return sizes[max(i for i in peaks if score[i] >= 0.75 * score[peaks].max())]
 
 
 def mirror_line(rgb, mask):
@@ -227,9 +228,9 @@ def snap(rgb, mask, read=None):
     return Sprite(even_eyes(cells, middle, eyes) if eyes else cells, middle), eyes
 
 
-def free_lines(rgb, mask):
-    """The row and column lines of a pose that isn't mirrored."""
-    size, lines = block_size(rgb, mask), []
+def free_lines(rgb, mask, sizes=SIZES):
+    """The row and column lines of a pose that isn't mirrored. sizes are those a block may have."""
+    size, lines = block_size(rgb, mask, sizes), []
     for axis in (0, 1):
         line, step = edges(rgb, mask, axis), size
         for _ in range(2):
@@ -239,11 +240,12 @@ def free_lines(rgb, mask):
     return lines
 
 
-def bend(rgb, mask, rows, columns):
+def bend(rgb, mask, rows, columns, quick=False):
     """The straight lines moved by up to half a block, onto the edges the model drew.
 
     Models draw a chin or an eye off the lines of the rest of the figure. So each row line gets a place
-    for every column of blocks, and each column line one for every row: two arrays of (block, line).
+    for every column of blocks, and each column line one for every row: two arrays of (block, line). With quick every other
+    block is placed at once, and not one after the other, which can end in another place.
     """
     figure = np.where(mask[..., None], rgb, EMPTY).astype(float)
     bent = []
@@ -253,12 +255,12 @@ def bend(rgb, mask, rows, columns):
         strength = np.zeros(mask.shape)
         strength[(np.s_[1:],) if axis == 0 else np.s_[:, 1:]] = change
         strength = 2 * ndimage.gaussian_filter1d(strength, 0.8, axis=axis)
-        bent.append(bent_lines(strength if axis == 0 else strength.T, np.round(own).astype(int), np.round(across).astype(int)))
+        bent.append(bent_lines(strength if axis == 0 else strength.T, np.round(own).astype(int), np.round(across).astype(int), quick=quick))
     return bent
 
 
-def bent_lines(strength, own, across, passes=5):
-    """The place of each line in own for each block between the lines across. strength is that of the edge at each pixel."""
+def bent_lines(strength, own, across, passes=5, quick=False):
+    """The place of each line in own for each block between the lines across. strength is that of the edge at each pixel. quick is as in bend."""
     size, count = np.median(np.diff(own)), len(own)
     half = round(size / 2)
     moves = np.arange(-half, half + 1)
@@ -269,23 +271,26 @@ def bent_lines(strength, own, across, passes=5):
     gaps = (np.diff(own)[:, None, None] + moves[:, None] - moves) / size  # line, its move, the move of the one before
     uneven = SPACED * (gaps - 1) ** 2 + 1000 * (gaps < 0.45)
 
-    def best(gain):
-        """The moves of one band's lines, first to last, that gain the most together."""
-        total, back = gain[0], np.zeros((count, len(moves)), int)
+    def best(gains):
+        """For each of these bands the moves of its lines, first to last, that gain the most together."""
+        each = np.arange(len(gains))
+        total, back = gains[:, 0], np.zeros((count, len(gains), len(moves)), int)
         for i in range(1, count):
-            reached = total - uneven[i - 1]
-            back[i] = reached.argmax(axis=1)
-            total = reached.max(axis=1) + gain[i]
-        at, found = total.argmax(), np.zeros(count, int)
+            reached = total[:, None] - uneven[i - 1]
+            back[i] = reached.argmax(axis=2)
+            total = reached.max(axis=2) + gains[:, i]
+        at, found = total.argmax(axis=1), np.zeros((len(gains), count), int)
         for i in range(count - 1, -1, -1):
-            found[i], at = moves[at], back[i, at]
+            found[:, i], at = moves[at], back[i, each, at]
         return found
 
-    placed = np.array([best(gain) for gain in alone])
+    placed, bands, last = best(alone), np.arange(len(alone)), len(alone) - 1
+    turns = [part for part in (bands[::2], bands[1::2]) if len(part)] if quick else bands[:, None]
     for _ in range(passes - 1):  # each band again, now that the ones beside it have a place
-        for i, gain in enumerate(alone):
-            near = np.mean([placed[j] for j in (i - 1, i + 1) if 0 <= j < len(alone)] or [placed[i]], axis=0)
-            placed[i] = best(gain - BESIDE * ((moves - near[:, None]) / size) ** 2)
+        for turn in turns:
+            before, after = np.minimum(np.abs(turn - 1), last), np.where(turn < last, turn + 1, turn - 1)  # an end has the same one twice
+            near = (placed[before] + placed[after]) / 2
+            placed[turn] = best(alone[turn] - BESIDE * ((moves - near[..., None]) / size) ** 2)
     return own + placed
 
 
@@ -337,29 +342,65 @@ def face_weight(solid):
     return np.where((y > 0.1) & (y < 0.36) & (x < 0.14), FACE, 1.0)
 
 
-def read_blocks(rgb, mask, rows, columns, rarity=0.0, shades=SHADES, faces=None):
+def in_shades(pixels, shades, quick=False):
+    """At most this many colors that stand for these pixels, and which of them each pixel is.
+
+    Pillow compares each pixel with each color. With quick a part of the pixels chooses the colors, and pixels that share the
+    first 6 bits of each channel get the same one: a twentieth of the time on a picture of 2 megapixels, but now and then another shade.
+    """
+    read = Image.fromarray(pixels[::1 + len(pixels) // SAMPLED if quick else 1][None]).quantize(shades, method=Image.Quantize.MEDIANCUT, kmeans=2,
+                                                                             dither=Image.Dither.NONE)
+    palette = np.array(read.getpalette()).reshape(-1, 3)
+    if not quick:
+        return palette, np.asarray(read)[0]
+    red, green, blue = (pixels >> 2).astype(np.int32).T
+    codes, nearest = red << 12 | green << 6 | blue, np.zeros(1 << 18, int)
+    found = np.flatnonzero(np.bincount(codes))
+    middles = np.stack([found >> 12, found >> 6 & 63, found & 63], axis=1) * 4 + 1.5
+    nearest[found] = ((palette ** 2).sum(axis=1) - 2 * middles @ palette.T.astype(float)).argmin(axis=1)  # the distance, less what all share
+    return palette, nearest[codes]
+
+
+def block_votes(shade, count, rows, columns, rim=0.2):
+    """How many pixels of each of count shades every block has, and how many pixels that block is. A shade of count or more is no figure.
+
+    A block is read without its rim, which is blended with its neighbours. The lines may be bent.
+    """
+    rows, columns = per_block(rows, columns)
+    sides = []
+    for low, high, most in ((rows[:, :-1].T, rows[:, 1:].T, shade.shape[0]), (columns[:, :-1], columns[:, 1:], shade.shape[1])):
+        start = np.maximum(0, (low + rim * (high - low)).astype(int))  # as in centre()
+        sides.append((start, np.maximum(np.minimum(most, np.maximum(0, np.ceil(high - rim * (high - low)).astype(int))) - start, 0)))
+    (top, tall), (left, wide) = sides
+    cell, seen = np.arange(top.size).reshape(top.shape), []
+    for y, x in np.ndindex(tall.max(), wide.max()):
+        inside = (y < tall) & (x < wide)
+        found = shade[top[inside] + y, left[inside] + x]
+        seen.append((cell[inside] * count + found)[found < count])
+    votes = np.bincount(np.concatenate(seen or [np.zeros(0, int)]), minlength=top.size * count)
+    return votes.reshape(*top.shape, count).astype(float), tall * wide
+
+
+def read_blocks(rgb, mask, rows, columns, rarity=0.0, shades=SHADES, faces=None, quick=False):
     """One color per block between these lines, clear where the figure covers less than half of it.
 
     The lines may be bent. An iris or a moustache drawn finer than the blocks covers less of one than the skin around it. In a
     trainer's face, rarity above 0 weighs each shade's votes against how common it is in the blocks nearby. faces says where
-    faces are on the cells as first read, for a figure with others than a trainer's.
+    faces are on the cells as first read, for a figure with others than a trainer's. quick is as in in_shades.
     """
-    read = Image.fromarray(rgb[mask][None]).quantize(shades, method=Image.Quantize.MEDIANCUT, kmeans=2,
-                                                     dither=Image.Dither.NONE)
-    palette = np.array(read.getpalette()).reshape(-1, 3)
+    palette, found = in_shades(rgb[mask], shades, quick)
     shade = np.full(mask.shape, len(palette))
-    shade[mask] = np.asarray(read)[0]
+    shade[mask] = found
     alike = np.exp(-((palette[:, None] - palette[None]) ** 2).sum(axis=2) / ALIKE ** 2)
-    rows, columns = per_block(rows, columns)
-    shape = len(columns), len(rows)
-    votes, solid = np.zeros((*shape, len(palette))), np.zeros(shape, bool)
-    for r, c in np.ndindex(solid.shape):
-        # The middle of the block: its rim is blended with its neighbours.
-        block = shade[centre(*rows[c, r:r + 2]), centre(*columns[r, c:c + 2])]
-        drawn = block[block < len(palette)]
-        solid[r, c] = len(drawn) > block.size / 2
-        votes[r, c] = np.bincount(drawn, minlength=len(palette))
-    score = (votes @ alike) * (votes > 0)
+    votes, pixels = block_votes(shade, len(palette), rows, columns)
+    shape, solid = pixels.shape, votes.sum(axis=2) > pixels / 2
+
+    def summed(counts):
+        """The votes of each shade with those of the shades like it."""
+        # One large product is far quicker than one for each row, but can differ in the last bit.
+        return (counts.reshape(-1, len(palette)) @ alike).reshape(counts.shape) if quick else counts @ alike
+
+    score = summed(votes) * (votes > 0)
 
     def picked():
         cells = np.zeros((*shape, 4), np.uint8)
@@ -368,7 +409,7 @@ def read_blocks(rgb, mask, rows, columns, rarity=0.0, shades=SHADES, faces=None)
 
     if rarity:
         nearby = ndimage.uniform_filter(votes, (5, 5, 1), mode="constant")
-        share = (nearby @ alike) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
+        share = summed(nearby) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
         face = faces(picked()) if faces else face_weight(solid) > 1
         score = np.where(face[..., None], score / np.maximum(share, 0.02) ** rarity, score)
     return picked()

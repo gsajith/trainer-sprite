@@ -10,7 +10,7 @@
       checks it, and api/finish.py, on generated pictures
 
 The site runs finish() in api/finish.py. The cleanup is the standard one of clean.py, which /cleanup and the local
-test flow run too. A picture of several people goes through clean_group.py instead.
+test flow run too. A picture of two to four people goes through clean_group.py instead, and one of more through clean_large.py.
 """
 import argparse, base64, hashlib, io, json, os, re, sys, tempfile, threading, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
@@ -23,12 +23,14 @@ from PIL import Image, ImageDraw
 
 from clean import BLACK, CANVASES, HAIR, SKIN, WHITE, NoFigure, clean, cleaned, crop, drifting, overworld_figure, trainer_figure
 from clean_group import MOST_PEOPLE, canvas_for, cleaned_group
+from clean_large import MOST_COLORS, cleaned_large, room_for
 from folders import outside_repo, refuses_repo
 
 FORMATS = ("PNG", "JPEG", "WEBP")
 MOST_PIXELS = 2048 * 2048  # the largest picture a model has sent. A larger one could need more memory than the function has
 MOST_SIDE = 2560  # a long, thin picture takes longer than a square one of as many pixels. The longest side sent was 2336
-COLORS = 16  # for each person
+COLORS = 16  # for each person, up to four
+MOST_COUNTED = 9999  # people. The drawing step hands on no larger number
 SCALED = 1024  # width and height of the scaled copy
 
 
@@ -44,8 +46,11 @@ class Finished(NamedTuple):
 
 
 def finish(raw, kind, people=1):
-    """The bytes of a raw picture to the PNGs of a sprite and its scaled copy, in memory only. people is how many the picture shows."""
-    if not 1 <= people <= MOST_PEOPLE:
+    """The bytes of a raw picture to the PNGs of a sprite and its scaled copy, in memory only. people is how many the picture shows.
+
+    The number for five or more comes from a model's list, and can be too low. Whoever has eyes stays whatever it says.
+    """
+    if not 1 <= people <= MOST_COUNTED:
         raise ValueError(f"{people} people")
     try:
         image = Image.open(io.BytesIO(raw), formats=FORMATS)  # reads the size, and decodes nothing yet
@@ -61,11 +66,14 @@ def finish(raw, kind, people=1):
         except Exception:
             raise Refused("a damaged picture") from None
         try:
-            sprite, found = cleaned(image, kind) if people == 1 else cleaned_group(image, people)
+            sprite, found = cleaned(image, kind) if people == 1 else (cleaned_group if people <= MOST_PEOPLE else cleaned_large)(image, people)
         except NoFigure as why:  # any other error is a fault of the cleanup, for the caller to log
             raise Refused(str(why)) from None
     pixels = np.asarray(Image.open(io.BytesIO(sprite)).convert("RGBA"))
-    broken = broken_rules(pixels, CANVASES[kind] if people == 1 else canvas_for(*image.size), COLORS * people)
+    if people > MOST_PEOPLE:
+        broken = broken_large(pixels, room_for(people, *image.size))
+    else:
+        broken = broken_rules(pixels, CANVASES[kind] if people == 1 else canvas_for(*image.size), COLORS * people)
     if broken:
         raise Refused(f"the sprite breaks a rule: {broken}")
     problem = "height" if not found["right_height"] else "proportions" if not found["right_ratio"] else None
@@ -82,6 +90,19 @@ def broken_rules(pixels, canvas, colors):
     if not solid.any() or solid.all():
         return "no figure or no background"
     if len(np.unique(pixels[solid], axis=0)) > colors:
+        return "colors"
+
+
+def broken_large(pixels, room):
+    """The same for a large group, whose sprite is as large as the group itself and may be full of people."""
+    solid = pixels[..., 3] > 0
+    if pixels.shape[0] > room[0] or pixels.shape[1] > room[1]:
+        return "size"
+    if not np.isin(pixels[..., 3], (0, 255)).all():
+        return "half-clear pixels"
+    if not all(side.any() for side in (solid[0], solid[-1], solid[:, 0], solid[:, -1])):
+        return "an empty edge"
+    if len(np.unique(pixels[solid], axis=0)) > MOST_COLORS:
         return "colors"
 
 
@@ -139,6 +160,7 @@ def self_test():
     refuses_repo(p, "--out")
     pictures = list(test_pictures())
     finish_test(pictures)
+    sweep_test()
     server_test(pictures)
     pins_test()
     print("ok")
@@ -162,6 +184,7 @@ def finish_test(pictures):
         assert scaled.shape == (SCALED, SCALED, 4) and scaled[..., 3].sum() == inner[..., 3].sum(), name
         assert (inner.reshape(canvas.height, side, canvas.width, side, 4) == sprite[:, None, :, None]).all(), name
     group_test()
+    finish(pictures[0][2], "trainer", MOST_PEOPLE + 1)
     watching = False
     assert not written, ("a file was written", written)
     for name in {name.split(".")[0] for name in sprites}:  # a lossless copy of a picture gives the same sprite
@@ -333,12 +356,64 @@ def group_test():
     except Refused as why:
         assert str(why) == "figures inside one another", why
 
-    for people in (0, MOST_PEOPLE + 1):
+    for people in (0, MOST_COUNTED + 1):
         try:
             finish(raw, "trainer", people)
             raise AssertionError(f"a sprite of {people} people")
         except ValueError:
             pass
+
+
+def holds(sprite, cells):
+    """Whether these drawn cells are somewhere in the sprite, but for the steps of the colors."""
+    views = np.lib.stride_tricks.sliding_window_view(sprite[..., :3].astype(int), (*cells.shape[:2], 3))[:, :, 0]
+    return (np.abs(views - cells[..., :3]).max(axis=(2, 3, 4)) < 16).any()
+
+
+def sweep_test(scenes=20):
+    """Random groups of up to four, for the cases nobody thought of: people apart or touching, a small child, plain things and thin strokes.
+    Nothing ends in an error, every adult's face is whole and the child's eyes are there."""
+    rng = np.random.default_rng(7)
+    for number in range(scenes):
+        block = int(rng.choice((8, 9, 10)))
+        wide, high = 1536 // block, 1024 // block
+        x, people, extras, child = 0, [], [], None
+        tall = int(rng.integers(70, high - 2))
+        for _ in range(int(rng.integers(2, 5))):
+            if x + 22 > wide - 2:
+                break
+            people.append((x, 0, int(rng.integers(45, tall + 1)) if people else tall))
+            x += 22 + int(rng.choice((0, 0, 3, 8)))
+        if rng.random() < 0.5 and len(people) < 4 and x + 16 < wide:
+            child = person(int(rng.integers(20, 25)), *CLOTHES[3], np.random.default_rng(1))[:, 5:17]
+            extras.append((x + 2, child))
+            x += 16
+        for _ in range(int(rng.integers(0, 3))):
+            side = int(rng.integers(16, 22))
+            if x + side + 4 < wide:
+                extras.append((x + 2, ball(side)))
+                x += side + 4
+        raw, drawn = drawn_group((1536, 1024), block, people, *extras)
+        if rng.random() < 0.3:
+            pixels, thick = np.array(Image.open(io.BytesIO(raw))), int(rng.integers(1, 9))
+            if (pixels[2:2 + thick, 40:1400] == (255, 0, 255)).all():  # above everybody
+                pixels[2:2 + thick, 40:1400] = (40, 90, 200)
+                pixels[2 + thick // 2:2 + thick, 40:1400] = (240, 140, 40)
+                file = io.BytesIO()
+                Image.fromarray(pixels).save(file, "PNG")
+                raw = file.getvalue()
+        case = "scene", number, people, len(extras)
+        try:
+            made = finish(raw, "trainer", len(people) + (child is not None))
+        except Refused:
+            continue
+        except Exception as error:
+            raise AssertionError(case, "ended in", type(error).__name__) from error
+        sprite = np.asarray(Image.open(io.BytesIO(made.sprite)).convert("RGBA"))
+        for left, _, rows in people:
+            top = len(drawn) - rows
+            assert holds(sprite, drawn[top + 8:top + 16, left + 5:left + 17]), (case, "the face is not whole of", left, rows)
+        assert child is None or holds(sprite, child[9:12, 1:11]), (case, "the child's eyes are gone")
 
 
 def server_test(pictures):
@@ -373,9 +448,10 @@ def server_test(pictures):
             assert base64.b64decode(body["scaled"]) == finish(raw, kind).scaled and body["problem"] is None, name
     # How many people there are follows the address.
     several, _ = drawn_group((1536, 1024), 10, [(10, 0, 88), (50, 0, 50)])
-    status, body = ask(several, people="?people=2")
-    assert status == 200 and base64.b64decode(body["sprite"]) == finish(several, "trainer", 2).sprite, status
-    for wrong in ("0", "5", "", "two", "02", "2&people=3"):
+    for people in (2, 21):
+        status, body = ask(several, people=f"?people={people}")
+        assert status == 200 and base64.b64decode(body["sprite"]) == finish(several, "trainer", people).sprite, (people, status)
+    for wrong in ("0", "10000", "-5", "", "two", "02", "2&people=3", "more", "%D9%A5", "5%0A"):  # the last two are 5 in Arabic digits, and a line end after it
         assert ask(b"raw", people=f"?people={wrong}") == (400, {"error": "a wrong number of people"}), wrong
     # The body is refused unread, so these are short.
     for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer nope"}, {"Authorization": allowed["Authorization"][7:]}):
@@ -397,7 +473,7 @@ def pins_test():
     """The scripts that make sprites use the library versions of the site's functions."""
     wanted = {line.strip() for line in (ROOT / "requirements.txt").read_text().splitlines() if line.strip() and line[0] != "#"}
     calls = {line for line in wanted if line.startswith("requests==")}
-    for name in ("clean", "one_cleanup", "finish", "one_sprite", "draw"):
+    for name in ("clean", "clean_large", "one_cleanup", "finish", "one_sprite", "draw"):
         header = re.search(r"^# dependencies = (\[.*\])$", Path(__file__).with_name(f"{name}.py").read_text(), re.M)
         missing = wanted - set(json.loads(header[1])) - (set() if name in ("one_sprite", "draw") else calls)
         assert not missing, f"{name}.py: its header lacks {sorted(missing)} of requirements.txt"
@@ -407,7 +483,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--raw", type=Path)
     p.add_argument("--type", choices=list(CANVASES))
-    p.add_argument("--people", type=int, choices=range(1, MOST_PEOPLE + 1), default=1)
+    p.add_argument("--people", type=int, default=1)
     p.add_argument("--out", type=outside_repo)
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()
@@ -415,6 +491,8 @@ if __name__ == "__main__":
         self_test()
     elif not (args.raw and args.type and args.out):
         p.error("--raw, --type and --out are required")
+    elif not 1 <= args.people <= MOST_COUNTED:
+        p.error(f"--people is 1 to {MOST_COUNTED}")
     else:
         try:
             made = finish(args.raw.read_bytes(), args.type, args.people)
