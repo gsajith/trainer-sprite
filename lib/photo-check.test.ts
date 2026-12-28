@@ -154,7 +154,7 @@ describe.each([["off", "", CHECK_QUESTIONS], ["on", "1", GROUP_CHECK_QUESTIONS]]
   test("a child, a hate symbol, the kind of picture and the count are asked about everyone, the rest about one person", async () => {
     const everyone = ["hate", "minor", "kind", "people", ...(setting ? ["bare"] : [])];
     const texts = await readWith();
-    for (const [name, text] of Object.entries(texts)) expect(text.includes("everyone in it, near and far"), name).toBe(everyone.includes(name));
+    for (const [name, text] of Object.entries(texts)) expect(text.includes('"instructions":"Look at the whole picture and at everyone in it, near and far. '), name).toBe(everyone.includes(name));
     for (const name of everyone) expect(texts[name], name).not.toMatch(/nearest|this person only/);
     // Only the count leaves anybody out, in its own words.
     expect(everyone.filter((name) => /leave out|apart from|except/i.test(texts[name]))).toEqual(["people"]);

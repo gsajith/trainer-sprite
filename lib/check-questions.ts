@@ -6,7 +6,7 @@ import { NEAREST, TRAIT_QUESTIONS } from "./trait-questions";
 /** Whom a question is about, and the text that tells Jev so. */
 export const ABOUT = {
   nearest: `Who "the person" is: ${NEAREST} The question is about nobody else.`,
-  everyone: "The question is about the whole picture and everyone in it, near and far.",
+  everyone: "Look at the whole picture and at everyone in it, near and far.",
 } as const;
 
 /** `about` is required, so a question that doesn't say whom it is about doesn't compile. */
