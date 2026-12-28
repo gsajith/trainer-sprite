@@ -305,9 +305,9 @@ def build_prompt(kind, traits, model):
     return text
 
 
-def image_call(model, prompt, pictures):
+def image_call(model, prompt, pictures, size=SIZE):
     body = {"model": model, "prompt": prompt, "images": [{"image_url": p} for p in pictures],
-            "n": 1, "size": SIZE}
+            "n": 1, "size": size}
     if model.startswith("openai/"):
         body |= {"quality": "medium", "background": "opaque", "output_format": "png"}
     return post("/images/edits", body)

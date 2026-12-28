@@ -27,7 +27,7 @@ A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) a
 
 A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
-`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
+`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them. For a photo of two to four people, which the site doesn't ask for yet, `scripts/spike/group.py` makes the requests: one picture of everybody, on a canvas that goes by who is in it.
 
 `next dev` runs no Python functions, so local work uses a fake generator. It draws a plain figure and calls nothing:
 
@@ -37,7 +37,7 @@ SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 
 On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
 
-With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square` or `tall` with a group sprite of that shape. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. The names are in `lib/photo-check.ts`. Production ignores both variables.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square` or `tall` with a group sprite of that shape. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. A number says how many people it counts: `2`, `3`, `4`, or `more` for five and up. The names are in `lib/photo-check.ts`. Production ignores both variables.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
