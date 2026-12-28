@@ -17,8 +17,8 @@ export type Kind = "front";
 /** The cost is in dollars, and a sprite that didn't work out can have one too. Both pictures are PNGs. */
 export type Made = { cost: number } & ({ sprite: Buffer; scaled: Buffer } | { problem: SpriteProblem });
 /**
- * The photo is a JPEG that checkedPhoto made. `people` is the check's count of those the photo is about. The route still
- * cuts one person out of a photo of several, so no generator uses the count yet.
+ * The photo is a JPEG that checkedPhoto made. `people` is the check's count of those the photo is about. No
+ * generator uses the count yet. With group sprites off the route cuts one person out of a photo of several.
  */
 export type Generator = (photo: Buffer, kind: Kind, people: People) => Promise<Made>;
 

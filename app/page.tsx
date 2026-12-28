@@ -2,6 +2,7 @@ import { cookies, headers } from "next/headers";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn } from "@/lib/auth/auth";
 import { canBuy } from "@/lib/credits";
+import { groupsOn } from "@/lib/groups";
 import { rowPairs } from "@/lib/pairs";
 import { hasFreeSprite, newestRun } from "@/lib/runs";
 import { siteGenerator } from "@/lib/sprite-generator";
@@ -33,7 +34,7 @@ export default async function Home() {
   // Both are unknown when the database doesn't answer, so the page promises nothing.
   const usesCredit = !!credits && free === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
-  return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} />;
+  return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} />;
 }
 
 /** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */

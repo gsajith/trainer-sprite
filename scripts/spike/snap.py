@@ -337,13 +337,14 @@ def face_weight(solid):
     return np.where((y > 0.1) & (y < 0.36) & (x < 0.14), FACE, 1.0)
 
 
-def read_blocks(rgb, mask, rows, columns, rarity=0.0):
+def read_blocks(rgb, mask, rows, columns, rarity=0.0, shades=SHADES, faces=None):
     """One color per block between these lines, clear where the figure covers less than half of it.
 
     The lines may be bent. An iris or a moustache drawn finer than the blocks covers less of one than the skin around it. In a
-    trainer's face, rarity above 0 weighs each shade's votes against how common it is in the blocks nearby.
+    trainer's face, rarity above 0 weighs each shade's votes against how common it is in the blocks nearby. faces says where
+    faces are on the cells as first read, for a figure with others than a trainer's.
     """
-    read = Image.fromarray(rgb[mask][None]).quantize(SHADES, method=Image.Quantize.MEDIANCUT, kmeans=2,
+    read = Image.fromarray(rgb[mask][None]).quantize(shades, method=Image.Quantize.MEDIANCUT, kmeans=2,
                                                      dither=Image.Dither.NONE)
     palette = np.array(read.getpalette()).reshape(-1, 3)
     shade = np.full(mask.shape, len(palette))
@@ -359,13 +360,18 @@ def read_blocks(rgb, mask, rows, columns, rarity=0.0):
         solid[r, c] = len(drawn) > block.size / 2
         votes[r, c] = np.bincount(drawn, minlength=len(palette))
     score = (votes @ alike) * (votes > 0)
+
+    def picked():
+        cells = np.zeros((*shape, 4), np.uint8)
+        cells[solid] = np.append(palette, np.full((len(palette), 1), 255), axis=1)[score[solid].argmax(axis=1)]
+        return cells
+
     if rarity:
         nearby = ndimage.uniform_filter(votes, (5, 5, 1), mode="constant")
         share = (nearby @ alike) / np.maximum(nearby.sum(axis=2, keepdims=True), 1e-9)
-        score = np.where(face_weight(solid)[..., None] > 1, score / np.maximum(share, 0.02) ** rarity, score)
-    cells = np.zeros((*solid.shape, 4), np.uint8)
-    cells[solid] = np.append(palette, np.full((len(palette), 1), 255), axis=1)[score[solid].argmax(axis=1)]
-    return cells
+        face = faces(picked()) if faces else face_weight(solid) > 1
+        score = np.where(face[..., None], score / np.maximum(share, 0.02) ** rarity, score)
+    return picked()
 
 
 def lost(lines, weight=1.0):
@@ -508,13 +514,13 @@ def reduce(sprite, rows, wide):
     return Sprite(np.concatenate([left[:, ::-1], right], axis=1), half_wide)
 
 
-def fit(cells, rows, columns, whole=None):
+def fit(cells, rows, columns, whole=None, weight=None):
     """The cells at this many rows and columns, and which rows and columns they are. Lines go, or are repeated, where it shows least.
 
     The face counts most: eyes and glasses are a few cells, and a sleeve is many. With whole, the rows and
-    columns of a face, none of those go.
+    columns of a face, none of those go. weight is what each cell counts, when the face isn't where a trainer's is.
     """
-    weight = face_weight(cells[..., 3] > 0)
+    weight = face_weight(cells[..., 3] > 0) if weight is None else weight
     face = whole or (None, None)
     down = choose(lost(cells, weight), rows, face[0])
     cells, weight = cells[down], weight[down]
@@ -525,10 +531,10 @@ def fit(cells, rows, columns, whole=None):
 def choose(apart, count, whole=None):
     """Which lines to keep for count lines, or to repeat: one in each even stretch, most like the next.
 
-    With whole, a slice, all of its lines stay as long as the others are enough to lose.
+    With whole, a slice or a list, all of its lines stay as long as the others are enough to lose.
     """
     n = len(apart)
-    if whole and count < n:
+    if whole is not None and count < n:
         others = np.setdiff1d(np.arange(1, n - 1), np.arange(n)[whole])  # the first and the last hold the outline
         if n - count <= len(others):
             after = np.diagonal(apart, 1)

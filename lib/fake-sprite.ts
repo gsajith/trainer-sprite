@@ -40,11 +40,22 @@ const PEOPLE: Record<Shape, Part[]> = {
   tall: [...child(0, 92, RED), ...adult(31, 44, 92, BLUE), ...child(37, 0, GREEN), ...child(74, 92, YELLOW)],
 };
 
+const drawn = (parts: Part[], round = 0) => parts.map(([fill, x, y, width, height]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${width}" height="${height}" rx="${round}"/>`).join("");
+
+/** A stand-in for the photo a group's sprite is made from: the same people outdoors, with room around them. Upright for a tall group, 3 by 2 for the others. */
+export async function fakePhoto(shape: Shape): Promise<Buffer> {
+  const { width, height } = CANVASES[shape];
+  const high = height + 34;
+  const wide = Math.round(shape === "tall" ? (high * 3) / 4 : (high * 3) / 2);
+  const back = `<rect width="${wide}" height="${high}" fill="#b9d3dc"/><circle cx="${wide * 0.8}" cy="${high * 0.55}" r="${high * 0.3}" fill="#7f9f83"/><circle cx="${wide * 0.12}" cy="${high * 0.6}" r="${high * 0.26}" fill="#8fae8c"/><rect y="${high * 0.68}" width="${wide}" height="${high}" fill="#c9b48c"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${wide * 4}" height="${high * 4}" viewBox="0 0 ${wide} ${high}">${back}<g transform="translate(${(wide - width) / 2} 22)">${drawn(PEOPLE[shape], 2.5)}</g></svg>`;
+  return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
+}
+
 /** The sprite, and its large copy as the finish step makes it: whole square pixels in the middle of 1024. */
 export async function fakeSprite(shape: Shape): Promise<{ sprite: Buffer; scaled: Buffer }> {
   const { width, height } = CANVASES[shape];
-  const rects = PEOPLE[shape].map(([fill, x, y, wide, high]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${wide}" height="${high}"/>`);
-  const sprite = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" shape-rendering="crispEdges">${rects.join("")}</svg>`)).png().toBuffer();
+  const sprite = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" shape-rendering="crispEdges">${drawn(PEOPLE[shape])}</svg>`)).png().toBuffer();
   const times = Math.floor(SCALED / Math.max(width, height));
   const [left, top] = [(SCALED - width * times) / 2, (SCALED - height * times) / 2];
   const scaled = await sharp(sprite)

@@ -23,6 +23,8 @@ The home page shrinks the photo in the browser, which also drops its location. `
 
 The check asks a moderation service whether the photo is safe and then Jev whether a sprite can be made of it. Some photos are refused. For others the visitor is warned and may go on: of several people, the one nearest the camera is cut out and drawn. The page hears only which of three warnings it is, and never why a photo was refused, because that would tell people how to get around it.
 
+`GROUP_SPRITES=1` changes the rules (`lib/groups.ts`), and anything else leaves them as they are. A child is then no refusal, unless somebody in the photo is naked, in underwear or bare-chested without swimwear. Several people are still a warning, with a different second line, and whoever goes on has the whole photo drawn, however many they are. It is off in production, because the generator still draws one person (issue #174).
+
 Each drawing is a run, a row in `sprite_runs` (`lib/runs.ts`) with its kind and what it cost. The route replies as soon as the run starts and draws after that, so leaving the page loses nothing: the page asks how the run goes, and a reload goes on with the visitor's last run. A cookie from `proxy.ts` tells browsers apart. A browser has one running drawing at most, and a second start gets that one. The finished sprite stays for 30 days beside a keyed fingerprint of its photo (`lib/fingerprint.ts`), and the same photo from the same browser gets it back without a new drawing. A failed run stays for a day.
 
 A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) and a browser gets one, so a visitor who has used either gets no other. All free sprites together cost at most `DAILY_BUDGET_USD` per UTC day. `docs/spend-paths.md` lists every way a request can cost money and what bounds it. On the dev server each browser counts as an address of its own, so a private window can try again.
@@ -51,7 +53,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 ## Screens
 
-`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite, drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite and its photo, both drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 
@@ -109,7 +111,7 @@ A folder named `hard/` beside a folder of raw pictures holds drawings that once 
 - `scripts/spike/same_as_main.py --raw DIR` runs main's cleanup and yours on every saved raw picture and lists those whose pixels differ. `git fetch` first. Add `--out DIR` to keep both sets of sprites, and `--jobs 3` to run three cleanups at once, which helps little unless other work keeps the computer busy.
 - `scripts/spike/lost_tint.py --before DIR --after DIR` lists the sprites where more than 40 pixels turn from a color into grey or black. For a color fix, the list goes in the approval message.
 - `scripts/spike/count_marks.py --marks FILE.csv` counts marks given by eye. The script's header says what columns the file has, and `scripts/spike/marks.md` what is ok for eyes, glasses and mouths. With `--raw DIR` it names the pictures without a mark.
-- `scripts/spike/group_sheet.py --out DIR --step finish|blind|sheet` makes the results sheet for photos of several people (issue #146). It cleans one wide picture of everybody, figure by figure, or one picture per person, writes a tile per person in random order for judging, and then a page that reads at 390 px wide. The script's header lists the files it needs.
+- `scripts/spike/group_sheet.py --out DIR --step finish|blind|sheet` makes the results sheet for photos of several people (issue #146), with its own cleanup from before the finish step had one. It cleans one wide picture of everybody, figure by figure, or one picture per person, writes a tile per person in random order for judging, and then a page that reads at 390 px wide. The script's header lists the files it needs.
 - `scripts/spike/family_sheet.py --out DIR --step finish|sheet` does the same for family photos, where people overlap and are cleaned as one figure. It shows each raw drawing beside its cleaned sprite, and once more on a roomier canvas.
 
 The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`.
@@ -125,7 +127,11 @@ The sheet scripts label each test picture with the words in `scripts/spike/pictu
 
 ## Finish step
 
-`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it. To judge a result by eye, run the same step on a picture file:
+`api/finish.py` turns a raw picture from a model into a trainer sprite on the deployed site. Vercel runs it as a Python function beside the Next.js app, and only the site's own server can call it, through `lib/finish.ts`. It runs `scripts/spike/clean.py` with the standard cleanup, the same code as `/cleanup` and the local test flow, so all three give the same pixels. `next dev` doesn't serve it.
+
+It can also turn a raw picture of two to four people into one group sprite, which the site doesn't ask for yet. `finish(raw, people)` in `lib/finish.ts` says how many there are, and the shape of the picture says which canvas: 144x96 pixels for a wide one, 96x96 for a square one, 96x136 for a tall one. `scripts/spike/clean_group.py` cleans every separate figure on its own and puts it back where it was drawn. People who touch are one figure. It finds the faces by their eyes. When a drawing has more rows or columns than the canvas, everybody shrinks alike, and no row or column that goes runs through a face it found, unless the canvas has no room for the faces.
+
+To judge a result by eye, run the same step on a picture file, with `--people 3` for a picture of three:
 
 ```sh
 uv run --managed-python --python 3.12 scripts/spike/finish.py --raw "<picture>" --type trainer --out "<folder outside this repo>"
@@ -169,9 +175,9 @@ stripe listen --events checkout.session.completed,checkout.session.async_payment
 
 Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
-`npm run buy-pack` does a whole purchase by itself: it signs in as a new member on the dev server, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key and an address that isn't on localhost. The server must have no `RESEND_API_KEY`, so that it prints the sign-in link, and it needs `TYPESAFE_API_KEY` and a signing secret, which can both be made up here. So stop a server started the usual way first, and the command starts its own. When a run fails, it also prints the errors of the server it started, without addresses, keys and tokens. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
+`npm run buy-pack` does a whole purchase by itself: it starts a dev server, signs in there as a new member, pays with the test card in a headless browser and prints the balance before and after. It needs no Stripe command line, and refuses a key that isn't a test key. Its server has no `RESEND_API_KEY`, so it prints the sign-in links, and they don't count toward the 80 sign-in emails a day. A server started the usual way can have that key and would send a real email to a made-up address, so the command refuses to run beside one: stop it first. When a run fails, it also prints the errors of its server, without addresses, keys and tokens. It uses the Chromium in Playwright's cache (`npx playwright-core install chromium`), or the browser that `SHOT_BROWSER` names.
 
-`npm run buy-pack -- --guest` buys without an account, makes a sprite with the fake generator, signs in with the address it paid with and checks that the other nine credits moved. Then a second browser buys as a guest and gets a refund, which takes the credits back, and signs in on the way to another pack, which leads on to its checkout. No webhook arrives here, so the script signs the one about the refund itself. It always starts its own server.
+`npm run buy-pack -- --guest` buys without an account, makes a sprite with the fake generator, signs in with the address it paid with and checks that the other nine credits moved. Then a second browser buys as a guest and gets a refund, which takes the credits back, and signs in on the way to another pack, which leads on to its checkout. No webhook arrives here, so the script signs the one about the refund itself.
 
 The runs leave their rows in the dev database: a member and a pack from the first, and two of each and a fake sprite from the second. They may stay: the addresses are made up, on Resend's test domain, and a pack bought with a test card is worth nothing beside a live key.
 
@@ -237,6 +243,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `DAILY_CHECKS` | How many photos may be checked in a day, for the whole site. 40,000 when it isn't set. 0 stops all checks, and then only a photo checked in the last 24 hours can still become a sprite. |
+| `GROUP_SPRITES` | `1` turns group sprites on: the photo check's other rules and the two texts that go with them (`lib/groups.ts`). Anything else is off. Leave it unset in Production until issue #178. |
 | `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
 | `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
