@@ -270,8 +270,19 @@ button.frame,
   overflow: hidden;
 }
 
+/* A warning, which leaves the choice to the visitor. */
+.warns {
+  --px: 3px; /* the exclamation mark's pixels */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.875rem;
+  align-items: center;
+  background: var(--m-warn);
+}
+
 .problem b {
   display: block;
+  text-wrap: balance;
   font-family: var(--small-font);
 }
 

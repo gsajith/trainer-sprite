@@ -4,7 +4,7 @@ export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "onCoral" | "coin" | "onCoin" | "flower"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "off" | "onOff",
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff",
   string
 >;
 
@@ -44,6 +44,7 @@ const DAY: Palette = {
   signText: "#ddf1ff",
   signGlow: "#3c8dff",
   buy: "#ffd23f",
+  warn: "#ffedae",
   off: "#b9b3a4",
   onOff: "#3f3b31",
 };
@@ -84,6 +85,7 @@ const NIGHT: Palette = {
   signText: "#ddf1ff",
   signGlow: "#3c8dff",
   buy: "#ffe27a",
+  warn: "#ffedae",
   off: "#2a2f66",
   onOff: "#b4b6e6",
 };
@@ -105,6 +107,7 @@ export const textPairs = (c: Palette) => [
   { name: "The count", colors: [c.lit, c.rim] as const },
   { name: "The machine's light keys", colors: [c.ink, c.pill] as const },
   { name: "The buy key and a chosen one", colors: [c.ink, c.buy] as const },
+  { name: "A warning", colors: [c.ink, c.warn] as const },
   { name: "The main key while it is off", colors: [c.onOff, c.off] as const },
   { name: "Text beside the slot", colors: [c.text, c.slot] as const },
   { name: "Text on the grass", colors: [c.text, c.leaf] as const },

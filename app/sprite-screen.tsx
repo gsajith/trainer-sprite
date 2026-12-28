@@ -49,8 +49,8 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
 };
 
 /** What the strip above the keys says. */
-function said(state: State): { title: string; text?: string } | undefined {
-  if (state.step === "warned") return WARNINGS[state.warning];
+function said(state: State): { title: string; text?: string; warns?: boolean } | undefined {
+  if (state.step === "warned") return { ...WARNINGS[state.warning], warns: true };
   if (state.step !== "error") return undefined;
   const { title, text } = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
   return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };

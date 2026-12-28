@@ -3,6 +3,7 @@
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { PACK } from "@/lib/pack";
 import { type Account, BuyPack, SignInLink } from "../account";
+import { Art } from "../lineup/art";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import { Cabinet, type Sign } from "./machine";
@@ -30,8 +31,8 @@ type Props = {
   forSale: boolean;
   /** The photo is looked at or drawn, so it can't be changed. */
   busy: boolean;
-  /** What went wrong, or may. */
-  problem?: { title: string; text?: string };
+  /** What went wrong, or with `warns` what may. */
+  problem?: { title: string; text?: string; warns?: boolean };
   /** What the main key does. Without it the key is off. */
   main?: { label: string; press?: () => void; costs?: boolean };
   /** A second key, for a way out. */
@@ -77,12 +78,13 @@ export function Input({ account, sign, stage, photo, old, left, spending, forSal
       }
       keys={
         <>
-          <div className={styles.problem} role="alert" hidden={!problem}>
+          <div className={problem?.warns ? `${styles.problem} ${styles.warns}` : styles.problem} role="alert" hidden={!problem}>
+            {problem?.warns ? <Art name="alert" /> : null}
             {problem ? (
-              <>
+              <div>
                 <b>{problem.title}</b>
                 {problem.text}
-              </>
+              </div>
             ) : null}
           </div>
           <div className={styles.keys}>
