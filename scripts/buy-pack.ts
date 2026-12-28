@@ -167,7 +167,9 @@ async function buyAsGuest(page: Page, { url, log }: { url: string; log: () => st
   console.log(`coins on the account after signing in with that address: ${moved}`);
   await page.getByRole("button", { name: /^\d+ coins?$/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(`${url}/sign-in?next=/account`);
   await page.goto(url);
+  await page.getByRole("button", { name: /New photo/ }).click(); // the sprite made above shows first
   await page.getByRole("link", { name: /coins for/ }).waitFor();
   console.log("coins in the browser after signing out: 0");
   if (before !== 9 || moved !== 9) throw new Error("the coins don't add up");
