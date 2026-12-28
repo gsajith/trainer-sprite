@@ -284,6 +284,9 @@ def written_test():
         whole = g.plain(value, 200)
         assert whole.startswith(text) and count == g.tokens(value, len(text)) <= most and (text == whole or g.tokens(value, len(text) + 2) > most), (value, text)  # a space takes none
     assert g.written("\x00 red\x1b[2J\x08\x7f\r\n \u2028 caf\u00e9\t", 200)[0] == "red [2J cafe", "a value isn't one plain line"
+    for value, said in (("\u00bd of the tallest", "1/2 of the tallest"), ("0.5\u20130.6", "0.5-0.6"), ("a man\u2019s \u201cred\u201d coat", "a man's \"red\" coat"),
+                        ("red\u2022blue \u2192 5\u00d73", "red blue 5 3"), ("\u9ed2\u3044", g.AS_PHOTO), (" ", g.AS_PHOTO)):
+        assert g.written(value, 200)[0] == said, ("a sign or another script changes what a value says", value)
     for odd in (None, True, 3, ["red"], {"a": "red"}):
         try:
             g.written(odd, 200)
@@ -379,7 +382,7 @@ def large_group_test(ask, fake, body):
         assert number == 21 and holds(prompt, everybody[:12]), "a list that was cut off isn't used as far as it goes"
         assert "12 are described here, and there are more in image 1" in prompt and "Draw exactly 21 people." in prompt
     prompt, number = drawn(whole[:whole.index("two rows")])
-    assert number == 21 and holds(prompt, []) and "arranged: as in image 1." in prompt and "Nobody is described here" in prompt
+    assert number == 21 and holds(prompt, []) and "arranged: as in image 1\n" in prompt and "Nobody is described here" in prompt
 
     # Whoever lacks a value is left to the photo, alone. Words around the list don't matter.
     lacking = [everybody[0], {name: value for name, value in person(2).items() if name != "hair"}, person(3) | {"top": ["red"]}, *everybody[3:6]]
@@ -407,7 +410,7 @@ def large_group_test(ask, fake, body):
     assert steered.count("\n") == plain.count("\n") and "Draw exactly 5 people." in steered
 
     foreign = drawn(reply(5, [person(1) | {"top": "caf\u00e9 \u4e2d\u200b shirt", "size": 0.5}, *everybody[1:5]], arrangement="\u200b" * 9).replace("0.5", "5e15"))[0]
-    assert "- Top: cafe shirt\n" in foreign and "- Size: 5e15\n" in foreign and "arranged: as in image 1." in foreign and foreign.isascii()
+    assert "- Top: cafe shirt\n" in foreign and "- Size: 5e15\n" in foreign and "arranged: as in image 1\n" in foreign and foreign.isascii()
 
     # Only the reply's limit shortens a list in plain English: 2,500 tokens hold about 12 people at 210 each,
     # the most a real one took.

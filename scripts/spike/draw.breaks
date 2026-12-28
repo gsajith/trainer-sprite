@@ -229,6 +229,13 @@ new = '\s+'
 says = "a value isn't one plain line"
 
 [[break]]
+name = "a sign that isn't ASCII is dropped, so what stood around it becomes one number"
+file = "scripts/spike/generate.py"
+old = '.translate(SIGNS)'
+new = ''
+says = 'a sign or another script changes what a value says'
+
+[[break]]
 name = "a value that is no string goes into the prompt"
 file = "scripts/spike/generate.py"
 old = '        raise ValueError("not a string")'

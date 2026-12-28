@@ -63,6 +63,8 @@ TIMEOUT = 400  # seconds to wait for one call
 TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
 LONGEST_TRAIT = 200  # characters
 TOKENS_EACH = 0.3  # tokens a value may take for each character it may have. Plain English takes fewer
+AS_PHOTO = "as in image 1"  # stands for a value with nothing in it that plain() keeps
+SIGNS = str.maketrans("\u2044\u2010\u2011\u2012\u2013\u2014\u2212\u2018\u2019\u201c\u201d", "/------''\"\"")  # a fraction's slash, dashes, a minus and quotes
 LONGEST_REPLY = 1000  # tokens
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
@@ -305,8 +307,10 @@ def object_in(text):
 
 
 def plain(value, longest):
-    """One short line of printable ASCII: no accents or other scripts, whose characters can cost a token each."""
-    return re.sub(r"[^!-~]+", " ", unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()).strip()[:longest]
+    """One short line of printable ASCII: no accents or other scripts, whose characters can cost a token each. Any other sign leaves a
+    space, so that what stood around it doesn't become one word or number."""
+    value = re.sub(r"[^\x00-\x7f\w\u0300-\u036f]", " ", unicodedata.normalize("NFKD", value).translate(SIGNS))
+    return re.sub(r"[^!-~]+", " ", value.encode("ascii", "ignore").decode()).strip()[:longest]
 
 
 def tokens(value, longest):
@@ -321,10 +325,12 @@ def tokens(value, longest):
 
 def written(value, longest):
     """The one way a value of a trait list goes into the image prompt, for one person and for a group of any size: a string as one
-    plain line, cut to `longest` characters and to TOKENS_EACH for each. Also about how many tokens that takes. An error for
+    plain line, cut to `longest` characters and to TOKENS_EACH for each, or AS_PHOTO when nothing is left of it. Also about how many tokens that takes. An error for
     anything but a string."""
     if not isinstance(value, str):
         raise ValueError("not a string")
+    if not plain(value, longest):
+        value = AS_PHOTO
     most = int(longest * TOKENS_EACH)
     longest = len(plain(value, longest))
     while (count := tokens(value, longest)) > most:

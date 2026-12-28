@@ -90,7 +90,7 @@ def read_traits(data):
         pink = true(value_of("pink_or_purple_clothing", text))
     except KeyError:
         pink = True  # green suits more clothes than magenta when nobody can say
-    return Listed(number or EXACT, number is not None, people, arrangement or "as in image 1.", pink)
+    return Listed(number or EXACT, number is not None, people, arrangement, pink)
 
 
 def described(n, one):
