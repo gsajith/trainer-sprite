@@ -31,7 +31,7 @@ export const CHECK_QUESTIONS = {
   people: {
     type: "choice",
     instructions:
-      "How many people is the picture about? Count those who are large in the picture, in focus, and pose or face the camera. Leave out passers-by, people far behind, a crowd in the background, faces on posters and screens, and reflections.",
+      "How many people is the picture about? Count those who are large in the picture, in focus, and pose or face the camera. A child who is held, carried or sits on somebody's shoulders counts too, also when the child looks away. Leave out passers-by, people far behind, a crowd in the background, and faces on posters, paintings and screens. Somebody and their reflection are one person.",
     criteria: { "0": "None: nobody is in it, or only people of the kinds to leave out", "1": "One person", "2": "Two people", "3": "Three people", "4": "Four people", more: "Five people or more" },
   },
   // Warned about
