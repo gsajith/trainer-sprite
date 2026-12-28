@@ -27,7 +27,7 @@ test("the machine's other keys still work there", () => {
 });
 
 test("the pack keys are marked for that", () => {
-  expect(renderToStaticMarkup(createElement(PackKeys, { onPack: () => {} }))).toMatch(/^<div [^>]*data-buy="true"><button/);
+  expect(renderToStaticMarkup(createElement(PackKeys, { onPack: () => {} }))).toMatch(/^<div [^>]*data-buy="true"[^>]*><button/);
 });
 
 test("the tuning page puts that guard on its screen", () => {

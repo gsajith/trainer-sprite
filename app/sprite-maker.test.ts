@@ -7,13 +7,15 @@ import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
-vi.mock("@/lib/shrink", () => ({ shrink: vi.fn(async (file: Blob): Promise<unknown> => file) }));
+vi.mock("@/lib/shrink", () => ({ shrink: vi.fn(async (file: Blob): Promise<unknown> => file), small: new WeakSet() }));
 vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 /** Each time the page is read again, which lasts until `refreshed`. */
 const refreshes: (() => void)[] = [];
 const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
 const refreshed = async () => refreshes.splice(0).forEach((end) => end());
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const buyPack = vi.fn(async (): Promise<string | null> => "https://checkout.stripe.com/c/1");
+vi.mock("./actions", () => ({ buyPack: (...asked: []) => buyPack(...asked) }));
 
 const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });
 /** What the server says when it is asked how the drawing goes. */
@@ -231,4 +233,93 @@ test.each(["not-a-photo", "refused"] as const)("a file the browser finds %s isn'
   vi.mocked(shrink).mockResolvedValueOnce(problem);
   expect(await ask(photo, false)).toEqual({ step: "error", error: problem });
   expect(fetch).not.toHaveBeenCalled();
+});
+
+/** The page of a visitor without a coin, who presses a pack key. Gives where the browser went. */
+async function pays(more: object = {}, chooses = true) {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const { root, screen } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest", ...more });
+  if (chooses) await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onBuying!(true));
+  await act(async () => screen().onPack!(30));
+  await vi.waitFor(() => expect(buyPack).toHaveBeenCalled());
+  await act(async () => {}); // the photo is written down
+  const gone = assign.mock.lastCall?.[0];
+  assign.mockRestore();
+  return { gone, screen, leave: () => act(async () => root.unmount()) };
+}
+type Arrival = Home & { credits?: number; account?: "guest" };
+/** The home page as it loads. */
+async function arrive(home: Arrival) {
+  const root = createRoot(document.createElement("div"));
+  const show = (now: Arrival) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
+  await show(home);
+  return { root, show, screen: () => vi.mocked(SpriteScreen).mock.lastCall![0] };
+}
+const at = (address: string) => history.replaceState(null, "", address);
+
+test("a pack key goes to Stripe's page for that pack, and the photo stays in this browser", async () => {
+  buyPack.mockClear();
+  const { gone } = await pays();
+  expect(buyPack).toHaveBeenCalledWith("/", true, 30);
+  expect(gone).toBe("https://checkout.stripe.com/c/1");
+  await vi.waitFor(() => expect(sessionStorage.getItem("photo")).toBe(`data:image/jpeg;base64,${btoa("a photo")}`));
+  expect(fetch).not.toHaveBeenCalled(); // nothing of it went to our server
+});
+
+test("a checkout that doesn't open says so and keeps nothing", async () => {
+  buyPack.mockResolvedValueOnce(null);
+  const { gone, screen } = await pays();
+  expect(gone).toBeUndefined();
+  expect(screen()).toMatchObject({ buying: true, checkout: { failed: true } });
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("nobody pays for a photo that can't be sent", async () => {
+  buyPack.mockClear();
+  vi.mocked(shrink).mockResolvedValueOnce("refused");
+  const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPack!(30));
+  expect(screen()).toMatchObject({ buying: false, state: { step: "error", error: "refused" } });
+  expect(buyPack).not.toHaveBeenCalled();
+});
+
+test("back from paying, the photo is there again and starts with a credit, and the browser keeps nothing", async () => {
+  await (await pays()).leave();
+  const { screen } = await arrive({ usesCredit: true, left: 30, credits: 30 });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: false, state: { step: "ready", added: 30, starts: true } });
+  expect(sessionStorage.length).toBe(0);
+  await act(async () => screen().onMake()); // what the screen does by itself
+  expect(starts()).toEqual(["1"]);
+});
+
+test("back from a cancelled checkout, the pack keys are there again with the photo, and nothing starts", async () => {
+  await (await pays()).leave();
+  const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: true, state: { step: "ready" } });
+  expect(screen().state).not.toHaveProperty("starts");
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("a payment that isn't confirmed yet is waited for, and then the sprite starts", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const { screen, show } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: false, state: { step: "unconfirmed" } });
+  expect(sessionStorage.getItem("photo")).toBeNull();
+  const before = refreshes.length;
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(refreshes.length).toBe(before + 1);
+  await show({ usesCredit: true, left: 30, credits: 30 });
+  expect(screen().state).toEqual({ step: "ready", added: 30, starts: true });
+  expect(location.search).toBe("");
+});
+
+test("a link that only says coins are on their way shows nothing of it", async () => {
+  at("/?coins=wait");
+  const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  expect(screen().state).toEqual({ step: "ready" });
+  at("/");
 });
