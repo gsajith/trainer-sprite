@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { counts } from "./buy-pack-check.ts";
 
 test("a purchase is run for payments, sign-in and cookies, not for docs, tests and styles", () => {
-  for (const file of ["lib/credits.ts", "app/api/stripe/webhook/route.ts", "app/sign-in/link/page.tsx", "proxy.ts", "db/credits.sql", "package-lock.json", "scripts/buy-pack.ts"]) expect(counts(file), file).toBe(true);
+  for (const file of ["lib/credits.ts", "lib/guest.ts", "app/api/stripe/webhook/route.ts", "app/sign-in/link/page.tsx", "proxy.ts", "db/credits.sql", "package-lock.json", "scripts/buy-pack.ts"]) expect(counts(file), file).toBe(true);
   for (const file of ["README.md", "docs/adr/0003.md", "lib/credits.test.ts", "app/sign-in/form.module.css", "app/lineup/lineup.tsx", "scripts/spike/generate.py"]) expect(counts(file), file).toBe(false);
 });
 
