@@ -115,8 +115,9 @@ def most_held(call):
 def charge(call):
     """What a call that just ended counts as in dollars. Says so when it was billed more than was held for it."""
     if (call["cost_usd"] or 0) > most_held(call):
-        over.append(f"OVER THE HOLD: {call['model']} billed ${call['cost_usd']}, held ${most_held(call)}")
-        print(over[-1], flush=True)
+        line = f"OVER THE HOLD: {call['model']} billed ${call['cost_usd']}, held ${most_held(call)}"
+        over.append(line)
+        print(line, flush=True)
     return counted(call)
 
 

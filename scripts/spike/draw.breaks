@@ -189,6 +189,6 @@ says = 'is answered with a cost of 0'
 [[break]]
 name = "a bill over what was held isn't printed"
 file = "scripts/spike/generate.py"
-old = '        print(over[-1], flush=True)'
+old = '        print(line, flush=True)'
 new = '        pass'
 says = "a bill over what was held isn't in the log"

@@ -19,7 +19,7 @@ Each day has a call log of its own in generated/calls/, so generate.py's spend l
 To raise or lower the limit for one day, write the dollars in that day's folder: generated/calls/2026-01-31/limit.json.
 To stop it from outside, put a file named HOLD in generated/. One run at a time.
 """
-import argparse, base64, fcntl, io, json, re, shutil, sys, tempfile, time
+import argparse, base64, contextlib, fcntl, io, json, re, shutil, sys, tempfile, time
 from datetime import datetime
 from pathlib import Path
 
@@ -145,7 +145,9 @@ def make(a):
                 raise Stop(f"The model answered {call['status']}: {call['error']}")
         except (Stop, SystemExit) as stop:
             write(day / "spent.json", g.spent())
-            return {"error": str(stop), "cost": g.spent() - before}
+            # A call can fail and be billed over its hold too. The stop that follows such a bill says so itself.
+            why = str(stop) if not g.over or g.over[0] in str(stop) else f"{g.over[0]}. {stop}"
+            return {"error": why, "cost": g.spent() - before}
         write(day / "spent.json", g.spent())
 
         cost, stamp = g.spent() - before, now.strftime("%Y%m%d-%H%M%S-%f")
@@ -161,6 +163,12 @@ def make(a):
             write(prices, known | {f"{a.type} {a.model}": cost})
         done = finish(home, result)
         return {"error": f"{g.over[0]}. The picture is saved, and Generate sprite shows it for free.", "cost": cost} if g.over else done
+
+
+def answer(a):
+    """Prints how the run ended for the page. Returns the exit code."""
+    print(json.dumps(make(a)), flush=True)
+    return 1 if g.over else 0
 
 
 def fake(picture, cost="0.0741", traits_cost="0.0006"):
@@ -276,8 +284,8 @@ def self_test():
 
         # A trait list with a key missing is asked for again, not kept.
         def forget():
-            (home / "traits.json").unlink()
-            (day / "traits-abc.json").unlink()
+            (home / "traits.json").unlink(missing_ok=True)
+            (day / "traits-abc.json").unlink(missing_ok=True)
 
         forget()
         listing = {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": '{"hair": "red"}'}}]}
@@ -301,17 +309,22 @@ def self_test():
         assert not sent
 
         # A bill over the hold: the page hears it, no other call follows, and a picture that was drawn is kept.
-        for traits, picture, paid, kept in (("0.0061", "0.0741", 1, 0), ("0.0006", "0.1001", 2, 1)):
+        # Also when the call failed: a trait list or a picture that can't be read. Each bill is over the one before, which is held by then.
+        no_list = lambda path, body: (200, listing | {"gateway": {"cost": "0.0062"}, "choices": []}, 0.1)
+        for post, paid, kept, also in ((fake(buf.getvalue(), traits_cost="0.0061"), 1, 0, "No more calls"), (fake(buf.getvalue(), "0.1001"), 2, 1, "is saved"),
+                                       (no_list, 1, 0, "The trait list failed"), (fake(b"no picture", "0.1002"), 2, 0, "The model answered no-image")):
             forget()
             sent.clear()
-            drawing, raws = fake(buf.getvalue(), picture, traits), len(list(home.glob("*-raw.png")))
-            gateway(drawing)
-            said = make(a)
-            assert "OVER THE HOLD" in said["error"] and g.over and len(sent) == paid, (said, len(sent))
+            raws = len(list(home.glob("*-raw.png")))
+            gateway(post)
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                code = answer(a)
+            said = json.loads(printed.getvalue().splitlines()[-1])
+            assert said["error"].count("OVER THE HOLD") == 1 and also in said["error"] and code == 1 and len(sent) == paid, (said, code, len(sent))
             assert len(list(home.glob("*-raw.png"))) == raws + kept, "a paid picture wasn't kept"
         forget()
         gateway(fake(buf.getvalue()))
-        assert "id" in make(a) and not g.over, "a run stopped for the bill of an earlier one"
+        assert answer(a) == 0, "a run stopped for the bill of an earlier one"
         sent.clear()
 
         # Interrupted while the picture is drawn: the page counts the most it could have cost.
@@ -350,5 +363,4 @@ if __name__ == "__main__":
         home.mkdir(parents=True, exist_ok=True)
         (home / "photo.part").write_bytes(sys.stdin.buffer.read())
         (home / "photo.part").replace(home / "photo.jpg")
-        print(json.dumps(make(args)), flush=True)
-        sys.exit(bool(g.over))
+        sys.exit(answer(args))
