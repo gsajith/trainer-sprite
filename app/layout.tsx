@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import type { CSSProperties } from "react";
 import { Figtree, Jersey_20, Pixelify_Sans } from "next/font/google";
-import { PALETTES } from "@/lib/palette";
+import { both, PALETTES } from "@/lib/palette";
 import "./globals.css";
 
 const pixelFont = Pixelify_Sans({ subsets: ["latin"], variable: "--pixel-font" });
@@ -25,7 +26,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${labelFont.variable}`}>
+    <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${labelFont.variable}`} style={{ "--sky": both("skyHigh"), "--lawn": both("leaf") } as CSSProperties}>
       <body>{children}</body>
     </html>
   );

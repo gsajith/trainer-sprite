@@ -42,13 +42,12 @@ const onChange = (change: () => void) => {
 };
 export const useNight = () => useSyncExternalStore(onChange, () => matchMedia(DARK).matches, () => false);
 
-/** The look now, tuned or not, and by day or night. */
+/** The look now, tuned or not, and by day or night. `night` is only set where /screens chose it. */
 export function useLook() {
-  const { look, night: tuned, style } = useContext(Tuning);
+  const { look, night, style } = useContext(Tuning);
   const system = useNight();
-  const night = tuned ?? system;
-  const colors = PALETTES[night ? "night" : "day"];
-  return { look, night, colors, edge: night ? colors.text : colors.cloud, style: { ...variables(look), ...style } };
+  const colors = PALETTES[(night ?? system) ? "night" : "day"];
+  return { look, night, colors, edge: colors === PALETTES.night ? colors.text : colors.cloud, style: { ...variables(look), ...style } };
 }
 
 /** Takes a file dropped anywhere on the page. */
@@ -63,7 +62,7 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
 
 /** Every screen of the site but the machine's, which are the home page and a sprite's own: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
 export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, box, children }: Props) {
-  const { look, night, colors, edge, style } = useLook();
+  const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
   const right = people.filter((_, i) => i % 2 === 0);
@@ -71,51 +70,53 @@ export function Lineup({ pairs = [], you, account, title, text, words, onFrame, 
   const size = sized(you?.sprite ? spriteSize(you.sprite) : PLACEHOLDER);
 
   return (
-    <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
-      <header className={styles.header}>
-        <Link href="/" className={styles.name}>
-          SpriteBooth
-        </Link>
-        {account ? <AccountMenu account={account} /> : null}
-      </header>
-      <div ref={words} tabIndex={words && -1} className={styles.words} aria-live="polite">
-        <h1 data-long={title.length > 30}>{title}</h1>
-      </div>
-      <Scene colors={colors} night={night} size={look.mini} look={look} state={`${title} ${done}`} />
-      <div className={styles.row}>
-        <People people={left} from={-left.length} look={look} edge={edge} />
-        {you ? (
-          <div className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
-            {you.photo ? (
-              <Photo src={you.photo} alt="Your photo" />
-            ) : (
-              <div className={styles.photo} onClick={onFrame} data-opens={!!onFrame}>
-                <span className={styles.print}>
-                  <Art name="camera" />
-                </span>
-              </div>
-            )}
-            <span className={styles.sprite}>
-              {!you.photo && !you.busy && !done ? (
-                <span className={styles.spot} aria-hidden="true">
-                  <Art name="down" />
-                  <Art name="sign" />
-                </span>
-              ) : (
-                <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} edgeColor={edge} />
-              )}
-            </span>
-          </div>
-        ) : null}
-        <People people={right} from={1} look={look} edge={edge} />
-      </div>
-      <div className={styles.floor}>
-        <div className={styles.text} aria-live="polite">
-          {text}
+    <>
+      <Scene night={night} />
+      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
+        <header className={styles.header}>
+          <Link href="/" className={styles.name}>
+            SpriteBooth
+          </Link>
+          {account ? <AccountMenu account={account} /> : null}
+        </header>
+        <div ref={words} tabIndex={words && -1} className={styles.words} aria-live="polite">
+          <h1 data-long={title.length > 30}>{title}</h1>
         </div>
-        {children}
-      </div>
-    </main>
+        <div className={styles.row}>
+          <People people={left} from={-left.length} look={look} edge={edge} />
+          {you ? (
+            <div className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
+              {you.photo ? (
+                <Photo src={you.photo} alt="Your photo" />
+              ) : (
+                <div className={styles.photo} onClick={onFrame} data-opens={!!onFrame}>
+                  <span className={styles.print}>
+                    <Art name="camera" />
+                  </span>
+                </div>
+              )}
+              <span className={styles.sprite}>
+                {!you.photo && !you.busy && !done ? (
+                  <span className={styles.spot} aria-hidden="true">
+                    <Art name="down" />
+                    <Art name="sign" />
+                  </span>
+                ) : (
+                  <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} edgeColor={edge} />
+                )}
+              </span>
+            </div>
+          ) : null}
+          <People people={right} from={1} look={look} edge={edge} />
+        </div>
+        <div className={styles.floor}>
+          <div className={styles.text} aria-live="polite">
+            {text}
+          </div>
+          {children}
+        </div>
+      </main>
+    </>
   );
 }
 
@@ -177,9 +178,7 @@ const variables = (look: Look) =>
     "--field": `light-dark(${PALETTES.day.line}, ${PALETTES.night.soft})`, // of a field, which has to stand out from the box
     "--paper": both("paper"),
     "--fold": both("fold"),
-    "--sky-high": both("skyHigh"),
     "--shade": both("leafDeep"),
-    "--lawn": both("leaf"),
     "--cast": "light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.65))",
     "--coral": both("coral"),
     "--coral-dark": both("coralDark"),
