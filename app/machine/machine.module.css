@@ -294,6 +294,17 @@ button.frame,
   --art: 1px;
 }
 
+/* 1px isn't a whole number of these screens' pixels, so an outline would come out thicker on one side. */
+@media (resolution: 1.5dppx) {
+  .stage {
+    --art: calc(4px / 3);
+  }
+
+  .sticker[data-low] {
+    --art: calc(2px / 3);
+  }
+}
+
 /* What went wrong, between the screen and the keys. */
 .problem {
   margin-top: 0.75rem;
@@ -1024,6 +1035,12 @@ button.frame:active .plus {
 
     .sticker {
       right: -48px;
+    }
+  }
+
+  @media (resolution: 1.5dppx) {
+    .sticker[data-low] {
+      --art: calc(4px / 3);
     }
   }
 
