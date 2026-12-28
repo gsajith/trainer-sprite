@@ -28,15 +28,22 @@
 }
 
 .logo,
-.sign,
-.frame,
-.change,
-.key,
-.buyKey {
+.sign {
   font-family: var(--pixel-font);
   font-synthesis: none;
   font-weight: 400;
   line-height: 1;
+}
+
+.frame,
+.change,
+.key,
+.buyKey,
+.choice {
+  font-family: var(--label-font);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
 }
 
 .logo {
@@ -174,7 +181,7 @@
   min-width: 0;
   min-height: 0;
   padding: 0;
-  font-size: min(4.4cqi, 1.375rem);
+  font-size: min(3.6cqi, 1.375rem);
   line-height: 1.1;
   color: var(--m-lit);
   text-align: center;
@@ -225,7 +232,7 @@ button.frame,
   top: 4px;
   right: 50%;
   padding: 3px 5px;
-  font-size: min(2.8cqi, 0.875rem);
+  font-size: min(2.8cqi, 0.75rem);
   color: var(--m-ink);
   text-transform: uppercase;
   background: var(--m-pill);
@@ -284,7 +291,7 @@ button.frame,
 .problem b {
   display: block;
   text-wrap: balance;
-  font-family: var(--small-font);
+  font-family: var(--label-font);
 }
 
 .keys {
@@ -301,7 +308,7 @@ button.frame,
   box-sizing: border-box;
   min-height: 68px;
   padding: 0;
-  font-size: 1.625rem;
+  font-size: 1.3125rem;
   color: var(--m-lit);
   text-transform: uppercase;
   background: var(--m-coral);
@@ -313,13 +320,13 @@ button.frame,
 /* The way out beside the main key. */
 .other {
   min-height: 50px;
-  font-size: 1.25rem;
+  font-size: 1.0625rem;
   color: var(--m-ink);
   background: var(--m-pill);
 }
 
 .key small {
-  font: 700 0.6875rem/1 var(--small-font);
+  font: 700 0.6875rem/1 var(--label-font);
   letter-spacing: 0.12em;
 }
 
@@ -439,7 +446,7 @@ button.frame:active .plus {
 .buy [role="alert"] {
   max-width: none;
   margin: 0;
-  font: 700 0.6875rem/1.2 var(--small-font);
+  font: 700 0.6875rem/1.2 var(--label-font);
 }
 
 .buyKey {
@@ -448,7 +455,7 @@ button.frame:active .plus {
   place-items: center;
   box-sizing: border-box;
   padding: 0;
-  font-size: 1.375rem;
+  font-size: 1.125rem;
   color: var(--m-ink);
   text-align: center;
   text-decoration: none;
@@ -511,7 +518,7 @@ button.frame:active .plus {
   place-content: center;
   justify-items: center;
   padding: 0 12px;
-  font: 400 1.125rem/1.25 var(--pixel-font);
+  font: 800 1rem/1.25 var(--label-font);
   color: var(--m-lit);
   text-align: center;
   text-wrap: balance;
@@ -741,7 +748,7 @@ button.frame:active .plus {
   display: flex;
   gap: 7px;
   align-items: center;
-  font: 400 1.25rem/1 var(--pixel-font);
+  font-size: 1rem;
   text-transform: uppercase;
 }
 
@@ -764,7 +771,7 @@ button.frame:active .plus {
 }
 
 .choice[data-words="true"] button {
-  font: 400 1.25rem/1 var(--pixel-font);
+  font: 800 0.9375rem/1 var(--label-font);
 }
 
 .choice button[aria-pressed="true"] {
@@ -782,7 +789,7 @@ button.frame:active .plus {
   grid-auto-flow: column;
   align-items: center;
   gap: 12px;
-  font-size: 1.375rem;
+  font-size: 1.0625rem;
   text-align: left;
   text-decoration: none;
 }
@@ -993,12 +1000,12 @@ button.frame:active .plus {
   }
 
   .wait {
-    font-size: 1.5rem;
+    font-size: 1.25rem;
   }
 
   .frame {
     gap: 18px;
-    font-size: 1.875rem;
+    font-size: 1.375rem;
   }
 
   .plus {
@@ -1013,6 +1020,10 @@ button.frame:active .plus {
     padding: 4px 9px;
     border-width: 4px;
     translate: none;
+  }
+
+  .new.new {
+    font-size: 0.9375rem;
   }
 
   .sticker {
@@ -1061,7 +1072,7 @@ button.frame:active .plus {
 
   .choice {
     flex: 1;
-    font-size: 1.375rem;
+    font-size: 1.0625rem;
   }
 
   .choice > span {
@@ -1076,7 +1087,15 @@ button.frame:active .plus {
 
   .key {
     height: 84px;
-    font-size: 1.75rem;
+    font-size: 1.4375rem;
+  }
+
+  .saves .key {
+    font-size: 1.1875rem;
+  }
+
+  .key.other {
+    font-size: 1.0625rem;
   }
 
   .saves {
