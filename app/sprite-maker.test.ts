@@ -53,9 +53,11 @@ async function open(home: Home) {
   const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
   const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
   await show(home);
-  await act(async () => screen().onPhoto(photo));
+  const choose = () => act(async () => screen().onPhoto(photo));
+  await choose();
   return {
     screen,
+    choose,
     press: () => act(async () => screen().onMake()),
     /** The page has been read again. */
     refresh: async (now: Home) => {
@@ -74,18 +76,20 @@ test.each([[true, "1"], [false, null]])("the page's press may use a credit only 
 });
 
 // What the page said before the first press, and what it says when it was read while that drawing ran.
-test.each<[string, Home, Home, (string | null)[]]>([
+const AFTER_A_FAILURE: [string, Home, Home, (string | null)[]][] = [
   ["paid drawing is for the credit that came back", { usesCredit: true, left: 1 }, { usesCredit: false, left: 0 }, ["1", "1"]],
   ["paid drawing is for a credit when more are left", { usesCredit: true, left: 2 }, { usesCredit: true, left: 1 }, ["1", "1"]],
   ["paid drawing is for the free sprite that came back meanwhile", { usesCredit: true, left: 1 }, { usesCredit: false, left: 1 }, ["1", null]],
   ["free drawing is for the free sprite that came back", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, [null, null]],
-])("a press right after a failed %s", async (_name, before, during, sent) => {
+];
+test.each(AFTER_A_FAILURE.flatMap((one) => [[...one, false] as const, [...one, true] as const]))("a press right after a failed %s (%o, %o, %o, with another photo: %s)", async (_name, before, during, sent, another) => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open(before);
   await page.press();
   await page.refresh(during);
   await page.hear();
-  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error", creditBack: before.usesCredit } });
+  expect(page.screen()).toMatchObject({ cameBack: true, state: { step: "error", creditBack: before.usesCredit } });
+  if (another) await page.choose();
   await page.press();
   expect(starts()).toEqual(sent);
 });
@@ -105,7 +109,7 @@ test.each([[true, "1"], [false, null]])("a refused start gave no coin back, so t
   answer = () => ({ error: "too-many" });
   const page = await open({ usesCredit, left: 0 });
   await page.press();
-  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error" } });
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error" } });
   await page.press();
   expect(starts()).toEqual([sent, sent]);
 });
@@ -117,7 +121,7 @@ test("once the page is read again, what it says counts, not the credit that came
   await page.refresh({ usesCredit: false, left: 0 });
   await page.hear();
   await page.refresh({ usesCredit: false, left: 0 }); // another tab has spent it
-  expect(page.screen()).toMatchObject({ refreshing: false, state: { step: "error", creditBack: true } });
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", creditBack: true } });
   await page.press();
   expect(starts()).toEqual(["1", null]);
 });
