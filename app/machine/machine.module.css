@@ -1232,6 +1232,46 @@ button.frame:active .plus {
   }
 }
 
+/* Phones narrower than most: a smaller chest beside the photo, so that the link below it stays in view, and keys whose words still fit one line. */
+@container (max-width: 23.9rem) {
+  .offer:not([data-wide="true"]) {
+    --cell: round(down, 0.36cqi, 1px / var(--dots));
+  }
+}
+
+@container (max-width: 21.4rem) {
+  .offer[data-wide="true"] {
+    --cell: round(down, 0.36cqi, 1px / var(--dots));
+  }
+}
+
+@container (max-width: 23.4rem) {
+  .pack.pack {
+    gap: 1.5cqi;
+    padding: 0 2.4cqi 0 3cqi;
+    font-size: 4.3cqi;
+    white-space: nowrap;
+  }
+
+  .price {
+    gap: 1.5cqi;
+    font-size: 7cqi;
+  }
+
+  .price b {
+    padding-inline: 2cqi;
+  }
+
+  .price s {
+    font-size: 5.4cqi;
+  }
+
+  .pack em {
+    padding-inline: 1.3cqi;
+    font-size: 2.9cqi;
+  }
+}
+
 @container (min-width: 48rem) {
   .stage {
     --line: 5px;
