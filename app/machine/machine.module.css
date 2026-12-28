@@ -210,7 +210,7 @@
   grid-column: 2 / -1;
   grid-template: 100% / subgrid;
   column-gap: inherit; /* the step is measured with it */
-  clip-path: inset(-40px -13px -40px -3px);
+  clip-path: inset(-40px -13px -40px -20px); /* on the left, as far as the crouching sticker reaches on a 320px phone */
 }
 
 .examples[data-folds="true"] > * {
