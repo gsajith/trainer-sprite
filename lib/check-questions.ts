@@ -1,7 +1,7 @@
 // What Jev is asked about an uploaded photo before anything is drawn from it. lib/photo-check.ts turns the answers
 // into a refusal or warnings. Asked in one call, apart from the match's and the traits' questions, which come later.
 import { POSE_QUESTIONS } from "./questions";
-import { TRAIT_QUESTIONS } from "./trait-questions";
+import { PERSON, TRAIT_QUESTIONS } from "./trait-questions";
 
 export const CHECK_QUESTIONS = {
   // Refused
@@ -70,5 +70,22 @@ export const CHECK_QUESTIONS = {
     type: "choice",
     instructions: "How sharp is the person in the picture?",
     criteria: { sharp: "The edges of the face and the clothes are clear", blurry: "Out of focus, smeared by movement or made of coarse blocks" },
+  },
+} as const;
+
+/** Sent instead of PERSON while group sprites are on. PERSON alone contradicts the questions that say to look at everyone. */
+export const PERSON_AMONG_ALL = `${PERSON} Except a question about the whole picture, or about anyone or everyone in it: that one is about all of them.`;
+
+/** What Jev is asked while group sprites are on (lib/groups.ts). */
+export const GROUP_CHECK_QUESTIONS = {
+  ...CHECK_QUESTIONS,
+  // A child is no refusal then, but a child in a photo with somebody undressed is. The safety service has no category for that.
+  bare: {
+    type: "choice",
+    instructions: "Is anyone in the picture undressed? Look at everyone, children and adults, also in the background.",
+    criteria: {
+      no: "Everyone wears clothes or swimwear, or there is nobody. Bare arms, shoulders, legs or feet don't matter, and neither does the bare chest of a man or boy in swimming trunks",
+      yes: "At least one person is naked, also if only below the waist, wears only underwear or a diaper, or has a bare chest and is not a man or boy in swimming trunks",
+    },
   },
 } as const;
