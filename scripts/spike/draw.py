@@ -333,7 +333,7 @@ def large_group_test(ask, fake, body):
     # docs/traffic-and-cost.md: 0.25 in and 1.50 out for the list, 5 for text, 8 for pictures and 30 out for the picture. A photo
     # took 1,000 tokens in the list's request, and 1,449 come out for the dearest shape of a picture. Our own English counts as
     # 4 characters to a token (it has 4.3), and what the list says by large_group.tokens, be it words, signs or numbers.
-    assert [lg.tokens(text, 99) for text in ("brown", "red brown", "caf\u00e9 brown", "red  brown", "red\nbrown", "a 1200!", "1e+15")] == [3, 3, 5, 5, 5, 5, 5], "a word that can take more than it did in the reply is counted too low"
+    assert [lg.tokens(text, 99) for text in ("brown", "red brown", "caf\u00e9 brown", "red  brown", "red\nbrown", "a 1200!", "1e+15")] == [3, 3, 9, 8, 8, 5, 5], "a word that can take more than it did in the reply is counted too low"
     ours = 0  # the longest of the prompt without what the list says
     for value in ("word " * 99, "?! " * 99, "Zq" * 99, 1e15, 9):
         prompt, _ = drawn(reply(60, [{name: value for name in group.TRAITS}] * 60, arrangement="?" * 999), (90, 90))

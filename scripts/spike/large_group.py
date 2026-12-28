@@ -99,12 +99,12 @@ def plain(value, longest):
 
 def tokens(value, longest):
     """About the most tokens a value takes in the prompt (compared with OpenAI's o200k). The reply's own limit is in tokens too, so
-    plain English can count as what it takes, five letters to a token. Two letters count as one where a word can take more
-    than it did in the reply: at the start of a value, and all through one with accents or odd spaces, which plain() changes."""
+    plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it did in the
+    reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes."""
     odd = not value.isascii() or re.search(r"[^\S ]|  ", value)
     first, _, rest = plain(value, longest).partition("\n" if odd else " ")
     return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
-               for text, more in ((first, 1), (rest, 4)))
+               for text, more in ((first, 0 if odd else 1), (rest, 4)))
 
 
 def described(n, one):
