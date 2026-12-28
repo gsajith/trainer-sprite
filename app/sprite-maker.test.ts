@@ -73,18 +73,21 @@ test.each([[true, "1"], [false, null]])("the page's press may use a credit only 
   expect(starts()).toEqual([sent]);
 });
 
-test.each([
-  ["the credit that is on its way back", 0, "1"],
-  ["the free sprite that came back meanwhile", 1, null],
-])("a press right after a failed paid drawing is for %s", async (_coin, left, sent) => {
+// What the page said before the first press, and what it says when it was read while that drawing ran.
+test.each<[string, Home, Home, (string | null)[]]>([
+  ["paid drawing is for the credit that came back", { usesCredit: true, left: 1 }, { usesCredit: false, left: 0 }, ["1", "1"]],
+  ["paid drawing is for a credit when more are left", { usesCredit: true, left: 2 }, { usesCredit: true, left: 1 }, ["1", "1"]],
+  ["paid drawing is for the free sprite that came back meanwhile", { usesCredit: true, left: 1 }, { usesCredit: false, left: 1 }, ["1", null]],
+  ["free drawing is for the free sprite that came back", { usesCredit: false, left: 2 }, { usesCredit: true, left: 1 }, [null, null]],
+])("a press right after a failed %s", async (_name, before, during, sent) => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
-  const page = await open({ usesCredit: true, left: 1 });
+  const page = await open(before);
   await page.press();
-  await page.refresh({ usesCredit: false, left });
+  await page.refresh(during);
   await page.hear();
-  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error", creditBack: true } });
+  expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error", creditBack: before.usesCredit } });
   await page.press();
-  expect(starts()).toEqual(["1", sent]);
+  expect(starts()).toEqual(sent);
 });
 
 test("a second failure right after the first gives its credit back too", async () => {
@@ -98,13 +101,13 @@ test("a second failure right after the first gives its credit back too", async (
   expect(page.screen().state).toEqual({ step: "error", error: "failed", creditBack: true });
 });
 
-test("a refused start took no credit, so the press after it isn't for one", async () => {
-  answer = () => ({ error: "free-used" });
-  const page = await open({ usesCredit: false, left: 0 });
+test.each([[true, "1"], [false, null]])("a refused start gave no coin back, so the press after it is for what the page says: %s", async (usesCredit, sent) => {
+  answer = () => ({ error: "too-many" });
+  const page = await open({ usesCredit, left: 0 });
   await page.press();
   expect(page.screen()).toMatchObject({ refreshing: true, state: { step: "error" } });
   await page.press();
-  expect(starts()).toEqual([null, null]);
+  expect(starts()).toEqual([sent, sent]);
 });
 
 test("once the page is read again, what it says counts, not the credit that came back", async () => {

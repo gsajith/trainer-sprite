@@ -19,6 +19,7 @@ export type State =
   // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit.
   | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
+  // `creditBack` says whether the failed drawing gave back a credit or the free sprite. Unknown after a reload, and for a start that was refused.
   | { step: "error"; error: SpriteError; creditBack?: boolean };
 
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {

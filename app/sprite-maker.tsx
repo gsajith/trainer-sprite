@@ -34,10 +34,10 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
   const credits = typeof account === "object" ? account.credits : undefined;
-  // A failed drawing gave its credit back, but the page, still being read again, says that nothing is left. Then that credit is the next coin.
-  // With anything left the page is right: that is a credit too, or the free sprite, which goes first.
-  const creditBack = refreshing && left === 0 && state.step === "error" && !!state.creditBack;
-  const nextIsCredit = usesCredit || creditBack;
+  // A failed drawing gave its coin back, but until the page has been read again its props are from while that coin was gone. So the next one is of the same kind.
+  // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
+  const creditBack = refreshing && state.step === "error" ? state.creditBack : undefined;
+  const nextIsCredit = creditBack === undefined ? usesCredit : creditBack && (usesCredit || left === 0);
 
   /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
   const settle = useCallback((next: State) => {
@@ -79,10 +79,10 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         if (gone) return;
         if (!next) return again();
         const now = shown(before && !("run" in next) ? before : next, chosen);
-        // A run that ended without a sprite gave its credit back. A refused start never took one.
+        // A run that ended without a sprite gave its coin back. A refused start never took one.
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         refresh();
-        settle(now.step === "error" ? { ...now, creditBack: paid && "run" in next } : now);
+        settle(now.step === "error" ? { ...now, creditBack: "run" in next ? paid : undefined } : now);
       }, 2000);
     };
     again();
