@@ -4,6 +4,7 @@
 //
 //   npm run screens                    every state, as .github/local-checks runs it
 //   npm run screens -- done sprite     only these states, for a quick look while you work
+//   npm run screens -- --shots <dir>   no comparison: this folder's picture of every state, for .github/look-shots
 //
 // A state that changes on purpose goes in scripts/screens-may-differ.txt. The pictures that differ are
 // in .screens/, which git ignores: they stay out of the public repo.
@@ -12,6 +13,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmS
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright-core";
 import sharp from "sharp";
 
@@ -22,6 +24,8 @@ export const FILES = "saved-files";
 /** Before local-check.sh's 25 minutes are over, because its alarm would leave the servers running. */
 const LIMIT = 20 * 60_000;
 const AT_ONCE = 6;
+/** How many more times a picture that differs is taken on both sides. */
+const AGAIN = 3;
 /** Phones show two device pixels or more for one of the page's. */
 const SIZES = [
   { width: 320, height: 568, scale: 2 },
@@ -31,7 +35,8 @@ const SIZES = [
 const SCHEMES = ["light", "dark"] as const;
 
 type Side = { name: "main" | "branch"; folder: string; url: string; server: ChildProcess };
-type Look = (typeof SIZES)[number] & { scheme: (typeof SCHEMES)[number] };
+type Size = (typeof SIZES)[number];
+type Scheme = (typeof SCHEMES)[number];
 
 const names = (list: string) => list.split("\n").map((line) => line.replace(/#.*/, "").trim()).filter(Boolean);
 
@@ -101,8 +106,16 @@ async function serve(name: Side["name"], folder: string, started: ChildProcess[]
   return { name, folder, url, server };
 }
 
-async function open(browser: Browser, { width, height, scale, scheme }: Look): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: scheme, reducedMotion: "reduce" });
+/**
+ * A browser whose screen really has this scale. Playwright's own deviceScaleFactor rounds places to whole CSS pixels.
+ * Without partial raster every tile is drawn whole, so a rounded corner has the same edge after every repaint.
+ */
+const launch = ({ width, height, scale }: Size) =>
+  chromium.launch({ args: [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`, "--disable-partial-raster"] });
+
+/** A page as large as the browser's window. */
+async function open(browser: Browser, colorScheme: Scheme): Promise<Page> {
+  const context = await browser.newContext({ viewport: null, colorScheme, reducedMotion: "reduce" });
   await context.addInitScript(() => {
     let state = 1;
     Math.random = () => (state = (state * 16807) % 2147483647) / 2147483647;
@@ -130,21 +143,37 @@ const settled = (page: Page) =>
       !document.querySelector("a[download][aria-disabled=true]"),
   );
 
+/**
+ * The night sky (app/lineup/scene.tsx) leaves out the stars near the words and pictures, where those are when it
+ * paints. A font, a photo or an outline that comes after its last painting leaves one star more or less, so the
+ * same code can give two pictures. Another size and back makes it paint again, now that everything is in place.
+ */
+const repaint = (page: Page) =>
+  page.evaluate(async () => {
+    const screen = document.querySelector("main")!;
+    const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    screen.style.width = "calc(100% - 2px)"; // an odd number would put what is centered between two pixels, and it can stay blurred
+    await drawn();
+    screen.style.width = "";
+    await drawn();
+  });
+
 /** The picture once two in a row are equal. */
 async function shoot(page: Page): Promise<Buffer> {
-  let last = await page.screenshot({ animations: "disabled" });
+  let last: Buffer | undefined;
   for (let i = 0; i < 20; i++) {
-    await sleep(100);
+    await repaint(page);
     const next = await page.screenshot({ animations: "disabled" });
-    if (next.equals(last)) return next;
+    if (last?.equals(next)) return next;
     last = next;
+    await sleep(100);
   }
   throw new Error(`${page.url()} doesn't come to rest`);
 }
 
 /** Every file of the finished sprite's save keys, for each outline with and without a shadow. */
 async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buffer>> {
-  const page = await open(browser, { ...SIZES[1], scheme: "light" });
+  const page = await open(browser, "light");
   const files = new Map<string, Buffer>();
   const links = page.locator("a[download]");
   await show(page, side, "done");
@@ -169,7 +198,7 @@ async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buf
 
 /** The states in the list of /screens itself, so a new one is compared from then on. */
 async function statesOf(browser: Browser, side: Side): Promise<string[]> {
-  const page = await open(browser, { ...SIZES[1], scheme: "light" });
+  const page = await open(browser, "light");
   await page.goto(`${side.url}/screens`);
   const options = page.locator("select[aria-label=State] option");
   await options.first().waitFor({ state: "attached" }); // the list comes with the scripts
@@ -178,13 +207,38 @@ async function statesOf(browser: Browser, side: Side): Promise<string[]> {
   return states;
 }
 
+/** Calls `each` with every state at every size, by day and at night, and its picture from each side. */
+async function shootAll(sides: Side[], states: string[], each: (state: string, name: string, shots: Buffer[], again: () => Promise<Buffer[]>) => Promise<void>) {
+  const started = Date.now();
+  let count = 0;
+  for (const size of SIZES) {
+    const browser = await launch(size);
+    const jobs = SCHEMES.flatMap((scheme) => states.map((state) => ({ scheme, state })));
+    await Promise.all(
+      Array.from({ length: AT_ONCE }, async () => {
+        const pages = new Map<Scheme, Page[]>();
+        for (let job = jobs.shift(); job; job = jobs.shift()) {
+          const { scheme, state } = job;
+          const both = pages.get(scheme) ?? (await Promise.all(sides.map(() => open(browser, scheme))));
+          pages.set(scheme, both);
+          const take = () => Promise.all(sides.map(async (side, i) => (await show(both[i], side, state), shoot(both[i]))));
+          await each(state, `${state}-${size.width}-${scheme}`, await take(), take);
+          count++;
+        }
+      }),
+    ).finally(() => browser.close());
+    console.log(`${count} pictures after ${Math.round((Date.now() - started) / 1000)}s`);
+  }
+}
+
 function keep(name: string, side: Side, data: Buffer) {
   const [stem, end] = [name.replace(/\.\w+$/, ""), path.extname(name) || ".png"];
   writeFileSync(path.join(PICTURES, `${stem}-${side.name}${end}`), data);
 }
 
 /** Prints what differs and returns the names of the states it is in. */
-async function compare(browser: Browser, main: Side, branch: Side, only: string[]): Promise<Set<string>> {
+async function compare(main: Side, branch: Side, only: string[]): Promise<Set<string>> {
+  const browser = await launch(SIZES[1]);
   const [old, now] = await Promise.all([main, branch].map((side) => statesOf(browser, side)));
   const both = now.filter((state) => old.includes(state));
   if (!both.length) throw new Error("/screens lists no state that main has too");
@@ -203,30 +257,18 @@ async function compare(browser: Browser, main: Side, branch: Side, only: string[
   const report = (state: string, what: string) => (differing.add(state), console.log(`DIFFERS ${what}`));
   for (const state of old) if (!now.includes(state) && !skipped.includes(state)) report(state, `${state}: gone`);
 
-  const looks: Look[] = SIZES.flatMap((size) => SCHEMES.map((scheme) => ({ ...size, scheme })));
-  const jobs = looks.flatMap((look) => both.filter(wanted).map((state) => ({ look, state })));
-  let compared = 0;
-  const started = Date.now();
-  await Promise.all(
-    Array.from({ length: AT_ONCE }, async () => {
-      let pages: { look: Look; of: Page[] } | undefined;
-      for (let job = jobs.shift(); job; job = jobs.shift()) {
-        const { look, state } = job;
-        if (pages?.look !== look) {
-          await Promise.all((pages?.of ?? []).map((page) => page.context().close()));
-          pages = { look, of: await Promise.all([main, branch].map(() => open(browser, look))) };
-        }
-        const shots = await Promise.all([main, branch].map(async (side, i) => (await show(pages!.of[i], side, state), shoot(pages!.of[i]))));
-        const found = await difference(shots[0], shots[1]);
-        const name = `${state}-${look.width}-${look.scheme}`;
-        if (found) {
-          report(state, `${name}: ${found}`);
-          [main, branch].forEach((side, i) => keep(name, side, shots[i]));
-        }
-        if (++compared % 50 === 0) console.log(`${compared} pictures compared in ${Math.round((Date.now() - started) / 1000)}s`);
-      }
-    }),
-  );
+  await shootAll([main, branch], both.filter(wanted), async (state, name, shots, again) => {
+    const found = await difference(shots[0], shots[1]);
+    if (!found) return;
+    // The same code can still draw a pixel another way once in a while. Only a picture that main never gives is a change.
+    const taken = [shots];
+    for (let i = 0; i < AGAIN && !differing.has(state); i++) {
+      taken.push(await again());
+      for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return console.log(`Equal after ${i + 2} tries, ${name}: ${found}`);
+    }
+    report(state, `${name}: ${found}`);
+    [main, branch].forEach((side, i) => keep(name, side, shots[i]));
+  });
 
   if (wanted(FILES)) {
     const [before, after] = await Promise.all([main, branch].map((side) => savedFiles(browser, side)));
@@ -239,21 +281,29 @@ async function compare(browser: Browser, main: Side, branch: Side, only: string[
     }
     console.log(`${after.size} saved files compared`);
   }
-  console.log(`${compared} pictures compared`);
+  await browser.close();
   return differing;
 }
 
+/** This folder's picture of every state, one file each. */
+async function shots(side: Side, folder: string) {
+  const browser = await launch(SIZES[1]);
+  const states = await statesOf(browser, side);
+  await browser.close();
+  if (!states.length) throw new Error("/screens lists no state");
+  await shootAll([side], states, async (_, name, [shot]) => writeFileSync(path.join(folder, `${name}.png`), shot));
+}
+
 async function main(): Promise<number> {
-  const commit = git("merge-base", "HEAD", "origin/main").trim();
+  const { values, positionals } = parseArgs({ options: { shots: { type: "string" } }, allowPositionals: true });
   const root = mkdtempSync(path.join(tmpdir(), "screens-"));
   const started: ChildProcess[] = [];
-  let browser: Browser | undefined;
   const clean = async () => {
     const left = started.filter((child) => child.exitCode === null && child.signalCode === null);
     const gone = left.map((child) => new Promise((done) => child.on("exit", done)));
     for (const child of left) child.kill();
     await Promise.race([Promise.all(gone), sleep(10_000)]);
-    for (const child of left) child.kill("SIGKILL"); // no-one may write into the folders any more
+    for (const child of left) child.kill("SIGKILL"); // nobody may write into the folders any more
     await Promise.all(gone);
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
@@ -266,21 +316,24 @@ async function main(): Promise<number> {
   setTimeout(() => stop(`not done after ${LIMIT / 60_000} minutes`), LIMIT).unref();
 
   try {
-    browser = await chromium.launch();
-    const folders = (["main", "branch"] as const).map((name) => path.join(root, name));
-    folders.forEach((folder) => mkdirSync(folder));
-    copyMain(folders[0], commit);
-    copyBranch(folders[1]);
+    const folder = (name: Side["name"]) => (mkdirSync(path.join(root, name)), path.join(root, name));
+    copyBranch(folder("branch"));
+    if (values.shots !== undefined) {
+      if (!existsSync(values.shots)) throw new Error("--shots names no folder");
+      await shots(await serve("branch", path.join(root, "branch"), started), values.shots);
+      return 0;
+    }
+    const commit = git("merge-base", "HEAD", "origin/main").trim();
+    copyMain(folder("main"), commit);
     rmSync(PICTURES, { recursive: true, force: true });
     mkdirSync(PICTURES);
     console.log(`Compares this folder with main at ${commit.slice(0, 7)}`);
-    const [main, branch] = await Promise.all([serve("main", folders[0], started), serve("branch", folders[1], started)]);
-    const differing = await compare(browser, main, branch, process.argv.slice(2));
+    const [main, branch] = await Promise.all((["main", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
+    const differing = await compare(main, branch, positionals);
     if (!differing.size) return console.log("Nothing else differs from main."), 0;
     console.log(`\nDifferent from main: ${[...differing].join(", ")}\nThe pictures are in ${PICTURES}/. If this is on purpose, name them in ${LIST}.`);
     return 1;
   } finally {
-    await browser?.close();
     await clean();
   }
 }

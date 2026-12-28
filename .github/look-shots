@@ -1,0 +1,3 @@
+# work-issue's look-proof.sh runs this in two commits, to prove that a look is unchanged. It writes one .png per
+# state of /screens, size and theme to $LOOK_OUT.
+node scripts/screens.ts --shots "$LOOK_OUT"
