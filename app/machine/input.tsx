@@ -176,7 +176,7 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
 
 const SHOWN = 3;
 
-/** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds`. */
+/** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds` or isn't on screen. */
 function Examples({ holds }: { holds: boolean }) {
   const { look, colors } = useLook();
   const row = useRef<HTMLDivElement>(null);
@@ -186,7 +186,8 @@ function Examples({ holds }: { holds: boolean }) {
   useEffect(() => {
     if (holds) return void moves.current.forEach((move) => move.updatePlaybackRate(3)); // a step on its way ends before the tiles flip
     const timer = setInterval(() => {
-      if (isStill() || !row.current!.querySelector<HTMLImageElement>("[data-waits] img")?.complete) return;
+      const shows = row.current!.querySelector<HTMLElement>("[data-part]")!.offsetWidth > 0; // the row itself has no box to measure
+      if (isStill() || !shows || !row.current!.querySelector<HTMLImageElement>("[data-waits] img")?.complete) return;
       setRow((now) => ({ first: (now.first || EXAMPLES.length) - 1, folds: true }));
     }, EVERY);
     return () => clearInterval(timer);
