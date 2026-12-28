@@ -14,6 +14,7 @@
     "at-once": "vitest run --config scripts/at-once.config.ts",
     "screens": "node scripts/screens.ts",
     "outline": "node scripts/outline-check.ts",
+    "sprite-fit": "node scripts/sprite-fit.ts",
     "migrate": "node scripts/migrate.mjs",
     "buy-pack": "node scripts/buy-pack.ts"
   },

@@ -7,7 +7,7 @@ import type { Pair } from "@/lib/pairs";
 import { load } from "../lineup/figure";
 import { Tuning, useNight } from "../lineup/lineup";
 import { SpriteScreen } from "../sprite-screen";
-import { GROUPS, SCREENS } from "./states";
+import { GROUPS, SCREENS, showsSprite } from "./states";
 import { stay } from "./stay";
 import styles from "./tuner.module.css";
 
@@ -252,7 +252,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
               {GROUPS.map((group) => (
                 <optgroup key={group.name} label={group.name}>
                   {group.screens.map((one) => (
-                    <option key={one.id} value={one.id}>
+                    <option key={one.id} value={one.id} data-sprite={showsSprite(one)}>
                       {one.name}
                     </option>
                   ))}
@@ -281,7 +281,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
               </div>
               <Choice name="Theme" value={values.theme} options={{ auto: "auto", light: "light", dark: "dark" }} onChange={(theme) => change({ theme } as Partial<Values>)} />
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
-              <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
+              <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square", "large tall": "large-tall", "large upright": "large-upright" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
                 <details key={section.name} open={section.name === "Photo and sprite"}>
                   <summary>{section.name}</summary>
