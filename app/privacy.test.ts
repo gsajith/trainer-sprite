@@ -1,9 +1,12 @@
 import { PGlite } from "@electric-sql/pglite";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { SCHEMA } from "@/lib/test-schema";
 import PrivacyPage from "./privacy/page";
+import { SpriteScreen } from "./sprite-screen";
+
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 // The sentences of /privacy that cover something. A new column or service gets one here, and a rewrite of the page keeps them true.
 const PHOTO = "The outside services that help make the sprite also receive the photo, and may keep their own copy for some time.";
@@ -52,21 +55,46 @@ const SERVICES = {
   database: "Our database provider stores your sprites, account and purchase records.",
 };
 
-const text = renderToStaticMarkup(createElement(PrivacyPage))
-  .replace(/<\/(p|li|h2)>/g, " ")
-  .replace(/<[^>]+>/g, "")
-  .replace(/&#x27;/g, "’")
-  .replace(/\s+/g, " ");
+const readable = (html: string) =>
+  html
+    .replace(/<\/(p|li|h2|summary)>/g, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "’")
+    .replace(/\s+/g, " ");
+const text = readable(renderToStaticMarkup(createElement(PrivacyPage)));
+const screen = createElement(SpriteScreen, { pairs: [], state: { step: "ready" }, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
+const homeText = readable(renderToStaticMarkup(screen).match(/<details>.*?<\/details>/)![0]);
 
-test("every column of the database has an entry", async () => {
+// "How photos are handled" on the home page is short. Each column of a drawing has its sentence there, or is left out on purpose.
+const HOME_SPRITE = "We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites.";
+const HOME_DRAWING = "A basic record of each drawing stays.";
+const LEFT_OUT = null;
+
+const HOME: Record<string, string | null> = {
+  id: HOME_DRAWING, kind: HOME_DRAWING, started: HOME_DRAWING, cost: HOME_DRAWING, problem: HOME_DRAWING,
+  sprite: HOME_SPRITE, scaled: HOME_SPRITE, free_for: HOME_SPRITE, free_slot: HOME_SPRITE,
+  free_browser: LEFT_OUT, visitor: LEFT_OUT, fingerprint: LEFT_OUT, credit_from: LEFT_OUT, credit_slot: LEFT_OUT, made_by: LEFT_OUT,
+};
+
+async function schemaColumns() {
   const db = new PGlite();
   await db.exec(SCHEMA);
   const { rows } = await db.query<{ column: string }>("select table_name || '.' || column_name as column from information_schema.columns where table_schema = 'public'");
+  return rows.map((row) => row.column).sort();
+}
+
+test("every column of the database has an entry", async () => {
   const listed = Object.entries(COLUMNS).flatMap(([table, columns]) => Object.keys(columns).map((column) => `${table}.${column}`));
-  expect(rows.map((row) => row.column).sort()).toEqual(listed.sort());
+  expect(await schemaColumns()).toEqual(listed.sort());
+});
+
+test("every column of a drawing has an entry for the home page's text", async () => {
+  const columns = (await schemaColumns()).filter((column) => column.startsWith("sprite_runs."));
+  expect(columns).toEqual(Object.keys(HOME).map((column) => `sprite_runs.${column}`).sort());
 });
 
 test("every sentence that covers data is still on the page", () => {
   const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES)];
   for (const sentence of new Set(sentences)) if (sentence !== null) expect(text).toContain(sentence);
+  for (const sentence of new Set(Object.values(HOME))) if (sentence !== null) expect(homeText).toContain(sentence);
 });
