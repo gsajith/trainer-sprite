@@ -1,3 +1,6 @@
 # Checks that stay off GitHub Actions. work-issue's local-check.sh runs them on the commit.
 # Needs .env.local with the dev database.
 at-once: npm run at-once
+# Compares every state of /screens with main (scripts/screens.ts). A look that changes on purpose is named in
+# scripts/screens-may-differ.txt.
+screens: npm run screens

@@ -1,0 +1,6 @@
+# The states of /screens that this branch changes on purpose, by their id in app/screens/states.tsx, one per
+# line. scripts/screens.ts skips them and compares the rest with main. `saved-files` stands for the PNG and
+# the vector of a finished sprite.
+#
+# Clear out the names of an earlier pull request before you add yours. A list that is the same as main's
+# is left over from one, and skips nothing.
