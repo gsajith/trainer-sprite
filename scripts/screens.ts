@@ -1,9 +1,12 @@
 // `npm run screens`: compares every state of /screens with main, pixel for pixel, and the files that the finished
 // sprite's keys save, byte for byte. It takes this folder as it is, committed or not, and the commit of
-// origin/main that the branch contains. Exits 0 when they are equal, 1 when one differs, and 2 when it couldn't compare.
+// origin/main that the branch contains. The states that show a sprite are compared once more with each group sprite of
+// /screens, such as `done/wide`. What only this folder has is taken twice, because a state that starts something by
+// itself would differ at random for everybody after the merge.
+// Exits 0 when all is equal, 1 when something differs or doesn't hold still, and 2 when it couldn't compare.
 //
 //   npm run screens                    every state, as .github/local-checks runs it
-//   npm run screens -- done sprite     only these states, for a quick look while you work
+//   npm run screens -- done sprite     only these states, for a quick look while you work, or `done/wide`
 //   npm run screens -- --since <commit>
 //                                      with that commit in place of main, and without skipping anything: what changed
 //                                      since then, in a pull request whose list names the states it changes
@@ -32,29 +35,41 @@ const AGAIN = 3;
 const FEW = 100;
 /** All that npm and Next.js need from this shell. The end of their log can land in a public comment, so they get no keys. */
 const PASSED_ON = /^(PATH|HOME|USER|LANG|LC_\w+|TMPDIR|SSL_CERT_\w+|NODE_EXTRA_CA_CERTS|npm_config_\w+|(https?|no)_proxy)$/i;
-/** Phones show two device pixels or more for one of the page's. */
+/** How much later than the first the second picture of a new state is taken, longer than what starts by itself waits. */
+const LATER = 1500;
+/** Phones show two device pixels or more for one of the page's. Group sprites are taken at two of the sizes only, for the time it takes. */
 const SIZES = [
   { width: 320, height: 568, scale: 2 },
-  { width: 390, height: 844, scale: 2 },
+  { width: 390, height: 844, scale: 2, groups: true },
   { width: 844, height: 390, scale: 2 }, // a phone on its side
-  { width: 1280, height: 800, scale: 1 },
-];
+  { width: 1280, height: 800, scale: 1, groups: true },
+] as { width: number; height: number; scale: number; groups?: boolean }[];
 const SCHEMES = ["light", "dark"] as const;
 
 type Side = { name: "before" | "branch"; folder: string; url: string; server: ChildProcess };
 type Size = (typeof SIZES)[number];
 type Scheme = (typeof SCHEMES)[number];
 
+/** What /screens has: its states, those of them that show a sprite, and the group sprites it can show there. */
+type Has = { states: string[]; sprites: string[]; shapes: string[] };
+
+/** What a picture can be of: a state, or a state with a group sprite, such as `done/wide`. */
+const views = ({ states, sprites, shapes }: Has) => [...states, ...sprites.flatMap((state) => shapes.map((shape) => `${state}/${shape}`))];
+
+/** Whether a name in the list or on the command line stands for this view. A state's name stands for its group sprites too. */
+const covers = (name: string, view: string) => view === name || view.startsWith(`${name}/`);
+
 const names = (list: string) => list.split("\n").map((line) => line.replace(/#.*/, "").trim()).filter(Boolean);
 
 /**
  * The states this branch may change: the lines of the list that main's list doesn't have. A line that main has too
  * is left over from a merged pull request, so a branch that changes the same state again gives the line a new reason.
+ * `known` is everything a line can name.
  */
-export function mayDiffer(ours: string, theirs: string, states: string[]): string[] {
+export function mayDiffer(ours: string, theirs: string, known: string[]): string[] {
   const old = theirs.split("\n").map((line) => line.trim());
   const allowed = names(ours.split("\n").filter((line) => !old.includes(line.trim())).join("\n"));
-  const unknown = allowed.filter((name) => ![...states, FILES].includes(name));
+  const unknown = allowed.filter((name) => ![...known, FILES].includes(name));
   if (unknown.length) throw new Error(`${LIST} names states that don't exist: ${unknown.join(", ")}`);
   return allowed;
 }
@@ -138,9 +153,10 @@ async function open(browser: Browser, colorScheme: Scheme): Promise<Page> {
   return context.newPage();
 }
 
-/** Opens a state and waits until its fonts, pictures and files are there. */
-async function show(page: Page, side: Side, state: string) {
-  const look = JSON.stringify({ width: "full" });
+/** Opens a view and waits until its fonts, pictures and files are there. */
+async function show(page: Page, side: Side, view: string) {
+  const [state, sprite] = view.split("/");
+  const look = JSON.stringify({ width: "full", sprite }); // without a group, one person's
   await page.goto(`${side.url}/screens?${new URLSearchParams({ state, look, bare: "" })}`);
   await settled(page);
 }
@@ -222,33 +238,57 @@ async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buf
   return files;
 }
 
-/** The states in the list of /screens itself, so a new one is compared from then on. */
-async function statesOf(browser: Browser, side: Side): Promise<string[]> {
+/** Read from the controls of /screens itself, so a new state or group sprite is compared from then on. */
+async function has(browser: Browser, side: Side): Promise<Has> {
   const page = await open(browser, "light");
   await page.goto(`${side.url}/screens`);
   const options = page.locator("select[aria-label=State] option");
   await options.first().waitFor({ state: "attached" }); // the list comes with the scripts
-  const states = await options.evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
+  const all = await options.evaluateAll((options) => options.map((option) => ({ state: (option as HTMLOptionElement).value, sprite: (option as HTMLOptionElement).dataset.sprite === "true" })));
+
+  // The address says which sprite a key stands for, and leaves out one person's.
+  const shapes: string[] = [];
+  const tune = page.getByRole("button", { name: "Tune", exact: true });
+  if (await tune.count()) await tune.click();
+  const keys = page.getByRole("group", { name: "Sprite", exact: true }).getByRole("button");
+  const shape = () => (JSON.parse(new URL(page.url()).searchParams.get("look") ?? "{}") as { sprite?: string }).sprite;
+  for (const key of await keys.all()) {
+    if ((await key.getAttribute("aria-pressed")) === "true") continue; // one person's, as the page opens
+    const before = shape();
+    await key.click();
+    await page.waitForURL(() => shape() !== before);
+    shapes.push(shape()!);
+  }
   await page.context().close();
-  return states;
+  return { states: all.map(({ state }) => state), sprites: all.filter(({ sprite }) => sprite).map(({ state }) => state), shapes };
 }
 
-/** Calls `each` with every state at every size, by day and at night, and its picture from each side. */
-async function shootAll(sides: Side[], states: string[], each: (state: string, name: string, shots: Buffer[], again: () => Promise<Buffer[]>) => Promise<void>) {
+type Shots = { view: string; name: string; shots: Buffer[]; again: () => Promise<Buffer[]> };
+
+/** Calls `each` with every view at every size, by day and at night, and its picture from each side. The second one is taken `later` than the first. */
+async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => Promise<void>, later = 0) {
   const started = Date.now();
   let count = 0;
   for (const size of SIZES) {
+    const jobs = SCHEMES.flatMap((scheme) => views.filter((view) => size.groups || !view.includes("/")).map((view) => ({ scheme, view })));
+    if (!jobs.length) continue;
     const browser = await launch(size);
-    const jobs = SCHEMES.flatMap((scheme) => states.map((state) => ({ scheme, state })));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         const pages = new Map<Scheme, Page[]>();
         for (let job = jobs.shift(); job; job = jobs.shift()) {
-          const { scheme, state } = job;
+          const { scheme, view } = job;
           const both = pages.get(scheme) ?? (await Promise.all(sides.map(() => open(browser, scheme))));
           pages.set(scheme, both);
-          const take = () => Promise.all(sides.map(async (side, i) => (await show(both[i], side, state), shoot(both[i]))));
-          await each(state, `${state}-${size.width}-${scheme}`, await take(), take);
+          const take = () =>
+            Promise.all(
+              sides.map(async (side, i) => {
+                await show(both[i], side, view);
+                await sleep(i * later);
+                return shoot(both[i]);
+              }),
+            );
+          await each({ view, name: `${view.replace("/", "-")}-${size.width}-${scheme}`, shots: await take(), again: take });
           count++;
         }
       }),
@@ -257,46 +297,70 @@ async function shootAll(sides: Side[], states: string[], each: (state: string, n
   }
 }
 
-function keep(name: string, side: Side, data: Buffer) {
-  const [stem, end] = [name.replace(/\.\w+$/, ""), path.extname(name) || ".png"];
-  writeFileSync(path.join(PICTURES, `${stem}-${side.name}${end}`), data);
+/** What differs between the two pictures of a view, or undefined when they are equal. */
+async function change({ name, shots, again }: Shots): Promise<string | undefined> {
+  const found = await difference(shots[0], shots[1]);
+  if (!found) return undefined;
+  const what = `${name}: ${found.pixels === Infinity ? "" : `${found.pixels} pixels, `}${found.where}`;
+  // The same code can still draw a pixel another way once in a while. Only a picture that the first side never gives is a change.
+  const taken = [shots];
+  for (let i = 0; found.pixels <= FEW && i < AGAIN; i++) {
+    taken.push(await again());
+    for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return void console.log(`Equal after ${i + 2} tries, ${what}`);
+  }
+  return what;
 }
 
-/** Prints what differs and returns the names of the states it is in. */
-async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<Set<string>> {
+function keep(name: string, which: string, data: Buffer) {
+  const [stem, end] = [name.replace(/\.\w+$/, ""), path.extname(name) || ".png"];
+  writeFileSync(path.join(PICTURES, `${stem}-${which}${end}`), data);
+}
+
+/** Prints what differs and what doesn't hold still, and returns the names of the views it is in. */
+async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<{ differing: Set<string>; moving: Set<string> }> {
   const browser = await launch(SIZES[1]);
-  const [old, now] = await Promise.all([before, branch].map((side) => statesOf(browser, side)));
-  const both = now.filter((state) => old.includes(state));
+  const [old, now] = await Promise.all([before, branch].map((side) => has(browser, side)));
+  if (!now.sprites.length || !now.shapes.length) throw new Error("/screens has no state with a group sprite");
+  const all = views(now);
+  // An older commit doesn't say which of its states show a sprite, so what the branch says counts for it too.
+  const sprites = old.states.filter((state) => old.sprites.includes(state) || now.sprites.includes(state));
+  const known = views({ ...old, sprites });
+  const both = all.filter((view) => known.includes(view));
   if (!both.length) throw new Error("/screens has no state in both");
-  const unknown = only.filter((name) => ![...now, FILES].includes(name));
+  const unknown = only.filter((name) => ![...all, FILES].includes(name));
   if (unknown.length) throw new Error(`/screens has no state ${unknown.join(", ")}`);
   const [ours, theirs] = [branch, before].map(({ folder }) => (existsSync(path.join(folder, LIST)) ? readFileSync(path.join(folder, LIST), "utf8") : ""));
-  const skipped = skips ? mayDiffer(ours, theirs, [...old, ...now]) : [];
-  const wanted = (name: string) => !skipped.includes(name) && (!only.length || only.includes(name));
+  const skipped = skips ? mayDiffer(ours, theirs, [...known, ...all]) : [];
+  const asked = (view: string) => !only.length || only.some((name) => covers(name, view));
+  const wanted = (view: string) => asked(view) && !skipped.some((name) => covers(name, view));
 
   if (skipped.length) console.log(`Skipped, because ${LIST} says they may differ: ${skipped.join(", ")}`);
   const left = names(ours).filter((name) => !skipped.includes(name));
   if (skips && left.length) console.log(`Compared all the same, because main's list has the same line from an earlier change: ${left.join(", ")}`);
-  const added = now.filter((state) => !old.includes(state));
-  if (added.length) console.log(`Not compared, because only this folder has them: ${added.join(", ")}`);
 
-  const differing = new Set<string>();
-  const report = (state: string, what: string) => (differing.add(state), console.log(`DIFFERS ${what}`));
-  for (const state of old) if (!now.includes(state) && !skipped.includes(state)) report(state, `${state}: gone`);
+  const [differing, moving] = [new Set<string>(), new Set<string>()];
+  const report = (view: string, what: string) => (differing.add(view), console.log(`DIFFERS ${what}`));
+  for (const view of known) if (!all.includes(view) && !skipped.some((name) => covers(name, view))) report(view, `${view}: gone`);
 
-  await shootAll([before, branch], both.filter(wanted), async (state, name, shots, again) => {
-    const found = await difference(shots[0], shots[1]);
-    if (!found) return;
-    const what = `${name}: ${found.pixels === Infinity ? "" : `${found.pixels} pixels, `}${found.where}`;
-    // The same code can still draw a pixel another way once in a while. Only a picture that main never gives is a change.
-    const taken = [shots];
-    for (let i = 0; found.pixels <= FEW && i < AGAIN && !differing.has(state); i++) {
-      taken.push(await again());
-      for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return console.log(`Equal after ${i + 2} tries, ${what}`);
-    }
-    report(state, what);
-    [before, branch].forEach((side, i) => keep(name, side, shots[i]));
+  await shootAll([before, branch], both.filter(wanted), async (taken) => {
+    const what = await change(taken);
+    if (!what) return;
+    report(taken.view, what);
+    [before, branch].forEach(({ name }, i) => keep(taken.name, name, taken.shots[i]));
   });
+
+  // Also one that the list names: it says that a look may change, not that it may move.
+  const added = all.filter((view) => !known.includes(view) && asked(view));
+  if (added.length) {
+    console.log(`Not compared but taken twice, because only this folder has them: ${added.join(", ")}`);
+    await shootAll([branch, branch], added, async (taken) => {
+      const what = await change(taken);
+      if (!what) return;
+      moving.add(taken.view);
+      console.log(`DOESN'T HOLD STILL ${what}`);
+      ["first", "second"].forEach((name, i) => keep(taken.name, name, taken.shots[i]));
+    }, LATER);
+  }
 
   if (wanted(FILES)) {
     const [old, now] = await Promise.all([before, branch].map((side) => savedFiles(browser, side)));
@@ -304,22 +368,22 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
       const [a, b] = [old.get(name), now.get(name)];
       if (a && b?.equals(a)) continue;
       report(FILES, `${FILES}, ${name}`);
-      if (a) keep(name, before, a);
-      if (b) keep(name, branch, b);
+      if (a) keep(name, before.name, a);
+      if (b) keep(name, branch.name, b);
     }
     console.log(`${now.size} saved files compared`);
   }
   await browser.close();
-  return differing;
+  return { differing, moving };
 }
 
-/** This folder's picture of every state, one file each. */
+/** This folder's picture of every state, with every group sprite too, one file each. */
 async function shots(side: Side, folder: string) {
   const browser = await launch(SIZES[1]);
-  const states = await statesOf(browser, side);
+  const all = views(await has(browser, side));
   await browser.close();
-  if (!states.length) throw new Error("/screens lists no state");
-  await shootAll([side], states, async (_, name, [shot]) => writeFileSync(path.join(folder, `${name}.png`), shot));
+  if (!all.some((view) => view.includes("/"))) throw new Error("/screens has no state with a group sprite");
+  await shootAll([side], all, async ({ name, shots: [shot] }) => writeFileSync(path.join(folder, `${name}.png`), shot));
 }
 
 async function main(): Promise<number> {
@@ -358,8 +422,9 @@ async function main(): Promise<number> {
     mkdirSync(PICTURES);
     console.log(`Compares this folder with ${values.since === undefined ? `main at ${commit.slice(0, 7)}` : than}`);
     const [before, branch] = await Promise.all((["before", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
-    const differing = await compare(before, branch, positionals, values.since === undefined);
-    if (!differing.size) return console.log(`Nothing else differs from ${than}.`), 0;
+    const { differing, moving } = await compare(before, branch, positionals, values.since === undefined);
+    if (moving.size) console.log(`\nThese states don't hold still: ${[...moving].join(", ")}\nTwo pictures of the same code differ, in ${PICTURES}/. With reduced motion a state on /screens may not start anything by itself.`);
+    if (!differing.size) return console.log(`Nothing else differs from ${than}.`), moving.size ? 1 : 0;
     console.log(`\nDifferent from ${than}: ${[...differing].join(", ")}\nThe pictures are in ${PICTURES}/.${values.since === undefined ? ` If this is on purpose, name them in ${LIST}.` : ""}`);
     return 1;
   } finally {

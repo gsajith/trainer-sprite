@@ -41,3 +41,9 @@ test("a state that changes again has a new reason", () => {
 test("a misspelled state is an error", () => {
   expect(() => mayDiffer("doen\n", "", states)).toThrow("doen");
 });
+
+test("a line can name one group sprite of a state", () => {
+  const views = ["done", "done/wide", "done/tall"];
+  expect(mayDiffer("done/wide # lower\n", "", views)).toEqual(["done/wide"]);
+  expect(() => mayDiffer("done/round\n", "", views)).toThrow("done/round");
+});

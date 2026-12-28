@@ -183,6 +183,8 @@ test.each<[Shape, string | undefined, string | undefined]>([
   ["tall", "beside", "under"],
   ["large-wide", "under", "under"],
   ["large-square", "beside", "under"],
+  ["large-tall", "beside", "under"],
+  ["large-upright", "beside", "under"],
 ])("the %s sprite's place by the photo is %s, and %s without a photo", async (shape, withPhoto, without) => {
   vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
   const sprite = address((await fakeSprite(shape)).sprite);
