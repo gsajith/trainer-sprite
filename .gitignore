@@ -12,3 +12,6 @@ next-env.d.ts
 
 # python
 __pycache__/
+
+# The pictures of scripts/screens.ts that differ
+.screens/
