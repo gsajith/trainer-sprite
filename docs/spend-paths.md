@@ -17,7 +17,7 @@ Every photo is checked before a free sprite or a credit is taken (`lib/checked.t
 
 - **10 an hour and 30 a day per browser**, told apart by the site's own cookie.
 - **30 an hour and 90 a day per address**, because a cookie is easy to clear. More than for a browser, because people share an address.
-- **40,000 a day for the whole site**, so $10 a day at most. `DAILY_CHECKS` sets another number, 0 stops every check and so every new drawing, and so does a value that isn't a number. Whoever has 445 addresses can use these up for everyone, and then nobody gets a new drawing until the day is over.
+- **40,000 a day for the whole site**, so $10 a day at most. `DAILY_CHECKS` sets another number, 0 stops every check, and so does a value that isn't a number. Then only a photo that was checked in the last 24 hours can still be drawn. Whoever has 445 addresses can use these up for everyone, and then no new photo gets a drawing until the day is over.
 - **Our page has the same photo checked once a day.** The answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only. A script can leave it out and gets a new check, which counts toward the limits and can come out differently.
 - **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it. Only a member whose failed drawings have reached the day's limit hears so after a check.
 

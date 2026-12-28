@@ -205,7 +205,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `PHOTO_FINGERPRINT_SECRET` | The keyed fingerprint of a photo, in `lib/fingerprint.ts`, and the seal on the answer of its check. At least 32 random characters. A new value makes the site forget which photos it has drawn and checked, and nothing else. |
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
-| `DAILY_CHECKS` | How many photos may be checked in a day, for the whole site. 40,000 when it isn't set, and 0 stops new sprites. |
+| `DAILY_CHECKS` | How many photos may be checked in a day, for the whole site. 40,000 when it isn't set. 0 stops all checks, and then only a photo checked in the last 24 hours can still become a sprite. |
 | `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
 | `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
