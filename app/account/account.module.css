@@ -22,7 +22,7 @@
 /* Twice its own size, so that each pixel stays square. */
 .sprites img {
   display: block;
-  width: 160px;
-  height: 160px;
+  width: calc(var(--columns) * 2px);
+  height: calc(var(--rows) * 2px);
   image-rendering: pixelated;
 }

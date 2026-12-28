@@ -5,10 +5,11 @@ import { createContext, type CSSProperties, type DragEvent, type ReactNode, type
 import { LOOK, type Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { both, PALETTES } from "@/lib/palette";
+import { sized, spriteSize } from "@/lib/sprite-size";
 import { type Account, AccountMenu } from "../account";
 import { Art } from "./art";
 import { Edge } from "./edge";
-import { Figure } from "./figure";
+import { Figure, PLACEHOLDER } from "./figure";
 import styles from "./lineup.module.css";
 import { Scene } from "./scene";
 
@@ -67,9 +68,10 @@ export function Lineup({ pairs = [], you, account, title, text, words, onFrame, 
   const left = people.filter((_, i) => i % 2).reverse();
   const right = people.filter((_, i) => i % 2 === 0);
   const done = !!you?.sprite;
+  const size = sized(you?.sprite ? spriteSize(you.sprite) : PLACEHOLDER);
 
   return (
-    <main className={styles.page} style={box ? ({ ...style, "--box": box } as CSSProperties) : style} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
+    <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
       <header className={styles.header}>
         <Link href="/" className={styles.name}>
           SpriteBooth
@@ -133,11 +135,11 @@ function People({ people, from, look, edge }: { people: Pair[]; from: number; lo
   return (
     <div className={styles.people} data-left={from < 0} aria-hidden="true">
       {people.map(({ photo, sprite, scale }, i) => (
-        <div key={photo} className={styles.pair} style={{ "--turn": from + i, "--scale": scale } as CSSProperties}>
+        <div key={photo} className={styles.pair} style={{ "--turn": from + i, "--scale": scale, ...sized(spriteSize(sprite)) } as CSSProperties}>
           <Photo src={photo} alt="" />
           <span className={styles.sprite}>
             <Edge sprite={sprite} look={look} color={edge} />
-            {/* eslint-disable-next-line @next/next/no-img-element -- 80 pixels, nothing to optimize */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
             <img src={sprite} alt="" />
           </span>
         </div>
@@ -183,6 +185,6 @@ const variables = (look: Look) =>
     "--coral-dark": both("coralDark"),
     "--on-coral": both("onCoral"),
     "--coin": both("coin"),
+    "--coin-dark": both("coinDark"),
     "--on-coin": both("onCoin"),
-    "--sand": both("sandDark"),
   }) as CSSProperties;

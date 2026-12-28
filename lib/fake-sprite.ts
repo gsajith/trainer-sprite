@@ -1,0 +1,56 @@
+// Made-up sprites, drawn in code at no cost: what the fake generator answers with, and the group sprites on /screens.
+import sharp from "sharp";
+import type { Size } from "./sprite-size";
+
+/** One person's canvas, and the largest of each shape for a group (issue #166). */
+export const CANVASES = {
+  person: { width: 80, height: 80 },
+  square: { width: 96, height: 96 },
+  wide: { width: 144, height: 96 },
+  tall: { width: 96, height: 136 },
+} satisfies Record<string, Size>;
+export type Shape = keyof typeof CANVASES;
+
+const SCALED = 1024;
+
+type Part = [color: string, x: number, y: number, width: number, height: number];
+/** Hair, skin, shirt, trousers and shoes. */
+type Colors = [string, string, string, string, string];
+const BLUE: Colors = ["#3b2a20", "#c98f68", "#2f5d8a", "#33363d", "#7a2e2e"];
+const GREEN: Colors = ["#1f1a17", "#8a5a3c", "#4f7f4a", "#5b4a3a", "#26262b"];
+const RED: Colors = ["#a8612c", "#e6b594", "#b5443c", "#2c3a5c", "#e0e0dc"];
+const YELLOW: Colors = ["#d9b25f", "#f0c7a6", "#d99a2b", "#4c5a78", "#6a3f7a"];
+
+/** 34 wide. The legs take what is left of the height. */
+const adult = (x: number, y: number, height: number, [hair, skin, shirt, trousers, shoes]: Colors): Part[] => [
+  [hair, x + 7, y, 20, 9], [skin, x + 8, y + 9, 18, 10], [shirt, x + 5, y + 19, 24, 27], [skin, x, y + 20, 5, 24], [skin, x + 29, y + 20, 5, 24],
+  [trousers, x + 7, y + 46, 8, height - 52], [trousers, x + 19, y + 46, 8, height - 52], [shoes, x + 5, y + height - 6, 10, 6], [shoes, x + 19, y + height - 6, 10, 6],
+];
+/** 22 wide and 44 high. */
+const child = (x: number, y: number, [hair, skin, shirt, trousers, shoes]: Colors): Part[] => [
+  [hair, x + 5, y, 12, 6], [skin, x + 5, y + 6, 12, 8], [shirt, x + 4, y + 14, 14, 14], [skin, x, y + 15, 4, 12], [skin, x + 18, y + 15, 4, 12],
+  [trousers, x + 5, y + 28, 5, 12], [trousers, x + 12, y + 28, 5, 12], [shoes, x + 4, y + 40, 6, 4], [shoes, x + 12, y + 40, 6, 4],
+];
+
+/** A group reaches all four borders of its canvas, so that a picture that cuts something off shows it. */
+const PEOPLE: Record<Shape, Part[]> = {
+  person: adult(23, 2, 76, BLUE),
+  square: [...child(0, 52, RED), ...adult(31, 0, 96, BLUE), ...child(74, 52, YELLOW)],
+  wide: [...adult(0, 0, 96, BLUE), ...adult(37, 6, 90, GREEN), ...adult(73, 12, 84, RED), ...adult(110, 3, 93, YELLOW)],
+  tall: [...child(0, 92, RED), ...adult(31, 44, 92, BLUE), ...child(37, 0, GREEN), ...child(74, 92, YELLOW)],
+};
+
+/** The sprite, and its large copy as the finish step makes it: whole square pixels in the middle of 1024. */
+export async function fakeSprite(shape: Shape): Promise<{ sprite: Buffer; scaled: Buffer }> {
+  const { width, height } = CANVASES[shape];
+  const rects = PEOPLE[shape].map(([fill, x, y, wide, high]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${wide}" height="${high}"/>`);
+  const sprite = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" shape-rendering="crispEdges">${rects.join("")}</svg>`)).png().toBuffer();
+  const times = Math.floor(SCALED / Math.max(width, height));
+  const [left, top] = [(SCALED - width * times) / 2, (SCALED - height * times) / 2];
+  const scaled = await sharp(sprite)
+    .resize(width * times, height * times, { kernel: "nearest" })
+    .extend({ left, right: left, top, bottom: top, background: "transparent" })
+    .png()
+    .toBuffer();
+  return { sprite, scaled };
+}

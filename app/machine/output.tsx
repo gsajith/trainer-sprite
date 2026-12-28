@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
@@ -11,7 +12,6 @@ import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
 import type { Stage } from "./move";
 
-const SIZE = 80;
 const STROKES = [0, 1, 2, 3];
 
 type Props = {
@@ -40,15 +40,18 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
   const [shared, setShared] = useState<"copied" | "failed">();
   const preview = useRef<HTMLCanvasElement>(null);
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
-  const side = SIZE + 2 * (stroke + (shadow ? 2 : 0));
+  const size = spriteSize(sprite);
+  const room = 2 * (stroke + (shadow ? 2 : 0));
+  const [width, height] = [size.width + room, size.height + room];
 
   useEffect(() => {
     let gone = false;
     load(sprite).then((picture) => {
-      const context = canvasOf(SIZE).getContext("2d", { willReadFrequently: true })!;
       if (gone || !picture) return;
-      context.drawImage(picture, 0, 0, SIZE, SIZE);
-      setPixels({ side: SIZE, data: context.getImageData(0, 0, SIZE, SIZE).data as Pixels["data"] });
+      const size = { width: picture.naturalWidth, height: picture.naturalHeight };
+      const context = Object.assign(document.createElement("canvas"), size).getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(picture, 0, 0);
+      setPixels({ ...size, data: context.getImageData(0, 0, size.width, size.height).data as Pixels["data"] });
     });
     return () => {
       gone = true;
@@ -64,7 +67,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
     const made = sticker(pixels, stroke, shadow);
     paint(preview.current!, made);
     const timer = setTimeout(() => {
-      paint(canvasOf(), enlarge(made, SAVED)).toBlob((blob) => {
+      paint(document.createElement("canvas"), enlarge(made, SAVED)).toBlob((blob) => {
         if (gone || !blob) return;
         const png = new File([blob], "spritebooth.png", { type: "image/png" });
         setFiles({ png, pngUrl: address(png), svgUrl: address(new Blob([vector(made)], { type: "image/svg+xml" })) });
@@ -123,7 +126,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
               </div>
             ) : null}
             <div className={styles.well}>
-              <canvas ref={preview} role="img" aria-label="Your trainer sprite" style={{ width: `calc(${side} * var(--art))` }} />
+              <canvas ref={preview} role="img" aria-label="Your trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
             </div>
             <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
               <Icon name="back" className={styles.back} />
@@ -140,7 +143,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
             <span>
               Save PNG
               <small>
-                {side * SAVED} × {side * SAVED}
+                {width * SAVED} × {height * SAVED}
               </small>
             </span>
           </a>
@@ -199,10 +202,8 @@ const closedSheet = (error: unknown) => error instanceof DOMException && ["Abort
 /** iPhones and iPads put every download in Files, and no page can write to Photos. No feature gives them away, so this reads the browser's name, where an iPad calls itself a Mac. */
 const downloadsToFiles = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
 
-const canvasOf = (side = 0) => Object.assign(document.createElement("canvas"), { width: side, height: side });
-
-function paint(canvas: HTMLCanvasElement, { side, data }: Pixels): HTMLCanvasElement {
-  Object.assign(canvas, { width: side, height: side });
-  canvas.getContext("2d")!.putImageData(new ImageData(data, side), 0, 0);
+function paint(canvas: HTMLCanvasElement, { width, height, data }: Pixels): HTMLCanvasElement {
+  Object.assign(canvas, { width, height });
+  canvas.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
   return canvas;
 }
