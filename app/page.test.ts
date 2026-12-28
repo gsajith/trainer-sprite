@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { createElement, type ReactElement } from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
@@ -11,6 +11,8 @@ import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
 import { type Account } from "./account";
+import { Lineup } from "./lineup/lineup";
+import { Input } from "./machine/input";
 import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 
@@ -22,13 +24,23 @@ vi.mock("next/headers", () => ({
 let signedIn: { id: string; email: string } | null = null;
 vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+// The real ones, which also tell what the screen gave them.
+vi.mock("./machine/input", async (original) => ({ Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
+vi.mock("./lineup/lineup", async (original) => ({ ...(await original<object>()), Lineup: vi.fn((await original<typeof import("./lineup/lineup")>()).Lineup) }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 /** The home page with a chosen photo, which only a browser can have. */
-const screen = (state: State, more: { usesCredit?: boolean; account?: Account }) =>
+const screen = (state: State, more: Partial<Parameters<typeof SpriteScreen>[0]>) =>
   renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onMake: () => {}, ...more }));
 const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
+/** The buttons in there, each with its label and its press. */
+const buttons = (node: ReactNode): [string, () => void][] =>
+  Children.toArray(node).flatMap((one) => {
+    if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(one)) return [];
+    const { children, onClick } = one.props;
+    return one.type === "button" && onClick ? [[String(children), onClick]] : buttons(children);
+  });
 
 beforeEach(async () => {
   await db.exec(SCHEMA);
@@ -81,24 +93,52 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
   expect(visit(`${VISITOR_COOKIE}=${first.value}`).value).toBe(first.value);
 });
 
-test("the button names the credit when the next drawing would use one", async () => {
-  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
-  const label = async () => {
-    const { usesCredit, account } = ((await Home()) as ReactElement<{ usesCredit: boolean; account: Account }>).props;
-    return screen({ step: "ready" }, { usesCredit, account }).match(/Make my sprite[^<]*/)![0];
-  };
-  signedIn = { id: "ada", email: "ada" };
-  expect(await label()).toBe("Make my sprite"); // the free one is left
+const ADA_BUYS = (credits: number) =>
+  `insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', ${credits})`;
+const useFreeSprite = () => db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
+const props = async () => ((await Home()) as ReactElement<{ usesCredit: boolean; left?: number }>).props;
+
+test("the count is how many sprites the server would let the visitor make now", async () => {
+  await db.exec(ADA_BUYS(10));
+  const left = async (who: typeof signedIn) => ((signedIn = who), (await props()).left);
+  const ada = { id: "ada", email: "ada" };
+  expect([await left(null), await left(ada)]).toEqual([1, 11]); // the free one comes first, so it counts too
   vi.stubEnv("DAILY_BUDGET_USD", "0");
-  expect(await label()).toBe("Make my sprite, 1 credit");
+  expect([await left(null), await left(ada)]).toEqual([0, 10]);
   vi.stubEnv("DAILY_BUDGET_USD", "2");
-  await db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
-  expect(await label()).toBe("Make my sprite, 1 credit");
-  signedIn = null;
-  expect(await label()).toBe("Make my sprite");
-  signedIn = { id: "ada", email: "ada" };
+  await useFreeSprite();
+  expect([await left(null), await left(ada)]).toEqual([0, 10]);
   await db.exec("update credit_purchases set refunded = now()");
-  expect(await label()).toBe("Make my sprite"); // it would be refused, not paid
+  expect(await left(ada)).toBe(0);
+});
+
+test("only a member whose free sprite has gone uses a credit", async () => {
+  await db.exec(ADA_BUYS(1));
+  signedIn = { id: "ada", email: "ada" };
+  expect((await props()).usesCredit).toBe(false);
+  await useFreeSprite();
+  expect((await props()).usesCredit).toBe(true);
+  signedIn = null;
+  expect((await props()).usesCredit).toBe(false);
+});
+
+test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin and says so to the server: %s", (left, names) => {
+  const onMake = vi.fn();
+  expect(screen({ step: "ready" }, { left, onMake }).includes("Costs 1 coin")).toBe(names);
+  vi.mocked(Input).mock.lastCall![0].onMake();
+  expect(onMake.mock.calls).toEqual([[false, names]]);
+});
+
+test.each([true, false])("on the other screens a button that draws names the credit and says so to the server: %s", (usesCredit) => {
+  const onMake = vi.fn();
+  const member: Account = { email: "ada", credits: 9, canBuy: true };
+  const done: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
+  for (const state of [done, { ...done, chosen: false }, { step: "ready", earlierFailed: true }, { step: "error", error: "failed" }] as State[]) {
+    screen(state, { usesCredit, left: 9, account: member, onMake });
+    const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
+    press();
+    expect([label.endsWith(", 1 credit"), onMake.mock.lastCall![1]]).toEqual([usesCredit, usesCredit]);
+  }
 });
 
 test("a guest without sprites left sees the price beside the way to sign in, which leads back here", () => {

@@ -24,10 +24,12 @@ type Props = {
   look: Pick<Look, "stars" | "starlight" | "twinkle">;
   /** Changes with the headline and the layout, so that the stars make room for them at once. */
   state: string;
+  /** Where the feet are, on a page without a row. */
+  feet?: string;
 };
 
 /** Sky, trees, a fence, a path and grass, hung on the feet of the row, so it moves with them. `size` is CSS pixels for one drawn pixel. */
-export function Scene({ colors, night, size, look: { stars, starlight, twinkle }, state }: Props) {
+export function Scene({ colors, night, size, look: { stars, starlight, twinkle }, state, feet }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const beat = useRef(0);
 
@@ -68,7 +70,7 @@ export function Scene({ colors, night, size, look: { stars, starlight, twinkle }
   }, [colors, night, size, stars, starlight, twinkle, state]);
 
   return (
-    <div className={styles.land} aria-hidden="true">
+    <div className={styles.land} aria-hidden="true" style={feet ? { position: "absolute", inset: `${feet} 0 auto` } : undefined}>
       <canvas ref={canvas} />
     </div>
   );

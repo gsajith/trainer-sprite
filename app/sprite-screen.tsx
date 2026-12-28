@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PACK } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
 import { FREE_SPRITES, type SpriteError, type SpriteRun } from "@/lib/sprite-api";
 import { type Account, BuyPack, inCredits, SignInLink } from "./account";
-import { Lineup } from "./lineup/lineup";
+import { Lineup, Tuning } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
+import { Input } from "./machine/input";
+import type { Sign } from "./machine/machine";
 
 export type State =
   /** `added` is how many credits a payment just brought. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
@@ -40,17 +43,27 @@ type Props = {
   state: State;
   /** The chosen photo's address in the browser. */
   photo?: string;
-  /** Whether the next drawing uses a credit. */
+  /** Whether the next drawing uses a credit that somebody bought. */
   usesCredit: boolean;
+  /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
+  left?: number;
   /** Whether credits can be bought. */
   forSale: boolean;
   words?: RefObject<HTMLDivElement | null>;
+  mainKey?: RefObject<HTMLButtonElement | null>;
   onPhoto: (file: File) => void;
-  onMake: (again: boolean) => void;
+  /** `named` says that the pressed button named what the drawing costs. */
+  onMake: (again: boolean, named: boolean) => void;
+  /** For /screens: the kind of sprite on the sign, and the machine with the coin on its way in. */
+  sign?: Sign;
+  spending?: boolean;
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale, words, onPhoto, onMake }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, forSale, words, mainKey, onPhoto, onMake, sign, spending }: Props) {
+  // What was left when the machine's key was pressed. The machine stays until its coin is in, however fast the answer comes.
+  const [before, setBefore] = useState<number>();
+  const { spend } = useContext(Tuning).look;
   const picker = useRef<HTMLInputElement>(null);
   const drawing = state.step === "drawing";
   // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
@@ -64,15 +77,15 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
       {label}
     </button>
   );
+  const draw = (again = false) => onMake(again, usesCredit); // these buttons name a credit only when it is a bought one
   const quiet = (label: string, onClick: () => void) => button(label, onClick, styles.quiet);
 
   let title = photo ? "Ready when you are" : "There's a spot for you";
   let text: ReactNode = null;
-  if (state.step === "ready" && state.added) text = `${inCredits(state.added)} added.`;
   if (state.step === "ready" && state.earlierFailed) text = "The one you started earlier didn't work.";
   let actions: ReactNode = (
     <>
-      {photo ? button(makes, () => onMake(false)) : button("Choose a photo", pick)}
+      {photo ? button(makes, () => draw()) : button("Choose a photo", pick)}
       {photo ? quiet("Change photo", pick) : null}
       <Privacy />
     </>
@@ -89,8 +102,8 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
         <a href={state.scaled} download="sprite-large.png" className={styles.primary}>
           Download
         </a>
-        {(FREE_SPRITES > 1 || credits) && photo && state.chosen ? button(usesCredit ? "Make another, 1 credit" : "Make another", () => onMake(true), styles.second) : null}
-        {another ? button(makes, () => onMake(false), styles.second) : null}
+        {(FREE_SPRITES > 1 || credits) && photo && state.chosen ? button(usesCredit ? "Make another, 1 credit" : "Make another", () => draw(true), styles.second) : null}
+        {another ? button(makes, () => draw(), styles.second) : null}
         <div className={styles.also}>
           <a href={state.sprite} download="sprite.png" className={styles.quiet}>
             80 x 80
@@ -115,7 +128,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
             {credits === null ? `${inCredits(PACK.credits)} for ${PACK.price}. ` : null}One credit draws one sprite.
           </p>
           {credits === null ? <SignInLink label="Sign in to buy" className={styles.primary} /> : <BuyPack credits={credits} className={styles.primary} />}
-          {photo && error === "too-many" ? quiet("Try again", () => onMake(false)) : null}
+          {photo && error === "too-many" ? quiet("Try again", () => draw()) : null}
         </>
       );
     else if (error === "locked") actions = button("Enter the code", () => location.reload());
@@ -125,11 +138,58 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
     else
       actions = (
         <>
-          {button(usesCredit ? makes : "Try again", () => onMake(false))}
+          {button(usesCredit ? makes : "Try again", () => draw())}
           {quiet("Change photo", pick)}
         </>
       );
   }
+
+  useEffect(() => {
+    if (before === undefined) return;
+    const timer = setTimeout(() => {
+      flushSync(() => setBefore(undefined));
+      words?.current?.focus(); // the machine goes away, and the keyboard's place with it
+    }, spend);
+    return () => clearTimeout(timer);
+  }, [before, spend, words]);
+  const machine = before !== undefined || spending || (state.step === "ready" && !state.earlierFailed);
+
+  const input = (
+    <input
+      ref={picker}
+      type="file"
+      accept="image/*"
+      aria-label="Photo"
+      hidden
+      onChange={(event) => {
+        take(event.target.files?.[0]);
+        event.target.value = ""; // so picking the same file again still counts as a change
+      }}
+    />
+  );
+
+  if (machine)
+    return (
+      <Input
+        account={account}
+        sign={sign}
+        photo={photo}
+        left={before ?? left}
+        spending={before !== undefined || !!spending}
+        forSale={forSale}
+        news={state.step === "ready" && state.added ? `${inCredits(state.added)} added.` : undefined}
+        mainKey={mainKey}
+        onPick={pick}
+        onMake={() => {
+          if (left) setBefore(left);
+          onMake(false, !!left);
+        }}
+        onDrop={take}
+      >
+        <Privacy />
+        {input}
+      </Input>
+    );
 
   return (
     <Lineup
@@ -144,17 +204,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, forSale
       onDrop={take}
     >
       {actions}
-      <input
-        ref={picker}
-        type="file"
-        accept="image/*"
-        aria-label="Photo"
-        hidden
-        onChange={(event) => {
-          take(event.target.files?.[0]);
-          event.target.value = ""; // so picking the same file again still counts as a change
-        }}
-      />
+      {input}
     </Lineup>
   );
 }

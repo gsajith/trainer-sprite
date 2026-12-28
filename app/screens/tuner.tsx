@@ -77,6 +77,13 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
+    name: "Machine",
+    rows: [
+      { key: "coinTurn", name: "The coin turns in", min: 200, max: 3000, step: 50, unit: "ms" },
+      { key: "spend", name: "Coin in, then waiting after", min: 600, max: 5000, step: 50, unit: "ms" },
+    ],
+  },
+  {
     name: "Type",
     rows: [
       { key: "pixelFont", name: "Font", options: { Pixelify: "Pixelify", "Jersey 20": "Jersey 20", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
@@ -185,6 +192,9 @@ export function Tuner({ pairs, you, fonts }: { pairs: Pair[]; you: Pair; fonts: 
                 state={screen.state(sample)}
                 photo={screen.photo ? (own ?? you.photo) : undefined}
                 usesCredit={!!screen.usesCredit}
+                left={screen.left}
+                sign={screen.sign}
+                spending={screen.spending}
                 forSale
                 onPhoto={(file) => {
                   if (own) URL.revokeObjectURL(own);

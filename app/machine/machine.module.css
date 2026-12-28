@@ -1,0 +1,523 @@
+/* The machine on the home page. Its colors start with --m- and come from lib/palette.ts. The page, the header and the menu are the lineup's. */
+
+/* Twice, to win over the lineup's page. */
+.page.page {
+  grid-template-rows: 1fr;
+}
+
+.header.header {
+  position: absolute;
+  inset: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.stage {
+  /* A phone's sizes. The wide ones are at the end. */
+  --line: 4px;
+  --art: 1px; /* one pixel of an example's sprite */
+  display: grid;
+  align-content: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  padding: calc(0.75rem + env(safe-area-inset-top)) 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+}
+
+.logo,
+.sign,
+.frame,
+.change,
+.key,
+.buyKey {
+  font-family: var(--pixel-font);
+  font-synthesis: none;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.logo {
+  justify-self: start;
+  margin: 0 0 0.875rem;
+  font-size: 1.75rem;
+  rotate: -3deg;
+}
+
+.logo a {
+  display: block;
+  padding: 0.5rem 0.875rem 0.625rem;
+  color: var(--m-lit);
+  text-decoration: none;
+  background: var(--m-coral);
+  border: var(--line) solid var(--m-rim);
+  border-radius: 14px;
+  box-shadow: 5px 6px 0 var(--m-rim);
+}
+
+.machine {
+  position: relative;
+  margin-bottom: 10px; /* its shadow */
+  padding: 0.75rem;
+  background: var(--m-body);
+  border: 5px solid var(--m-rim);
+  border-radius: 24px;
+  box-shadow: 0 10px 0 var(--m-rim);
+}
+
+/* Two screws. */
+.machine::before,
+.machine::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  background: var(--m-slotRing);
+  border: 3px solid var(--m-rim);
+  border-radius: 50%;
+}
+
+.machine::before {
+  left: 8px;
+}
+
+.machine::after {
+  right: 8px;
+}
+
+.sign {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin: 0 14px 0.75rem;
+  overflow: hidden;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--m-signText);
+  text-shadow: 0 0 10px var(--m-signGlow);
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--m-sign);
+  border: var(--line) solid var(--m-rim);
+  border-radius: 12px;
+}
+
+/* A light dot texture, thin enough for the letters to stay solid. */
+.sign::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, transparent 1.4px, rgb(11 15 36 / 0.4) 1.8px) 0 0 / 4px 4px;
+}
+
+.row {
+  display: grid;
+  grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  height: clamp(9rem, 45cqi, 12.5rem);
+  padding: 12px 14px 18px 12px; /* the stickers stand out at the lower right */
+}
+
+.screen {
+  overflow: hidden;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--m-screen);
+  border: var(--line) solid var(--m-rim);
+  border-radius: 18px;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: min(4.4cqi, 1.375rem);
+  line-height: 1.1;
+  color: var(--m-lit);
+  text-align: center;
+  text-transform: uppercase;
+  background: none;
+  border: var(--line) dashed var(--m-frame);
+  border-radius: 14px;
+}
+
+.frame[data-example] {
+  border: 0;
+}
+
+button.frame,
+.logo a,
+.change,
+.key,
+.buyKey {
+  cursor: pointer;
+}
+
+.plus {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding-bottom: 0.1em;
+  font-size: 1.875rem;
+  background: var(--m-coral);
+  border: var(--line) solid var(--m-rim);
+  border-radius: 50%;
+  box-shadow: 0 6px 0 var(--m-rim);
+}
+
+/* Fills the frame up to its dashes. */
+.photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9px;
+}
+
+.change {
+  position: absolute;
+  top: 4px;
+  right: 50%;
+  padding: 3px 5px;
+  font-size: min(2.8cqi, 0.875rem);
+  color: var(--m-ink);
+  text-transform: uppercase;
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 30px;
+  translate: 50%;
+}
+
+/* A larger place to press than the pill. */
+.change::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.sticker {
+  position: absolute;
+  right: -8px;
+  bottom: -10px;
+  width: calc(80 * var(--art));
+  height: calc(80 * var(--art));
+}
+
+.sticker > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.keys {
+  display: grid;
+  gap: 14px;
+  margin-top: 0.75rem;
+}
+
+.key {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 68px;
+  padding: 0;
+  font-size: 1.625rem;
+  color: var(--m-lit);
+  text-transform: uppercase;
+  background: var(--m-coral);
+  border: var(--line) solid var(--m-rim);
+  border-radius: 16px;
+  box-shadow: 0 7px 0 var(--m-rim);
+}
+
+.key small {
+  font: 700 0.6875rem/1 var(--small-font);
+  letter-spacing: 0.12em;
+}
+
+.key,
+.plus {
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+
+.key[aria-disabled="true"] {
+  color: var(--m-onOff);
+  background: var(--m-off);
+  cursor: default;
+}
+
+.key:not([aria-disabled="true"]):active,
+button.frame:active .plus {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--m-rim);
+}
+
+.slot {
+  position: relative;
+  box-sizing: border-box;
+  height: 91px;
+  overflow: hidden;
+  background: var(--m-slot);
+  border: 5px solid var(--m-rim);
+  border-radius: 16px;
+}
+
+.hole {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  left: 20px;
+  width: 16px;
+  height: 54px;
+  background: var(--m-rim);
+  border-radius: 8px;
+  box-shadow: 0 0 0 5px var(--m-slotRing);
+  transition: box-shadow 0.15s;
+}
+
+.slot[data-gulp="true"] .hole {
+  box-shadow: 0 0 0 5px var(--m-buy);
+}
+
+.arrow {
+  position: absolute;
+  top: 33px;
+  left: 52px;
+  border: 8px solid transparent;
+  border-right-color: color-mix(in srgb, var(--m-slotRing) 83%, black);
+  border-left: 0;
+}
+
+/* Clipped at the slot's middle, so the coin disappears into it. */
+.lane {
+  position: absolute;
+  inset: 0 0 0 28px;
+  overflow: hidden;
+}
+
+.lane canvas {
+  position: absolute;
+  top: -2px;
+  left: 44px;
+  width: 84px;
+  height: 84px;
+  image-rendering: pixelated;
+}
+
+.count {
+  position: absolute;
+  top: 14px; /* as the slot */
+  right: 14px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 54px;
+  padding: 0 14px 7px;
+  font: 400 50px/1 var(--count-font);
+  color: var(--m-lit);
+  background: var(--m-rim);
+  border-radius: 12px;
+}
+
+/* Clear of the coin. */
+.count[data-digits="2"] {
+  right: 8px;
+  padding-inline: 8px;
+}
+
+.count[data-digits="3"] {
+  right: 8px;
+  padding-inline: 8px;
+  font-size: 34px;
+}
+
+.buy {
+  position: absolute;
+  inset: 10px 10px 10px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.buy [role="alert"] {
+  max-width: none;
+  margin: 0;
+  font: 700 0.6875rem/1.2 var(--small-font);
+}
+
+.buyKey {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  font-size: 1.375rem;
+  color: var(--m-ink);
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  background: var(--m-buy);
+  border: 4px solid var(--m-rim);
+  border-radius: 10px;
+}
+
+/* On the grass, on a plain patch of it, so that no flower runs through the words. */
+.below {
+  display: grid;
+  justify-items: center;
+  justify-self: center;
+  margin-top: 1rem;
+  padding: 0.25rem 0.75rem 0;
+  background: var(--m-leaf);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The page's own ring is as dark as the screen by day. */
+.screen :focus-visible {
+  outline-color: var(--m-lit);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .frame:not([data-example]) .photo {
+    animation: appear 0.2s ease-out;
+  }
+
+  .buy,
+  .lane canvas[data-next="true"] {
+    animation: pop 0.3s ease-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key,
+  .plus,
+  .hole {
+    transition: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@container (min-width: 48rem) {
+  .stage {
+    --line: 5px;
+    --art: 1.5px;
+    width: 648px;
+    padding-inline: 0;
+  }
+
+  .logo {
+    margin-bottom: 1.5rem;
+    font-size: 2.5rem;
+  }
+
+  .logo a {
+    padding: 10px 20px 13px;
+  }
+
+  .machine {
+    padding: 18px 20px 22px;
+    border-width: 6px;
+    border-radius: 28px;
+  }
+
+  .machine::before {
+    left: 10px;
+  }
+
+  .machine::after {
+    right: 10px;
+  }
+
+  .machine::before,
+  .machine::after {
+    top: 10px;
+  }
+
+  .sign {
+    height: 48px;
+    margin: 0 22px 14px;
+    font-size: 2rem;
+  }
+
+  .screen {
+    border-width: 6px;
+  }
+
+  .row {
+    gap: 14px;
+    height: 246px;
+    padding: 18px 22px 24px 18px;
+  }
+
+  .frame {
+    gap: 18px;
+    font-size: 1.875rem;
+  }
+
+  .plus {
+    width: 64px;
+    height: 64px;
+    font-size: 2.75rem;
+  }
+
+  .change {
+    top: 6px;
+    right: 6px;
+    padding: 4px 9px;
+    border-width: 4px;
+    translate: none;
+  }
+
+  .sticker {
+    right: -12px;
+    bottom: -14px;
+  }
+
+  .keys {
+    grid-template-columns: 1fr 262px;
+    margin-top: 16px;
+  }
+
+  .key {
+    height: 84px;
+    font-size: 1.75rem;
+  }
+}
