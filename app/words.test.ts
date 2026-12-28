@@ -17,16 +17,22 @@ function words(file: string): string[] {
   return found.filter((text) => !SQL.test(text));
 }
 
+const files = ["app", "lib"].flatMap((folder) =>
+  readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
+    .map((name) => `${folder}/${name}`),
+);
+
 test("no text a person sees says credit", () => {
-  const files = ["app", "lib"].flatMap((folder) =>
-    readdirSync(folder, { recursive: true, encoding: "utf8" })
-      .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
-      .map((name) => `${folder}/${name}`),
-  );
   const slipped = files.flatMap((file) =>
     words(file)
       .filter((text) => /\bcredits?\b/i.test(text) && (/\s/.test(text) || /^Credits?$/.test(text)))
       .map((text) => `${file}: ${text}`),
   );
   expect(slipped).toEqual([]);
+});
+
+// A text that isn't approved yet goes into the code with this marker, in the text or in a comment beside it, so that its page can be built first.
+test("no text still waits for approval", () => {
+  expect(files.filter((file) => readFileSync(file, "utf8").includes("TEXT_PENDING"))).toEqual([]);
 });
