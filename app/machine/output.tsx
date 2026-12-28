@@ -7,6 +7,7 @@ import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
+import { Chosen } from "./chosen";
 import { Icon } from "./icons";
 import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
@@ -126,8 +127,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
           <div className={styles.duo}>
             {photo ? (
               <div className={styles.beside}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-                <img src={photo} alt="Your photo" className={styles.photo} decoding="sync" data-photo />
+                <Chosen photo={photo} sync />
               </div>
             ) : null}
             <div className={styles.well}>
