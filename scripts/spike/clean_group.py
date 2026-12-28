@@ -62,7 +62,12 @@ def canvas_for(width, height):
 
 
 def find_faces(cells, most):
-    """At most this many faces, the surest first. A face is two dark marks side by side with skin between and below them."""
+    """At most this many faces, the surest first."""
+    return [face_at(cells, *pair) for pair in eye_pairs(cells, most)]
+
+
+def eye_pairs(cells, most):
+    """What face_at takes, for at most this many faces, the surest first. A face is two dark marks side by side with skin between and below them."""
     tall, wide = cells.shape[:2]
     margin = (2, 8), (2, 16)  # the furthest a face reaches from its first eye
     rgb, solid = np.pad(cells[..., :3].astype(float), (*margin, (0, 0))), np.pad(cells[..., 3] > 0, margin)
@@ -105,7 +110,7 @@ def find_faces(cells, most):
         found.append((y, x, apart, top, left, bottom))
         if len(found) == most:
             break
-    return [face_at(cells, *place) for place in found]
+    return found
 
 
 def face_at(cells, y, x, apart, top, left, bottom):
