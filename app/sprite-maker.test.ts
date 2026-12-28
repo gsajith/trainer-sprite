@@ -275,6 +275,22 @@ test("a checkout that doesn't open says so and keeps nothing", async () => {
   expect(sessionStorage.length).toBe(0);
 });
 
+test("a photo that fills the browser's storage doesn't stop the checkout", async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    removeItem: (key: string) => kept.delete(key),
+    setItem: (key: string, value: string) => {
+      if (kept.has("photo")) throw new Error("full");
+      kept.set(key, value);
+    },
+  });
+  const { gone } = await pays();
+  vi.unstubAllGlobals();
+  expect(gone).toBe("https://checkout.stripe.com/c/1");
+  expect([...kept.keys()]).toEqual(["credits-before", "from-pack-keys", "photo"]);
+});
+
 test("nobody pays for a photo that can't be sent", async () => {
   buyPack.mockClear();
   vi.mocked(shrink).mockResolvedValueOnce("refused");

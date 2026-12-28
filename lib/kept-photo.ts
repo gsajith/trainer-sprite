@@ -3,15 +3,15 @@ import { small } from "./shrink";
 
 const PLACE = "photo";
 
-/** Keeps a photo that `shrink` made. False when the browser has no room for it. */
+/** Keeps a photo that `shrink` made. False when the browser can't read it or has no room for it. */
 export async function keepPhoto(photo: Blob): Promise<boolean> {
-  const address = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(photo);
-  });
   try {
+    const address = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(photo);
+    });
     sessionStorage.setItem(PLACE, address);
     return true;
   } catch {

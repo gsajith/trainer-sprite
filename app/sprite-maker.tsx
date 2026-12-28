@@ -141,9 +141,9 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       setCheckout({ failed: true });
       return refresh(); // shows a guest's page, in case the sign-in has ended
     }
-    if (small) await keepPhoto(small);
     sessionStorage.setItem(BEFORE_BUYING, String(credits));
     sessionStorage.setItem(FROM_KEYS, "");
+    if (small) await keepPhoto(small); // last, because it can fill the storage
     location.assign(address);
   }
 
