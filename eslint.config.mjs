@@ -12,7 +12,7 @@ export default defineConfig([
       "no-restricted-syntax": [
         "error",
         {
-          selector: "CallExpression[callee.property.name=/^(toMatchObject|objectContaining)$/] Property > ObjectExpression[properties.length=0]",
+          selector: "CallExpression[callee.property.name=/^(toMatchObject|objectContaining)$/] > .arguments Property > ObjectExpression[properties.length=0]",
           message: "{} matches any object here. Compare the field with toEqual.",
         },
       ],
