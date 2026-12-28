@@ -21,13 +21,17 @@ const GRASS = { light: "#87bc3a", mid: "#549a35", dark: "#2c7238", deep: "#17303
 function brush(context: CanvasRenderingContext2D, left: number, top: number) {
   const { width, height } = context.canvas;
   return (inside: Inside, color: Color, ink: string | false = INK) => {
-    const at = (x: number, y: number) => [(x - left + 0.5) * UNIT, (y - top + 0.5) * UNIT] as const;
-    const covers = (x: number, y: number) => inside(...at(x, y));
+    const [unitX, unitY] = [(x: number) => (x - left + 0.5) * UNIT, (y: number) => (y - top + 0.5) * UNIT];
+    // Each cell is asked about once, with an empty edge around them all.
+    const row = width + 2;
+    const covered = new Uint8Array(row * (height + 2));
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (inside(unitX(x), unitY(y))) covered[(y + 1) * row + x + 1] = 1;
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
-        const covered = covers(x, y);
-        if (!covered && !(ink && (covers(x - 1, y) || covers(x + 1, y) || covers(x, y - 1) || covers(x, y + 1)))) continue;
-        context.fillStyle = !covered ? (ink as string) : typeof color === "string" ? color : color(...at(x, y));
+        const cell = (y + 1) * row + x + 1;
+        if (covered[cell]) context.fillStyle = typeof color === "string" ? color : color(unitX(x), unitY(y));
+        else if (ink && (covered[cell - 1] || covered[cell + 1] || covered[cell - row] || covered[cell + row])) context.fillStyle = ink;
+        else continue;
         context.fillRect(x, y, 1, 1);
       }
   };
@@ -36,7 +40,10 @@ type Brush = ReturnType<typeof brush>;
 
 /** The shape between these corners: x, y, x, y and so on. */
 function shape(...corners: number[]): Inside {
+  const [xs, ys] = [corners.filter((_, i) => i % 2 === 0), corners.filter((_, i) => i % 2)];
+  const around = box(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   return (x, y) => {
+    if (!around(x, y)) return false; // most cells, and quick to tell
     let inside = false;
     for (let i = 0, j = corners.length - 2; i < corners.length; j = i, i += 2) {
       const [ax, ay, bx, by] = [corners[i], corners[i + 1], corners[j], corners[j + 1]];
@@ -167,7 +174,8 @@ function blade(paint: Brush, ground: number, thick: number, ...[x, y, midX, midY
     const t = i / 40;
     return [(1 - t) ** 2 * x + 2 * t * (1 - t) * midX + t * t * tipX, (1 - t) ** 2 * y + 2 * t * (1 - t) * midY + t * t * tipY, (thick / 2) * (1 - t ** 2 * 0.6)];
   });
-  const inside: Inside = (a, b) => b < ground && steps.some(([sx, sy, half]) => (a - sx) ** 2 + (b - sy) ** 2 <= half ** 2);
+  const [low, high, top] = [Math.min(x, midX, tipX) - thick, Math.max(x, midX, tipX) + thick, Math.min(midY, tipY) - thick];
+  const inside: Inside = (a, b) => a > low && a < high && b > top && b < ground && steps.some(([sx, sy, half]) => (a - sx) ** 2 + (b - sy) ** 2 <= half ** 2);
   paint(inside, (_, b) => (b > ground - thick * 0.4 ? GRASS.dark : b > ground - thick * 1.4 ? GRASS.mid : GRASS.light), GRASS.deep);
 }
 
