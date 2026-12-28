@@ -66,6 +66,11 @@
   --foot: 10rem;
 }
 
+/* A group's sprite is larger, so it grows less. */
+.page[data-group="true"] :is(.words, .row) {
+  --yours: var(--group-s);
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -676,6 +681,10 @@
     --others-size: var(--others-w);
     --away: var(--away-w);
     --title: round(var(--title-w), var(--step));
+  }
+
+  .page[data-group="true"] :is(.words, .row) {
+    --yours: var(--group-w);
   }
 
   .header {

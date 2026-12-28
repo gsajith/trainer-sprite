@@ -80,10 +80,13 @@ export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
   const go = useEffectEvent(() => {
     const next = nextStage(stage!, answer);
     const focused = document.activeElement;
-    flushSync(() => setStage(next));
+    // The photo goes in the same step, because the machine starts its move from here and React would replace it halfway.
+    flushSync(() => {
+      setStage(next);
+      if (stage === "unturn") onNew();
+    });
     // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key, or to the words about an earlier drawing.
     if (!focused?.isConnected) (saveKey?.current ?? words?.current)?.focus({ preventScroll: true });
-    if (stage === "unturn") onNew();
   });
   useEffect(() => {
     if (!stage || stage === "waiting") return;
