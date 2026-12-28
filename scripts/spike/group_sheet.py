@@ -13,7 +13,8 @@
   uv run group_sheet.py --self-test
 
 DIR/drawings.json lists the drawings: id, photo, way ("together" or "each"), people (places in the photo from the left,
-from 0), cost and seconds. One made up for the sheet has "must_fail": true, and its own PNG in DIR/sprites/.
+from 0), cost and seconds. A drawing of everybody on another canvas than 128 by 80 has "canvas": [columns, rows]. One made
+up for the sheet has "must_fail": true, and its own PNG in DIR/sprites/.
 DIR/photos.json holds, per photo: file (its name in DIR/photos/), title, boxes (the crop of each person) and people (what to look for on each).
 DIR/scores.json holds, per code: each of RULES as true or false, small (how many small things are wrong) and words. And
 "counts": the number of people seen in each drawing of everybody, by its id. Score the tiles before looking at codes.json,
@@ -29,9 +30,8 @@ from PIL import Image, ImageDraw, ImageOps
 import clean as c
 from folders import outside_repo, refuses_repo
 
-WIDE = 128  # columns of the canvas for everybody. It has the rows of the usual one
+WIDE, TALL = 128, 80  # columns and rows of the canvas for everybody
 BLOCK = 12  # raw pixels to a sprite pixel, as the prompt asks
-MARGIN = 32  # raw pixels over the canvas in a picture 1024 high
 SPECK = 0.05  # of the largest figure. Anything smaller is no person
 LEAST_ROWS = 40  # a figure beside a taller one keeps its height down to this
 ROOM = 366  # pixels across the sheet on a phone of 390
@@ -54,27 +54,28 @@ def figures(rgb):
         left[mask] = key
 
 
-def together(image, people):
-    """The sprite of everybody: each separate figure through the standard cleanup, put back where it was drawn."""
+def together(image, people, columns=WIDE, tall=TALL):
+    """The sprite of everybody: each separate figure through the standard cleanup, put back where it was drawn. The canvas
+    is in the middle of the raw picture."""
     rgb = np.asarray(image.convert("RGB"))
-    tall = c.CANVASES["trainer"].height
-    canvas, (masks, key) = np.zeros((tall, WIDE, 4), np.uint8), figures(rgb)
+    over, beside = (rgb.shape[0] - tall * BLOCK) / 2, (rgb.shape[1] - columns * BLOCK) / 2
+    canvas, (masks, key) = np.zeros((tall, columns, 4), np.uint8), figures(rgb)
     usual = c.CANVASES["trainer"]
-    c.CANVASES["trainer"] = usual._replace(width=WIDE)
+    c.CANVASES["trainer"] = usual._replace(width=columns, height=tall)
     try:
         for mask in masks:
             alone = np.full_like(rgb, key)
             alone[mask] = rgb[mask]
             held = max(1, people - len(masks) + 1)  # the most people this figure can be, when some of them touch
-            settings = c.preset("standard", "trainer") | {"fewest": LEAST_ROWS, "colors": min(64, 16 * held)}
+            settings = c.preset("standard", "trainer") | {"fewest": LEAST_ROWS, "most": tall, "colors": min(64, 16 * held)}
             if held > 1:  # these two steps go by one face
                 settings |= {"skin": False, "whole": False}
             file, _ = c.cleaned(Image.fromarray(alone), "trainer", settings)
             figure = c.crop(np.asarray(Image.open(io.BytesIO(file)).convert("RGBA")))
             ys, xs = np.where(mask)
             high, wide = figure.shape[:2]
-            x = int(np.clip(round((xs.min() + xs.max()) / 2 / rgb.shape[1] * WIDE - wide / 2), 0, WIDE - wide))
-            y = int(np.clip(round((ys.max() + 1 - MARGIN) / BLOCK) - high, 0, tall - high))
+            x = int(np.clip(round(((xs.min() + xs.max()) / 2 - beside) / BLOCK - wide / 2), 0, columns - wide))
+            y = int(np.clip(round((ys.max() + 1 - over) / BLOCK) - high, 0, tall - high))
             solid = figure[..., 3] > 0
             canvas[y:y + high, x:x + wide][solid] = figure[solid]
     finally:
@@ -112,7 +113,7 @@ def finish_all(folder):
             if drawing["way"] == "each":
                 (folder / "sprites" / f"{drawing['id']}.png").write_bytes(c.cleaned(image, "trainer")[0])
                 continue
-            sprite = together(image, len(drawing["people"]))
+            sprite = together(image, len(drawing["people"]), *drawing.get("canvas", ()))
         Image.fromarray(sprite).save(folder / "sprites" / f"{drawing['id']}.png")
         # The same in the colors one sprite may have today.
         Image.fromarray(c.fewest_colors(sprite, 16, together=True)).save(folder / "sprites" / f"{drawing['id']}-16.png")
@@ -232,7 +233,7 @@ def self_test():
     for (left, tall), shirt in zip(((8, 68), (50, 76), (86, 76)), shirts):
         cells, solid = c.trainer_figure(tall)
         cells[24:, :30] = shirt
-        y, x = MARGIN + (78 - tall) * BLOCK, left * BLOCK
+        y, x = 32 + (78 - tall) * BLOCK, left * BLOCK
         block = np.ones((BLOCK, BLOCK), np.uint8)
         big, mask = np.kron(cells, block[..., None]), np.kron(solid, block).astype(bool)
         raw[y:y + len(big), x:x + big.shape[1]][mask] = big[mask]
@@ -244,6 +245,18 @@ def self_test():
     assert sprite.shape == (80, WIDE, 4) and c.CANVASES["trainer"].width == 80
     rows = np.flatnonzero(sprite[..., 3].any(axis=1))
     assert abs(rows[0] - 2) <= 1 and abs(rows[-1] - 77) <= 1, rows
+    # One figure on a square and on a tall canvas stays where it was drawn, at its own height.
+    for columns, tall in ((80, 80), (80, 120)):
+        cells, solid = c.trainer_figure(tall - 4)
+        page = np.full((tall * BLOCK + 64, columns * BLOCK + 64, 3), (255, 0, 255), np.uint8)
+        block = np.ones((BLOCK, BLOCK), np.uint8)
+        big, mask = np.kron(cells, block[..., None]), np.kron(solid, block).astype(bool)
+        page[32 + 2 * BLOCK:][:len(big), 32 + 5 * BLOCK:][:, :big.shape[1]][mask] = big[mask]
+        alone = together(Image.fromarray(page), 2, columns, tall)
+        assert alone.shape == (tall, columns, 4) and c.CANVASES["trainer"].height == 80
+        down, across = (np.flatnonzero(alone[..., 3].any(axis=axis)) for axis in (1, 0))
+        assert abs(down[0] - 2) <= 1 and abs(down[-1] - (tall - 3)) <= 1 and abs(across[0] - 5) <= 1, (down, across)
+
     edges = cuts(sprite, 3)
     for shirt, a, b in zip(shirts, edges, edges[1:]):  # nobody is lost, and each keeps their own clothes
         part = sprite[40:70, a:b]
