@@ -14,8 +14,8 @@ const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^app\/machine\/outpu
 /** Whether a change to this file can move or resize a sprite. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
 
-/** Group sprites of /screens (lib/fake-sprite.ts): 256 x 128, 192 x 192, 128 x 192 and 160 x 192. */
-const SHAPES = ["large-wide", "large-square", "large-tall", "large-upright"];
+/** Group sprites of /screens (lib/fake-sprite.ts) and their sizes, because for a name it doesn't know the page shows one person's. */
+const SHAPES = { "large-wide": "256 x 128", "large-square": "192 x 192", "large-tall": "128 x 192", "large-upright": "160 x 192" };
 const WIDTHS = [320, 360, 390, 414, 480, 768, 1280, 1920];
 const SCALES = [1, 2, 3];
 const AT_ONCE = 6;
@@ -27,7 +27,7 @@ const KNOWN = [
 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** In CSS pixels. `art` is the width and height of one of the sprite's pixels. */
-export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean };
+export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** In the sprite's own pixels. */ size: string };
 
 /** What is wrong with a sprite on a screen of this scale. */
 export function faults({ sprite, room, art, smooth, scrolls }: Fit, scale: number): string[] {
@@ -59,8 +59,16 @@ async function measure(page: Page): Promise<Fit> {
       const [columns, rows] = canvas ? [canvas.width, canvas.height] : [(shown as HTMLImageElement).naturalWidth, (shown as HTMLImageElement).naturalHeight];
       const art = { width: (sprite.right - sprite.left) / columns, height: (sprite.bottom - sprite.top) / rows };
       let room: Box;
+      let size = `${columns} x ${rows}`;
       if (canvas) {
         room = box(canvas.parentElement!);
+        // Its box can grow with it, so nothing around that may be narrower either, up to the window.
+        for (let around = canvas.parentElement!; around !== view; around = around.parentElement!) {
+          const { left, right } = box(around.parentElement!);
+          room = { ...room, left: Math.max(room.left, left), right: Math.min(room.right, right) };
+        }
+        const { style } = canvas.closest<HTMLElement>("[data-screen]")!; // the canvas has the outline and the shadow too
+        size = `${style.getPropertyValue("--columns")} x ${style.getPropertyValue("--rows")}`;
         // The shadow falls to the right and down. The canvas keeps as much room for it on the other two sides, which stays clear.
         sprite.left += 2 * art.width;
         sprite.top += 2 * art.height;
@@ -69,7 +77,7 @@ async function measure(page: Page): Promise<Fit> {
         const list = box(listed.closest("ul")!);
         room = { left: Math.max(list.left, sprite.right - 160), right: Math.min(list.right, sprite.left + 160), top: sprite.bottom - 160, bottom: list.bottom };
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
-      return { sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth };
+      return { sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
     });
     const next = JSON.stringify(fit);
     if (next === last) return fit;
@@ -93,19 +101,20 @@ async function measureAll(url: string, scale: number) {
     if (!states.length) throw new Error("/screens has no state with a sprite");
 
     const results: { line: string; bad: boolean }[] = [];
-    const jobs = SHAPES.flatMap((sprite) => states.map((state) => ({ sprite, state })));
+    const jobs = Object.entries(SHAPES).flatMap(([sprite, size]) => states.map((state) => ({ sprite, size, state })));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         const page = await context.newPage();
         for (let job = jobs.shift(); job; job = jobs.shift()) {
-          const { sprite, state } = job;
+          const { sprite, size, state } = job;
           await page.goto(`${url}/screens?${new URLSearchParams({ state, look: JSON.stringify({ width: "full", sprite }), bare: "" })}`);
           await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]"));
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
             const fit = await measure(page);
-            const found = faults(fit, scale);
             const what = `${state}/${sprite} at ${width} px, ${scale}x`;
+            if (fit.size !== size) throw new Error(`${what}: the sprite is ${fit.size}, not ${size}`);
+            const found = faults(fit, scale);
             results.push({ bad: !!found.length, line: `${what}: ${found.join(", ")}` });
           }
         }

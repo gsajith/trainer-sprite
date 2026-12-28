@@ -322,8 +322,9 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
   const [old, now] = await Promise.all([before, branch].map((side) => has(browser, side)));
   if (!now.sprites.length || !now.shapes.length) throw new Error("/screens has no state with a group sprite");
   const all = views(now);
-  // The branch says which states show a sprite, because an older commit doesn't.
-  const known = views({ states: old.states, sprites: now.sprites.filter((state) => old.states.includes(state)), shapes: old.shapes });
+  // An older commit doesn't say which of its states show a sprite, so what the branch says counts for it too.
+  const sprites = old.states.filter((state) => old.sprites.includes(state) || now.sprites.includes(state));
+  const known = views({ ...old, sprites });
   const both = all.filter((view) => known.includes(view));
   if (!both.length) throw new Error("/screens has no state in both");
   const unknown = only.filter((name) => ![...all, FILES].includes(name));
@@ -339,7 +340,7 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
 
   const [differing, moving] = [new Set<string>(), new Set<string>()];
   const report = (view: string, what: string) => (differing.add(view), console.log(`DIFFERS ${what}`));
-  for (const state of old.states) if (!now.states.includes(state) && !skipped.includes(state)) report(state, `${state}: gone`);
+  for (const view of known) if (!all.includes(view) && !skipped.some((name) => covers(name, view))) report(view, `${view}: gone`);
 
   await shootAll([before, branch], both.filter(wanted), async (taken) => {
     const what = await change(taken);

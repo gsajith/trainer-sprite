@@ -7,7 +7,7 @@ test("sprites are measured for styles and for what sizes them, not for other fil
 });
 
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
-const fits: Fit = { sprite: box(10, 10, 138, 202), room: box(0, 0, 160, 202), art: { width: 1, height: 1 }, smooth: false, scrolls: false };
+const fits: Fit = { sprite: box(10, 10, 138, 202), room: box(0, 0, 160, 202), art: { width: 1, height: 1 }, smooth: false, scrolls: false, size: "128 x 192" };
 
 test("a sprite inside its box with whole or smoothed pixels fits", () => {
   expect(faults(fits, 1)).toEqual([]);
