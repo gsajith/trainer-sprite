@@ -183,6 +183,6 @@ const variables = (look: Look) =>
     "--coral-dark": both("coralDark"),
     "--on-coral": both("onCoral"),
     "--coin": both("coin"),
+    "--coin-dark": both("coinDark"),
     "--on-coin": both("onCoin"),
-    "--sand": both("sandDark"),
   }) as CSSProperties;
