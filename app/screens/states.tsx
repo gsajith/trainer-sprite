@@ -9,16 +9,17 @@ import { signInProblem } from "../sign-in/problem";
 import { SignInForm } from "../sign-in/sign-in-form";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
+import type { Sign } from "../machine/machine";
 import type { State } from "../sprite-screen";
 import { Unlock } from "../unlock";
 
 /** What the made-up states are made of. */
 export type Sample = { pairs: Pair[]; sprite: string; scaled: string };
 
-/** One state of the site: the home page's own, or else another page. */
+/** One state of the site: the home page's own, or else another page. `left` is the count beside the coin. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode }
-  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string }
+  | { state: (sample: Sample) => State; photo?: boolean; account?: Account; usesCredit?: boolean; next?: string; left?: number; spending?: boolean; sign?: Sign }
 );
 
 const EMAIL = "ada@example.com";
@@ -36,8 +37,13 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Home",
     screens: [
-      { id: "empty", name: "Empty", state: ready, account: guest },
-      { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true },
+      { id: "empty", name: "Empty", state: ready, account: guest, left: 1 },
+      { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true, left: 1 },
+      { id: "spending", name: "The last coin goes in", state: drawing, account: guest, photo: true, left: 1, spending: true },
+      { id: "empty-none", name: "Empty, none left, guest", state: ready, account: guest, left: 0 },
+      { id: "chosen-none", name: "Photo chosen, none left, guest", state: ready, account: guest, photo: true, left: 0, next: "free-used" },
+      { id: "empty-unknown", name: "Empty, the database doesn't answer", state: ready, account: guest },
+      { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
@@ -53,8 +59,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true },
       { id: "no-credits", name: "Member, no credits", state: problem("free-used"), account: member(0), photo: true },
-      { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true },
-      { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, next: "member-done" },
+      { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
+      { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },
+      { id: "member-spending", name: "Member, a coin goes in", state: drawing, account: member(10), photo: true, usesCredit: true, left: 10, spending: true },
+      { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true },

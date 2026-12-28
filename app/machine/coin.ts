@@ -1,0 +1,46 @@
+// The coin, drawn pixel by pixel at any angle, on a canvas of COIN pixels.
+
+export const COIN = 32;
+/** The angle it rests at, in turns: a little to the side, which shows that it is thick. */
+export const REST = 0.035;
+
+const MIDDLE = 15.5;
+const RADIUS = 13; // gives flats of 8 pixels at the top, bottom and sides, so no point sticks out
+const THICK = 5;
+const COLORS = { ink: "#131a3a", rim: "#ffe98a", face: "#ffc928", ring: "#e09b00", letters: "#a86400", shine: "#fff8d6", ridge: "#c27c00", groove: "#8f5a00", back: "#f0b414" };
+const LETTERS = ["01111011110", "11111011111", "11000011011", "11000011011", "11110011110", "01111011111", "00011011011", "00011011011", "11111011111", "11110011110"];
+
+/** `turn` goes from 0 to 1 for one full turn. The letters are on the front, and the back is blank. */
+export function drawCoin(context: CanvasRenderingContext2D, turn: number) {
+  const angle = turn * Math.PI * 2;
+  const front = Math.cos(angle) >= 0;
+  const wide = Math.max(RADIUS * Math.abs(Math.cos(angle)), 0.01);
+  const side = (THICK * Math.sin(angle)) / 2;
+  const near = front ? side : -side; // the face we can see sits on the near side
+
+  const color = (x: number, y: number): string | undefined => {
+    const [dx, dy] = [x - MIDDLE, y - MIDDLE];
+    if ((dx - near) ** 2 / wide ** 2 + dy ** 2 / RADIUS ** 2 <= 1) {
+      const across = ((dx - near) / wide) * RADIUS;
+      const out = Math.hypot(across, dy) / RADIUS;
+      if (out > 0.84) return across + dy < -9 ? COLORS.shine : COLORS.rim;
+      if (front && out < 0.68 && LETTERS[Math.floor(dy + 5)]?.[Math.floor(across + LETTERS[0].length / 2)] === "1") return COLORS.letters;
+      if (Math.abs(across + dy + ((turn * 2) % 1) * 60 - 30) < 1.6) return COLORS.shine; // sweeps across as it turns
+      return out > 0.68 ? COLORS.ring : front ? COLORS.face : COLORS.back;
+    }
+    // The edge: all that the face passes on its way to the far side.
+    if (Math.abs(dy) > RADIUS) return;
+    const half = wide * Math.sqrt(1 - dy ** 2 / RADIUS ** 2);
+    if (Math.abs(dx) <= Math.abs(side) + half + (half > 1 || wide < 1 ? 0.5 : 0)) return dy < -RADIUS + 2.5 ? COLORS.rim : y % 2 ? COLORS.ridge : COLORS.groove;
+  };
+
+  context.clearRect(0, 0, COIN, COIN);
+  for (let y = 0; y < COIN; y++)
+    for (let x = 0; x < COIN; x++) {
+      const beside = () => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => color(x + a, y + b));
+      const fill = color(x, y) ?? (beside() ? COLORS.ink : undefined);
+      if (!fill) continue;
+      context.fillStyle = fill;
+      context.fillRect(x, y, 1, 1);
+    }
+}

@@ -8,7 +8,7 @@ export type Pair = { photo: string; sprite: string; scale?: number };
 /** Every sprite fills its canvas, so a crouching person would stand as tall as the others. */
 const SCALES: Record<string, number> = { "04-crouch": 0.7 };
 
-/** Undefined in production. PAIRS_FOLDER lies outside this repo: whose photos may be public isn't decided yet. */
+/** Undefined in production. PAIRS_FOLDER lies outside this repo: only the photos in `public/examples` may be public. */
 const pairsFolder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.PAIRS_FOLDER || undefined);
 
 /** Whether /screens exists for this request. PHONE_HOST names this computer on a private network, such as a tailnet. */

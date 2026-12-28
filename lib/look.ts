@@ -45,5 +45,8 @@ export const LOOK = {
   starlight: 45,
   /** How many of them twinkle at any moment, at most. */
   twinkle: 2,
+  /** The machine on the home page: how long the coin takes to turn, and how long the machine stays after a press before the waiting screen comes. */
+  coinTurn: 900,
+  spend: 1700,
 };
 export type Look = typeof LOOK;

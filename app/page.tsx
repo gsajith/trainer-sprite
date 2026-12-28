@@ -13,7 +13,7 @@ import { whoIsHere } from "./who";
 export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings
   const request = await headers();
-  // Whose photos may be public isn't decided yet, so only a dev server with PAIRS_FOLDER has people in the row.
+  // These people's photos may not be public, so only a dev server with PAIRS_FOLDER has them.
   const pairs = screensOpen(request) ? (await examplePairs()).pairs : [];
   if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
   if (!hasAccess(jar.get(ACCESS_COOKIE)?.value))
@@ -23,11 +23,16 @@ export default async function Home() {
       </Lineup>
     );
   const browser = jar.get(VISITOR_COOKIE)?.value;
-  const [last, account] = await Promise.all([lastRun(browser), whoIsHere()]);
+  const [last, account, free] = await Promise.all([
+    lastRun(browser),
+    whoIsHere(),
+    hasFreeSprite(freeSpriteKey(browser ?? "", request)).catch(() => undefined),
+  ]);
   const credits = typeof account === "object" ? account.credits : 0;
-  // Nothing when the database doesn't answer, so the page promises nothing.
-  const usesCredit = !!credits && !(await hasFreeSprite(freeSpriteKey(browser ?? "", request)).catch(() => true));
-  return <SpriteMaker pairs={pairs} last={last} account={account} usesCredit={usesCredit} forSale={canBuy() && canSignIn()} />;
+  // Both are unknown when the database doesn't answer, so the page promises nothing.
+  const usesCredit = !!credits && free === false;
+  const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
+  return <SpriteMaker pairs={pairs} last={last} account={account} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} />;
 }
 
 /** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */

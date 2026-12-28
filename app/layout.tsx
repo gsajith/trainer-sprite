@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Pixelify_Sans } from "next/font/google";
+import { Figtree, Jersey_20, Pixelify_Sans } from "next/font/google";
 import { PALETTES } from "@/lib/palette";
 import "./globals.css";
 
 const pixelFont = Pixelify_Sans({ subsets: ["latin"], variable: "--pixel-font" });
+// For the machine only: its count, and the small line under its main key.
+const countFont = Jersey_20({ subsets: ["latin"], weight: "400", variable: "--count-font" });
+const smallFont = Figtree({ subsets: ["latin"], weight: "700", variable: "--small-font" });
 
 export const metadata: Metadata = {
   title: "SpriteBooth",
@@ -22,7 +25,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={pixelFont.variable}>
+    <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${smallFont.variable}`}>
       <body>{children}</body>
     </html>
   );

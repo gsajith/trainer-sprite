@@ -49,7 +49,9 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 `/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
 
-It exists on a dev server only, and only with `PAIRS_FOLDER` set. That folder lies outside this repo, because whose photos may be public isn't decided yet. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the row on the home page has only the visitor's place, as in production.
+It exists on a dev server only, and only with `PAIRS_FOLDER` set. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it that row has only the visitor's place, as in production.
+
+The three examples on the home page's machine are public and lie in `public/examples`. `SOURCES.md` there names the page each photo comes from.
 
 ```sh
 PAIRS_FOLDER="<pairs folder>" npm run dev

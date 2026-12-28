@@ -41,18 +41,18 @@ const onChange = (change: () => void) => {
 };
 export const useNight = () => useSyncExternalStore(onChange, () => matchMedia(DARK).matches, () => false);
 
-/** Every screen of the site: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, problem, words, onFrame, onDrop, children }: Props) {
+/** The look now, tuned or not, and by day or night. */
+export function useLook() {
   const { look, night: tuned, style } = useContext(Tuning);
   const system = useNight();
   const night = tuned ?? system;
   const colors = PALETTES[night ? "night" : "day"];
-  const edge = night ? colors.text : colors.cloud;
-  const people = pairs.slice(0, look.people);
-  const left = people.filter((_, i) => i % 2).reverse();
-  const right = people.filter((_, i) => i % 2 === 0);
-  const done = !!you?.sprite;
-  const drop = onDrop && {
+  return { look, night, colors, edge: night ? colors.text : colors.cloud, style: { ...variables(look), ...style } };
+}
+
+/** Takes a file dropped anywhere on the page. */
+export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
+  onDrop && {
     onDragOver: (event: DragEvent) => event.preventDefault(),
     onDrop: (event: DragEvent) => {
       event.preventDefault();
@@ -60,8 +60,16 @@ export function Lineup({ pairs = [], you, account, title, text, problem, words, 
     },
   };
 
+/** Every screen of the site but the home page's machine: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+export function Lineup({ pairs = [], you, account, title, text, problem, words, onFrame, onDrop, children }: Props) {
+  const { look, night, colors, edge, style } = useLook();
+  const people = pairs.slice(0, look.people);
+  const left = people.filter((_, i) => i % 2).reverse();
+  const right = people.filter((_, i) => i % 2 === 0);
+  const done = !!you?.sprite;
+
   return (
-    <main className={styles.page} style={{ ...variables(look), ...style }} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} {...drop}>
+    <main className={styles.page} style={style} data-done={done} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} {...dropsOn(onDrop)}>
       <header className={styles.header}>
         <Link href="/" className={styles.name}>
           SpriteBooth

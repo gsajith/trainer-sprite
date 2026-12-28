@@ -2,7 +2,9 @@
 
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
-  | "sand" | "sandDark" | "coral" | "coralDark" | "onCoral" | "coin" | "onCoin" | "flower",
+  | "sand" | "sandDark" | "coral" | "coralDark" | "onCoral" | "coin" | "onCoin" | "flower"
+  // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "off" | "onOff",
   string
 >;
 
@@ -28,6 +30,21 @@ const DAY: Palette = {
   coin: "#ffd24a",
   onCoin: "#22284f",
   flower: "#f7a8c4",
+  rim: "#131a3a",
+  ink: "#131a3a",
+  lit: "#ffffff",
+  body: "#f3eedf",
+  pill: "#fffaee",
+  screen: "#20264a",
+  frame: "#8fa2f0",
+  slot: "#e2dccb",
+  slotRing: "#b9b3a4",
+  sign: "#0b0f24",
+  signText: "#ddf1ff",
+  signGlow: "#3c8dff",
+  buy: "#ffd23f",
+  off: "#b9b3a4",
+  onOff: "#3f3b31",
 };
 
 const NIGHT: Palette = {
@@ -52,6 +69,21 @@ const NIGHT: Palette = {
   coin: "#ffe27a",
   onCoin: "#12153a",
   flower: "#8fe0b0",
+  rim: "#0c0e2a",
+  ink: "#0c0e2a",
+  lit: "#ffffff",
+  body: "#4a4f8c",
+  pill: "#f5f1ff",
+  screen: "#161a3c",
+  frame: "#8fa2f0",
+  slot: "#343974",
+  slotRing: "#6f74b0",
+  sign: "#070918",
+  signText: "#ddf1ff",
+  signGlow: "#3c8dff",
+  buy: "#ffe27a",
+  off: "#2a2f66",
+  onOff: "#b4b6e6",
 };
 
 export const PALETTES = { day: DAY, night: NIGHT };
@@ -65,6 +97,15 @@ export const textPairs = (c: Palette) => [
   { name: "Small text on the box", colors: [c.soft, c.paper] as const },
   { name: "Main button", colors: [c.onCoral, c.coral] as const },
   { name: "Second button", colors: [c.onCoin, c.coin] as const },
+  { name: "The machine's red keys and the logo", colors: [c.lit, c.coral] as const },
+  { name: "The machine's screen", colors: [c.lit, c.screen] as const },
+  { name: "The machine's sign", colors: [c.signText, c.sign] as const },
+  { name: "The count", colors: [c.lit, c.rim] as const },
+  { name: "Change", colors: [c.ink, c.pill] as const },
+  { name: "The buy key", colors: [c.ink, c.buy] as const },
+  { name: "The main key while it is off", colors: [c.onOff, c.off] as const },
+  { name: "Text beside the slot", colors: [c.text, c.slot] as const },
+  { name: "Text on the grass", colors: [c.text, c.leaf] as const },
 ];
 
 /** The contrast of two #rrggbb colors, from 1 to 21. */

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { PACK } from "@/lib/pack";
 import { buyPack } from "./actions";
@@ -16,14 +16,14 @@ export const BEFORE_BUYING = "credits-before";
 
 export const inCredits = (count: number) => (count === 1 ? "1 credit" : `${count} credits`);
 
-/** At the right of the header. A member's credits open a small menu with their address, which leads to their account, a pack and the way out. */
-export function AccountMenu({ account }: { account: Account }) {
+/** At the right of the header, with a member's credits unless the page shows them itself. A member's credits open a small menu with their address, which leads to their account, a pack and the way out. */
+export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
   return (
     <>
       <button type="button" className={styles.quiet} popoverTarget="account">
-        {credits === undefined ? "Account" : inCredits(credits)}
+        {counted || credits === undefined ? "Account" : inCredits(credits)}
       </button>
       <div id="account" popover="auto" className={styles.menu}>
         <Link href="/account" className={styles.email} title={email}>
@@ -45,7 +45,7 @@ function usePage(): string | null {
 }
 
 /** Leads back to the page it is on. */
-export function SignInLink({ label = "Sign in", className }: { label?: string; className: string }) {
+export function SignInLink({ label = "Sign in", className }: { label?: ReactNode; className: string }) {
   const page = usePage();
   if (!page) return null;
   return (
@@ -56,7 +56,7 @@ export function SignInLink({ label = "Sign in", className }: { label?: string; c
 }
 
 /** Goes to Stripe to pay for a pack, and from there back to the page it is on. */
-export function BuyPack({ credits, className }: { credits?: number; className: string }) {
+export function BuyPack({ credits, className, label = `${inCredits(PACK.credits)} for ${PACK.price}` }: { credits?: number; className: string; label?: ReactNode }) {
   const page = usePage();
   const router = useRouter();
   const [state, setState] = useState<"ready" | "opening" | "failed">("ready");
@@ -86,7 +86,7 @@ export function BuyPack({ credits, className }: { credits?: number; className: s
         {state === "failed" ? "Checkout didn't open. Try again." : null}
       </div>
       <button type="button" className={className} disabled={state === "opening"} onClick={() => buy(page)}>
-        {state === "opening" ? "Opening checkout" : `${inCredits(PACK.credits)} for ${PACK.price}`}
+        {state === "opening" ? "Opening checkout" : label}
       </button>
     </>
   );
