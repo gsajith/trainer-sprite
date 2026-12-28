@@ -2,7 +2,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { creditBalance } from "./credits";
 import { type Limit, take, waitFor } from "./match-store";
-import { checkPhoto, FLAWS, type Flaw, REFUSALS, type Verdict } from "./photo-check";
+import { checkPhoto, FLAWS, type Flaw, type People, REFUSALS, type Verdict } from "./photo-check";
 
 const HOUR = 1;
 const DAY = 24;
@@ -40,18 +40,19 @@ export async function photoVerdict(photo: Buffer, print: string, known: string |
       if (!(await take(limit, who))) return { wait: await waitFor(limit, who) };
 
   const verdict = fakeVerdict() ?? (await checkPhoto(photo));
-  console.log(`check: ${"refused" in verdict ? "refused" : verdict.flaws.length ? "warned" : "fine"}`); // not why: the host's own log has the address beside it
+  console.log(`check: ${"refused" in verdict ? "refused" : verdict.flaws.length ? "warned" : "fine"}`); // not why, nor how many people: the host's own log has the address beside it
   return { verdict, checked: sealed(verdict, print) };
 }
 
-/** On a dev server with the fake generator nothing is asked. CHECK_FAKE is what is found: a refusal, or flaws with commas between. */
+/** On a dev server with the fake generator nothing is asked. CHECK_FAKE is what is found: a refusal, or flaws and a number of people with commas between. */
 function fakeVerdict(): Verdict | undefined {
   if (process.env.NODE_ENV === "production" || !process.env.SPRITE_FAKE) return undefined;
-  const found = process.env.CHECK_FAKE ?? "";
-  const refused = REFUSALS.find((name) => name === found);
+  const found = (process.env.CHECK_FAKE ?? "").split(",");
+  const refused = REFUSALS.find((name) => name === found[0]);
   if (refused) return { refused };
-  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.split(",").includes(flaw));
-  return { flaws, ...(flaws.includes("several-people") && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
+  const people = (["2", "3", "4", "more"] satisfies People[]).find((count) => found.includes(count)) ?? (found.includes("several-people") ? "2" : "1");
+  const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.includes(flaw) || (flaw === "several-people" && people !== "1"));
+  return { people, flaws, ...(flaws.includes("several-people") && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
 }
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
@@ -67,14 +68,14 @@ function sealed(verdict: Verdict, print: string): string {
   return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
 }
 
-/** Undefined unless we gave this answer for this photo, within the last day. */
+/** Undefined unless we gave this answer for this photo, within the last day. One from before the count of people was kept lets no photo through. */
 function opened(known: string, print: string): Verdict | undefined {
   const bytes = Buffer.from(known, "base64url");
   try {
     const cipher = createDecipheriv("aes-256-gcm", key(), bytes.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(print)).setAuthTag(bytes.subarray(12, 28));
     const text = Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]);
     const { verdict, until } = JSON.parse(text.toString()) as { verdict: Verdict; until: number };
-    return Date.now() < until ? verdict : undefined;
+    return Date.now() < until && ("refused" in verdict || verdict.people) ? verdict : undefined;
   } catch {
     return undefined; // cut short, changed, or for another photo or browser
   }

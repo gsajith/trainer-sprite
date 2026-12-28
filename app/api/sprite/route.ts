@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     after(async () => {
       // The run has to end whatever happens here, so a place in the photo that makes no sense isn't cut out.
       const one = verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
-      const made = await generate(one ?? photo, "front");
+      const made = await generate(one ?? photo, "front", verdict.people);
       console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
       await keep(run, made, print);
     });

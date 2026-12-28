@@ -29,10 +29,13 @@ export const FLAWS = {
 export type Refusal = (typeof REFUSALS)[number];
 export type Flaw = keyof typeof FLAWS;
 
-/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
-export type Verdict = { refused: Refusal } | { flaws: Flaw[]; person?: Box };
-
 type Questions = typeof CHECK_QUESTIONS;
+/** How many people a photo is about, passers-by left out. "more" is five or more. */
+export type People = Exclude<keyof Questions["people"]["criteria"], "0">;
+
+/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
+export type Verdict = { refused: Refusal } | { people: People; flaws: Flaw[]; person?: Box };
+
 type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[Name]["criteria"] };
 
 /** A person who fills less of the photo's height or width than this loses detail in the drawing. */
@@ -80,7 +83,7 @@ function judge(answers: Asked): Verdict {
     blurry: chosen.sharpness === "blurry",
     colors: sureNot("light", ["normal", "dark"], answers),
   };
-  return { flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
+  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
 }
 
 function likeliest(name: string, answers: Asked): string {

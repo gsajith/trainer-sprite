@@ -50,7 +50,7 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 test("a photo of one person becomes a sprite, drawn with the matched mannequin, and says what it cost", async () => {
-  expect(await hostedGenerator(photo, "front")).toEqual({ sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: expect.closeTo(0.0705, 6) });
+  expect(await hostedGenerator(photo, "front", "1")).toEqual({ sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: expect.closeTo(0.0705, 6) });
   expect(calls()).toEqual(["systemone", "systemone", "draw", "finish"]);
   const drawn = JSON.parse(Buffer.from(send.mock.calls[2][1]!.body as Uint8Array).toString());
   expect(drawn).toMatchObject({ photo: photo.toString("base64"), sheet: btoa("examples"), mannequin: btoa("grey 9.3") });
@@ -59,14 +59,14 @@ test("a photo of one person becomes a sprite, drawn with the matched mannequin, 
 
 test("without a person nothing is drawn", async () => {
   people = "0";
-  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "refused", cost: 0.00025 });
+  expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "refused", cost: 0.00025 });
   expect(calls()).toEqual(["systemone"]);
 });
 
 // The visitor has been warned by now, and a passer-by counts here too.
 test.each(["2", "more"])("with %s people one is drawn, and no sprite of two is considered", async (count) => {
   people = count;
-  expect(await hostedGenerator(photo, "front")).toHaveProperty("sprite");
+  expect(await hostedGenerator(photo, "front", "1")).toHaveProperty("sprite");
   const { questions } = JSON.parse(String(send.mock.calls[1][1]!.body)) as { questions: { pick: { criteria: object } } };
   const pairs = ALL.filter((sprite) => sprite.people !== "1").map(({ id }) => id);
   expect(pairs).not.toHaveLength(0);
@@ -75,7 +75,7 @@ test.each(["2", "more"])("with %s people one is drawn, and no sprite of two is c
 
 test("a refusal says so, with its cost", async () => {
   services.draw = () => Response.json({ error: "refused", cost: 0.0006 }, { status: 502 });
-  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "refused", cost: expect.closeTo(0.0011, 6) });
+  expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "refused", cost: expect.closeTo(0.0011, 6) });
   expect(calls()).not.toContain("finish");
 });
 
@@ -83,18 +83,18 @@ test("a paid picture gets a second try at a busy finish step, and still counts w
   const busy = () => Response.json({ error: "busy" }, { status: 503 });
   const works = services.finish;
   services.finish = vi.fn(works).mockImplementationOnce(busy);
-  expect(await hostedGenerator(photo, "front")).toHaveProperty("sprite");
+  expect(await hostedGenerator(photo, "front", "1")).toHaveProperty("sprite");
   expect(calls().filter((name) => name === "draw")).toHaveLength(1);
 
   for (const answer of [busy, () => Response.json({ error: "no figure in the picture" }, { status: 422 })]) {
     services.finish = answer;
-    expect(await hostedGenerator(photo, "front")).toEqual({ problem: "failed", cost: expect.closeTo(0.0705, 6) });
+    expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: expect.closeTo(0.0705, 6) });
   }
 });
 
 test("a mannequin that isn't loaded stops it before the paid picture, and the log says which", async () => {
   await db.query("delete from drawing_pictures where name = '9.3'");
-  expect(await hostedGenerator(photo, "front")).toEqual({ problem: "failed", cost: 0.0005 });
+  expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: 0.0005 });
   expect(calls()).not.toContain("draw");
   expect(consoleError.mock.calls).toEqual([["sprite failed:", "the database lacks mannequin 9.3"]]);
 });
@@ -113,7 +113,7 @@ test("the site has a generator only with its own provider key, and never a fake 
 });
 
 test("the fake sprite keeps the rules of a real one", async () => {
-  const made = await fakeGenerator(photo, "front");
+  const made = await fakeGenerator(photo, "front", "1");
   if ("problem" in made) throw new Error(made.problem);
   const { data, info } = await sharp(made.sprite).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   expect([info.width, info.height]).toEqual([80, 80]);

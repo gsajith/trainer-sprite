@@ -34,7 +34,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 test("a good photo has nothing against it, after one call to each service, the safety one first", async () => {
-  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
+  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
   expect(asked()).toEqual(["ai-gateway.vercel.sh", "api.typesafe.ai"]);
   expect(send.mock.calls[0][0]).toBe("https://ai-gateway.vercel.sh/v1/moderations");
   const [safety, jev] = send.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
@@ -52,7 +52,7 @@ test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", 
 
 test("a fight without gore is let through", async () => {
   found = { violence: true };
-  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
+  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
 });
 
 test.each<[object, string]>([
@@ -87,16 +87,16 @@ test.each<[object, string[]]>([
   [{ sharpness: "blurry", covered: "yes", lowest: "waist", facing: "back" }, ["legs", "covered", "back", "blurry"]],
 ])("%o has the flaws %o, the worst first", async (answers, flaws) => {
   seen = answers;
-  expect(await checkPhoto(photo)).toEqual({ flaws });
+  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws });
 });
 
 test.each<[object, object]>([
-  [{ kind: { photo: 0.35, drawing: 0.4, meme: 0.25 } }, { flaws: [] }],
+  [{ kind: { photo: 0.35, drawing: 0.4, meme: 0.25 } }, { people: "1", flaws: [] }],
   [{ kind: { photo: 0.25, drawing: 0.4, meme: 0.35 } }, { refused: "not-real" }],
-  [{ angle: { usual: 0.35, below: 0.65 } }, { flaws: [] }],
-  [{ angle: { usual: 0.25, below: 0.4, turned: 0.35 } }, { flaws: ["angle"] }],
-  [{ light: { normal: 0.2, dark: 0.15, tinted: 0.65 } }, { flaws: [] }],
-  [{ light: { normal: 0.25, tinted: 0.4, "black and white": 0.35 } }, { flaws: ["colors"] }],
+  [{ angle: { usual: 0.35, below: 0.65 } }, { people: "1", flaws: [] }],
+  [{ angle: { usual: 0.25, below: 0.4, turned: 0.35 } }, { people: "1", flaws: ["angle"] }],
+  [{ light: { normal: 0.2, dark: 0.15, tinted: 0.65 } }, { people: "1", flaws: [] }],
+  [{ light: { normal: 0.25, tinted: 0.4, "black and white": 0.35 } }, { people: "1", flaws: ["colors"] }],
 ])("a doubtful %o gives %o", async (answers, verdict) => {
   seen = answers;
   expect(await checkPhoto(photo)).toEqual(verdict);
@@ -104,14 +104,14 @@ test.each<[object, object]>([
 
 test("a person who fills less than 45% of the photo's height is small", async () => {
   box = { top: 0.4, bottom: 0.84, left: 0.4, right: 0.5 };
-  expect(await checkPhoto(photo)).toEqual({ flaws: ["small"] });
+  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: ["small"] });
   box.bottom = 0.86;
-  expect(await checkPhoto(photo)).toEqual({ flaws: [] });
+  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
 });
 
-test.each(["2", "more"])("with %s people it says where the one to draw is", async (people) => {
+test.each(["2", "3", "4", "more"])("with %s people it says so, and where the one to draw is", async (people) => {
   seen = { people };
-  expect(await checkPhoto(photo)).toEqual({ flaws: ["several-people"], person: box });
+  expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"], person: box });
 });
 
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;

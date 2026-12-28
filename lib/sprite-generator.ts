@@ -9,14 +9,18 @@ import { finish, FinishBusy } from "./finish";
 import { top } from "./match";
 import { drawingPictures } from "./match-store";
 import { findMatches, lookAt } from "./matcher";
+import type { People } from "./photo-check";
 import { SafeError } from "./safe-error";
 import type { SpriteProblem } from "./sprite-api";
 
 export type Kind = "front";
 /** The cost is in dollars, and a sprite that didn't work out can have one too. Both pictures are PNGs. */
 export type Made = { cost: number } & ({ sprite: Buffer; scaled: Buffer } | { problem: SpriteProblem });
-/** The photo is a JPEG that checkedPhoto made. */
-export type Generator = (photo: Buffer, kind: Kind) => Promise<Made>;
+/**
+ * The photo is a JPEG that checkedPhoto made. `people` is the check's count of those the photo is about. The route still
+ * cuts one person out of a photo of several, so no generator uses the count yet.
+ */
+export type Generator = (photo: Buffer, kind: Kind, people: People) => Promise<Made>;
 
 /** Undefined while this server can't make sprites. */
 export function siteGenerator(): Generator | undefined {
