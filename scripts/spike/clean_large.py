@@ -313,11 +313,17 @@ def self_test():
         if sprite.shape[1] >= 14 / 22 * np.ptp(np.flatnonzero(cells[..., 3].any(axis=0))) and fine == 1:
             assert not (lost := eyes_lost(sprite, cells, places)), (case, "eyes of", lost)
 
-    # One person apart from 20 who touch stays, and a speck of a third of a head goes. A lossless WebP, which the drawing step sends, gives the same.
-    touching = in_rows(20, 2, step=22)
-    apart = [*touching, (touching[-1][0] + 34, 88)]
-    raw, cells = people_drawn((1536, 768), 5, apart)
-    raw[40:75, 1450:1485] = (40, 90, 200)
+    # Every row stands a little further aside, so a line that misses one face's eyes goes through another's.
+    places = [(2 + n % 14 * STEP + n // 14 * 3, 62 + n // 14 * 26) for n in range(112)]
+    raw, cells = people_drawn((2304, 1152), 4, places)
+    assert not (lost := eyes_lost(finished(raw, 112), cells, places)), ("eyes in a crowd", lost)
+
+    # One person apart from 20 who touch stays, at 5% of their pixels, and a real speck goes. A lossless WebP, which the drawing step
+    # sends, gives the same.
+    touching = in_rows(20, 1, step=22)
+    apart = [*touching, (touching[-1][0] + 34, 62)]
+    raw, cells = people_drawn((2304, 1152), 4, apart)
+    raw[700:724, 1000:1024] = (40, 90, 200)
     sprite = finished(raw, 21)
     assert not (gone := missing(sprite, cells, apart)), ("apart from the others", gone)
     assert np.array_equal(sprite, finished(raw, 21, "WEBP")), "another sprite of the same picture as a WebP"
