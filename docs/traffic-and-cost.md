@@ -19,7 +19,7 @@ For Gautham. An agent can't do these, except where it says so.
 | Move email to Pro | Free sends and receives [100 a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits). An agent then has to raise our own cap in `lib/auth/email.ts` | [$20 a month for 50,000](https://resend.com/pricing) |
 | Look up Jev's rate limits and balance | Not known. Every drawing needs it, and it has no fallback | [Higher limits are on custom plans](https://docs.typesafe.ai/models#rate-limits), price not found |
 | Look at hosting's Spend Management | Not known. A budget that pauses takes the whole site down when it is reached, and without one nothing stops the bill | [No cost](https://vercel.com/docs/spend-management) |
-| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | Production still has the sandbox key, so nobody can pay with real money. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
+| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | Production still has the sandbox key, so nobody can pay with real money. Once the gateway key is on Production too, a test card buys real drawings, outside the daily cap. So this comes before the gateway key and before the access code comes off. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
 | Check that the Google app is published | Not known. See "Google sign-in" | None found |
 
 ## What one visitor costs
@@ -78,13 +78,13 @@ Every visitor counts as new, with an address of their own. The access code is of
 | Jev, with the checks | $0.10 | $0.77 | $7.52 |
 | Safety check, #153 | $0 expected | $0 expected | $0 expected |
 | Hosting, at most | $0.35 | $3.05 | $30.05 |
-| Database | See "Database" | See "Database" | See "Database" |
+| Database, plan not known | $0 on Free, $0.64 to $40.70 of compute on Launch | The same | The same |
 | Email, wanted | 12 | 120 | 1,200 |
 | Email, cost on Free | $0 | $0 | $0 |
 | Google sign-in, daily job | $0 | $0 | $0 |
 | Stripe's fees, out of $30, $300 and $3,000 of sales | $4.92 | $49.20 | $492.00 |
 | **First limit that breaks** | The daily cap, at about 105 visitors | The same, at about 105 | The same, at about 105 |
-| **Next** | None in this table | Our cap on sign-in mail, at 8,000 visitors | Sign-in mail at 8,000, support mail at 20,000, then the database at about 29,000 if it is on Free |
+| **Next** | None in this table | Our cap on sign-in mail, at 8,000 visitors, then Resend's 100 a day at 10,000 | Sign-in mail at 8,000, Resend's 100 a day at 10,000, support mail at 20,000, then the database at about 29,000 if it is on Free |
 
 ### If the daily cap let everybody draw
 
@@ -95,10 +95,11 @@ Every visitor counts as new, with an address of their own. The access code is of
 | Gateway | $25.30 | $252.96 | $2,529.60 |
 | Jev, with the checks | $0.27 | $2.70 | $27.00 |
 | Hosting, at most | $0.78 | $7.80 | $78.00 |
+| Database, plan not known | $0 on Free, $0.64 to $40.70 of compute on Launch | The same | The same |
 | Email and Stripe | As above | As above | As above |
 | `DAILY_BUDGET_USD` it takes | $19 | $185 | $1,850 |
 | **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
-| **Next** | | The database at about 8,700, if it is on Free | The database, then `DAILY_CHECKS` (#153) at 100,000 |
+| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` (#153) at 100,000 |
 
 Two limits aren't ranked in these tables. The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
 
@@ -119,7 +120,7 @@ A start reserves $0.1055 until its drawing has ended, so the cap also bounds how
 
 ## Our own caps
 
-The limits per browser, per address and per recipient are in `docs/spend-paths.md`. They stop one visitor, not the site.
+The limits per browser, per address and per recipient are in `docs/spend-paths.md`. They stop one visitor, not the site. All of them are raised in the code: `lib/sprite-api.ts` for free sprites, `lib/auth/email.ts` for sign-in mail, `app/api/match/route.ts` for matches, `app/match/actions.ts` for the access code and, with #153, `lib/checked.ts` for photo checks.
 
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
@@ -172,7 +173,7 @@ Keeping the example sheet in the server's memory, as `lib/match-store.ts` alread
 
 ### Hosting
 
-Pro costs [$20 a month and includes $20 of usage](https://vercel.com/docs/plans/pro-plan). The home page was served from `iad1` when read, so its prices are used: [$0.128 per CPU-hour, $0.0106 per GB-hour, $0.15 per GB sent, $0.06 per GB between the network and a function, $2 per million requests](https://vercel.com/docs/pricing/regional-pricing/iad1), and [$0.60 per million function calls](https://vercel.com/docs/functions/usage-and-pricing).
+The account is on Pro, which costs [$20 a month and includes $20 of usage](https://vercel.com/docs/plans/pro-plan). The home page was served from `iad1` when read, so its prices are used: [$0.128 per CPU-hour, $0.0106 per GB-hour, $0.15 per GB sent, $0.06 per GB between the network and a function, $2 per million requests](https://vercel.com/docs/pricing/regional-pricing/iad1), and [$0.60 per million function calls](https://vercel.com/docs/functions/usage-and-pricing).
 
 - **Looking.** Measured: 22 files and 0.36 MB, for the live page as it was read plus the machine's three examples. That is $0.0001. The function's part is under $0.00001, with 0.1 s of CPU and 0.3 s of running assumed.
 - **Drawing.** About 47 seconds of functions: 25 for the site's own, 21 for `api/draw.py` and 1 for `api/finish.py`. At [2 GB, the default](https://vercel.com/docs/functions/limitations#memory-size-limits), that is $0.0003. Assumed: 2 s of CPU ($0.0001), 25 calls and 6 MB moved between functions ($0.0013 at most). Together under $0.002.
@@ -210,7 +211,7 @@ If every cap in our code failed, only the provider's own limit would be left.
 | Gateway: pictures, traits, safety check | A monthly budget for the team and one for the production key. The request that crosses one [can still finish](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets), so drawings running at that moment go over it | Both set, amounts kept off this page |
 | Jev | Not found in its docs | Not known, check the dashboard |
 | Hosting | [Spend Management](https://vercel.com/docs/spend-management). It stops the bill only when set to pause, and checks every few minutes. It doesn't count the gateway or the database | Not known, check the dashboard |
-| Database | A [spending limit](https://neon.com/docs/introduction/spending-limits) on Launch and Scale, which can take 1 to 2 hours to notice. Free can't cost anything. Whether it works for a database bought through Vercel is not found | Not known, check the dashboard |
+| Database | A [spending limit](https://neon.com/docs/introduction/spending-limits) on Launch and Scale. It stops the bill only when set to suspend services, and then all drawing stops too. It can take 1 to 2 hours to notice. Free can't cost anything. Whether it works for a database bought through Vercel is not found | Not known, check the dashboard |
 | Email | Free can't cost anything. On Pro, [sending past the quota is off until turned on](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Free, so nothing to set |
 | Stripe | None needed, as it takes its fee out of a sale. A refund [doesn't return the fee](https://stripe.com/pricing) | Not needed |
 | Google sign-in | No price found | Not needed |
