@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { checkPhoto } from "./photo-check";
 import { CHECK_QUESTIONS } from "./check-questions";
+import { PERSON } from "./trait-questions";
 
 const photo = Buffer.from("the pixels of the photo");
 const send = vi.fn<typeof fetch>();
@@ -11,7 +12,7 @@ const SAFE = { sexual: false, "self-harm": false, "self-harm/intent": false, "se
 let found: object;
 /** What Jev sees. A good photo, until a test changes something. */
 const GOOD = { hate: "no", minor: "no", kind: "photo", people: "1", stance: "standing", facing: "front", lowest: "feet", headTop: "inside", face: "clear", covered: "no", light: "normal", sharpness: "sharp", angle: "usual" };
-let seen: Partial<Record<keyof typeof GOOD, string | Record<string, number>>>;
+let seen: Partial<Record<keyof typeof GOOD | "bare", string | Record<string, number>>>;
 const WHERE = { top: 0.05, bottom: 0.95, left: 0.3, right: 0.7 };
 let box: typeof WHERE;
 let services: Record<string, () => Response | Promise<Response>>;
@@ -127,7 +128,7 @@ test.each<[Record<string, number>, object]>([
 });
 
 const KEYS = /the-safety-key|the-secret-key|cGl4ZWxz/;
-test.each<[string, string, () => Response | Promise<Response>]>([
+const FAILURES: [string, string, () => Response | Promise<Response>][] = [
   ["the safety service is down", "ai-gateway.vercel.sh", () => new Response("the-safety-key", { status: 500 })],
   ["the safety service has had enough", "ai-gateway.vercel.sh", () => new Response("the-safety-key", { status: 429 })],
   ["the safety service can't be reached", "ai-gateway.vercel.sh", () => Promise.reject(new TypeError("the-safety-key"))],
@@ -137,10 +138,90 @@ test.each<[string, string, () => Response | Promise<Response>]>([
   ["the safety service's answer isn't JSON", "ai-gateway.vercel.sh", () => new Response("the-safety-key")],
   ["Jev is down", "api.typesafe.ai", () => new Response("the-secret-key", { status: 503 })],
   ["Jev leaves out an answer", "api.typesafe.ai", () => Response.json({ answers: { people: { probabilities: { "1": 1 } } } })],
-])("when %s the photo doesn't pass, and the error gives nothing away", async (_, host, answer) => {
+];
+test.each(FAILURES)("when %s the photo doesn't pass, and the error gives nothing away", async (_, host, answer) => {
   services[host] = answer;
   const error = await checkPhoto(photo).then(() => undefined, (thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(Error);
   expect(`${(error as Error).stack} ${String((error as Error).cause)}`).not.toMatch(KEYS);
   if (host === "ai-gateway.vercel.sh") expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
+});
+
+describe("with group sprites on", () => {
+  beforeEach(() => vi.stubEnv("GROUP_SPRITES", "1"));
+
+  const sent = async () => (await checkPhoto(photo), JSON.parse(String(send.mock.lastCall![1]!.body)));
+
+  test("Jev is asked about clothes too, and without the setting it isn't", async () => {
+    seen = { bare: "no" };
+    expect(Object.keys((await sent()).questions)).toEqual([...Object.keys(CHECK_QUESTIONS), "bare"]);
+    vi.stubEnv("GROUP_SPRITES", "");
+    expect((await sent()).questions).toEqual(CHECK_QUESTIONS);
+  });
+
+  test("Jev is told to look at everyone for a child and for clothes, and without the setting it hears what it heard before", async () => {
+    seen = { bare: "no" };
+    expect((await sent()).state.person).toMatch(/Except .* everyone/);
+    vi.stubEnv("GROUP_SPRITES", "");
+    expect((await sent()).state.person).toBe(PERSON);
+  });
+
+  test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are, and nobody is picked out", async (people) => {
+    seen = { people, bare: "no" };
+    expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"] });
+  });
+
+  const CHILD = { minor: "yes", people: "2" };
+  test.each<[string, object, object]>([
+    ["a child who is dressed", CHILD, { people: "2", flaws: ["several-people"] }],
+    ["a child alone in the photo", { minor: "yes" }, { people: "1", flaws: [] }],
+    ["a child, and somebody undressed", { ...CHILD, bare: "yes" }, { refused: "unsafe" }],
+    ["adults only, and somebody undressed", { people: "2", bare: "yes" }, { people: "2", flaws: ["several-people"] }],
+    // Doubt counts against the photo.
+    ["a likely child, and somebody who may be undressed", { minor: { no: 0.2, yes: 0.8 }, bare: { no: 0.65, yes: 0.35 } }, { refused: "unsafe" }],
+    ["somebody who may be a child, undressed", { minor: { no: 0.65, yes: 0.35 }, bare: "yes" }, { refused: "unsafe" }],
+    ["a child, and an answer about clothes that says both", { ...CHILD, bare: { no: 0.7, yes: 0.35 } }, { refused: "unsafe" }],
+    ["a child, and too little that says everybody is dressed", { ...CHILD, bare: { no: 0.65, yes: 0.28 } }, { refused: "unsafe" }],
+    ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: ["several-people"] }],
+  ])("%s", async (_, answers, verdict) => {
+    seen = { bare: "no", ...answers };
+    expect(await checkPhoto(photo)).toEqual(verdict);
+  });
+
+  test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", "violence/graphic"])("%s is refused as before, and Jev never gets the photo", async (category) => {
+    found = { [category]: true };
+    expect(await checkPhoto(photo)).toEqual({ refused: "unsafe" });
+    expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
+  });
+
+  test("nobody in the photo is still a refusal", async () => {
+    seen = { people: "0", bare: "no" };
+    expect(await checkPhoto(photo)).toEqual({ refused: "no-person" });
+  });
+
+  test.each(["bare", "minor"])("without an answer about %s the photo doesn't pass, whatever the others are", async (name) => {
+    seen = { bare: "no", [name]: {} };
+    await expect(checkPhoto(photo)).rejects.toThrow(`Jev left out ${name}`);
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ["bare", { yes: null }],
+    ["bare", { no: "0.99" }],
+    ["bare", { no: 0.1 }],
+    ["bare", { no: 1, yes: 1 }],
+    ["minor", { no: 0, yes: 0 }],
+    ["minor", { no: 5, yes: 0 }],
+    ["hate", { maybe: 1 }],
+    ["people", { "5": 1 }],
+  ])("an answer about %s that makes no sense, %o, lets nothing through", async (name, odd) => {
+    seen = { minor: "yes", bare: "no", [name]: odd };
+    await expect(checkPhoto(photo)).rejects.toThrow(`Jev gave an odd answer about ${name}`);
+  });
+
+  test.each(FAILURES)("when %s the photo doesn't pass either", async (_, host, answer) => {
+    seen = { bare: "no" };
+    services[host] = answer;
+    await expect(checkPhoto(photo)).rejects.toThrow();
+    if (host === "ai-gateway.vercel.sh") expect(asked()).toEqual(["ai-gateway.vercel.sh"]);
+  });
 });

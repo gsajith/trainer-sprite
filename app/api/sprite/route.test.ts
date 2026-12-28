@@ -1026,3 +1026,47 @@ test("an answer from before the check kept the count leads to a new check, a ref
   await drawAll();
   expect([checks(), drawnPeople.at(-1)]).toEqual([1, "3"]);
 });
+
+test("with group sprites on, every refusal has the one reply and takes nothing", async () => {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  vi.stubEnv("CHECK_FAKE", "unsafe");
+  await buyer(1);
+  for (const reason of ["unsafe", "not-real", "no-person"]) {
+    vi.stubEnv("CHECK_FAKE", reason);
+    for (const headers of [HOME, { ...HOME, ...PAY, ...ANYWAY }]) expect(await start(undefined, headers)).toEqual({ error: "refused", checked: expect.any(String) });
+  }
+  expect([drawings.length, await runs(), await creditBalance("ada")]).toEqual([0, 0, 1]);
+  vi.stubEnv("CHECK_FAKE", "");
+  expect((await post(new Uint8Array(other), HOME)).status).toBe(202); // the free sprite is still there
+});
+
+test.each(["2", "4", "more"])("with group sprites on, a photo of %s people waits for the visitor, takes nothing until they go on, and is then drawn whole", async (people) => {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  vi.stubEnv("CHECK_FAKE", people);
+  const { checked } = await (await post(undefined, HOME)).json();
+  expect(await (await post(undefined, { ...HOME, "x-checked": checked })).json()).toEqual({ warning: "several-people", checked });
+  expect([drawings.length, await runs()]).toEqual([0, 0]);
+  expect((await post(undefined, { ...HOME, ...ANYWAY, "x-checked": checked })).status).toBe(202);
+  await drawAll();
+  expect([await runs(), drawnPeople]).toEqual([1, [people]]);
+  expect(await sharp(drawnFrom.at(-1)!).metadata()).toMatchObject({ width: 300, height: 400 });
+  expect(log.mock.calls[0]).toEqual(["check: warned"]); // not how many
+});
+
+test.each([
+  ["a refusal from before the setting was on", "", "under-18", "1"],
+  ["a pass from before it was on", "", "4,dark", "1"],
+  ["a refusal from while it was on", "1", "unsafe", ""],
+  ["a pass from while it was on", "1", "4,dark", ""],
+])("%s leads to a new check after the switch, and counts again after a switch back", async (_, before, found, after) => {
+  vi.stubEnv("GROUP_SPRITES", before);
+  vi.stubEnv("CHECK_FAKE", found);
+  const { checked } = await (await post(undefined, HOME)).json();
+  expect(checks()).toBe(1);
+  vi.stubEnv("GROUP_SPRITES", after);
+  await post(undefined, { ...HOME, "x-checked": checked });
+  expect(checks()).toBe(2);
+  vi.stubEnv("GROUP_SPRITES", before);
+  await post(undefined, { ...HOME, "x-checked": checked });
+  expect(checks()).toBe(2);
+});
