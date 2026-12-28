@@ -1,11 +1,11 @@
-import { createCipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
+import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "@/lib/check-questions";
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
-import { fingerprint } from "@/lib/fingerprint";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
@@ -1008,23 +1008,26 @@ test.each([["", "1"], ["2,dark", "2"], ["3", "3"], ["4", "4"], ["more", "more"]]
   expect(log.mock.calls.flat().filter((line) => String(line).startsWith("check:"))).toEqual([people === "1" ? "check: fine" : "check: warned"]); // and the log doesn't say how many
 });
 
-test("an answer from before the check kept the count leads to a new check, a refusal from then still holds", async () => {
-  // As lib/checked.ts sealed one.
-  const print = fingerprint(photo, browserKey(jar.get(VISITOR_COOKIE)!));
-  const old = (verdict: object) => {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", createHmac("sha256", SECRET).update("photo check").digest(), nonce).setAAD(Buffer.from(print));
-    const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + 60_000 }).padEnd(512)), cipher.final()]);
-    return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
-  };
-  expect(await start(undefined, { "x-checked": old({ refused: "unsafe" }) })).toMatchObject({ error: "refused" });
-  expect(checks()).toBe(0);
-  vi.stubEnv("CHECK_FAKE", "3");
-  const { checked } = (await (await post(undefined, { "x-checked": old({ flaws: ["several-people"], person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) })).json()) as { checked: string };
-  expect(checks()).toBe(1);
-  expect((await post(undefined, { ...ANYWAY, "x-checked": checked })).status).toBe(202);
-  await drawAll();
-  expect([checks(), drawnPeople.at(-1)]).toEqual([1, "3"]);
+test.each([
+  ["a question", "", CHECK_QUESTIONS.sharpness, "instructions", "sharp", "crisp"],
+  ["a question", "1", GROUP_CHECK_QUESTIONS.bare, "instructions", "undressed", "unclothed"],
+  ["the text in front of a question", "", ABOUT, "nearest", "nearest", "closest"],
+  ["the text in front of a question", "1", ABOUT, "nearest", "nearest", "closest"],
+])("after one word of %s changes, with GROUP_SPRITES=%j, a kept answer leads to a new check, and it counts again once the word is back", async (_, setting, text: object, name, word, other) => {
+  const words = String(Reflect.get(text, name));
+  expect(words).toContain(word);
+  vi.stubEnv("GROUP_SPRITES", setting);
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  const { checked } = (await start(undefined, HOME)) as { checked: string };
+  try {
+    Reflect.set(text, name, words.replace(word, other));
+    await start(undefined, { ...HOME, "x-checked": checked });
+    expect(checks()).toBe(2);
+  } finally {
+    Reflect.set(text, name, words);
+  }
+  await start(undefined, { ...HOME, "x-checked": checked });
+  expect(checks()).toBe(2);
 });
 
 test("with group sprites on, every refusal has the one reply and takes nothing", async () => {

@@ -1,5 +1,6 @@
 // What Jev is asked about an uploaded photo before anything is drawn from it. lib/photo-check.ts turns the answers
 // into a refusal or warnings. Asked in one call, apart from the match's and the traits' questions, which come later.
+import { createHash } from "node:crypto";
 import { POSE_QUESTIONS } from "./questions";
 import { NEAREST, TRAIT_QUESTIONS } from "./trait-questions";
 
@@ -108,3 +109,6 @@ export const GROUP_CHECK_QUESTIONS = {
 /** The questions as they are sent. Each carries the text for its own scope, because everything beside the questions is read with all of them. */
 export const worded = (questions: Record<string, Question>) =>
   Object.fromEntries(Object.entries(questions).map(([name, { about, ...question }]) => [name, { ...question, instructions: `${ABOUT[about]} ${question.instructions}` }]));
+
+/** Changes with any word that is sent. lib/photo-run.json has it for the words of the last photo run, and a saved answer counts for one only (lib/checked.ts). */
+export const wordsHash = (asked: ReturnType<typeof worded>) => createHash("sha256").update(JSON.stringify(asked)).digest("hex").slice(0, 12);
