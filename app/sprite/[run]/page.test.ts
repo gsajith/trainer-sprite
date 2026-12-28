@@ -17,7 +17,11 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const db = new PGlite();
-const page = async (run: string) => renderToStaticMarkup(await SpritePage({ params: Promise.resolve({ run }) }));
+const element = (run: string) => SpritePage({ params: Promise.resolve({ run }) });
+const page = async (run: string) => renderToStaticMarkup(await element(run));
+/** The sprite the page hands to the machine, which paints it in the browser. It isn't in the page's text. */
+const shown = async (run: string) => (await element(run)).props.sprite;
+const SMALL = `data:image/png;base64,${btoa("small")}`;
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 /** What the table keeps of every run, without the columns that are empty. */
 const rows = async () => (await db.query<Record<string, unknown>>("select * from sprite_runs")).rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)));
@@ -40,12 +44,12 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-test("the page shows the sprite, both downloads and the day it goes", async () => {
+test("the page shows the sprite in the machine, and the day it goes", async () => {
   const run = await drawn();
   await db.query("update sprite_runs set started = '2099-01-31T12:00:00Z'");
   const html = await page(run);
-  expect(html).toContain(`src="data:image/png;base64,${btoa("small")}"`);
-  expect(html).toContain(`href="data:image/png;base64,${btoa("big")}"`);
+  expect(await shown(run)).toBe(SMALL);
+  expect(html).toContain("Save PNG");
   expect(html).toContain("March 2, 2099");
 });
 
@@ -58,7 +62,8 @@ test("the access code still applies", async () => {
   jar.delete(ACCESS_COOKIE);
   const html = await page(run);
   expect(html).toContain("Access code");
-  expect(html).not.toContain(btoa("small"));
+  expect(html).not.toContain("Save PNG");
+  expect(await shown(run)).toBeUndefined();
 });
 
 test("without a finished sprite there is no page", async () => {
@@ -87,7 +92,8 @@ test("another browser sees the sprite but can't delete it", async () => {
     if (other) jar.set(VISITOR_COOKIE, other);
     else jar.delete(VISITOR_COOKIE);
     const html = await page(run);
-    expect(html).toContain(btoa("small"));
+    expect(await shown(run)).toBe(SMALL);
+    expect(html).toContain("Make your own");
     expect(html).not.toContain(">Delete</button>");
     await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT"); // back to the page, which still shows it
   }

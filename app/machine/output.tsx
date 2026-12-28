@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
@@ -23,15 +23,18 @@ type Props = {
   /** Its run, for the link to its page. */
   run: string;
   /** It was drawn before, so this press made nothing new. */
-  saved: boolean;
+  saved?: boolean;
   mainKey?: RefObject<HTMLAnchorElement | null>;
-  onNew: () => void;
+  /** Without it the machine has no "New photo" key. */
+  onNew?: () => void;
   /** For /screens: the share key copies, even where the device can share. */
   copies?: boolean;
+  /** What stands below the machine in place of the way to the sprite's page. */
+  children?: ReactNode;
 };
 
 /** The machine with a finished sprite: the photo beside it, a sticker's stroke and shadow to choose, and the files. */
-export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew, copies }: Props) {
+export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
   const { swap } = useLook().look;
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -128,14 +131,16 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
               </div>
             ) : null}
             <div className={styles.well}>
-              <canvas ref={preview} role="img" aria-label="Your trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
+              <canvas ref={preview} role="img" aria-label="Trainer sprite" style={{ width: `calc(${width} * var(--art))` }} />
             </div>
-            <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
-              <span className={styles.chevron} aria-hidden="true">
-                ‹
-              </span>
-              New photo
-            </button>
+            {onNew ? (
+              <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
+                <span className={styles.chevron} aria-hidden="true">
+                  ‹
+                </span>
+                New photo
+              </button>
+            ) : null}
           </div>
           <Options stroke={stroke} shadow={shadow} onStroke={setStroke} onShadow={setShadow} />
         </div>
@@ -169,9 +174,11 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
       </div>
       <div role="alert">{shared === "failed" ? "Sharing didn't work. Save the PNG instead." : null}</div>
       {saved ? <div>You made this one already.</div> : null}
-      <Link href={`/sprite/${run}`} className={page.quiet}>
-        Its page
-      </Link>
+      {children ?? (
+        <Link href={`/sprite/${run}`} className={page.quiet}>
+          Its page
+        </Link>
+      )}
     </Cabinet>
   );
 }

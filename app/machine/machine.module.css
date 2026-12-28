@@ -1,4 +1,4 @@
-/* The machine on the home page. Its colors start with --m- and come from lib/palette.ts. The page, the header and the menu are the lineup's. */
+/* The machine, on the home page and on a sprite's own. Its colors start with --m- and come from lib/palette.ts. The page, the header and the menu are the lineup's. */
 
 /* Twice, to win over the lineup's page. */
 .page.page {
@@ -642,6 +642,7 @@ button.frame:active .plus {
   display: grid;
   justify-items: center;
   justify-self: center;
+  text-align: center;
   margin-top: 1rem;
   padding: 0.25rem 0.75rem 0;
   background: var(--m-leaf);

@@ -142,21 +142,30 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
     return [style.getPropertyValue("--columns"), style.getPropertyValue("--rows")];
   };
   const small = () => body.querySelector('a[download="sprite.png"]')!.textContent;
+  // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
+  const large = `${(width + 6) * 10} × ${(height + 6) * 10}`;
+  const saved = () => body.querySelector('a[download="spritebooth.png"] small')!.textContent;
 
-  await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, scaled: "data:,", until: "January 26, 2027", mine: true })));
-  expect(small()).toBe(`${width} x ${height}`);
-  expect(style("main")).toEqual([String(width), String(height)]);
+  await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));
+  expect(saved()).toBe(large);
 
   const screen = (chosen: boolean) => createElement(SpriteScreen, { key: String(chosen), pairs: [], state: { ...EARLIER_DONE, sprite, chosen }, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
   await act(async () => root.render(screen(false)));
   expect(small()).toBe(`${width} x ${height}`);
 
   await act(async () => root.render(screen(true)));
-  // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
-  expect(body.querySelector('a[download="spritebooth.png"] small')!.textContent).toBe(`${(width + 6) * 10} × ${(height + 6) * 10}`);
+  expect(saved()).toBe(large);
 
   await act(async () => root.render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true, sprites: [{ run: "1", sprite, made: "December 27" }] })));
   expect(style("li img")).toEqual([String(width), String(height)]);
+});
+
+test("a member's coins are in the header of a sprite's own page, which has no slot to show them", () => {
+  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
+  const body = document.createElement("div");
+  const account = { email: "ada@example.com", credits: 7, canBuy: true };
+  act(() => createRoot(body).render(createElement(SpriteView, { run: "1", sprite: "data:,", until: "January 26, 2027", mine: true, account })));
+  expect(body.querySelector("header button")!.textContent).toBe("7 coins");
 });
 
 test.each<[Shape, string | undefined, string | undefined]>([
