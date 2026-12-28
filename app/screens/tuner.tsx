@@ -104,7 +104,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
 ];
 /** The real screen with every value on a control. The address holds the state and what was changed. */
-export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<Exclude<Shape, "person">, string>; fonts: Record<string, string> }) {
+export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<Exclude<Shape, "person">, Pair>; fonts: Record<string, string> }) {
   const [id, setId] = useState("empty");
   const [values, setValues] = useState<Values>(START);
   const [past, setPast] = useState<Values[]>([]);
@@ -118,7 +118,9 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   const view = useRef<HTMLDivElement>(null);
   const system = useNight();
   const night = values.theme === "auto" ? system : values.theme === "dark";
-  const sprite = { person: you.sprite, ...groups }[values.sprite] ?? you.sprite; // an address can name one that isn't there
+  const { photo, sprite } = { person: you, ...groups }[values.sprite] ?? you; // an address can name one that isn't there
+  // A group's list is mixed, because everybody has sprites of one person too.
+  const list = sprite === you.sprite ? Array(4).fill(sprite) : [sprite, you.sprite, ...Object.values(groups).map((one) => one.sprite).filter((one) => one !== sprite)];
   const [scaled, setScaled] = useState(sprite);
   const screen = SCREENS.find((one) => one.id === id) ?? SCREENS[0];
 
@@ -193,7 +195,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const sample = { pairs, sprite, scaled };
+  const sample = { pairs, sprite, scaled, list };
   const font = { "--pixel-font": fonts[values.pixelFont], "--em": values.pixelFont === "Jersey 20" ? 34 : 1 } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
@@ -208,7 +210,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                 pairs={pairs}
                 account={screen.account}
                 state={screen.state(sample)}
-                photo={screen.photo ? (own ?? you.photo) : undefined}
+                photo={screen.photo ? (own ?? photo) : undefined}
                 usesCredit={!!screen.usesCredit}
                 left={screen.left}
                 sign={screen.sign}
