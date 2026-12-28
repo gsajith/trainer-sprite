@@ -3,10 +3,15 @@
 //
 // It runs in a copy of the commit, in a temporary folder with a server of its own. So it needs nobody to stop the
 // dev server here, and Next.js allows only one per folder.
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+//
+// What it prints can end up in a public comment, so of the runs it prints only publicLines(). All they said, with
+// secrets taken out, goes to buy-pack.log in the git folder.
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { printable, readSettings } from "./buy-pack.ts";
+import { ownMessages, publicLines } from "./public-lines.ts";
 
 const PATHS = [
   /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|sign-in|sprite)\//,
@@ -16,7 +21,7 @@ const PATHS = [
   /^db\//,
   /^(proxy|next\.config)\.ts$/,
   /^package(-lock)?\.json$/,
-  /^scripts\/(buy-pack(-check)?\.ts|(dev|columns)\.mjs)$/,
+  /^scripts\/((buy-pack(-check)?|public-lines)\.ts|(dev|columns)\.mjs)$/,
   /^\.github\/local-checks$/,
 ];
 
@@ -31,23 +36,38 @@ function main() {
   if (!changed.length) return console.log("Skipped: the branch changes no file of payments, sign-in or cookies.");
   console.log(`Buying a pack, because the branch changes ${changed.join(", ")}`);
 
+  const log = git("rev-parse", "--path-format=absolute", "--git-path", "buy-pack.log");
+  writeFileSync(log, "");
+  const settings = readSettings();
+  const own = ownMessages();
   const copy = mkdtempSync(join(tmpdir(), "buy-pack-"));
+  /** Runs one step in the copy. False when it failed. */
+  const step = (name: string, command: string, args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(command, args, { cwd: copy, encoding: "utf8", timeout: 600_000, maxBuffer: 2 ** 26 });
+    const output = `${stdout ?? ""}\n${stderr ?? ""}`;
+    appendFileSync(log, `${name}\n${output.split("\n").map((line) => printable(line, settings)).join("\n")}\n`);
+    console.log([`${name}: ${status === 0 ? "passed" : "FAILED"}`, ...publicLines(output, own).slice(-10)].join("\n  "));
+    return status === 0;
+  };
   try {
-    const archive = execFileSync("git", ["archive", "HEAD"], { maxBuffer: 2 ** 30 });
-    execFileSync("tar", ["-x", "-C", copy], { input: archive });
+    execFileSync("tar", ["-x", "-C", copy], { input: execFileSync("git", ["archive", "HEAD"], { maxBuffer: 2 ** 30 }) });
     if (existsSync(".env.local")) symlinkSync(realpathSync(".env.local"), join(copy, ".env.local"));
-    execFileSync("npm", ["ci", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: copy, stdio: "ignore" });
-    for (const buyer of [[], ["--guest"]]) {
-      console.log(buyer.length ? "As a guest:" : "As a member:");
-      execFileSync(process.execPath, ["scripts/buy-pack.ts", ...buyer], { cwd: copy, stdio: "inherit", timeout: 600_000 });
-    }
-  } catch (error) {
-    // Its message names the command only. What a run has to say it printed itself.
-    console.error(error instanceof Error ? error.message.split("\n")[0] : "failed");
+    const passed =
+      step("Install", "npm", ["ci", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund"]) &&
+      step("As a member", process.execPath, ["scripts/buy-pack.ts"]) &&
+      step("As a guest", process.execPath, ["scripts/buy-pack.ts", "--guest"]);
+    if (passed) return;
     process.exitCode = 1;
+    console.log("The full output, with secrets taken out, is on the machine that ran this: git rev-parse --git-path buy-pack.log");
   } finally {
     rmSync(copy, { recursive: true, force: true }); // stops a server that is still there, too (scripts/dev.mjs)
   }
 }
 
-if (import.meta.main) main();
+if (import.meta.main)
+  try {
+    main();
+  } catch (error) {
+    console.log(`The check itself broke: ${error instanceof Error ? error.name : "no error"}`); // not its message, for the same reason
+    process.exitCode = 1;
+  }

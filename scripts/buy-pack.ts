@@ -57,12 +57,12 @@ export function printable(error: unknown, settings: Record<string, string | unde
 /** The errors in what a server wrote to its error output, as lines that may be printed: the last 20, each once, without the code that Next.js quotes. */
 export const errorLines = (output: string, settings?: Record<string, string | undefined>) => {
   const lines = stripVTControlCharacters(output).split("\n").map((line) => line.trim());
-  const errors = lines.filter((line) => /error|fail|lacks|refuse|broke|no answer|\bnot\b|didn't/i.test(line) && !/^(at |>? ?\d+ \|)/.test(line));
+  const errors = lines.filter((line) => /error|fail|lacks|refuse|broke|no answer|\bnot\b|didn't|^code: /i.test(line) && !/^(at |>? ?\d+ \|)/.test(line));
   return [...new Set(errors.map((line) => printable(line, settings)))].slice(-20);
 };
 
 /** The environment first, then .env.local: the same order as the server. */
-const readSettings = (): NodeJS.ProcessEnv => ({ ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env });
+export const readSettings = (): NodeJS.ProcessEnv => ({ ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env });
 
 /** The error output of the server that this run started. */
 let serverErrors = "";
@@ -310,6 +310,7 @@ if (import.meta.main)
   main().catch((error) => {
     const settings = readSettings();
     for (const line of errorLines(serverErrors, settings)) console.error(`server: ${line}`);
-    console.error(`buy-pack: ${printable(error, settings)}`);
+    const kind = error instanceof Error && error.name !== "Error" ? `${error.name}: ` : "";
+    console.error(`buy-pack: ${kind}${printable(error, settings)}`);
     process.exitCode = 1;
   });

@@ -164,7 +164,7 @@ Then pay with the card 4242 4242 4242 4242, any later date and any code.
 
 The runs leave their rows in the dev database: a member and a pack from the first, and two of each and a fake sprite from the second. They may stay: the addresses are made up, on Resend's test domain, and a pack bought with a test card is worth nothing beside a live key.
 
-`.github/local-checks` runs both on a pull request's head, in a copy of the commit with a server of its own, so the dev server here can keep running. They take about two minutes, and are skipped when the branch changes no file that `scripts/buy-pack-check.ts` lists: payments, sign-in, cookies, their tables, the home page's way to a pack and the packages.
+`.github/local-checks` runs both on a pull request's head, in a copy of the commit with a server of its own, so the dev server here can keep running. A failed check is reported in a public comment, so it prints only our own messages without their values, and the kind and code of any other error (`scripts/public-lines.ts`). The full output, with secrets taken out, is in the file that `git rev-parse --git-path buy-pack.log` names. They take about two minutes, and are skipped when the branch changes no file that `scripts/buy-pack-check.ts` lists: payments, sign-in, cookies, their tables, the home page's way to a pack and the packages.
 
 To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add a webhook endpoint there for `https://<the site>/api/stripe/webhook` with those four events, set the three `STRIPE_` settings on the Vercel project and redeploy.
 
