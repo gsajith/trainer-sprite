@@ -57,5 +57,15 @@ export const LOOK = {
   options: 400,
   /** On the way back every part takes this much of its time, in percent. */
   back: 65,
+  /** Out of coins: how long one tile takes to flip away and how much later the next one starts, on the way there and back. */
+  tileFlip: 320,
+  tileGap: 130,
+  backGap: 110,
+  /** Then the chest pops up in this time, and the words and the link follow so much after its start. */
+  chestPop: 380,
+  wordsAt: 140,
+  linkAt: 300,
+  /** The two layouts of that screen on a phone, to choose between. */
+  phoneSign: "same" as "same" | "tall",
 };
 export type Look = typeof LOOK;

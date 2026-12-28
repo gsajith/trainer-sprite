@@ -5,6 +5,7 @@
 }
 
 .screen {
+  --cell: 2px;
   box-sizing: border-box;
   width: min(100% - 2rem, 25rem);
   height: 258px;

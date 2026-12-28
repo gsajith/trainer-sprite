@@ -22,7 +22,7 @@ async function handle(event: Stripe.Event) {
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": // for payment methods that take days, such as a bank transfer. Their first event says unpaid
-      return addPack(event.data.object);
+      return void (await addPack(event.data.object));
     case "charge.refunded": // a part of the price counts too
       return takePackBack(event.data.object.payment_intent);
     case "charge.dispute.closed":

@@ -3,8 +3,8 @@
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
-  // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff",
+  // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones. `gold` is the lower edge of its yellow letters.
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff" | "gold" | "link",
   string
 >;
 
@@ -48,6 +48,8 @@ const DAY: Palette = {
   warn: "#ffedae",
   off: "#b9b3a4",
   onOff: "#3f3b31",
+  gold: "#b8741a",
+  link: "#9cc0ff",
 };
 
 const NIGHT: Palette = {
@@ -90,6 +92,8 @@ const NIGHT: Palette = {
   warn: "#ffedae",
   off: "#2a2f66",
   onOff: "#b4b6e6",
+  gold: "#b8741a",
+  link: "#9cc0ff",
 };
 
 export const PALETTES = { day: DAY, night: NIGHT };
@@ -106,6 +110,9 @@ export const textPairs = (c: Palette) => [
   { name: "The machine's red keys and the logo", colors: [c.lit, c.coral] as const },
   { name: "The machine's screen", colors: [c.lit, c.screen] as const },
   { name: "The machine's sign", colors: [c.signText, c.sign] as const },
+  { name: "The sign's question about coins", colors: [c.buy, c.sign] as const },
+  { name: "Out of coins, on the machine's screen", colors: [c.buy, c.screen] as const },
+  { name: "The line about coins there", colors: [c.link, c.screen] as const },
   { name: "The count", colors: [c.lit, c.rim] as const },
   { name: "The machine's light keys", colors: [c.ink, c.pill] as const },
   { name: "The buy key and a chosen one", colors: [c.ink, c.buy] as const },

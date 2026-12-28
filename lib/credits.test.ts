@@ -113,7 +113,7 @@ test("a webhook with a bad, old or missing signature is refused", async () => {
 
 test("a payment that takes days counts once it has gone through", async () => {
   await report({ payment_status: "unpaid" });
-  await back({ payment_status: "unpaid" });
+  expect(await back({ payment_status: "unpaid" }, "/")).toBe("303 /?coins=wait"); // or the page would take it for a cancelled checkout
   expect(await creditBalance("ada")).toBe(0);
   await report({}, { type: "checkout.session.async_payment_succeeded" });
   expect(await creditBalance("ada")).toBe(10);

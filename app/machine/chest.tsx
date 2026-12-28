@@ -5,8 +5,8 @@ import { CANVAS, CHEST, chestPainter, FLAT, flight, PILE, type Pose, ROOM, type 
 import styles from "./chest.module.css";
 import { isStill } from "./reshape";
 
-/** Pixels of the page for each cell. A whole number, so every cell is as large as the next on a 1x screen too. */
-const ZOOM = 2;
+/** So many cells, in the size that the styles give one. */
+const cells = (count: number) => `calc(${count} * var(--cell))`;
 
 type Lying = Spot & { pose: Pose };
 type Flying = { from: Lying; to: Spot; rise: number; start: number };
@@ -54,7 +54,7 @@ export function Chest({ coins = PILE.length }: { coins?: number }) {
 
   return (
     <button type="button" className={styles.chest} aria-disabled={!left} aria-label={left ? "Throw a coin out of the treasure chest" : "The treasure chest is empty"} onClick={press}>
-      <canvas ref={canvas} width={CANVAS.width} height={CANVAS.height} style={{ width: CANVAS.width * ZOOM, height: CANVAS.height * ZOOM, left: -ROOM.side * ZOOM, top: -ROOM.top * ZOOM }} />
+      <canvas ref={canvas} width={CANVAS.width} height={CANVAS.height} style={{ width: cells(CANVAS.width), height: cells(CANVAS.height), left: cells(-ROOM.side), top: cells(-ROOM.top) }} />
     </button>
   );
 }

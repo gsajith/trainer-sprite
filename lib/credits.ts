@@ -57,9 +57,11 @@ export function signedEvent(body: string, signature: string): Stripe.Event | nul
   }
 }
 
-/** Gives a paid pack to its buyer. The webhook and the buyer's return both call this, and a checkout counts once. */
-export async function addPack(checkout: Stripe.Checkout.Session): Promise<void> {
-  if (checkout.payment_status === "paid") await savePack(checkout, false);
+/** Gives a paid pack to its buyer. The webhook and the buyer's return both call this, and a checkout counts once. False while it isn't paid. */
+export async function addPack(checkout: Stripe.Checkout.Session): Promise<boolean> {
+  if (checkout.payment_status !== "paid") return false;
+  await savePack(checkout, false);
+  return true;
 }
 
 /** Takes back what is unspent of the pack that this payment bought. A credit that a running drawing holds doesn't come back either. */

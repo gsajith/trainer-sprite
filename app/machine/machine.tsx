@@ -73,6 +73,8 @@ export function Machine({ account, news, face, stage, onDrop, children }: Props)
 type CabinetProps = {
   sign?: Sign;
   stage?: Stage;
+  /** The pack keys are out, and the sign asks about coins. */
+  buying?: boolean;
   /** What is on its screen, */
   screen: ReactNode;
   /** the keys under that, */
@@ -82,11 +84,13 @@ type CabinetProps = {
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ sign = "trainer", stage, screen, keys, children }: CabinetProps) {
+export function Cabinet({ sign = "trainer", stage, buying, screen, keys, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        <div className={styles.sign}>{isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "turn"} /> : <span>{SIGNS[sign]}</span>}</div>
+        <div className={styles.sign} data-asks={buying}>
+          {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "turn"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
+        </div>
         {screen}
         {keys}
       </div>
@@ -121,5 +125,5 @@ function Bar({ full }: { full: boolean }) {
 const times = ({ flip, flipGap, swap, optionsAt, options, back }: Look) =>
   ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--back": back / 100 }) as CSSProperties;
 
-const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "sign", "signText", "signGlow", "buy", "warn", "off", "onOff", "coral", "leaf"] satisfies (keyof Palette)[];
+const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "sign", "signText", "signGlow", "buy", "warn", "off", "onOff", "coral", "leaf", "gold", "link"] satisfies (keyof Palette)[];
 const COLORS = Object.fromEntries(NAMES.map((name) => [`--m-${name}`, both(name)]));

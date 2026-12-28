@@ -1,20 +1,29 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
+import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
+import { COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import { type Account, BEFORE_BUYING } from "./account";
+import { buyPack } from "./actions";
 import { check } from "./photo-picker";
-import { SpriteScreen, type State } from "./sprite-screen";
+import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
 
 /** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
 const CHECKED = "photo-checked-";
+
+/** Session storage: the checkout was opened from the pack keys, so backing out leads to them again. */
+const FROM_KEYS = "from-pack-keys";
+
+/** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
+const LOOKS = { every: 4000, until: 5 * 60_000 };
 
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
@@ -29,6 +38,9 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const [anyway, setAnyway] = useState(false);
   /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
   const [cameBack, setCameBack] = useState<"credit" | "free sprite">();
+  /** The machine shows the pack keys, and what came of a press on one. */
+  const [buying, setBuying] = useState(false);
+  const [checkout, setCheckout] = useState<Checkout>({});
   const [loaded] = useState(last); // as the page came in, whatever a refresh brings later
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -68,14 +80,72 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     setState({ step: "drawing", run: sent, chosen: true, before: loaded?.state === "done" ? loaded : undefined });
   }, [loaded]);
 
-  // Back from paying: ready for the next photo, whatever the last run was. Nothing is said while the credits are still on their way.
-  useEffect(() => {
+  /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again, whatever the last run was. */
+  const comeBack = useEffectEvent(() => {
     const had = sessionStorage.getItem(BEFORE_BUYING);
     if (had === null || credits === undefined) return;
-    sessionStorage.removeItem(BEFORE_BUYING);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
-    if (credits > Number(had)) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added: credits - Number(had) }));
-  }, [credits]);
+    const kept = keptPhoto();
+    forgetPhoto();
+    if (kept) setPhoto({ file: kept, url: URL.createObjectURL(kept) });
+    const added = credits - Number(had);
+    if (added <= 0 && location.search === `?${COINS_WAIT}`) return setState((now) => (now.step === "drawing" ? now : { step: "unconfirmed" })); // asked again when the page has been read again
+    const fromKeys = sessionStorage.getItem(FROM_KEYS) !== null;
+    forgetBuying();
+    if (location.search === `?${COINS_WAIT}`) history.replaceState(null, "", "/");
+    if (added > 0) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: fromKeys }));
+    else if (fromKeys) {
+      setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
+      setBuying(left === 0);
+    }
+  });
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
+  useEffect(() => comeBack(), [credits]);
+
+  // The credits come once the payment is confirmed, and then the page goes on by itself.
+  const waits = state.step === "unconfirmed";
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setInterval(refresh, LOOKS.every);
+    const end = setTimeout(() => clearInterval(timer), LOOKS.until);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(end);
+    };
+  }, [waits, refresh]);
+
+  // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.
+  useEffect(() => {
+    const asLeft = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted) return;
+      forgetPhoto();
+      forgetBuying();
+      setCheckout({});
+      refresh(); // it may be paid after all, in another tab
+    };
+    window.addEventListener("pageshow", asLeft);
+    return () => window.removeEventListener("pageshow", asLeft);
+  }, [refresh]);
+
+  /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
+  async function pay(pack: number) {
+    if (checkout.opening || credits === undefined) return;
+    setCheckout({ opening: pack });
+    const small = photo && (await shrink(photo.file));
+    if (typeof small === "string") {
+      setCheckout({});
+      setBuying(false);
+      return setState(failed(small));
+    }
+    const address = await buyPack("/", account === "guest", pack).catch(() => null);
+    if (!address) {
+      setCheckout({ failed: true });
+      return refresh(); // shows a guest's page, in case the sign-in has ended
+    }
+    if (small) await keepPhoto(small);
+    sessionStorage.setItem(BEFORE_BUYING, String(credits));
+    sessionStorage.setItem(FROM_KEYS, "");
+    location.assign(address);
+  }
 
   // The server draws whether or not the page is open, so the page only asks how it goes.
   useEffect(() => {
@@ -127,6 +197,13 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       left={left}
       cameBack={!!returned}
       forSale={forSale}
+      buying={buying}
+      checkout={checkout}
+      onBuying={(open) => {
+        setCheckout({});
+        setBuying(open);
+      }}
+      onPack={pay}
       words={words}
       mainKey={mainKey}
       saveKey={saveKey}
@@ -142,13 +219,18 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
         flushSync(() => {
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
-          setState("file" in picked ? { step: "ready" } : failed(picked.error));
+          setState((now) => (!("file" in picked) ? failed(picked.error) : now.step === "unconfirmed" ? now : { step: "ready" }));
         });
         (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
       onMake={() => photo && make(photo.file)}
     />
   );
+}
+
+function forgetBuying() {
+  sessionStorage.removeItem(BEFORE_BUYING);
+  sessionStorage.removeItem(FROM_KEYS);
 }
 
 export function shown(reply: SpriteReply, chosen = true, saved = false): State {

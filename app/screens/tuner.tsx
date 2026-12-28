@@ -87,6 +87,18 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
+    name: "Out of coins",
+    rows: [
+      { key: "phoneSign", name: "Layout, phone", options: { "same size": "same", "large chest": "tall" } },
+      { key: "tileFlip", name: "One tile flips away in", min: 50, max: 1000, step: 10, unit: "ms" },
+      { key: "tileGap", name: "The next one starts after", min: 0, max: 400, step: 10, unit: "ms" },
+      { key: "backGap", name: "On the way back after", min: 0, max: 400, step: 10, unit: "ms" },
+      { key: "chestPop", name: "The chest pops up in", min: 50, max: 1000, step: 10, unit: "ms" },
+      { key: "wordsAt", name: "The words follow after", min: 0, max: 1000, step: 10, unit: "ms" },
+      { key: "linkAt", name: "The link follows after", min: 0, max: 1500, step: 10, unit: "ms" },
+    ],
+  },
+  {
     name: "Type",
     rows: [
       { key: "pixelFont", name: "Font", options: { Pixelify: "Pixelify", "Jersey 20": "Jersey 20", Silkscreen: "Silkscreen", DotGothic: "DotGothic" } },
@@ -104,6 +116,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   const [open, setOpen] = useState(false);
   const [bare, setBare] = useState(true);
   const [plays, setPlays] = useState(false);
+  const [buying, setBuying] = useState(false);
   const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -116,8 +129,10 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
 
   useEffect(() => {
     const query = new URLSearchParams(location.search);
+    const first = query.get("state") ?? "empty";
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only there after the first render
-    setId(query.get("state") ?? "empty");
+    setId(first);
+    setBuying(!!opens(first));
     setValues(read(query.get("look")));
     setBare(query.has("bare"));
     setPlays(query.has("play"));
@@ -165,6 +180,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
 
   function show(next: string) {
     setId(next);
+    setBuying(!!opens(next));
     setPlaying(undefined);
   }
   function play(then = "done") {
@@ -197,7 +213,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={String(night)}
+                  key={`${night} ${values.phoneSign}`}
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}
@@ -209,6 +225,10 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                   copies={screen.copies}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale
+                  buying={buying}
+                  checkout={buying ? screen.checkout : undefined}
+                  onBuying={setBuying}
+                  onPack={() => {}}
                   onPhoto={(file) => {
                     if (own) URL.revokeObjectURL(own);
                     setOwn(URL.createObjectURL(file)); // stays in the browser
@@ -324,6 +344,12 @@ function Choice<T extends string | number>({ name, value, options, changed, onCh
       </div>
     </div>
   );
+}
+
+/** Whether a state shows the pack keys as it opens. */
+function opens(id: string) {
+  const screen = SCREENS.find((one) => one.id === id);
+  return screen && "state" in screen && screen.buying;
 }
 
 function address(id: string, values: Values, bare: boolean): string {

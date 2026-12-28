@@ -36,7 +36,7 @@ afterEach(() => {
 async function row(more: Partial<ComponentProps<typeof Input>> = {}) {
   const body = document.createElement("div");
   const root = createRoot(body);
-  const show = (props: Partial<ComponentProps<typeof Input>>) => act(async () => root.render(createElement(Input, { spending: false, forSale: false, busy: false, onPick: () => {}, ...props })));
+  const show = (props: Partial<ComponentProps<typeof Input>>) => act(async () => root.render(createElement(Input, { spending: false, buying: false, onPack: () => {}, busy: false, onPick: () => {}, ...props })));
   await show(more);
   return {
     show,
