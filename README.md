@@ -112,7 +112,16 @@ A folder named `hard/` beside a folder of raw pictures holds drawings that once 
 - `scripts/spike/group_sheet.py --out DIR --step finish|blind|sheet` makes the results sheet for photos of several people (issue #146). It cleans one wide picture of everybody, figure by figure, or one picture per person, writes a tile per person in random order for judging, and then a page that reads at 390 px wide. The script's header lists the files it needs.
 - `scripts/spike/family_sheet.py --out DIR --step finish|sheet` does the same for family photos, where people overlap and are cleaned as one figure. It shows each raw drawing beside its cleaned sprite, and once more on a roomier canvas.
 
-The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`. `bash scripts/self-tests.sh scripts/spike` runs every script's self-test, parses each file on the oldest Python its header allows and fails a constant assigned twice.
+The sheet scripts label each test picture with the words in `scripts/spike/pictures.json`.
+
+### Checking a change to the drawing step
+
+- `scripts/spike/draw.breaks` lists what the self-test of `scripts/spike/draw.py` has to notice, such as a request without the photo. `scripts/self-tests.sh` breaks each in a copy of the repo and fails when the self-test stays green, or when the text to break is gone. A new promise about the drawing step gets a break there. To run only the breaks: `uv run scripts/breaks.py scripts/spike/draw.breaks`.
+- `scripts/spike/same_requests.py --folder "<sprite folder>" --photos DIR --lists DIR` makes the requests to the provider with main's code and with yours, from saved photos and trait lists, and compares them byte for byte. `git fetch` first. It calls no model. It exits 1 when a request differs, when either side fails to run, and when the lists don't cover both the magenta and the green background, for each of one, two, three and four people. `--people 1`, which can be repeated, compares just those. A trait list written by hand does as well as a saved one.
+
+## Self-tests of the Python scripts
+
+`bash scripts/self-tests.sh scripts/spike` runs every script's self-test, parses each file on the oldest Python its header allows and fails a constant assigned twice.
 
 ## Finish step
 
