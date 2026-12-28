@@ -21,7 +21,7 @@ const page = async (run: string) => renderToStaticMarkup(await SpritePage({ para
 const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 /** What the table keeps of every run, without the columns that are empty. */
 const rows = async () => (await db.query<Record<string, unknown>>("select * from sprite_runs")).rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)));
-const EMPTIED = { id: expect.any(String), kind: "front", started: expect.any(Date), cost: "0", problem: "gone", free_for: expect.any(String), free_slot: 1 };
+const EMPTIED = { id: expect.any(String), kind: "front", started: expect.any(Date), cost: "0", problem: "gone", free_for: expect.any(String), free_slot: 1, free_browser: expect.any(String) };
 
 /** A finished sprite of this browser. */
 async function drawn() {

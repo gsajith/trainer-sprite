@@ -7,7 +7,7 @@ export const MAX_PHOTO_BYTES = 2_000_000;
 export type SpriteProblem = "no-person" | "several-people" | "refused" | "failed";
 export type SpriteError = SpriteProblem | "locked" | "unavailable" | "too-large" | "not-a-photo" | "free-used" | "too-many" | "too-many-failed";
 
-/** Free sprites per network address until it is forgotten, 85 days after the start. */
+/** Free sprites per network address until it is forgotten, 85 days after the start. A browser gets one, whatever this is. */
 export const FREE_SPRITES: number = 1;
 
 /** One drawing, by its run id. Both pictures are data URLs of PNGs: 80 pixels square and 1024. */

@@ -131,6 +131,15 @@ test("the count is how many sprites the server would let the visitor make now", 
   expect(await left(ada)).toBe(0);
 });
 
+test("a browser that had its free sprite sees none at a new address, and without a cookie the address alone counts", async () => {
+  await db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot, free_browser) values (gen_random_uuid(), 'x', 'png', 'another address', 1, $1)", [browserKey("this browser")]);
+  expect((await props()).left).toBe(0);
+  jar.delete(VISITOR_COOKIE);
+  expect((await props()).left).toBe(1);
+  await useFreeSprite();
+  expect((await props()).left).toBe(0);
+});
+
 test("only a member whose free sprite has gone uses a credit", async () => {
   await db.exec(ADA_BUYS(1));
   signedIn = { id: "ada", email: "ada" };

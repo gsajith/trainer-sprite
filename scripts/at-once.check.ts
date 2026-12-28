@@ -128,3 +128,11 @@ test(`without its index, some of the ${CONNECTIONS} browsers at one address get 
   const found = await rounds((round) => started((n) => `browser ${round}.${n}`, () => `address ${round}`));
   expect(Math.max(...found)).toBeGreaterThan(1);
 });
+
+test("one browser with 20 addresses gets one free sprite, and more without that index", async () => {
+  await db.sql("drop index sprite_runs_one_running"); // it would stop them first
+  const play = (name: string) => rounds((round) => started(() => `${name} ${round}`, (n) => `${name} ${round}.${n}`));
+  expect(await play("browser")).toEqual(all(1));
+  await db.sql("drop index sprite_runs_free_browser");
+  expect(Math.max(...(await play("other browser")))).toBeGreaterThan(1);
+});
