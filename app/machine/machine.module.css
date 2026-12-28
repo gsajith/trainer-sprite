@@ -761,6 +761,11 @@ button.frame:active .plus {
   outline-color: var(--m-lit);
 }
 
+.key,
+.choice button {
+  position: relative;
+}
+
 /* Under a mouse every button rises 2px and its shadow grows as much, so the shadow's lower edge stays put. A press wins. */
 @media (hover: hover) {
   /* Not `transform`, which turns the keys over. */
@@ -792,9 +797,7 @@ button.frame:active .plus {
     transform: translateX(-1px);
   }
 
-  .key,
-  .plus,
-  .choice button {
+  .plus {
     position: relative;
   }
 
@@ -811,6 +814,14 @@ button.frame:active .plus {
   .change:hover::before {
     bottom: -12px;
   }
+}
+
+/* A pressed button drops by up to 8px. This keeps the pointer on it at its top edge, or the click would be lost. */
+.key:active::after,
+.choice button:active::after {
+  content: "";
+  position: absolute;
+  inset: -13px 0 -8px; /* 8px and the border */
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
