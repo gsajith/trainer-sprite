@@ -17,7 +17,7 @@ export async function deleteAccount(email: string, named: number): Promise<strin
     // A pack bought in another tab must not go unmentioned. Written so that anything but a number stops here too.
     if (!((await creditBalance(who.id)) <= named)) {
       revalidatePath("/account");
-      return "You have more credits than this page showed. Check the number and try again.";
+      return "You have more coins than this page showed. Check the number and try again.";
     }
     await eraseMember(who);
   } catch {
