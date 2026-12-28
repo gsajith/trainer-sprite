@@ -14,8 +14,10 @@ import { type Account } from "./account";
 import { Lineup } from "./lineup/lineup";
 import { Input } from "./machine/input";
 import { Output } from "./machine/output";
+import PrivacyPage from "./privacy/page";
 import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
+import TermsPage from "./terms/page";
 
 const jar = new Map<string, string>();
 vi.mock("next/headers", () => ({
@@ -55,6 +57,17 @@ beforeEach(async () => {
   signedIn = null;
 });
 afterEach(() => vi.unstubAllEnvs());
+
+test("the privacy page and the terms are linked beside the upload control, with or without a photo", () => {
+  for (const photo of [undefined, "blob:photo"]) expect(screen({ step: "ready" }, { photo })).toMatch(/href="\/privacy".*href="\/terms"/);
+});
+
+test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names the support address and says coin, not credit", (_, Page) => {
+  const html = renderToStaticMarkup(createElement(Page));
+  expect(html).toContain('href="mailto:support@spritebooth.com"');
+  expect(html).toContain("coin");
+  expect(html).not.toMatch(/credit/i);
+});
 
 test("a reload shows the run in progress, then its sprite, then still its sprite", async () => {
   expect(await page()).toMatch(BUTTON);
