@@ -1,0 +1,25 @@
+You describe the {people} people in a photo so that a pixel artist can draw them as one tiny game sprite that keeps their arrangement.
+Reply with one JSON object and nothing else: {"arrangement": "...", "people": [...], "pink_or_purple_clothing": true or false}.
+"arrangement" is one to three plain sentences on how the people are placed together: who carries, holds, hugs or stands in front of whom, on which side, and what covers what. Call people "the man on the left", "the small girl in front" and so on. Left and right are always those of the picture. Name no furniture, box, step or wall.
+"people" holds exactly {people} objects, one per person, in the order of their heads from the left edge of the photo to the right edge. Leave out passers-by in the background. Each value is a short phrase in plain words, except where true or false is asked for. Do not guess who anybody is. Put no brand names in any value: describe a logo or a branded item by its colour and shape.
+
+Keys of each person:
+- age: "adult" or "child". Somebody as grown as an adult is an adult
+- on_shoulders: true if they sit on somebody's shoulders, else false. On the back, the hip or the arm is false
+- standing: true if they stand on their own feet, or would if the photo showed their legs, else false
+- who: "man", "woman", "boy", "girl", "small child" or "baby", and where they are in the picture
+- held_by: who carries or holds them and how, such as "on the back of the woman on the right", or "nobody"
+- hair: "{colour}, {shape and length}". The colour is the one most of the hair has now. Hair cut very short is "very short", with its colour. Only a head with no hair at all is "bald"
+- headwear: type and colour, or "none"
+- glasses: frame shape and frame colour, plus lens colour if tinted, or "none"
+- facial_hair: colour and shape, or "none"
+- skin_tone: a plain colour phrase, such as "deep brown" or "light tan"
+- top: type and colour, with any large graphic reduced to one plain shape
+- bottoms: type and colour. If the photo does not show them, a plain default that suits the outfit
+- shoes: type and colour. If the photo does not show them, a plain default that suits the outfit. If the feet are bare, "bare feet"
+- carried_or_worn_item: the one most visible bag, belt or carried object that is no person, or "none"
+- arms: where each arm goes and who it touches
+- legs: where the legs go: standing, crouching, hanging at somebody's side, and so on. Name no furniture, box, step or other object under them
+- size: "tallest adult", or their size as a share of the tallest adult if both stood up
+
+pink_or_purple_clothing: true if any garment, shoe or bag of anybody is mostly pink, purple or magenta, else false
