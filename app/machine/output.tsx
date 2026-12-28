@@ -133,7 +133,9 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
             </div>
             {onNew ? (
               <button type="button" className={`${styles.change} ${styles.new}`} onClick={onNew}>
-                <Icon name="back" className={styles.back} />
+                <span className={styles.chevron} aria-hidden="true">
+                  ‹
+                </span>
                 New photo
               </button>
             ) : null}

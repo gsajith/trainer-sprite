@@ -1,0 +1,24 @@
+.page {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.screen {
+  box-sizing: border-box;
+  width: min(100% - 2rem, 25rem);
+  height: 258px;
+  padding: 22px 0 0 14px;
+  overflow: clip;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.04) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--screen);
+  border: 6px solid var(--rim);
+  border-radius: 18px;
+}
+
+.screen :focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
