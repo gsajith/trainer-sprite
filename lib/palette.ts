@@ -2,7 +2,7 @@
 
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
-  | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin" | "flower"
+  | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones.
   | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff",
   string
@@ -14,12 +14,12 @@ const DAY: Palette = {
   soft: "#4a5488",
   paper: "#fff6e0",
   fold: "#f2e3bf",
-  skyLow: "#a6ddf0",
-  sky: "#a6ddf0",
-  skyHigh: "#7cc4e8",
+  skyLow: "#b4e6fc",
+  sky: "#96dbfd",
+  skyHigh: "#7bd0fd",
   cloud: "#ffffff",
   leafLight: "#7bcb6a",
-  leaf: "#7bcb6a",
+  leaf: "#90d96c",
   leafDark: "#2f7f4a",
   leafDeep: "#3c8f8a",
   sand: "#e8c98a",
@@ -31,7 +31,6 @@ const DAY: Palette = {
   coin: "#ffd24a",
   coinDark: "#c9952b",
   onCoin: "#22284f",
-  flower: "#f7a8c4",
   rim: "#131a3a",
   ink: "#131a3a",
   lit: "#ffffff",
@@ -57,12 +56,12 @@ const NIGHT: Palette = {
   soft: "#b4b6e6",
   paper: "#2a2f66",
   fold: "#1b1f4b",
-  skyLow: "#1b1f4b",
-  sky: "#1b1f4b",
-  skyHigh: "#12153a",
+  skyLow: "#1f2856",
+  sky: "#191f4a",
+  skyHigh: "#14183e",
   cloud: "#2a2f66",
   leafLight: "#2e6b5e",
-  leaf: "#2e6b5e",
+  leaf: "#30685d",
   leafDark: "#1f4a4a",
   leafDeep: "#1f4a4a",
   sand: "#5b5a86",
@@ -74,7 +73,6 @@ const NIGHT: Palette = {
   coin: "#ffe27a",
   coinDark: "#c79a3f",
   onCoin: "#12153a",
-  flower: "#8fe0b0",
   rim: "#0c0e2a",
   ink: "#0c0e2a",
   lit: "#ffffff",
