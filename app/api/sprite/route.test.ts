@@ -1,10 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
+import { fingerprint } from "@/lib/fingerprint";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
@@ -25,13 +26,14 @@ vi.mock("next/headers", () => ({
 let signedIn: string | null = null;
 vi.mock("@/lib/auth/auth", () => ({ member: async () => signedIn && { id: signedIn, email: "" } }));
 
-/** The photos that went to the generator. */
+/** The photos that went to the generator, and how many people it heard each is about. */
 const drawnFrom: Buffer[] = [];
+const drawnPeople: string[] = [];
 vi.mock("@/lib/sprite-generator", async (original) => {
   const real = await original<typeof import("@/lib/sprite-generator")>();
   const siteGenerator = () => {
     const generate = real.siteGenerator();
-    return generate && ((...asked: Parameters<typeof generate>) => (drawnFrom.push(asked[0]), generate(...asked)));
+    return generate && ((...asked: Parameters<typeof generate>) => (drawnFrom.push(asked[0]), drawnPeople.push(asked[2]), generate(...asked)));
   };
   return { ...real, siteGenerator };
 });
@@ -100,6 +102,7 @@ beforeEach(async () => {
   jar.set(ACCESS_COOKIE, accessToken());
   newBrowser();
   drawings = [];
+  drawnPeople.length = 0;
   addresses = 0;
   signedIn = null;
 });
@@ -989,4 +992,37 @@ test("of several people the one the check chose is drawn, cut out of the photo",
   const { data, info } = await sharp(drawnFrom.at(-1)!).raw().toBuffer({ resolveWithObject: true });
   expect([info.width, info.height]).toEqual([550, 400]);
   expect(data[0]).toBeGreaterThan(200);
+});
+
+test.each([["", "1"], ["2,dark", "2"], ["3", "3"], ["4", "4"], ["more", "more"]])("the generator hears how many people the check counted: %o gives %s, from a new check and from the browser's own answer", async (found, people) => {
+  vi.stubEnv("CHECK_FAKE", found);
+  const first = await post(undefined, ANYWAY);
+  const { checked } = (await first.json()) as { checked: string };
+  await drawAll();
+  expect(drawnPeople.at(-1)).toBe(people);
+  vi.stubEnv("CHECK_FAKE", "unsafe"); // so a second check would show
+  await forgetBrowser();
+  expect((await post(undefined, { ...ANYWAY, ...AGAIN, "x-checked": checked })).status).toBe(202);
+  await drawAll();
+  expect([drawnPeople.length, drawnPeople.at(-1)]).toEqual([2, people]);
+  expect(log.mock.calls.flat().filter((line) => String(line).startsWith("check:"))).toEqual([people === "1" ? "check: fine" : "check: warned"]); // and the log doesn't say how many
+});
+
+test("an answer from before the check kept the count leads to a new check, a refusal from then still holds", async () => {
+  // As lib/checked.ts sealed one.
+  const print = fingerprint(photo, browserKey(jar.get(VISITOR_COOKIE)!));
+  const old = (verdict: object) => {
+    const nonce = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", createHmac("sha256", SECRET).update("photo check").digest(), nonce).setAAD(Buffer.from(print));
+    const text = Buffer.concat([cipher.update(JSON.stringify({ verdict, until: Date.now() + 60_000 }).padEnd(512)), cipher.final()]);
+    return Buffer.concat([nonce, cipher.getAuthTag(), text]).toString("base64url");
+  };
+  expect(await start(undefined, { "x-checked": old({ refused: "unsafe" }) })).toMatchObject({ error: "refused" });
+  expect(checks()).toBe(0);
+  vi.stubEnv("CHECK_FAKE", "3");
+  const { checked } = (await (await post(undefined, { "x-checked": old({ flaws: ["several-people"], person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) })).json()) as { checked: string };
+  expect(checks()).toBe(1);
+  expect((await post(undefined, { ...ANYWAY, "x-checked": checked })).status).toBe(202);
+  await drawAll();
+  expect([checks(), drawnPeople.at(-1)]).toEqual([1, "3"]);
 });

@@ -29,10 +29,13 @@ export const FLAWS = {
 export type Refusal = (typeof REFUSALS)[number];
 export type Flaw = keyof typeof FLAWS;
 
-/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
-export type Verdict = { refused: Refusal } | { flaws: Flaw[]; person?: Box };
-
 type Questions = typeof CHECK_QUESTIONS;
+/** How many people a photo is about, passers-by left out. "more" is five or more. */
+export type People = Exclude<keyof Questions["people"]["criteria"], "0">;
+
+/** Refused, or fine apart from the flaws, the worst first. With several people `person` says where the one to draw is. */
+export type Verdict = { refused: Refusal } | { people: People; flaws: Flaw[]; person?: Box };
+
 type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[Name]["criteria"] };
 
 /** A person who fills less of the photo's height or width than this loses detail in the drawing. */
@@ -55,6 +58,7 @@ function judge(answers: Asked): Verdict {
   const { box } = (answers.bodyBox ?? {}) as { box?: Box };
   const chosen = Object.fromEntries(names.filter((name) => name !== "bodyBox").map((name) => [name, likeliest(name, answers)])) as Choices;
   if (!box) throw new SafeError("Jev left out bodyBox");
+  chosen.people = counted(answers);
 
   if (chosen.hate === "yes") return { refused: "unsafe" };
   if (chosen.minor === "yes") return { refused: "under-18" };
@@ -80,11 +84,20 @@ function judge(answers: Asked): Verdict {
     blurry: chosen.sharpness === "blurry",
     colors: sureNot("light", ["normal", "dark"], answers),
   };
-  return { flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
+  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && { person: box }) };
 }
 
 function likeliest(name: string, answers: Asked): string {
   return chances(name, answers).sort(([, a], [, b]) => b - a)[0][0];
+}
+
+/** Three and up count as one answer first. Split over three answers, a doubtful photo of a group would lose to one person or nobody. */
+function counted(answers: Asked): Choices["people"] {
+  const sorted = chances("people", answers).sort(([, a], [, b]) => b - a) as [Choices["people"], number][];
+  const group = sorted.filter(([count]) => ["3", "4", "more"].includes(count));
+  const fewer = sorted.find((one) => !group.includes(one));
+  const sum = group.reduce((total, [, chance]) => total + chance, 0);
+  return (!fewer || sum > fewer[1] ? group[0] : fewer)[0];
 }
 
 /** Whether it is surely something else than these. */

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
+import { spriteSize } from "@/lib/sprite-size";
 import { type Account, inCredits } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
@@ -143,6 +144,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
     text = state.chosen ? "About half a minute" : "You started this one earlier, so it comes first.";
     actions = null;
   } else if (state.step === "done") {
+    const { width, height } = spriteSize(state.sprite);
     title = "There you are";
     text = "You started this one earlier. Your new photo is next.";
     actions = (
@@ -153,7 +155,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
         {button(makes, make, styles.second)}
         <div className={styles.also}>
           <a href={state.sprite} download="sprite.png" className={styles.quiet}>
-            80 x 80
+            {`${width} x ${height}`}
           </a>
           {quiet("New photo", pick)}
           <Link href={`/sprite/${state.run}`} className={styles.quiet}>

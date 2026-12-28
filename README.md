@@ -27,7 +27,7 @@ A network address gets one free sprite (`FREE_SPRITES` in `lib/sprite-api.ts`) a
 
 A finished sprite has its own page at `/sprite/<run id>`, which search engines are told to skip. Its address can't be guessed, and whoever has it may see the sprite, for now only with the access code. The browser that made the sprite can delete it there, with its fingerprint. The run's id stays, so nobody can use it again. A daily job at 04:00 UTC, `app/api/cron/expired-sprites`, does the same for what is past its time. It also deletes expired sign-in rows. Vercel calls it (`vercel.json`) and shows `CRON_SECRET`.
 
-`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them.
+`api/draw.py` and the Match tab's `one_sprite.py` send the image model the same requests, through `scripts/spike/generate.py`. The self-test of `scripts/spike/draw.py` compares them. For a photo of two to four people, which the site doesn't ask for yet, `scripts/spike/group.py` makes the requests: one picture of everybody, on a canvas that goes by who is in it.
 
 `next dev` runs no Python functions, so local work uses a fake generator. It draws a plain figure and calls nothing:
 
@@ -37,7 +37,7 @@ SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 
 On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
 
-With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. The names are in `lib/photo-check.ts`. Production ignores both variables.
+With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square` or `tall` with a group sprite of that shape. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. A number says how many people it counts: `2`, `3`, `4`, or `more` for five and up. The names are in `lib/photo-check.ts`. Production ignores both variables.
 
 To turn sprites on for the deployed site, load both sets of private pictures into the production database (see the Match tab for the first), then set `AI_GATEWAY_TOKEN` on the Vercel project's Production environment and redeploy. From then on, every sprite made with the access code costs money.
 
@@ -49,7 +49,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 ## Screens
 
-`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite, drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 

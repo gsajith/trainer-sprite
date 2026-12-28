@@ -1,22 +1,26 @@
 // The one way from a photo to a sprite on the site (ADR 0001). Callers see the finished sprite and what it cost,
 // never a model or a raw picture.
 import { setTimeout as sleep } from "node:timers/promises";
-import sharp from "sharp";
 import { isSetUp } from "./access";
 import { draw, MOST_COST } from "./draw";
+import { CANVASES, fakeSprite, type Shape } from "./fake-sprite";
 import { canFingerprint } from "./fingerprint";
 import { finish, FinishBusy } from "./finish";
 import { top } from "./match";
 import { drawingPictures } from "./match-store";
 import { findMatches, lookAt } from "./matcher";
+import type { People } from "./photo-check";
 import { SafeError } from "./safe-error";
 import type { SpriteProblem } from "./sprite-api";
 
 export type Kind = "front";
 /** The cost is in dollars, and a sprite that didn't work out can have one too. Both pictures are PNGs. */
 export type Made = { cost: number } & ({ sprite: Buffer; scaled: Buffer } | { problem: SpriteProblem });
-/** The photo is a JPEG that checkedPhoto made. */
-export type Generator = (photo: Buffer, kind: Kind) => Promise<Made>;
+/**
+ * The photo is a JPEG that checkedPhoto made. `people` is the check's count of those the photo is about. The route still
+ * cuts one person out of a photo of several, so no generator uses the count yet.
+ */
+export type Generator = (photo: Buffer, kind: Kind, people: People) => Promise<Made>;
 
 /** Undefined while this server can't make sprites. */
 export function siteGenerator(): Generator | undefined {
@@ -63,20 +67,11 @@ export const hostedGenerator: Generator = async (photo) => {
 
 const PROBLEMS: SpriteProblem[] = ["refused", "failed"];
 
-/** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, or the problem it names. */
+/** For tests and local work: a plain figure at no cost, after 10 seconds with SPRITE_FAKE=slow, a group with the name of its shape, or the problem it names. */
 export const fakeGenerator: Generator = async () => {
   const problem = PROBLEMS.find((name) => name === process.env.SPRITE_FAKE);
   if (problem) return { problem, cost: 0 };
   if (process.env.SPRITE_FAKE === "slow") await sleep(10_000);
-  // Left, top, width and height of each part, on an 80 by 80 canvas.
-  const parts: [string, number, number, number, number][] = [
-    ["#3b2a20", 30, 2, 20, 9], ["#c98f68", 31, 11, 18, 10], ["#2f5d8a", 28, 21, 24, 27], ["#c98f68", 23, 22, 5, 24],
-    ["#c98f68", 52, 22, 5, 24], ["#33363d", 30, 48, 8, 24], ["#33363d", 42, 48, 8, 24], ["#7a2e2e", 28, 72, 10, 6], ["#7a2e2e", 42, 72, 10, 6],
-  ];
-  const rects = parts.map(([fill, x, y, width, height]) => `<rect fill="${fill}" x="${x}" y="${y}" width="${width}" height="${height}"/>`);
-  const figure = (side: number, box: string) =>
-    sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="${box}" shape-rendering="crispEdges">${rects.join("")}</svg>`)).png().toBuffer();
-  // As the finish step's scaled copy: 12 times the size in the middle of 1024 pixels.
-  const margin = 32 / 12;
-  return { sprite: await figure(80, "0 0 80 80"), scaled: await figure(1024, `${-margin} ${-margin} ${1024 / 12} ${1024 / 12}`), cost: 0 };
+  const shapes = Object.keys(CANVASES) as Shape[];
+  return { ...(await fakeSprite(shapes.find((name) => name === process.env.SPRITE_FAKE) ?? "person")), cost: 0 };
 };
