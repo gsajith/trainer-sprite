@@ -37,15 +37,19 @@ test("the daily job deletes limits that are over, and the hash in them", async (
   expect((await db.query("select key from match_limits")).rows).toEqual([{ key: "unlock:new" }]);
 });
 
-test("the daily job forgets an address within 90 days and gives back the free sprite of a drawing that never ended", async () => {
-  await db.exec(`delete from sprite_runs; insert into sprite_runs (id, visitor, started, sprite, free_for, free_slot) values
-    (gen_random_uuid(), 'a', now() - interval '84 days', 'png', '84 days', 1),
-    (gen_random_uuid(), 'b', now() - interval '85 days', 'png', '85 days', 1),
-    (gen_random_uuid(), 'c', now() - interval '5 minutes', null, 'still running', 1),
-    (gen_random_uuid(), 'd', now() - interval '7 minutes', null, 'its server died', 1)`);
+test("the daily job forgets an address and its browser within 90 days and gives back the free sprite of a drawing that never ended", async () => {
+  await db.exec(`delete from sprite_runs; insert into sprite_runs (id, visitor, started, sprite, free_for, free_slot, free_browser) values
+    (gen_random_uuid(), 'a', now() - interval '84 days', 'png', '84 days', 1, 'a'),
+    (gen_random_uuid(), 'b', now() - interval '85 days', 'png', '85 days', 1, 'b'),
+    (gen_random_uuid(), 'c', now() - interval '5 minutes', null, 'still running', 1, 'c'),
+    (gen_random_uuid(), 'd', now() - interval '7 minutes', null, 'its server died', 1, 'd')`);
   await call("Bearer the-cron-secret");
-  const { rows } = await db.query("select free_for, free_slot from sprite_runs where free_for is not null order by free_for");
-  expect(rows).toEqual([{ free_for: "84 days", free_slot: 1 }, { free_for: "its server died", free_slot: null }, { free_for: "still running", free_slot: 1 }]);
+  const { rows } = await db.query("select free_for, free_slot, free_browser from sprite_runs where free_for is not null or free_browser is not null order by free_for");
+  expect(rows).toEqual([
+    { free_for: "84 days", free_slot: 1, free_browser: "a" },
+    { free_for: "its server died", free_slot: null, free_browser: "d" },
+    { free_for: "still running", free_slot: 1, free_browser: "c" },
+  ]);
 });
 
 test("anyone without the secret is refused, and everyone while it is unset", async () => {

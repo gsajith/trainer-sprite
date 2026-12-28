@@ -36,8 +36,10 @@ const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 const photo = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer();
 
 // Every request comes from an address of its own, unless a test gives one, so that each may have its free sprite.
+// A browser has one too, so a test that draws more in one browser calls forgetBrowser in between.
 let addresses = 0;
 const HOME = { "x-forwarded-for": "203.0.113.1" };
+const ELSEWHERE = { "x-forwarded-for": "203.0.113.2" };
 const post = (body: BodyInit = new Uint8Array(photo), headers: Record<string, string> = {}) =>
   POST(new Request("http://site/api/sprite", {
     method: "POST", body, headers: { "x-forwarded-for": `198.51.100.${++addresses}`, host: "site", origin: "http://site", "x-run": randomUUID(), ...headers },
@@ -53,6 +55,8 @@ const draw = async (...args: Parameters<typeof post>) => {
 const AGAIN = { "x-again": "1" };
 const SECRET = "a value for tests, longer than 32 characters";
 const newBrowser = () => jar.set(VISITOR_COOKIE, randomUUID());
+/** Lets this browser have a free sprite again and keeps its runs. */
+const forgetBrowser = () => db.query("update sprite_runs set free_browser = null");
 const other = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#123" } }).jpeg().toBuffer();
 /** What free sprites cost today, or are still held to cost, in dollars. */
 const spent = async () => Number((await db.query<{ usd: string }>("select sum(usd) as usd from free_spend")).rows[0].usd);
@@ -173,12 +177,14 @@ test("a sprite survives a database that doesn't answer at first", async () => {
 test("the same photo twice gives the saved sprite, paid and counted once", async () => {
   const first = await draw();
   expect(await start()).toEqual(first);
+  await forgetBrowser();
   expect(await start(new Uint8Array(other))).toMatchObject({ state: "running" });
   expect(drawings).toHaveLength(1); // the other photo's
 });
 
 test("draw again makes a new sprite, and a repeat then gives the newest", async () => {
   const first = await draw();
+  await forgetBrowser();
   const second = await draw(undefined, AGAIN);
   expect(second.run).not.toBe(first.run);
   expect(paid()).toBe(2);
@@ -214,6 +220,7 @@ test("a failed drawing or an expired sprite isn't reused", async () => {
   vi.stubEnv("SPRITE_FAKE", "1");
   await draw();
   await db.query("update sprite_runs set started = now() - interval '31 days'");
+  await forgetBrowser();
   await draw();
   expect(paid()).toBe(3);
 });
@@ -230,6 +237,7 @@ test("another browser with the same photo gets its own drawing, and the two fing
 test("the fingerprint needs the secret: another one doesn't know the photo, and without one there are no sprites", async () => {
   await draw();
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", `${SECRET}, changed`);
+  await forgetBrowser();
   await draw();
   expect(paid()).toBe(2);
   for (const secret of ["", "short"]) {
@@ -300,6 +308,43 @@ test("an address gets one free sprite, whatever the browser, and the next addres
   expect((await post(undefined, { "x-forwarded-for": "203.0.113.2" })).status).toBe(202);
 });
 
+test("a browser gets one free sprite, whatever the address", async () => {
+  await draw(undefined, HOME);
+  const refused = await post(new Uint8Array(other), ELSEWHERE);
+  expect([refused.status, await refused.json()]).toEqual([403, { error: "free-used" }]);
+  expect([paid(), drawings.length, await runs()]).toEqual([1, 0, 1]);
+  newBrowser();
+  expect((await post(undefined, ELSEWHERE)).status).toBe(202); // the refusal didn't use up the address
+});
+
+test("a failed drawing gives the free sprite back for the browser and the address", async () => {
+  vi.stubEnv("SPRITE_FAKE", "refused");
+  await draw(undefined, HOME);
+  vi.stubEnv("SPRITE_FAKE", "1");
+  const browser = jar.get(VISITOR_COOKIE)!;
+  newBrowser();
+  expect(await draw(undefined, HOME)).toMatchObject({ state: "done" }); // the address, with another browser
+  jar.set(VISITOR_COOKIE, browser);
+  expect(await draw(undefined, ELSEWHERE)).toMatchObject({ state: "done" }); // the browser, at another address
+});
+
+test("deleting the sprite doesn't give the browser another, until it is forgotten with the address", async () => {
+  const { run } = await draw(undefined, HOME);
+  await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
+  expect((await post(undefined, ELSEWHERE)).status).toBe(403);
+  await db.query("update sprite_runs set started = now() - interval '86 days'");
+  expect((await post(undefined, ELSEWHERE)).status).toBe(202);
+  expect((await db.query("select free_browser from sprite_runs where free_browser is not null")).rows).toHaveLength(1); // the new run's
+});
+
+test("a member whose browser had its free sprite uses a credit at a new address", async () => {
+  await buyer(1);
+  expect(await hasFreeSprite("another address", browserKey(jar.get(VISITOR_COOKIE)!))).toBe(false); // so the button names the credit
+  expect((await post(undefined, { ...ELSEWHERE, ...AGAIN })).status).toBe(403);
+  expect((await post(undefined, { ...ELSEWHERE, ...PAY })).status).toBe(202);
+  expect(await creditBalance("ada")).toBe(0);
+});
+
 test("twenty browsers at one address at once make one drawing", async () => {
   const statuses = await Promise.all(Array.from({ length: 20 }, () => (newBrowser(), post(undefined, HOME).then(({ status }) => status))));
   expect(statuses.sort()).toEqual([202, ...Array(19).fill(403)]);
@@ -320,7 +365,9 @@ test("a failed drawing gives the free sprite back, five times a day", async () =
   vi.stubEnv("SPRITE_FAKE", "refused");
   for (let i = 0; i < 6; i++) expect(await draw(undefined, HOME)).toMatchObject({ error: "refused" });
   expect((await post(undefined, HOME)).status).toBe(403); // the sixth wasn't given back
-  expect((await post()).status).toBe(202); // another address isn't affected
+  expect((await post(undefined, ELSEWHERE)).status).toBe(403); // for the browser neither
+  newBrowser();
+  expect((await post()).status).toBe(202); // another browser at another address isn't affected
   await db.query("update sprite_runs set started = now() - interval '25 hours'");
   expect((await post(undefined, HOME)).status).toBe(403); // and it still isn't on the next day
 });
@@ -437,6 +484,7 @@ test("a deleted sprite's id is never used again", async () => {
   await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
   for (const next of [() => {}, newBrowser]) {
     next();
+    await forgetBrowser();
     expect(await start(undefined, { "x-run": run })).toEqual({ error: "failed" });
   }
   expect(drawings).toHaveLength(0);
@@ -445,6 +493,7 @@ test("a deleted sprite's id is never used again", async () => {
 
 test("the photo is neither stored nor logged", async () => {
   await draw();
+  await forgetBrowser();
   vi.stubEnv("SPRITE_FAKE", "failed");
   await draw(new Uint8Array(other));
   const tables = await Promise.all(["free_spend", "reference_sprites", "drawing_pictures", "sprite_runs", "match_limits"].map((name) => db.query<Record<string, unknown>>(`select * from ${name}`)));
@@ -452,10 +501,10 @@ test("the photo is neither stored nor logged", async () => {
   expect(tables[0].rows).toEqual([{ day: expect.any(Date), usd: "0.0000" }]);
   expect(tables[4].rows).toEqual([]);
   // A run holds what is listed here, so a new column has to be looked at.
-  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, credit_from: null, credit_slot: null, made_by: null };
+  const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, free_browser: null, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
     { ...row, sprite: expect.any(Uint8Array), scaled: expect.any(Uint8Array), fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/) },
-    { ...row, problem: "failed", free_slot: null },
+    { ...row, problem: "failed", free_slot: null, free_browser: tables[3].rows[1].visitor }, // no more than the row already holds
   ]);
   expect(JSON.stringify(tables[3].rows)).not.toContain("198.51.100."); // the address
   // Neither the photo as sent nor its checked copy can be confirmed by hashing the file.
@@ -479,6 +528,7 @@ test("a sprite belongs to whoever was signed in when it was started, free or pai
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', 1)`);
   await draw(undefined, { ...HOME, ...AGAIN });
   signedIn = "ada";
+  await forgetBrowser();
   await draw(undefined, AGAIN); // free, at another address
   await draw(undefined, { ...HOME, ...AGAIN, ...PAY });
   expect((await db.query("select made_by, credit_from from sprite_runs order by started")).rows).toEqual([
@@ -548,7 +598,8 @@ test("credits work after the daily cap is reached, and the cap doesn't count the
   vi.stubEnv("DAILY_BUDGET_USD", "0.11"); // room for one
   await buyer(3);
   await db.query("update free_spend set usd = 0.11");
-  await end((await start(undefined, PAY)).run, 0.08); // from an address that still has its free sprite
+  await forgetBrowser();
+  await end((await start(undefined, PAY)).run, 0.08); // from an address and a browser that still have their free sprite
   await end((await start(undefined, PAY)).run, 0.03, "refused");
   expect([await spent(), await creditBalance("ada")]).toEqual([0.11, 2]);
   expect((await db.query("select cost, credit_from, free_for from sprite_runs order by started desc limit 2")).rows).toEqual([
@@ -561,6 +612,7 @@ test("credits work after the daily cap is reached, and the cap doesn't count the
 test("no credit is used unless the button named it, whether the address or the day has no free sprite left", async () => {
   await buyer(1);
   expect(await start(undefined, { ...HOME, ...AGAIN })).toEqual({ error: "free-used" });
+  await forgetBrowser();
   vi.stubEnv("DAILY_BUDGET_USD", "0");
   expect(await start(undefined, AGAIN)).toEqual({ error: "too-many" });
   expect([drawings.length, await creditBalance("ada")]).toEqual([0, 1]);

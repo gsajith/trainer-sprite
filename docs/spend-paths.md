@@ -13,17 +13,18 @@ All keys are read on the server only.
 ## What bounds a free sprite
 
 - **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite or an account doesn't give it back.
+- **One per browser.** The browser that got a free sprite gets no other from a new address, such as mobile data or a VPN. It is told apart by the site's own cookie, and nothing else about the device is looked at. The database holds a keyed hash of that cookie beside the address's, and forgets both together. This stops the casual path only: a private window or a cleared cookie with a new address, or a script, still gets through, and the daily cap stays the ceiling.
 - **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most a drawing can cost, $0.1055 (`MOST_SPRITE_COST`), and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites. Only the fake generator on a dev server reserves nothing, as it costs nothing.
 - **One running drawing per browser.** A second start gets the first one. Deleting an account while its drawing runs makes room for another, which needs a free sprite or a credit of its own.
 - **The same photo is free.** The browser that sent it gets its saved sprite back.
-- **Five give-backs a day.** A failed drawing can still cost money, so an address gets its free sprite back five times in 24 hours. After that a failure uses it up.
+- **Five give-backs a day.** A failed drawing can still cost money, so an address gets its free sprite back five times in 24 hours, for itself and the browser together. After that a failure uses it up for both.
 - **A drawing whose server died** gives the free sprite back after six minutes. Nobody knows what it cost, so its whole reservation stays counted for that day.
 
 The free sprite and the reservation are each taken in one SQL statement before the first paid call (ADR 0003).
 
 ## What bounds a paid sprite
 
-A member's drawing uses a credit when there is no free sprite for it: the address has used its own, or the daily cap is reached. The page knows this when it loads and sends it along. Without that the server uses no credit, so one is never spent unseen when the free sprite goes between loading the page and pressing the button. The machine's key says "Costs 1 coin" for a free sprite and a credit alike, the other buttons say "Make my sprite, 1 credit".
+A member's drawing uses a credit when there is no free sprite for it: the address or the browser has used its own, or the daily cap is reached. The page knows this when it loads and sends it along. Without that the server uses no credit, so one is never spent unseen when the free sprite goes between loading the page and pressing the button. The machine's key says "Costs 1 coin" for a free sprite and a credit alike, the other buttons say "Make my sprite, 1 credit".
 
 - **One credit per drawing.** A pack is ten credits for $3, and a drawing costs about $0.075, at most $0.1055. The credit is taken in one SQL statement before the first paid call. A unique index allows one drawing per credit, so requests at the same moment can't share one (ADR 0003).
 - **Not part of the daily cap.** Paid drawings go on when it is reached and don't use it up. What each cost is in `sprite_runs.cost`, on the rows without a `free_for`.
@@ -36,9 +37,9 @@ Credits count only while the server's Stripe key is of the kind that sold them. 
 
 ## People who share an address
 
-Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The page tells the others "You've already used your free sprite" too, because it can't tell them apart. A higher `FREE_SPRITES` lets more of them in, and lets one person take that many.
+Phones on one carrier, a campus, an office and a home each reach us from one IPv4 address, or a few. Everyone behind it shares its one free sprite, and the first of them to use it leaves none for the others until the 85 days are over. The browser's own count doesn't change that. The page tells the others "You've already used your free sprite" too, because it can't tell them apart. A higher `FREE_SPRITES` lets more of them in, and lets one person who uses as many browsers take that many.
 
-The other way round, somebody with many addresses gets a free sprite on each. An IPv6 customer often has 256 networks of size /64 or more. Only the daily cap stops that, and whoever does it can use up the day's free sprites for everyone.
+The other way round, somebody with many addresses gets a free sprite on each with a new cookie. An IPv6 customer often has 256 networks of size /64 or more. Only the daily cap stops that, and whoever does it can use up the day's free sprites for everyone.
 
 ## Paths
 

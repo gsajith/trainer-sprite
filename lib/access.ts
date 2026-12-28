@@ -40,7 +40,7 @@ export function visitorKey(headers: Headers): string {
   return keyed("visitor", network(ip)).toString("hex");
 }
 
-/** Whose free sprite a visitor gets: their address's. On a dev server everyone has the same one, so there a private window has a free sprite of its own. */
+/** Whose free sprite a visitor gets: their address's, and lib/runs.ts counts their browser too. On a dev server everyone has the same one, so there a private window has a free sprite of its own. */
 export const freeSpriteKey = (browser: string, headers: Headers) => (process.env.NODE_ENV === "development" ? browserKey(browser) : visitorKey(headers));
 
 function network(ip: string): string {
