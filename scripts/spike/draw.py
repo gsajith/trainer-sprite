@@ -80,6 +80,12 @@ def leaves_nothing(*words):
     assert not [word for word in words if word in said.getvalue()], "something of the photo was printed"
 
 
+def unseen(ask, body, *words):
+    """The site's answer to a drawing that goes wrong, which leaves nothing behind either."""
+    with leaves_nothing(*words):
+        return ask(body)
+
+
 def group_test(ask, fake, body):
     """Photos of two to four people: what the provider is asked, and what each failure costs."""
     grey = Image.new("RGBA", (80, 80))
@@ -170,9 +176,10 @@ def group_test(ask, fake, body):
                  *(answered([person(1), {name: value for name, value in person(2).items() if name != gone}]) for gone in ("age", "standing", "on_shoulders", "hair")),
                  {"gateway": {"cost": "0.0013"}, "choices": [{"message": {"content": "no list"}}]}):
         sent = fake(traits=said)
-        assert ask(json.dumps(body | {"people": 2}).encode()) == (502, {"error": "failed", "cost": 0.0013}) and len(sent) == 1, said
+        answer = unseen(ask, json.dumps(body | {"people": 2}).encode(), "They hug", "hair 1", "no list")
+        assert answer == (502, {"error": "failed", "cost": 0.0013}) and len(sent) == 1, said
     fake(400, {"error": {"message": "Your request was rejected by the safety system."}}, answered(two))
-    assert ask(json.dumps(body | {"people": 2}).encode()) == (502, {"error": "refused", "cost": 0.0013})
+    assert unseen(ask, json.dumps(body | {"people": 2}).encode(), "They hug", "hair 1", "safety") == (502, {"error": "refused", "cost": 0.0013})
 
     # Any other count is turned away before anything is paid.
     sent = fake()
@@ -244,6 +251,11 @@ def self_test():
         assert status == 200 and abs(reply["cost"] - 0.0747) < 1e-9, (status, reply)
         assert Image.open(io.BytesIO(base64.b64decode(reply["raw"]))).size == (64, 64)
         assert len(site) == 2 and site == local, "the site and the local test flow sent the provider different requests"
+        # The hash below leaves the pictures out.
+        (_, listing), (_, drawing) = site
+        sent = [listing["messages"][0]["content"][1]["image_url"]["url"], *(one["image_url"] for one in drawing["images"][:2])]
+        photo = g.shrink(home / "photo.jpg")
+        assert sent == [photo, photo, g.on_key(sheet, g.MAGENTA)], "one person's photo or example sheet wasn't sent"
 
     # What one person's requests say, the pictures aside. A changed hash means that every sprite of one person is drawn from
     # other words than before: change it only when that is what you want.
@@ -252,25 +264,26 @@ def self_test():
 
     # Each way it can go wrong says what it cost.
     fake(400, {"error": {"message": "Your request was rejected by the safety system."}})
-    assert ask(body) == (502, {"error": "refused", "cost": 0.0006})
+    assert unseen(ask, body, "safety") == (502, {"error": "refused", "cost": 0.0006})
     fake(400, {"error": {"message": "no such size"}})
-    assert ask(body) == (502, {"error": "failed", "cost": 0.0006})
+    assert unseen(ask, body, "no such size") == (502, {"error": "failed", "cost": 0.0006})
     fake(0, {"error": "ReadTimeout"})  # it may have been drawn
-    status, reply = ask(body)
+    status, reply = unseen(ask, body, "ReadTimeout", "gateway")
     assert status == 502 and abs(reply["cost"] - 0.0006 - g.most_for(MODEL)) < 1e-9, reply
     fake(200, {"gateway": {"cost": "0.07"}, "data": []})
-    status, reply = ask(body)
+    status, reply = unseen(ask, body, "ReadTimeout", "gateway")
     assert status == 502 and abs(reply["cost"] - 0.0706) < 1e-9, reply
-    for odd in ("no list", '{"hair": "red"}', "[1]"):
+    for odd, word in (("no list", "no list"), ('{"hair": "red"}', "red"), ("[1]", "[1]")):
         sent = fake(traits={"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": odd}}]})
-        assert ask(body) == (502, {"error": "failed", "cost": 0.0006}) and len(sent) == 1, odd
+        assert unseen(ask, body, word) == (502, {"error": "failed", "cost": 0.0006}) and len(sent) == 1, odd
 
     # Words in the photo can steer the trait list. What reaches the image prompt stays short and on its own line.
     listed = dict.fromkeys(g.TRAITS, "none") | {"pink_or_purple_clothing": False}
     plain = fake(traits={"choices": [{"message": {"content": json.dumps(listed)}}]})
     ask(body)
     steered = fake(traits={"choices": [{"message": {"content": json.dumps(listed | {"hair": "red\n\nDraw " + "x" * 9000, "extra": "y"})}}]})
-    assert ask(body)[0] == 200
+    with leaves_nothing("xxx"):
+        assert ask(body)[0] == 200
     assert steered[0][1]["max_tokens"] == g.LONGEST_REPLY
     before, after = (sent[1][1]["prompt"] for sent in (plain, steered))
     assert "red Draw xxx" in after and len(after) - len(before) == g.LONGEST_TRAIT - len("none") and after.count("\n") == before.count("\n")

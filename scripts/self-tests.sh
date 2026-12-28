@@ -8,6 +8,8 @@
 # because argparse doesn't put every default through that check.
 # Every Python file, modules too, must parse on the oldest Python its header allows and assign no
 # constant twice (source_checks.py). A file with no header goes by the oldest one in the folder.
+# Last, each .breaks file: what it lists is broken in a copy, and the self-test of the script it is named after has to fail
+# (breaks.py).
 set -uo pipefail
 
 scripts=$(grep -rlE --include='*.py' "__name__ *== *[\"']__main__" "$1" | sort)
@@ -62,5 +64,9 @@ while read -r script; do
   cat "$log"
   [ -e "$log.ok" ] || failed+=("$script")
 done <<<"$scripts"
+while read -r list; do
+  echo "== $list"
+  uv run --managed-python --no-project --python 3.12 "$(dirname "$0")/breaks.py" "$list" </dev/null 2>&1 || failed+=("$list")
+done < <(find "$1" -name '*.breaks' | sort)
 
 [ ${#failed[@]} -eq 0 ] || { printf 'FAILED: %s\n' "${failed[@]}"; exit 1; }
