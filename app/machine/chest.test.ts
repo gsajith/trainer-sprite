@@ -109,7 +109,7 @@ test("it is a button with a name, and loads no picture", async () => {
 test("on /screens a press reaches the chest", async () => {
   history.replaceState(null, "", "/screens?state=chest&bare");
   const you = { photo: "data:,", sprite: "data:," };
-  await act(async () => root.render(createElement(Tuner, { pairs: [], you, groups: { wide: "", square: "", tall: "" }, fonts: {} })));
+  await act(async () => root.render(createElement(Tuner, { pairs: [], you, groups: { wide: you, square: you, tall: you }, fonts: {} })));
   await press();
   expect(shown().left).toBe(24);
 });
