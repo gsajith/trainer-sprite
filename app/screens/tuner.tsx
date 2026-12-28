@@ -14,6 +14,8 @@ import styles from "./tuner.module.css";
 /** What only this page has: the frame around the screen, the fonts to compare, and whose sprite it shows. */
 const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark", width: "390" as "full" | "320" | "390" | "768", wait: 22, sprite: "person" as Shape };
 const START = { ...LOOK, ...VIEW };
+/** For scripts/screens.ts and scripts/sprite-fit.ts, which read it from the list of states. */
+const WITH_SPRITE = new Set(SCREENS.filter(showsSprite));
 type Values = typeof START;
 type Key = keyof Values;
 
@@ -252,7 +254,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
               {GROUPS.map((group) => (
                 <optgroup key={group.name} label={group.name}>
                   {group.screens.map((one) => (
-                    <option key={one.id} value={one.id} data-sprite={showsSprite(one)}>
+                    <option key={one.id} value={one.id} data-sprite={WITH_SPRITE.has(one)}>
                       {one.name}
                     </option>
                   ))}
