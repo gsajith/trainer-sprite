@@ -116,7 +116,7 @@ says = "a list that was cut off isn't used as far as it goes"
 [[break]]
 name = "a large group is drawn after the provider's filter ended its trait list"
 file = "scripts/spike/large_group.py"
-old = 'text = text_of(data)'
+old = 'text = g.text_of(data)'
 new = 'text = str(data["choices"][0]["message"]["content"])'
 says = "a picture was paid for after the provider's filter"
 
@@ -144,18 +144,18 @@ new = """            counted = listed.number
 says = 'a file was written'
 
 [[break]]
-name = "a large group's trait list in plain English is cut short before it reaches the limit of its reply"
-file = "scripts/spike/large_group.py"
+name = "plain English counts as more tokens than it takes, which cuts a large group's list short"
+file = "scripts/spike/generate.py"
 old = '(rest, 4)'
 new = '(rest, 1)'
-says = 'somebody described at length is missing'
+says = 'plain English is counted too high'
 
 [[break]]
 name = "a word that takes more tokens in the prompt than in the reply is counted as plain English"
-file = "scripts/spike/large_group.py"
+file = "scripts/spike/generate.py"
 old = 'odd = not value.isascii() or '
 new = 'odd = '
-says = 'is counted too low'
+says = 'counted too low'
 
 [[break]]
 name = "a large group's picture is held at what a smaller one can cost"
@@ -192,3 +192,45 @@ file = "scripts/spike/generate.py"
 old = '        print(line, flush=True)'
 new = '        pass'
 says = "a bill over what was held isn't in the log"
+
+[[break]]
+name = "the traits of two to four people may take more tokens than a picture can cost"
+file = "scripts/spike/generate.py"
+old = 'TOKENS_EACH = 0.3 '
+new = 'TOKENS_EACH = 0.5 '
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "one person is drawn after the provider's filter ended the trait list"
+file = "scripts/spike/generate.py"
+old = 'said = object_in(text_of(data))'
+new = 'said = object_in(data["choices"][0]["message"]["content"])'
+says = "a picture of one person was paid for after the provider's filter"
+
+[[break]]
+name = "a value of one person's trait list isn't cut to its tokens"
+file = "scripts/spike/generate.py"
+old = 'written(said[name], LONGEST_TRAIT)[0]'
+new = 'plain(said[name], LONGEST_TRAIT)'
+says = "a value of one person isn't cut to its tokens"
+
+[[break]]
+name = "a value of a group's trait list isn't cut to its tokens"
+file = "scripts/spike/group.py"
+old = 'return {name: text for name, (text, _) in values.items()}'
+new = 'return {name: g.plain(one[name], g.LONGEST_TRAIT) for name in values}'
+says = 'a value of a group takes more tokens than it may'
+
+[[break]]
+name = "a value that is no string goes into the prompt"
+file = "scripts/spike/generate.py"
+old = '        raise ValueError("not a string")'
+new = '        value = str(value)'
+says = 'was written into the prompt'
+
+[[break]]
+name = "a word counts as fewer tokens than the tokenizer finds"
+file = "scripts/spike/generate.py"
+old = '(rest, 4)'
+new = '(rest, 9)'
+says = 'counted too low'

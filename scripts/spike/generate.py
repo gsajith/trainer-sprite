@@ -27,7 +27,7 @@ and ends the run with exit 1, after the calls already sent. The next run holds t
 that model. To halt a run from outside, put a file named HOLD in --out:
 calls already sent finish, and no new one starts until the file is gone.
 """
-import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
+import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, unicodedata, uuid, zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -62,6 +62,7 @@ TIMEOUT = 400  # seconds to wait for one call
 # into the image prompt. Of 92 real lists the longest had 517 characters, and the longest trait 104.
 TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
 LONGEST_TRAIT = 200  # characters
+TOKENS_EACH = 0.3  # tokens a value may take for each character it may have. Plain English takes fewer
 LONGEST_REPLY = 1000  # tokens
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
@@ -288,10 +289,54 @@ def ask_traits(photo):
     return chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo, max_tokens=LONGEST_REPLY)
 
 
+def text_of(data):
+    """What the model wrote. An error when it wrote nothing, or when anything but its own end or the reply limit ended it, such as
+    the provider's safety filter: nothing is drawn then."""
+    choice = data["choices"][0]
+    text = choice["message"]["content"]
+    if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("refusal") or not isinstance(text, str) or not text.strip():
+        raise ValueError("no reply")
+    return text
+
+
+def object_in(text):
+    """The JSON object in a reply, its numbers as text."""
+    return json.loads(re.search(r"\{.*\}", text, re.S)[0], parse_int=str, parse_float=str)
+
+
+def plain(value, longest):
+    """One short line without accents or other scripts, whose characters can cost a token each."""
+    return " ".join(unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode().split())[:longest]
+
+
+def tokens(value, longest):
+    """About the most tokens a value takes in the prompt (token_counts.json has what OpenAI's o200k counts). The reply's own limit is
+    in tokens too, so plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it
+    did in the reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes."""
+    odd = not value.isascii() or re.search(r"[^\S ]|  ", value)
+    first, _, rest = plain(value, longest).partition("\n" if odd else " ")
+    return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
+               for text, more in ((first, 0 if odd else 1), (rest, 4)))
+
+
+def written(value, longest):
+    """The one way a value of a trait list goes into the image prompt, for one person and for a group of any size: a string as one
+    plain line, cut to `longest` characters and to TOKENS_EACH for each. Also about how many tokens that takes. An error for
+    anything but a string."""
+    if not isinstance(value, str):
+        raise ValueError("not a string")
+    most = int(longest * TOKENS_EACH)
+    longest = len(plain(value, longest))
+    while (count := tokens(value, longest)) > most:
+        longest -= count - most  # a token has at least one character, so this never cuts too much
+    return plain(value, longest), count
+
+
 def read_traits(data):
-    """The trait list in a reply: the traits it has, each a short line, and nothing else. A reply without one raises KeyError, TypeError, ValueError or IndexError."""
-    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
-    traits = {name: " ".join(str(said[name]).split())[:LONGEST_TRAIT] for name in TRAITS if name in said}
+    """The trait list in a reply: the traits it has as strings, as written() has them, and nothing else. A reply without a list, or
+    one that text_of() refuses, raises KeyError, TypeError, ValueError or IndexError."""
+    said = object_in(text_of(data))
+    traits = {name: written(said[name], LONGEST_TRAIT)[0] for name in TRAITS if isinstance(said.get(name), str)}
     if "pink_or_purple_clothing" in said:
         traits["pink_or_purple_clothing"] = str(said["pink_or_purple_clothing"]).lower() == "true"
     return traits
@@ -476,7 +521,7 @@ def self_test():
 
     def answer(path, data):
         if path == "/chat/completions":
-            return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
+            return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}, "finish_reason": "stop"}]}, 0
         return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
 
     prices = {}  # models that bill something else than the most we expect

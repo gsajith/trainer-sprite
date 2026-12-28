@@ -4,7 +4,7 @@ does the same for five or more.
 The people are drawn in one picture, arranged as in the photo. The model that lists their traits also says who is an adult,
 who stands and who sits on shoulders. Those are fixed choices, because they pick the canvas and the size to draw at.
 """
-import json, re
+import re
 from typing import NamedTuple
 
 from PIL import Image
@@ -59,39 +59,30 @@ def ask_traits(photo, people):
     return g.chat(g.VISION_MODEL, text, photo, max_tokens=LONGEST_REPLY)
 
 
-def line(value, longest):
-    return " ".join(str(value).split())[:longest]
-
-
 def true(value):
     """An error for any other answer than true or false, as a guess could pick the wrong canvas."""
     return {"true": True, "false": False}[str(value).lower()]
 
 
-def text_of(data):
-    """What the model wrote. An error when it wrote nothing, or when anything but its own end or the reply limit ended it, such as
-    the provider's safety filter: nothing is drawn then."""
-    choice = data["choices"][0]
-    text = choice["message"]["content"]
-    if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("refusal") or not isinstance(text, str) or not text.strip():
-        raise ValueError("no reply")
-    return text
+def person(one):
+    """The traits of one person as they go into the prompt, and about how many tokens they take. An error when one is missing or is no string."""
+    values = {name: g.written(one[name], g.LONGEST_TRAIT) for name in TRAITS}
+    if NO_SHOES.fullmatch(values["shoes"][0]):
+        values["shoes"] = g.written(SHOES, g.LONGEST_TRAIT)
+    return {name: text for name, (text, _) in values.items()}, sum(count for _, count in values.values())
 
 
 def read_traits(data, people):
-    """The trait list in a reply, each value one short line. An error when it has another number of people, or lacks something."""
-    said = json.loads(re.search(r"\{.*\}", text_of(data), re.S)[0])
+    """The trait list in a reply, each value as generate.py's written() has it. An error when it has another number of people, or lacks something."""
+    said = g.object_in(g.text_of(data))
     if len(said["people"]) != people:
         raise ValueError("another number of people")
     if any(one["age"] not in ("adult", "child") for one in said["people"]):
         raise ValueError("neither adult nor child")
-    people = [{name: line(one[name], g.LONGEST_TRAIT) for name in TRAITS} |
+    people = [person(one)[0] |
               {"adult": one["age"] == "adult", "standing": true(one["standing"]), "on_shoulders": true(one["on_shoulders"])}
               for one in said["people"]]
-    for one in people:
-        if NO_SHOES.fullmatch(one["shoes"]):
-            one["shoes"] = SHOES
-    return {"arrangement": line(said["arrangement"], LONGEST_ARRANGEMENT), "people": people,
+    return {"arrangement": g.written(said["arrangement"], LONGEST_ARRANGEMENT)[0], "people": people,
             "pink_or_purple_clothing": true(said["pink_or_purple_clothing"])}
 
 
