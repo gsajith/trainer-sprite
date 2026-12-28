@@ -1,0 +1,25 @@
+import { existsSync } from "node:fs";
+import { afterEach, expect, test, vi } from "vitest";
+import { pairFile, rowPairs } from "@/lib/pairs";
+import ScreensPage from "./page";
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000" }) }));
+vi.mock("next/font/google", () => {
+  const font = () => ({ className: "", style: { fontFamily: "" } });
+  return { DotGothic16: font, Jersey_20: font, Pixelify_Sans: font, Silkscreen: font };
+});
+afterEach(() => vi.unstubAllEnvs());
+
+test("without PAIRS_FOLDER a dev server shows the public examples, and the home page's row stays empty", async () => {
+  vi.stubEnv("PAIRS_FOLDER", "");
+  const { props } = await ScreensPage();
+  for (const { photo, sprite } of [...props.pairs, props.you]) expect([photo, sprite].map((path) => existsSync(`public${path}`))).toEqual([true, true]);
+  expect(await rowPairs(new Headers({ host: "localhost:3000" }))).toEqual([]);
+  expect(pairFile(["you", "photo.jpg"])).toBeNull();
+});
+
+test.each(["", "/a/folder"])("production has no /screens, with PAIRS_FOLDER %j", async (folder) => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("PAIRS_FOLDER", folder);
+  await expect(ScreensPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+});
