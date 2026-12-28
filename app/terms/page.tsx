@@ -11,7 +11,7 @@ export default function TermsPage() {
       <p>These terms apply when you use SpriteBooth. If you don&apos;t agree with them, please don&apos;t use the site.</p>
 
       <h2>Your age</h2>
-      <p>You must be at least 18 to use SpriteBooth. An AI company that helps make the sprites requires this.</p>
+      <p>You must be at least 18 to use SpriteBooth.</p>
 
       <h2>Your photo</h2>
       <ul>
@@ -20,13 +20,13 @@ export default function TermsPage() {
         <li>Don&apos;t upload nudity or anything illegal, and don&apos;t use a sprite to harass or impersonate someone.</li>
       </ul>
       <p>
-        The photo stays yours. You allow us to send it to the companies named on the <Link href="/privacy">privacy page</Link>, and only to make your sprite.
+        The photo stays yours. You allow us to use it only to make your sprite, as the <Link href="/privacy">privacy page</Link> describes.
       </p>
 
       <h2>Your sprite</h2>
       <p>
-        You can save, share and post your sprite, and we claim no rights in it. An AI model draws it, so we can&apos;t promise how closely it will resemble you, or
-        that nobody else gets a similar one. The models refuse some photos. We keep a sprite for 30 days, so save the ones you like.
+        You can save, share and post your sprite, and we claim no rights in it. It is generated from your photo, so we can&apos;t promise how closely it will resemble you, or
+        that nobody else gets a similar one. Some photos are refused. We keep a sprite for 30 days, so save the ones you like.
       </p>
 
       <h2>Free sprites</h2>
@@ -42,7 +42,7 @@ export default function TermsPage() {
 
       <h2 id="refunds">Refunds</h2>
       <p>
-        All sales are final, except where the law requires a refund. Stripe sells the coins through its service Link and handles the payment, the tax and the
+        All sales are final, except where the law requires a refund. Our payment provider sells the coins and handles the payment, the tax and the
         receipt. It can also approve a refund under <a href="https://support.link.com/topics/sold-through-link">its own rules</a>.
       </p>
       <p>
