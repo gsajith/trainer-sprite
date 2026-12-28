@@ -273,6 +273,8 @@ button.frame:active .plus {
 .slot {
   position: relative;
   box-sizing: border-box;
+  justify-self: center;
+  width: min(100%, 262px); /* any wider and the panel is empty between the slot and the coin */
   height: 91px;
   overflow: hidden;
   background: var(--m-slot);
@@ -306,26 +308,31 @@ button.frame:active .plus {
   border-left: 0;
 }
 
-/* Clipped at the slot's middle, so the coin disappears into it. */
+/* Clipped at the slot's middle, so the coin disappears into it. The coin stands beside the count, a quarter of its own width away. With more digits it comes closer before it gets near the slot. */
 .lane {
   position: absolute;
   inset: 0 0 0 28px;
+  display: grid;
+  grid-template: 100% / minmax(44px, 1fr) 84px minmax(4px, 21px) auto;
+  align-items: center;
   overflow: hidden;
+  padding-right: 14px;
+}
+
+.lane:has([data-digits="2"], [data-digits="3"]) {
+  padding-right: 8px;
 }
 
 .lane canvas {
-  position: absolute;
-  top: -2px;
-  left: 44px;
+  grid-column: 2;
   width: 84px;
   height: 84px;
   image-rendering: pixelated;
 }
 
 .count {
-  position: absolute;
-  top: 14px; /* as the slot */
-  right: 14px;
+  position: relative;
+  grid-column: 4;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -337,15 +344,11 @@ button.frame:active .plus {
   border-radius: 12px;
 }
 
-/* Clear of the coin. */
-.count[data-digits="2"] {
-  right: 8px;
+.count:is([data-digits="2"], [data-digits="3"]) {
   padding-inline: 8px;
 }
 
 .count[data-digits="3"] {
-  right: 8px;
-  padding-inline: 8px;
   font-size: 34px;
 }
 

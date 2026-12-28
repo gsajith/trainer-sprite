@@ -78,10 +78,10 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
     };
   }, [run, chosen, before, paid, router]);
 
-  async function make(file: File, again: boolean, named: boolean) {
+  async function make(file: File, again: boolean) {
     flushSync(() => setState({ step: "drawing", chosen: true }));
     words.current?.focus(); // the pressed button goes away while it draws, and the keyboard's place with it. The machine stays until its coin is in.
-    const next = await ask(file, again, named);
+    const next = await ask(file, again, usesCredit);
     setState(next.step === "drawing" ? { ...next, paid: usesCredit && next.chosen } : next);
     router.refresh(); // the start can have used a credit
   }
@@ -105,7 +105,7 @@ export function SpriteMaker({ pairs, last, account, usesCredit, left, forSale }:
         });
         (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
-      onMake={(again, named) => photo && make(photo.file, again, named)}
+      onMake={(again) => photo && make(photo.file, again)}
     />
   );
 }
@@ -117,8 +117,8 @@ export function shown(reply: SpriteReply, chosen = true, saved = false): State {
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-/** `mayPay` says that the button named the credit. Without it the server uses none, even if the free sprite has gone since the page loaded. */
-async function ask(file: File, again: boolean, mayPay: boolean): Promise<State> {
+/** `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. */
+export async function ask(file: File, again: boolean, mayPay: boolean): Promise<State> {
   const body = await shrink(file);
   if (!body) return failed("not-a-photo");
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");

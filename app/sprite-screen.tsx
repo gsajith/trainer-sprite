@@ -52,8 +52,7 @@ type Props = {
   words?: RefObject<HTMLDivElement | null>;
   mainKey?: RefObject<HTMLButtonElement | null>;
   onPhoto: (file: File) => void;
-  /** `named` says that the pressed button named what the drawing costs. */
-  onMake: (again: boolean, named: boolean) => void;
+  onMake: (again: boolean) => void;
   /** For /screens: the kind of sprite on the sign, and the machine with the coin on its way in. */
   sign?: Sign;
   spending?: boolean;
@@ -77,7 +76,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
       {label}
     </button>
   );
-  const draw = (again = false) => onMake(again, usesCredit); // these buttons name a credit only when it is a bought one
+  const draw = (again = false) => onMake(again);
   const quiet = (label: string, onClick: () => void) => button(label, onClick, styles.quiet);
 
   let title = photo ? "Ready when you are" : "There's a spot for you";
@@ -182,7 +181,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, f
         onPick={pick}
         onMake={() => {
           if (left) setBefore(left);
-          onMake(false, !!left);
+          onMake(false);
         }}
         onDrop={take}
       >
