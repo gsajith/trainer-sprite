@@ -10,3 +10,9 @@ buy-pack: node scripts/buy-pack-check.ts
 outline: npm run outline -s
 # Skips itself when the branch changes no CSS or other file that sizes a sprite. Needs the same Chromium.
 sprite-fit: npm run sprite-fit -s
+# What the self-tests of the drawing and finish steps have to notice, and the finish step for five or more people. Each is skipped when
+# the branch changes no file it uses. scripts/self-tests.sh leaves a .breaks file that a line here runs to that line.
+draw-breaks: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks api lib/draw.ts -- uv run --managed-python --no-project --python 3.12 scripts/breaks.py scripts/spike/draw.breaks
+large-breaks: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --no-project --python 3.12 scripts/breaks.py scripts/spike/clean_large.breaks
+large-sweep: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --sweep
+large-limits: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks -- uv run --managed-python --python 3.12 scripts/spike/large_check.py --limits

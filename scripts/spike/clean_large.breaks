@@ -1,0 +1,58 @@
+# What the self-test of clean_large.py has to notice. scripts/breaks.py makes each break in a copy and expects it to fail.
+# Too slow for GitHub, so .github/local-checks runs it on a pull request's head. A new promise about large groups gets a break here.
+
+[[break]]
+name = "eyes lose the columns that go"
+file = "scripts/spike/clean_large.py"
+old = 'kept = with_eyes(*kept_lines(cells, pairs, faces, *size_in(room, *cells.shape[:2])), cells, pairs)'
+new = 'kept = np.ix_(*kept_lines(cells, pairs, faces, *size_in(room, *cells.shape[:2])))'
+says = 'eyes in a crowd'
+
+[[break]]
+name = "a speck stays"
+file = "scripts/spike/clean_large.py"
+old = 'cells = crop(without_specks(cells, lines, labels, specks, eye_pairs(cells, 2 * MOST_FACES)))'
+new = 'cells = crop(cells)'
+says = 'apart from the others'
+
+[[break]]
+name = "a child with eyes goes as a speck"
+file = "scripts/spike/clean_large.py"
+old = 'np.setdiff1d(specks[specks > 0], np.concatenate([*seen, [0]]))'
+new = 'specks[specks > 0]'
+says = 'children taken for specks'
+
+[[break]]
+name = "people who stand apart are specks of one another"
+file = "scripts/spike/clean_large.py"
+old = 'min(sizes.sum() / (2 * people), sizes.max())'
+new = 'sizes.sum() / (2 * people)'
+says = 'of 200 people'
+
+[[break]]
+name = "a bright shirt turns off the reading of another background"
+file = "scripts/spike/clean_large.py"
+old = 'np.concatenate([there[0], there[-1], there[:, 0], there[:, -1]]).mean() < 0.5'
+new = 'not there.any()'
+says = 'a white background stayed'
+
+[[break]]
+name = "green clothes go with a green background"
+file = "scripts/spike/clean_large.py"
+old = 'near | (tint > TINT) & ndimage.binary_dilation(near, iterations=JOINED)'
+new = 'near | (tint > TINT)'
+says = "'gone', [1]"
+
+[[break]]
+name = "a cleanup that fails gives no sprite"
+file = "scripts/spike/clean_large.py"
+old = 'except Exception as error:  # whatever it is'
+new = 'except ZeroDivisionError as error:  # whatever it is'
+says = 'TooSlow'
+
+[[break]]
+name = "the clock doesn't stop the cleanup"
+file = "scripts/spike/clean_large.py"
+old = 'if time.monotonic() > end:'
+new = 'if False:'
+says = "didn't stop the cleanup"
