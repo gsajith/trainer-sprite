@@ -777,10 +777,17 @@ test("a photo with warnings waits for the visitor, and takes nothing until they 
   expect([drawings.length, await runs()]).toEqual([1, 1]);
 });
 
-test.each([["1", "", 1], ["4", "", 0.5], ["4", "1", 0.5]])("a started drawing of %s people, group sprites \"%s\", says where the nearest person is", async (people, groups, right) => {
+test.each([["1", "", 0.25, 0.75], ["4", "", 0, 0.5], ["4", "1", 0, 0.5]])("a started drawing of %s people, group sprites \"%s\", says where the nearest person is", async (people, groups, left, right) => {
   vi.stubEnv("GROUP_SPRITES", groups);
   vi.stubEnv("CHECK_FAKE", people);
-  expect(await (await post(undefined, ANYWAY)).json()).toMatchObject({ state: "running", person: { top: 0, bottom: 1, left: 0, right } });
+  expect(await (await post(undefined, ANYWAY)).json()).toMatchObject({ state: "running", person: { top: 0, bottom: 1, left, right } });
+});
+
+test.each(["", "1"])("a photo of one person is drawn whole, group sprites \"%s\"", async (groups) => {
+  vi.stubEnv("GROUP_SPRITES", groups);
+  vi.stubEnv("CHECK_FAKE", "1");
+  await draw();
+  expect(await sharp(drawnFrom.at(-1)!).metadata()).toMatchObject({ width: 300, height: 400 });
 });
 
 test("the answer that the browser keeps can't be read there, and its length says nothing either", async () => {
