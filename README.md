@@ -207,7 +207,7 @@ What the browser sends goes through `app/relay` on the site's own address, which
 
 PostHog holds a recording back until the visitor moves the mouse, taps, scrolls or types, or until the page closes. So an open page that nobody touches shows up only once it is closed, and counts toward the plan's recordings too. Browsers that a script drives are left out.
 
-To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. Without the second, each stage is stored with the IP address of the server that sent it: PostHog fills in the field when it is missing or empty. Then set the key for Production on the Vercel project and redeploy.
+To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. The second is for what the browser sends: PostHog fills in a missing IP address with that of the server that ran `app/relay`. The stages of buying a pack hold a made-up address of their own. Then set the key for Production on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -263,11 +263,13 @@ A large group's sprite has to fit where it is shown. `npm run sprite-fit` opens 
 
 `npm test` also fails when a style sheet sets `--art`, the size of a sprite's pixel, to a fraction without `round()` or a rule for the screen's resolution. The one exception is listed in `app/lineup/art-size.test.ts`.
 
-GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex and, without its settings, stays closed. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
+GitHub runs the first four on every pull request that isn't a draft, then starts the built site and checks that the home page is marked noindex and, without its settings, stays closed. Last, `npm run exit-size` leaves the home page at once and fails when the recording of that visit is over 60,000 bytes or the browser refuses it. A browser takes at most 65,536 bytes from a page that closes, and most of the recording is the site's CSS. To run it here, build with a made-up `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, start the site and give the address: `npm run exit-size -- http://localhost:3000`. It also checks the pull request's title against the commit convention, [Conventional Commits](https://www.conventionalcommits.org), because a squash merge puts the title on main. A git hook checks local commits.
 
 ## Deploy
 
 Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `scripts/price-settings.ts`, which stops it when `STRIPE_SECRET_KEY` is set and a pack has no price setting, so the site keeps its last deployment. Then it runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
+
+After a production deployment, `.github/workflows/live.yml` runs `scripts/live-check.ts` against https://spritebooth.com. It fails when the deployment isn't of the newest commit on main, when no script of the home page has the PostHog key, or when `app/relay` doesn't answer with the recorder's settings. Two merges in quick succession can fail the first one's run. It makes no recording. It runs only while "deployment_status Events" is on in the Vercel project's Git settings.
 
 ## Environment variables
 
@@ -300,7 +302,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `OWNER_EMAIL` | `/counts`: the address that the site's owner signs in with. Private, so mark it sensitive in Vercel. Without it the page answers to nobody. |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and the stages of buying a pack. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
-| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit` and `npm run photo-clip`: a Chromium to use instead of the one in Playwright's cache. Optional. |
+| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |

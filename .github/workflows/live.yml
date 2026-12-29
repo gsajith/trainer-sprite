@@ -1,0 +1,24 @@
+name: Live site
+
+# After each production deployment. Vercel sends the event only while "deployment_status Events" is on in the project's Git settings.
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - run: node scripts/live-check.ts "$DEPLOYED" "$(git rev-parse HEAD)"
+        env:
+          DEPLOYED: ${{ github.event.deployment.sha }}
