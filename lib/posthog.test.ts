@@ -41,6 +41,8 @@ afterEach(() => {
 type Node = { tagName?: string; attributes?: Record<string, unknown>; childNodes?: Node[] };
 const tags = (node: Node): Node[] => [node, ...(node.childNodes ?? []).flatMap(tags)];
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
 /** What a recording holds of a page: the page as it opens, then with `later` added to it, then a visitor who types and chooses a file. */
 async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later: string) {
   vi.resetModules(); // the recorder remembers its last recording, and misses what changes in the next
@@ -48,13 +50,17 @@ async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later:
   const events: { data: { node?: Node; adds?: { node: Node }[]; text?: string } }[] = [];
   document.body.innerHTML = `${renderToStaticMarkup(page)}<input id="typed"><input type="file" id="chosen">`;
   stop = record({ ...recording, emit: (event: (typeof events)[number]) => events.push(event) } as Parameters<typeof record>[0]);
-  document.body.insertAdjacentHTML("beforeend", later);
+  await settle();
+  document.body.insertAdjacentHTML("afterbegin", later); // at the end happy-dom's recorder misses it
+  await settle();
   for (const [id, value] of [["typed", "typed one"], ["chosen", "C:\\fakepath\\Anna Smith.jpg"]]) {
     const input = document.getElementById(id)!;
     Object.defineProperty(input, "value", { value });
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await settle();
+  const first = document.body.firstElementChild!.localName;
+  expect(events.some(({ data }) => data.adds?.some(({ node }) => node.tagName === first))).toBe(true); // it hears what is added
   expect(events.some(({ data }) => data.text === "*********")).toBe(true); // it hears what is typed
   const pictures = events.flatMap(({ data }) => [...(data.node ? [data.node] : []), ...(data.adds ?? []).map(({ node }) => node)].flatMap(tags)).filter(({ tagName }) => tagName === "img" || tagName === "canvas");
   return { held: JSON.stringify(events), pictures };
@@ -87,6 +93,12 @@ test("a recording has no email address, no sign-in token, no sprite's address an
     for (const secret of [EMAIL, "other@example.com", RUN, TOKEN, "typed one", "typed two", "Anna Smith", "base64,"]) expect(held).not.toContain(secret);
     stop?.();
   }
+});
+
+test("an address with an apostrophe goes whole, and a sprite's id from any text or attribute", async () => {
+  const id = RUN.toUpperCase();
+  const { held } = await recorded(createElement("p", null, "mary.o'brien@example.com"), `<p data-page="/sprite/${RUN}" title="mary.o'brien@example.com">site.test/sprite/${RUN} ${id}</p>`);
+  for (const secret of ["mary", "brien", RUN, id]) expect(held).not.toContain(secret);
 });
 
 test.each([

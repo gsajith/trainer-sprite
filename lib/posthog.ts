@@ -7,10 +7,14 @@ import { readWith } from "./recording";
 /** Where app/relay answers. Not named after what it does, because ad blockers look for that. */
 export const RELAY = "/relay";
 
-const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
+const EMAIL = /[^\s@"<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
 
-/** Any text of a page, without email addresses. */
-export const cleanText = (text: string) => text.replace(EMAIL, "***");
+/** Any text, without email addresses. */
+const cleanText = (text: string) => text.replace(EMAIL, "***");
+
+const ID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+/** What a recording holds of a page's text, also without the ids of sprites. An event's own fields keep theirs: PostHog needs the recording's. */
+const cleanPage = (text: string) => cleanText(text).replace(ID, "***");
 
 /** An address without what it can carry: the query of a sign-in link, the id of a sprite's page, which is all that keeps the page private, and any path on another site, such as Stripe's checkout. */
 export function cleanAddress(address: string): string {
@@ -28,7 +32,7 @@ const ADDRESSES = new Set(["href", "src", "action", "formaction", "poster"]);
 function cleanAttribute(name: string, value: string): string {
   if (ADDRESSES.has(name)) return cleanAddress(value);
   if (name === "value" || name === "srcset" || /(?:data|blob):/i.test(value)) return "";
-  return cleanText(value);
+  return cleanPage(value);
 }
 
 /**
@@ -39,7 +43,7 @@ export const recording = {
   blockSelector: "img, picture, canvas, video, svg image, input[type=file], input[type=hidden]",
   maskAllInputs: true,
   maskTextSelector: "*",
-  maskTextFn: cleanText,
+  maskTextFn: cleanPage,
   maskAttributeFn: cleanAttribute,
   captureCanvas: { recordCanvas: false },
   recordHeaders: false,
