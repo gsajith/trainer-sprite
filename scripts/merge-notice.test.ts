@@ -44,9 +44,14 @@ test("a new table's file and one that goes count as well", () => {
   expect(notice(main)).toEqual(["this merge changes the production schema: db/credits.sql, db/mail.sql"]);
 });
 
+test("a change of the script that applies the tables, or of the build, is told too", () => {
+  commit({ "scripts/migrate.mjs": "run();\n", "vercel.json": "{}\n" });
+  expect(notice(main)).toEqual(["this merge changes the production build: scripts/migrate.mjs, vercel.json"]);
+});
+
 test("a setting that moves, a test's own and a table elsewhere say nothing", () => {
   commit({ "lib/old.ts": null, "lib/moved.ts": "export const key = process.env.OLD_KEY;\n", "lib/new.test.ts": "process.env.ONLY_HERE = '1';\n", "docs/notes.sql": "select 1;\n" });
-  expect(notice(main)).toEqual(["This merge changes no table and reads no new setting."]);
+  expect(notice(main)).toEqual(["Found no change of db/*.sql, scripts/migrate.mjs or vercel.json, and no new setting."]);
 });
 
 test("a setting is found however it is read", () => {

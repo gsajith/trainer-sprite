@@ -241,7 +241,7 @@ A text that people see and that isn't approved yet goes into the code with the m
 
 A change that relies on such an index or lock adds its check to `scripts/at-once.check.ts`.
 
-The first step on GitHub prints "this merge changes the production schema" when a file in `db/` changes, and names each setting that the code reads and main's doesn't (`scripts/merge-notice.ts`). It never fails.
+The first step on GitHub prints "this merge changes the production schema" when a file in `db/` changes, says when `scripts/migrate.mjs` or `vercel.json` does, and names each setting that the code reads and main's doesn't (`scripts/merge-notice.ts`). It never fails.
 
 On GitHub the run also fails when one test file takes over 60 seconds, even with every test green (`vitest.config.ts`).
 
