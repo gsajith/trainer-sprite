@@ -22,10 +22,12 @@ killed, counts against the limit at the most it could cost. Don't run two at onc
 Each model first gets one call. When the rest of the plan would pass the limit at the price that
 call was billed, the run stops there. An image model with no known price after three calls that may
 have cost something is stopped, and the other image models carry on. The trait-list model isn't: it
-gets one call per photo either way. To halt a run from outside, put a file named HOLD in --out:
+gets one call per photo either way. A call that is billed more than was held for it prints OVER THE HOLD
+and ends the run with exit 1, after the calls already sent. The next run holds that bill for each call to
+that model. To halt a run from outside, put a file named HOLD in --out:
 calls already sent finish, and no new one starts until the file is gone.
 """
-import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, uuid, zlib
+import argparse, base64, contextlib, functools, io, json, math, os, re, struct, tempfile, threading, time, unicodedata, uuid, zlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,6 +62,9 @@ TIMEOUT = 400  # seconds to wait for one call
 # into the image prompt. Of 92 real lists the longest had 517 characters, and the longest trait 104.
 TRAITS = ("hair", "headwear", "glasses", "facial_hair", "skin_tone", "top", "bottoms", "shoes", "carried_or_worn_item")
 LONGEST_TRAIT = 200  # characters
+TOKENS_EACH = 0.3  # tokens a value may take for each character it may have. Plain English takes fewer
+AS_PHOTO = "as in image 1"  # stands for a value with nothing in it that plain() keeps
+SIGNS = str.maketrans("\u2044\u2010\u2011\u2012\u2013\u2014\u2212\u2018\u2019\u201c\u201d", "/------''\"\"")  # a fraction's slash, dashes, a minus and quotes
 LONGEST_REPLY = 1000  # tokens
 # The before and after pairs each call gets, by sheet row. Trainer pairs 01, 03 and 05 show a symbol.
 PAIRS = {"trainer": (("02",), ("04",), ("06",)), "overworld": (("01", "02"), ("03", "04"), ("05", "06"))}
@@ -92,6 +97,7 @@ HERE = Path(__file__).parent
 lock = threading.Lock()
 calls = []
 held = {}  # dollars held back for calls in flight
+over = []  # what charge() printed about each bill over its hold. A script that pays exits 1 when there is one
 
 
 def most_for(model):
@@ -104,29 +110,49 @@ def billed(model):
     return max((c["cost_usd"] for c in calls if c["model"] == model and c["cost_usd"]), default=None)
 
 
+def most_held(call):
+    # Lines from before the held amount was logged have no "most".
+    return call.get("most", most_for(call["model"]))
+
+
 def charge(call):
+    """What a call that just ended counts as in dollars. Says so when it was billed more than was held for it."""
+    if (call["cost_usd"] or 0) > most_held(call):
+        line = f"OVER THE HOLD: {call['model']} billed ${call['cost_usd']}, held ${most_held(call)}"
+        over.append(line)
+        print(line, flush=True)
+    return counted(call)
+
+
+def counted(call):
+    """What a call counts as in dollars, one from the log too."""
     if call["cost_usd"]:  # a cost of 0 is not believed
         return call["cost_usd"]
     # A 408 or 499 is a timeout, so the model may have drawn the picture.
     refused = isinstance(call["status"], int) and 400 <= call["status"] < 500 and call["status"] not in (408, 499)
-    # Lines from before the held amount was logged have no "most".
-    return 0 if refused else call.get("most", most_for(call["model"]))
+    return 0 if refused else most_held(call)
 
 
 def spent():
-    return sum(map(charge, calls))
+    return sum(map(counted, calls))
 
 
 def key_of(call):
     return call["photo"], call["type"], call["model"], call["try"]
 
 
+def stop_if_over():
+    if over:
+        raise SystemExit(f"{over[0]}. No more calls in this run. The most for this model is too low in the code. The next run holds what was billed.")
+
+
 def hold(key, again=False):
     """Set aside the most this call could cost and return an id for it. None means don't call:
     it could pass the limit, is already running, or has worked before (unless again is set).
-    A file named HOLD in the run folder ends the run.
+    A file named HOLD in the run folder ends the run, and so does an earlier bill over its hold.
     """
     with lock:
+        stop_if_over()
         if key in held or not again and any(key_of(c) == key and c["status"] == 200 for c in calls):
             return None
         if (args.out / "HOLD").exists():
@@ -156,8 +182,7 @@ def record(row):
             f.write(json.dumps(row) + "\n")
         print(f"{row['photo']} {row['type']:9} {row['model']:28} try {row['try']} "
               f"{row['status']} ${row['cost_usd']} {row['seconds']}s  total ${spent():.3f}", flush=True)
-        if (row["cost_usd"] or 0) > row["most"]:
-            print(f"BILLED MORE THAN HELD: {row['model']} ${row['cost_usd']}, held ${row['most']}", flush=True)
+        charge(row)
 
 
 def shrink(path):
@@ -226,7 +251,7 @@ def inputs(kind, model, photo, traits, sheet, grey):
 def find_cost(obj):
     """Metadata sits in different places per endpoint, so look for the gateway block anywhere.
 
-    None when there is no usable number: charge() then counts the most the call could cost.
+    None when there is no usable number: counted() then takes the most the call could cost.
     """
     if isinstance(obj, dict):
         gw = obj.get("gateway")
@@ -266,10 +291,61 @@ def ask_traits(photo):
     return chat(VISION_MODEL, (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), photo, max_tokens=LONGEST_REPLY)
 
 
+def text_of(data):
+    """What the model wrote. An error when it wrote nothing, or when anything but its own end or the reply limit ended it, such as
+    the provider's safety filter: nothing is drawn then."""
+    choice = data["choices"][0]
+    text = choice["message"]["content"]
+    if choice["finish_reason"] not in ("stop", "length") or choice["message"].get("refusal") or not isinstance(text, str) or not text.strip():
+        raise ValueError("no reply")
+    return text
+
+
+def object_in(text):
+    """The JSON object in a reply, its numbers as text."""
+    return json.loads(re.search(r"\{.*\}", text, re.S)[0], parse_int=str, parse_float=str)
+
+
+def plain(value, longest):
+    """One short line of printable ASCII: no accents or other scripts, whose characters can cost a token each. Any other sign leaves a
+    space, so that what stood around it doesn't become one word or number."""
+    value = re.sub(r"(?<=[0-9])(?=[\u00bc-\u00be\u2150-\u215e])", " ", value)  # one and a half is no 11/2
+    value = re.sub(r"[^\x00-\x7f\w\u0300-\u036f]", " ", unicodedata.normalize("NFKD", value).translate(SIGNS))
+    return re.sub(r"[^!-~]+", " ", value.encode("ascii", "ignore").decode()).strip()[:longest]
+
+
+def tokens(value, longest):
+    """About the most tokens a value takes in the prompt (token_counts.json has what OpenAI's o200k counts). The reply's own limit is
+    in tokens too, so plain English can count as what it takes, five letters to a token. Fewer do where a word can take more than it
+    did in the reply: two at the start of a value, and one all through a value with accents or odd spaces, which plain() changes by more than SIGNS."""
+    odd = re.search(r"[^ -~]|  ", value.translate(SIGNS))
+    first, _, rest = plain(value, longest).partition("\n" if odd else " ")
+    return sum(len(re.findall(rf"[A-Za-z][a-z]{{0,{more}}}|\s(?=[0-9])|[0-9]{{1,3}}|[^\sA-Za-z0-9]", f" {text}"))
+               for text, more in ((first, 0 if odd else 1), (rest, 4)))
+
+
+def written(value, longest):
+    """The one way a value of a trait list goes into the image prompt, for one person and for a group of any size: a string as one
+    plain line, cut to `longest` characters and to TOKENS_EACH for each, or AS_PHOTO when nothing is left of it. Also about how many tokens that takes. An error for
+    anything but a string or null, which says "None"."""
+    if value is None:
+        value = "None"
+    if not isinstance(value, str):
+        raise ValueError("not a string")
+    if not plain(value, longest):
+        value = AS_PHOTO
+    most = int(longest * TOKENS_EACH)
+    longest = len(plain(value, longest))
+    while (count := tokens(value, longest)) > most:
+        longest -= count - most  # a token has at least one character, so this never cuts too much
+    return plain(value, longest), count
+
+
 def read_traits(data):
-    """The trait list in a reply: the traits it has, each a short line, and nothing else. A reply without one raises KeyError, TypeError, ValueError or IndexError."""
-    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
-    traits = {name: " ".join(str(said[name]).split())[:LONGEST_TRAIT] for name in TRAITS if name in said}
+    """The trait list in a reply: the traits it has as strings or null, as written() has them, and nothing else. A reply without a list, or
+    one that text_of() refuses, raises KeyError, TypeError, ValueError or IndexError."""
+    said = object_in(text_of(data))
+    traits = {name: written(said[name], LONGEST_TRAIT)[0] for name in TRAITS if name in said and isinstance(said[name], str | None)}
     if "pink_or_purple_clothing" in said:
         traits["pink_or_purple_clothing"] = str(said["pink_or_purple_clothing"]).lower() == "true"
     return traits
@@ -348,7 +424,7 @@ def first_bill(jobs):
     Returns the jobs it didn't get to: one that was billed but drew nothing isn't paid for again in this run.
     """
     def charged(model):
-        return sum(charge(c) > 0 for c in calls if c["model"] == model)
+        return sum(counted(c) > 0 for c in calls if c["model"] == model)
 
     before = charged(jobs[0][0]) if jobs else 0  # calls of an earlier run, which may have been an outage
     for i, job in enumerate(jobs):
@@ -376,6 +452,7 @@ def check_plan(jobs):
 def run():
     (args.out / "raw").mkdir(parents=True, exist_ok=True)
     outside_repo(args.out / "raw")  # it may be a link
+    over.clear()
     calls[:] = read_log("calls.jsonl")
     finished = {c.get("id") for c in calls}
     calls.extend(c | {"status": 0, "cost_usd": None} for c in read_log("started.jsonl") if c["id"] not in finished)
@@ -411,9 +488,11 @@ def run():
 
     with ThreadPoolExecutor(len(models)) as pool:
         by_model = list(pool.map(first_bill, by_model))
+        stop_if_over()
         check_plan([job for jobs in by_model for job in jobs])
         list(pool.map(run_model, by_model))
     print(f"measured spend ${spent():.4f}")
+    stop_if_over()  # the last calls of a run have no next one to stop
 
 
 def self_test():
@@ -451,7 +530,7 @@ def self_test():
 
     def answer(path, data):
         if path == "/chat/completions":
-            return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}}]}, 0
+            return 200, data | {"choices": [{"message": {"content": json.dumps(traits)}, "finish_reason": "stop"}]}, 0
         return 200, data | {"data": [{"b64_json": reply["picture"]}]}, 0
 
     prices = {}  # models that bill something else than the most we expect
@@ -546,7 +625,7 @@ def self_test():
         started = json.loads((args.out / "started.jsonl").read_text().splitlines()[-1])
         killed = {"model": "gone/model", "status": 0, "cost_usd": None}
         assert started["most"] == calls[-1]["most"] == 0.05
-        assert charge(killed | {"most": 0.3}) == 0.3 and charge(killed) == max(IMAGE_MODELS.values())
+        assert counted(killed | {"most": 0.3}) == 0.3 and counted(killed) == max(IMAGE_MODELS.values())
 
         # A missing example costs nothing.
         sent.clear()
@@ -583,30 +662,38 @@ def self_test():
 
         # One call per model, and then no more when the plan passes the limit at the billed price.
         flare, muse = "openai/gpt-image-2.6-flare", "meta/muse-image-2.0"
-        args.model, args.out = [flare, muse], Path(tmp) / "plan"
-        prices[muse] = 0.3  # held at 0.02
+        args.model, args.tries, args.out = [flare, muse], 2, Path(tmp) / "plan"
         sent.clear()
         stops("PLAN OVER THE LIMIT")
         assert drawn_by() == {flare: 1, muse: 1}, drawn_by()
         sent.clear()
         stops("PLAN OVER THE LIMIT")
         assert not sent, "a second run paid again before it priced the plan"
+
+        def stops_over(calls):
+            """A bill of $0.30 where $0.02 was held ends the run after these calls, and the next run knows the price."""
+            sent.clear()
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                stops("OVER THE HOLD")
+            assert printed.getvalue().count(f"OVER THE HOLD: {muse} billed $0.3, held $0.02\n") == 1, printed.getvalue()
+            assert drawn_by() == {muse: calls}, ("a call was sent after a bill over the hold", drawn_by())
+            sent.clear()
+            stops("PLAN OVER THE LIMIT")
+            assert not sent
+
+        args.tries, prices[muse] = 1, 0.3
         # A call that was refused, failed or timed out has no price, so the next one gives it.
         args.model = [muse]
         for status in (400, 500, 0):
             args.out, reply["no price"] = Path(tmp) / f"no-price-{status}", status
-            sent.clear()
-            stops("PLAN OVER THE LIMIT")
-            assert drawn_by() == {muse: 2}, (status, drawn_by())
+            stops_over(calls=2)
         del reply["no price"]
         # Three calls lost in an earlier run don't count as looking for a price in this one.
         args.out = Path(tmp) / "outage"
         args.out.mkdir()
         lost = {"photo": "01", "type": "trainer", "model": muse, "status": 500, "cost_usd": None, "most": 0.02}
         (args.out / "calls.jsonl").write_text("".join(json.dumps(lost | {"id": n, "try": n}) + "\n" for n in (1, 2, 3)))
-        sent.clear()
-        stops("PLAN OVER THE LIMIT")
-        assert drawn_by() == {muse: 1}, drawn_by()
+        stops_over(calls=1)
         # A model that never reports a price is stopped after three calls, and the other one still runs
         # its plan. Its real price is three times what we hold, which the run can't see.
         seedream = "bytedance/seedream-5.5"
@@ -657,12 +744,22 @@ def self_test():
         run()
         assert drawn_by() == {muse: 8}, "the run didn't go on after HOLD was deleted"
 
-        # A model that starts to bill five times what we hold is held at that, so the limit still holds.
-        args.out, args.tries, prices[muse], reply["cheap first"] = Path(tmp) / "dear", 12, 0.1, True
+        # A model that starts to bill five times what we hold: the calls already sent end, and no other starts. The next run
+        # holds that bill, so it goes on, and the limit still holds.
+        args.out, args.tries, prices[muse], reply["cheap first"] = Path(tmp) / "dear", 2, 0.1, True
         sent.clear()
         bills.clear()
+        stops("OVER THE HOLD")
+        assert 2 <= drawn_by()[muse] <= 1 + PARALLEL, drawn_by()
+        assert len(list((args.out / "raw").iterdir())) == drawn_by()[muse], "a paid picture wasn't saved"
         run()
-        assert STOP_USD - 0.2 < round(sum(bills), 6) <= STOP_USD, sum(bills)
+        assert drawn_by() == {muse: 16} and sum(bills) <= STOP_USD, (drawn_by(), sum(bills))
+        # The last call of a run has no next one to stop, and the run still ends with exit 1.
+        args.out, args.only_photo, args.tries = Path(tmp) / "last", "01", 1
+        sent.clear()
+        stops("OVER THE HOLD")
+        assert drawn_by() == {muse: 2}, drawn_by()
+        args.only_photo = None
         prices.clear()
         args.model = None
 
@@ -683,8 +780,8 @@ def self_test():
             assert STOP_USD - 0.2 < round(bill, 6) <= STOP_USD, (bad, bill)
         # A refused call is free, but one that timed out may not be.
         lost_call = {"cost_usd": None, "model": "meta/muse-image-2.0", "most": 0.02}
-        assert [charge(lost_call | {"status": s}) for s in (400, 429, 408, 499, 500, 0)] == [0, 0, 0.02, 0.02, 0.02, 0.02]
-        assert charge(lost_call | {"cost_usd": 0.0, "status": 200}) == 0.02, "an older log's cost of 0 was believed"
+        assert [counted(lost_call | {"status": s}) for s in (400, 429, 408, 499, 500, 0)] == [0, 0, 0.02, 0.02, 0.02, 0.02]
+        assert counted(lost_call | {"cost_usd": 0.0, "status": 200}) == 0.02, "an older log's cost of 0 was believed"
 
         # Trait calls stop at the limit too.
         sent.clear()

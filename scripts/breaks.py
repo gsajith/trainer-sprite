@@ -1,5 +1,5 @@
 """Shows that a script's self-test fails when what it guards is broken: uv run scripts/breaks.py scripts/spike/draw.breaks
-runs draw.py's. scripts/self-tests.sh does so for every .breaks file.
+runs draw.py's. scripts/self-tests.sh does so for every .breaks file that .github/local-checks doesn't name.
 
 A list is TOML, with one [[break]] for each:
   name  what is broken

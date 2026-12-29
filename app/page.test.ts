@@ -203,6 +203,16 @@ test("only a member whose free sprite has gone uses a credit", async () => {
   expect((await props()).usesCredit).toBe(false);
 });
 
+test("with group sprites on, a member uses a credit once the day's cap has too little left for a large group's free sprite", async () => {
+  await db.exec(ADA_BUYS(1));
+  signedIn = { id: "ada", email: "ada" };
+  for (const [setting, cap, uses] of [["1", "0.13", false], ["1", "0.12", true], ["", "0.12", false]] as const) {
+    vi.stubEnv("GROUP_SPRITES", setting);
+    vi.stubEnv("DAILY_BUDGET_USD", cap);
+    expect(await props()).toMatchObject({ usesCredit: uses, left: 2 }); // the free sprite is still there for a smaller photo
+  }
+});
+
 test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin: %s", (left, names) => {
   const onMake = vi.fn();
   for (const state of [{ step: "ready" }, { step: "error", error: "failed" }] as State[]) {

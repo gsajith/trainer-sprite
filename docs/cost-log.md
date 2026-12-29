@@ -292,3 +292,26 @@ For issue #167, through the site's own drawing step (`scripts/spike/draw.py`), p
 The one that failed has the right people, side by side as in the photo. Three things are wrong with it. Nobody has shoes, because the trait list said "none visible" for feet the photo cuts off. The man in the middle lets his arms hang, where in the photo he holds the other two. His black hair is brown. The code now asks for plain shoes when the list names none, which no paid drawing has shown yet.
 
 Very short hair, which the trait list of #146 called bald, now comes back as "very short" for the same photo.
+
+## 2026-12-28: five or more people in one picture
+
+For issue #201, through the site's own drawing step (`scripts/spike/draw.py`), prompts `large-group.v1` and `traits-large-group.v1`. The same model and quality as above. Eight trait lists and six drawings, one for each photo, so the passes are a hint, not a rate. Six photos are free-licence ones from Wikimedia Commons that nothing was tuned on. The other two, of 5 and 21 people, had been used before and got a list only. The prompts were not changed after the run and nothing was drawn twice. Total spend: $0.50. The image model refused none of the photos.
+
+| Photo | People | Counted | Described | Drawn | Picture | Cost with list | Seconds | Rows and order kept | Passed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| one row | 6 | 6 | 6 | 6 | 2304x1152 | $0.0735 | 22 | yes | yes |
+| on stairs, taller than wide | 9 | 9 | 9 | 9 | 1536x1536 | $0.1066 | 33 | yes | all but its cost |
+| three sit, eleven stand | 14 | 14 | 14 | 14 | 2304x1152 | $0.0790 | 24 | yes | yes |
+| one loose row | 20 | 18 | 18 | 20 | 2304x1152 | $0.0824 | 28 | yes | yes |
+| three rows | 39 | 39 | 20 | 39 | 2304x1152 | $0.0817 | 32 | yes | yes |
+| a crowd on stairs | about 70 | 65 | 9 | about 66 | 2304x1152 | $0.0753 | 27 | yes | yes |
+| side by side | 5 | 5 | 5 | list only | | $0.0016 | 3 | | yes |
+| two rows | 21 | 20 | 19 | list only | | $0.0042 | 5 | | yes |
+
+"Passed" is by a rule written before the run. The list's number is right up to 14 people and at most 10% off above, with nobody listed twice. A drawing of up to 21 people has the right number, the rows and order of the photo, nobody's looks swapped, two eyes on every face and nobody cut off. A larger one keeps the rows, is at most 20% off the number, and may have rough faces. Each drawing costs at most $0.105 with its list. Whoever judged also wrote the prompts.
+
+The square picture broke the cost line. 1536x1536 comes back as 2,073 output tokens, against 1,109 for 2304x1152 and, by OpenAI's calculator and not from a bill of ours, 1,449 for 1024x1024, so the picture alone cost $0.1043. The code now holds $0.12 for the picture of a large group, $0.125 with its list. The rest of the run is under $0.105.
+
+The lists of the 21 and the 39 people ran into their limit, at 2,496 tokens. Whoever they left out was drawn from the photo. The crowd's list ended by itself after nine people.
+
+The number that comes back is the list's, not the picture's: it said 18 where 20 were drawn. Small things went wrong inside the rule: red hair came out light brown, a scarf round the neck became a head scarf, and a patterned face covering became stubble.

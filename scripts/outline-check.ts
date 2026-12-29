@@ -89,7 +89,8 @@ async function measure(url: string, width: number, scale: number) {
   }
 }
 
-async function devServer(): Promise<{ url: string; child?: ChildProcess }> {
+/** The server that .dev-url names, or one of its own, whose `child` the caller stops. */
+export async function devServer(): Promise<{ url: string; child?: ChildProcess }> {
   const answering = async () => {
     const url = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
     return url && (await fetch(url).catch(() => null)) ? url : undefined;
@@ -106,11 +107,15 @@ async function devServer(): Promise<{ url: string; child?: ChildProcess }> {
   throw new Error("the dev server didn't start: npm run dev says why");
 }
 
-async function main() {
+/** Whether this folder changes a file that counts. `--always` on the command line says yes without looking. */
+export function applies(counts: (file: string) => boolean): boolean {
   const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
-  // --no-renames, so a file that moved away still counts. `--always` measures without asking what changed.
-  const applies = process.argv.includes("--always") || git("diff", "--name-only", "--no-renames", git("merge-base", "origin/main", "HEAD")).split("\n").some(counts);
-  if (!applies) return console.log("Skipped: the branch changes no CSS or outline file.");
+  // --no-renames, so a file that moved away still counts.
+  return process.argv.includes("--always") || git("diff", "--name-only", "--no-renames", git("merge-base", "origin/main", "HEAD")).split("\n").some(counts);
+}
+
+async function main() {
+  if (!applies(counts)) return console.log("Skipped: the branch changes no CSS or outline file.");
 
   const { url, child } = await devServer();
   try {

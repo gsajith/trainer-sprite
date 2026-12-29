@@ -28,8 +28,10 @@ test("says how many people the picture shows, and asks for one person as it alwa
   const send = vi.fn<typeof fetch>(async () => Response.json({ sprite: "", scaled: "", figure: [100, 90], problem: null }));
   vi.stubGlobal("fetch", send);
   await finish(raw, 3);
+  await finish(raw, 21);
   await finish(raw, 1);
-  expect(send.mock.calls.map(([url]) => url)).toEqual(["https://site.example/api/finish?people=3", "https://site.example/api/finish"]);
+  expect(send.mock.calls.map(([, init]) => new Headers(init!.headers).get("X-People"))).toEqual(["3", "21", null]);
+  expect(new Set(send.mock.calls.map(([url]) => url))).toEqual(new Set(["https://site.example/api/finish"])); // a host can log an address
 });
 
 test("a refusal is an error that says why", async () => {

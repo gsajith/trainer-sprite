@@ -137,3 +137,13 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
 ];
 
 export const SCREENS = GROUPS.flatMap((group) => group.screens);
+
+/** Whether the visitor's sprite is in this state, for scripts/screens.ts, which takes those with group sprites too. It asks the state itself, so a new one counts by itself. */
+export function showsSprite(screen: Screen): boolean {
+  let shows = false;
+  const used = <T,>(value: T) => ((shows = true), value);
+  const sample: Sample = { pairs: [], get sprite() { return used(""); }, get scaled() { return used(""); }, get list() { return used([]); } };
+  if ("page" in screen) screen.page(sample);
+  else screen.state(sample);
+  return shows;
+}
