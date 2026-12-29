@@ -32,7 +32,8 @@ MOST_OFF = 0.05  # how much of the sprite may be clear that wasn't in the scene,
 # Each is a child in blocks a third as large as those of the others, so its eyes don't show on the shared grid.
 KNOWN = 112, 544
 # Processor seconds and megabytes for one picture. Seconds on the clock would grow with whatever else the computer does.
-# These pictures take up to 9 and 1220 on a Ryzen 7 9800X3D. The function stops at 60 seconds and has 2048 MB.
+# These pictures take up to 9 and 1220 on a Ryzen 7 9800X3D with Linux, and 9 and 1320 on an M1 Max with macOS.
+# The function stops at 60 seconds and has 2048 MB.
 LIMITS = 30, 1500
 
 
@@ -182,6 +183,9 @@ def cost(name):
 def limits(names=WORST, most=LIMITS):
     """Whether each picture is cleaned up within both limits."""
     os.environ["OPENBLAS_NUM_THREADS"] = "1"  # waiting threads would count as work
+    # macOS keeps large blocks that were freed for the next ones, and counts them as in use: 2180 MB for what takes 1320.
+    # Linux, which the site's function runs on, gives them back. This has macOS do the same. It is read when a process starts.
+    os.environ["MallocLargeCache"] = "0"
     within = True
     # One after the other, each in a new process, because the most memory a process has had never goes down.
     with ProcessPoolExecutor(1, mp_context=get_context("spawn"), max_tasks_per_child=1) as pool:
