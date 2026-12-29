@@ -18,6 +18,7 @@ const router = { refresh: () => void reads++ };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 /** The presses on a pack that have no answer yet. */
 const asked: ((address: string | null) => void)[] = [];
+vi.mock("./report-stage", () => ({ reportStage: () => {}, reportBack: (key: string) => sessionStorage.removeItem(key), newAttempt: () => ({ attempt: "an attempt" }) }));
 vi.mock("./actions", () => ({ buyPack: () => new Promise((resolve) => asked.push(resolve)) }));
 
 const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });

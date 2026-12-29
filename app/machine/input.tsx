@@ -42,7 +42,7 @@ type Props = {
   /** The pack keys are out, and the chest stands where the examples were. */
   buying: boolean;
   /** Takes them out and puts them away. Without it nothing is for sale. */
-  onBuying?: (buying: boolean) => void;
+  onBuying?: (buying: boolean, by?: "coin slot") => void;
   onPack: (credits: number) => void;
   /** The pack whose checkout is opening. */
   opening?: number;
@@ -133,7 +133,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
                   onBuying &&
                   (() => {
                     fromSlot.current = true;
-                    onBuying(true);
+                    onBuying(true, "coin slot");
                   })
                 }
                 emptyKey={slotKey}

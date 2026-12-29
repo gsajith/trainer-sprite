@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { after } from "next/server";
+import { noteSignIn } from "@/lib/attempts";
 import { claimPacks } from "@/lib/credits";
 import { canEmail, sendSignInEmail } from "./email";
 import { safeNext } from "./safe-next";
@@ -62,7 +63,7 @@ const create = () =>
           },
           // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits, and the next one tries again.
           after: async ({ userId }) => {
-            await claimPacks(userId).catch(() => console.error("credits bought as a guest not moved: no answer from the database"));
+            await claimPacks(userId).then(noteSignIn).catch(() => console.error("credits bought as a guest not moved: no answer from the database"));
           },
         },
       },

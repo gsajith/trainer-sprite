@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
+import { note, type SpriteEnd } from "@/lib/attempts";
 import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { guestKey } from "@/lib/guest";
@@ -28,6 +29,16 @@ const fail = (status: number, error: SpriteError) => reply(status, { error });
  * The body is the photo itself. It is held until its drawing ends, sent to the models and dropped: never stored, never logged (ADR 0002).
  */
 export async function POST(request: Request) {
+  const response = await start(request);
+  const { status } = response;
+  if (status >= 400) noteSprite(request, status === 415 || status === 422 ? "refused" : "failed");
+  return response;
+}
+
+/** How the sprite of somebody who has just paid ended. The page sends their attempt along with the photo that was chosen before (lib/attempts.ts). */
+const noteSprite = (request: Request, detail: SpriteEnd) => note(request.headers.get("x-attempt"), [{ stage: "sprite", detail }], "confirmed");
+
+async function start(request: Request): Promise<Response> {
   const generate = siteGenerator();
   if (!generate) return fail(503, "unavailable");
   const jar = await cookies();
@@ -55,7 +66,7 @@ export async function POST(request: Request) {
     const holders = [owner?.id, guestKey(jar)].filter((holder) => holder !== undefined);
     const wanted = [run, visitor, address, again ? undefined : print, owner?.id, mayPay ? holders : []] as const;
     const early = await beforeStart(...wanted);
-    if (early) return instead(early);
+    if (early) return instead(early, request);
 
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
     const answer = await photoVerdict(photo, print, request.headers.get("x-checked"), { browser: visitor, address, holders }).catch(unchecked);
@@ -69,13 +80,14 @@ export async function POST(request: Request) {
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const most = mostFor(verdict.people);
     const other = await startRun(...wanted, most);
-    if (other) return instead(other);
+    if (other) return instead(other, request);
 
     after(async () => {
       // The run has to end whatever happens here, so a place in the photo that makes no sense isn't cut out.
       const one = verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
       const made = await generate(one ?? photo, "front", verdict.people);
       console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
+      noteSprite(request, "problem" in made ? made.problem : "made");
       await keep(run, made, print, most);
     });
     return reply(202, { run, state: "running", checked });
@@ -86,8 +98,11 @@ export async function POST(request: Request) {
 }
 
 /** The reply when there is another answer than a new drawing. */
-function instead(answer: NonNullable<Awaited<ReturnType<typeof startRun>>>): Response {
-  if (typeof answer === "object") return reply(200, answer);
+function instead(answer: NonNullable<Awaited<ReturnType<typeof startRun>>>, request: Request): Response {
+  if (typeof answer === "object") {
+    if (answer.state === "done") noteSprite(request, "made"); // the saved one of this photo
+    return reply(200, answer);
+  }
   return fail(answer === "free-used" ? 403 : 429, answer);
 }
 

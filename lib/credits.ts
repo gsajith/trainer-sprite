@@ -27,9 +27,10 @@ export const CHECKOUTS = { name: "checkout", most: 40, hours: 1 };
 /** Who pays: a member, or a guest by their browser's key (lib/guest.ts). Stripe asks a guest for their address. */
 export type Buyer = { id: string; email: string } | { browser: string };
 
-/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site. Null when Stripe would charge something else than the page says. */
-export async function openCheckout(buyer: Buyer, page: string, pack: Pack): Promise<string | null> {
-  const site = process.env.BETTER_AUTH_URL; // the only address where they are signed in
+/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site, through app/api/credits/return. `attempt` is the number that the stages of this purchase are counted by (lib/attempts.ts). Null when Stripe would charge something else than the page says. */
+export async function openCheckout(buyer: Buyer, page: string, pack: Pack, attempt: string): Promise<string | null> {
+  const back = `${process.env.BETTER_AUTH_URL}/api/credits/return?next=${encodeURIComponent(page)}&attempt=${attempt}`; // on the only address where they are signed in
+  const metadata = { site: SITE, credits: pack.credits, attempt };
   const { url, amount_subtotal, currency } = await stripe().checkout.sessions.create({
     mode: "payment",
     // Stripe is the seller of record and handles sales tax. It refuses some other settings with this on:
@@ -37,11 +38,11 @@ export async function openCheckout(buyer: Buyer, page: string, pack: Pack): Prom
     managed_payments: { enabled: true },
     line_items: [{ price: priceOf(pack), quantity: 1 }],
     ...("browser" in buyer
-      ? { metadata: { site: SITE, credits: pack.credits, browser: buyer.browser }, payment_intent_data: { description: RECEIPT } }
-      : { metadata: { site: SITE, credits: pack.credits }, client_reference_id: buyer.id, customer_email: buyer.email }),
+      ? { metadata: { ...metadata, browser: buyer.browser }, payment_intent_data: { description: RECEIPT } }
+      : { metadata, client_reference_id: buyer.id, customer_email: buyer.email }),
     integration_identifier: "credit-pack-qhzvtkwm", // names this checkout in Stripe's dashboard
-    success_url: `${site}/api/credits/return?session_id={CHECKOUT_SESSION_ID}&next=${encodeURIComponent(page)}`,
-    cancel_url: `${site}${page}`,
+    success_url: `${back}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: back,
   });
   // The subtotal is before the sales tax, which Stripe adds once it knows where the buyer is.
   if (amount_subtotal !== pack.dollars * 100 || currency !== "usd") {
@@ -89,13 +90,15 @@ async function savePack({ id, client_reference_id, customer_details, metadata }:
   );
 }
 
-/** Moves what guests bought with this member's address to the member, unless the address was never checked. One statement empties the address and the browser, so a pack moves once and that browser alone can't spend it any more. */
-export const claimPacks = (member: string) =>
-  run(
+/** Moves what guests bought with this member's address to the member, unless the address was never checked. One statement empties the address and the browser, so a pack moves once and that browser alone can't spend it any more. Returns the checkouts that sold them. */
+export const claimPacks = async (member: string): Promise<string[]> => {
+  const moved = await run(
     `with m as (select id, email from members where id = $1 and "emailVerified" for key share) -- waits for an account that is being deleted
-     update credit_purchases p set member_id = m.id, browser = null, email = null from m where p.member_id is null and p.email = lower(m.email)`,
+     update credit_purchases p set member_id = m.id, browser = null, email = null from m where p.member_id is null and p.email = lower(m.email) returning p.checkout_session`,
     [member],
   );
+  return moved.map(({ checkout_session }) => String(checkout_session));
+};
 
 /** Whether a holder in $1 has the pack p. A holder is a member's id or a guest's key (lib/guest.ts), and a key is twice as long as an id, so none is ever both. */
 export const HELD = "coalesce(p.member_id, p.browser) = any($1::text[])";
