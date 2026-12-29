@@ -1,7 +1,7 @@
 // What PostHog's script in the browser sends goes through here, because ad blockers drop requests to PostHog's own address.
 // A handler and not a rewrite: a rewrite would also pass on the site's cookies, which sign a member in and hold a guest's credits, and the visitor's IP address.
+import { EVENTS } from "@/lib/posthog-stages";
 
-const EVENTS = "https://us.i.posthog.com";
 const ASSETS = "https://us-assets.i.posthog.com";
 
 /** Only what lib/posthog.ts needs, so that no page of PostHog's opens under this site's address. */

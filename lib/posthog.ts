@@ -2,6 +2,7 @@
 // It keeps its ids in the page's memory, so it writes no cookie and nothing to the browser's storage, and every page load counts as a new visitor.
 // The rest of this file is about what must never leave the browser: a photo, a sprite, an email address, a sign-in token, the address of a sprite's page.
 import type { PostHogConfig } from "posthog-js/dist/module.slim.no-external";
+import { readWith } from "./recording";
 
 /** Where app/relay answers. Not named after what it does, because ad blockers look for that. */
 export const RELAY = "/relay";
@@ -95,6 +96,7 @@ export async function startPostHog(key: string) {
       import("posthog-js/dist/posthog-recorder"),
     ]);
     posthog.init(key, { ...settings, extensionClasses: SessionReplayExtensions });
+    readWith(() => posthog.get_session_id());
   } finally {
     Storage.prototype.setItem = write;
   }

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import Stripe from "stripe";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { buyPack } from "@/app/actions";
 import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as report } from "@/app/api/credits/stage/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { ACCESS_COOKIE, accessToken } from "./access";
-import { type Begin, counts, note, NOTES, STAGES } from "./attempts";
+import { type Begin, counts, note, NOTES, noteSignIn, STAGES } from "./attempts";
 import { creditBalance } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
@@ -292,4 +292,108 @@ test("a day's limit for the whole site stops new attempts, from the browser and 
   await rows();
   expect((await counts()).newest).toHaveLength(1);
   expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back paid", "confirmed"]);
+});
+
+describe("PostHog", () => {
+  const KEY = "phc_test";
+  const RECORDING = "01a2c034-8e99-7dc0-ade7-11b39de14ae0";
+  type Sent = { event: string; timestamp: string; properties: Record<string, unknown> };
+  let answer: () => Promise<Response>;
+  const batches = () => network.mock.calls.filter(([url]) => String(url) === "https://us.i.posthog.com/batch/");
+  /** What PostHog got, in the order of the events' own times. */
+  const sent = async () => {
+    await settled();
+    return batches()
+      .flatMap(([, init]) => (JSON.parse(String(init?.body)) as { batch: Sent[] }).batch)
+      .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  };
+  const names = async () => (await sent()).map(({ event }) => event);
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", KEY);
+    answer = async () => Response.json({ status: "Ok" });
+    const stripe = network.getMockImplementation()!;
+    network.mockImplementation((url, init) => (String(url).startsWith("https://us.i.posthog.com/") ? answer() : stripe(url, init)));
+  });
+
+  /** A guest's whole purchase, with everything reported twice. */
+  async function purchase() {
+    const start = { ...(await starts()), recording: RECORDING };
+    await says({ stage: "start", ...start, pack: 30 });
+    const checkout = await press(30, start);
+    await settled();
+    pay(checkout);
+    await goBack(checkout, "success_url");
+    await settled();
+    await hear(checkout);
+    await goBack(checkout, "success_url");
+    note(start.attempt, [{ stage: "sprite", detail: "made" }], "confirmed");
+    noteSignIn([checkout]);
+    await settled();
+    noteSignIn([checkout]);
+    return start.attempt;
+  }
+
+  test("gets each stage of a purchase once, in order, under the attempt's number", async () => {
+    const attempt = await purchase();
+    expect(await names()).toEqual(["start", "pack", "checkout opened", "back paid", "confirmed", "sprite made", "sign-in"]);
+    const events = await sent();
+    expect(new Set(events.map(({ timestamp }) => timestamp)).size).toBe(events.length); // stages of one moment keep their order
+    for (const { properties } of events) expect(properties).toMatchObject({ distinct_id: attempt, $process_person_profile: false, $geoip_disable: true });
+    expect(events[0].properties).toMatchObject({ detail: "make key", photo: true });
+    expect(events[1].properties).toMatchObject({ pack: 30, guest: true, $session_id: RECORDING });
+  });
+
+  test("gets nothing but these fields, and no email, photo or id of Stripe's", async () => {
+    await purchase();
+    const events = await sent();
+    const fields = new Set(events.flatMap(({ properties }) => Object.keys(properties)));
+    expect([...fields].sort()).toEqual(["$geoip_disable", "$process_person_profile", "$session_id", "detail", "distinct_id", "guest", "pack", "photo"]);
+    expect(batches()[0][1]?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(JSON.stringify(events)).not.toMatch(/@|cs_test|cus_|pi_|data:|blob:|example\.com/i);
+  });
+
+  test("hears of a payment after backing out, and of no stage that didn't count", async () => {
+    const start = await starts();
+    const checkout = await press(10, start);
+    await settled();
+    await goBack(checkout, "cancel_url");
+    await settled();
+    pay(checkout);
+    await hear(checkout);
+    await settled();
+    await goBack(checkout, "cancel_url");
+    await says({ stage: "back", detail: "cancelled", attempt: randomUUID() });
+    expect(await names()).toEqual(["start", "pack", "checkout opened", "back cancelled", "back paid", "confirmed"]);
+  });
+
+  test.each(["ada@example.com", "x".repeat(36), 7, null])("a recording that is %s isn't passed on", async (recording) => {
+    await says({ stage: "start", ...begin(), recording });
+    const [event] = await sent();
+    expect(event.event).toBe("start");
+    expect(event.properties).not.toHaveProperty("$session_id");
+  });
+
+  test.each([
+    ["no answer", () => Promise.reject(new Error("no answer"))],
+    ["a refusal", async () => new Response(null, { status: 500 })],
+  ])("%s costs neither the purchase nor our own count, and the key isn't logged", async (_, way) => {
+    answer = way;
+    const start = await starts();
+    const checkout = await press(30, start);
+    await settled();
+    pay(checkout);
+    expect(await goBack(checkout, "success_url")).toBe("303 /?coins=added");
+    expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back paid", "confirmed"]);
+    expect(consoleError).toHaveBeenCalledWith("stage of a purchase not sent to PostHog");
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain(KEY);
+  });
+
+  test("without the key nothing is sent and nothing is logged", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "");
+    await purchase();
+    await settled();
+    expect(network.mock.calls.filter(([url]) => String(url).includes("posthog"))).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
+  });
 });

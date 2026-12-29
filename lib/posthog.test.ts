@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountView } from "@/app/account/account-view";
 import { Confirm } from "@/app/sign-in/link/confirm";
+import { newAttempt } from "@/app/report-stage";
 import { SpriteScreen } from "@/app/sprite-screen";
 import { cleanAddress, recording, settings, startPostHog } from "./posthog";
 
@@ -108,16 +109,18 @@ test("a recording has no console messages and no network requests, whatever the 
   expect(settings).toMatchObject({ enable_recording_console_log: false, capture_performance: false, session_recording: { recordHeaders: false, recordBody: false } });
 });
 
-test("PostHog writes no cookie and nothing to the browser's storage", async () => {
+test("PostHog writes no cookie and nothing to the browser's storage, and an attempt to buy names the recording", async () => {
   const asked = vi.fn(async (...request: unknown[]) => (void request, Response.json({ hasFeatureFlags: false, sessionRecording: { endpoint: "/s/" } })));
   vi.stubGlobal("fetch", asked);
   window.fetch = asked as typeof window.fetch;
   const write = vi.spyOn(Storage.prototype, "setItem");
   const before = Storage.prototype.setItem;
   const cookie = vi.spyOn(document, "cookie", "set");
+  expect(newAttempt("make key").recording).toBeUndefined();
   await startPostHog("phc_made_up");
   await vi.waitFor(() => expect(String(asked.mock.calls[0]?.[0])).toContain("/relay/array/phc_made_up/config")); // it runs
   await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(newAttempt("make key").recording).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/); // PostHog takes no other kind of id
   expect(write).not.toHaveBeenCalled();
   expect(cookie).not.toHaveBeenCalled();
   expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, ""]);

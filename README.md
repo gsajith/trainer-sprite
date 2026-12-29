@@ -201,7 +201,9 @@ To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add 
 
 [PostHog](https://posthog.com) records how visitors use the pages. `instrumentation-client.ts` starts it when the build has `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, and without the key loads and sends nothing. `lib/posthog.ts` says what leaves the browser: every picture is a blank box, everything typed is masked, and email addresses, the ids of sprite pages and the query of an address are taken out. Its ids stay in the page's memory, so nothing is stored in the browser and every page load counts as a new visitor. PostHog's own cookieless mode can't make recordings, so it isn't used.
 
-Everything goes through `app/relay` on the site's own address, which passes on no cookies and no IP address. The build leaves out PostHog's other features, so its dashboard can't turn on more than recordings. `lib/posthog.test.ts` runs the real recorder over the site's screens. After an update of `posthog-js`, also look at a real recording.
+PostHog also gets the stages of buying a pack (How far buyers get), for a funnel chart. `lib/posthog-stages.ts` sends each from the server, right after it is counted and only when it is, under the attempt's random number. A stage that starts on a page names the recording of that page, so a step of the funnel leads to it. An event holds what the row holds and nothing else.
+
+What the browser sends goes through `app/relay` on the site's own address, which passes on no cookies and no IP address. The build leaves out PostHog's other features, so its dashboard can't turn on more than recordings. `lib/posthog.test.ts` runs the real recorder over the site's screens. After an update of `posthog-js`, also look at a real recording.
 
 To turn it on: in PostHog, turn on session recordings for the project and set the billing limit to $0. Then set the key for Production on the Vercel project and redeploy.
 
@@ -289,7 +291,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_30`, `STRIPE_PRICE_ID_100` | The Stripe prices of the packs of 10, 30 and 100 credits. Their products need a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `OWNER_EMAIL` | `/counts`: the address that the site's owner signs in with. Private, so mark it sensitive in Vercel. Without it the page answers to nobody. |
-| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits). The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and the stages of buying a pack. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
 | `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit` and `npm run photo-clip`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |

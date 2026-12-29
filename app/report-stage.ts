@@ -1,4 +1,5 @@
 import type { Begin, Start } from "@/lib/attempts";
+import { recordingId } from "@/lib/recording";
 
 /** The stages that the server can't see by itself, for app/api/credits/stage: how an attempt started, with the pack once one is pressed, and that the buyer is back without having paid. */
 export type Report = ({ stage: "start"; pack?: number } & Begin) | { stage: "back"; detail: "cancelled"; attempt: string };
@@ -10,7 +11,7 @@ export function reportStage(report: Report): void {
 }
 
 /** An attempt that starts now. */
-export const newAttempt = (detail: Start, photo?: boolean): Begin => ({ attempt: crypto.randomUUID(), detail, photo });
+export const newAttempt = (detail: Start, photo?: boolean): Begin => ({ attempt: crypto.randomUUID(), detail, photo, recording: recordingId() });
 
 /** Reports the attempt that this browser left for Stripe's page with, kept in session storage under `key`, as cancelled, once. A payment counts more than this, so it does no harm when the buyer paid after all. */
 export function reportBack(key: string): void {

@@ -203,8 +203,7 @@ const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ }
 async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = newAddress();
   await visit(page, url);
-  const photo = await page.screenshot({ type: "jpeg" });
-  await page.locator('input[type="file"]').setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photo });
+  await page.locator('input[type="file"]').setInputFiles("public/examples/beige/photo.jpg");
   let sent = 0;
   page.on("request", (request) => (sent += request.method() === "POST" && new URL(request.url()).pathname === "/api/sprite" ? 1 : 0));
   await page.getByRole("button", { name: /Make my sprite/ }).click();

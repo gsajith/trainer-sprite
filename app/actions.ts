@@ -20,7 +20,7 @@ import { PACK, packOf } from "@/lib/pack";
 export async function buyPack(page: string, guest: boolean, credits = PACK.credits, begin?: Begin): Promise<string | null> {
   const pack = packOf(credits); // the browser can ask for anything
   if (!pack) return null;
-  const start = beginOf(begin) ?? { attempt: randomUUID(), detail: "account" }; // a page from before a deploy says nothing of it
+  const start: Begin = beginOf(begin) ?? { attempt: randomUUID(), detail: "account" }; // a page from before a deploy says nothing of it
   let asGuest = guest;
   let mayBuy = false;
   let address: string | null = null;
@@ -37,7 +37,7 @@ export async function buyPack(page: string, guest: boolean, credits = PACK.credi
     console.error(`checkout didn't open: ${reason(error)}`);
   }
   // Whoever may not buy can't start an attempt here either, or anybody could fill the table.
-  note(start.attempt, [startOf(start), { stage: "pack", pack: pack.credits, guest: asGuest }, { stage: "checkout", detail: address ? "opened" : "failed" }], mayBuy ? undefined : "start");
+  note(start.attempt, [startOf(start), { stage: "pack", pack: pack.credits, guest: asGuest }, { stage: "checkout", detail: address ? "opened" : "failed" }], mayBuy ? undefined : "start", start.recording);
   return address;
 }
 

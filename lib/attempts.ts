@@ -4,13 +4,14 @@ import { after } from "next/server";
 import type Stripe from "stripe";
 import { findCheckout } from "./credits";
 import { run, take } from "./match-store";
+import { type Counted, sendStages } from "./posthog-stages";
 import { isRunId } from "./runs";
 
 /** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or the account's own button for a pack. */
 const STARTS = ["make key", "coin slot", "again", "account"] as const;
 export type Start = (typeof STARTS)[number];
-/** An attempt's number and how it started. `photo` says whether one was chosen, which the account's button doesn't know. */
-export type Begin = { attempt: string; detail: Start; photo?: boolean };
+/** An attempt's number and how it started. `photo` says whether one was chosen, which the account's button doesn't know. `recording` is PostHog's id of the page's recording. Only PostHog gets it. */
+export type Begin = { attempt: string; detail: Start; photo?: boolean; recording?: string };
 export type SpriteEnd = "made" | "failed" | "refused";
 
 /** The stages in their order. "back" is how Stripe's page ended: "paid" when Stripe says so, also of a buyer who never came back, or when it sent them to the address for those who paid. Only "confirmed" means that the coins are there. */
@@ -34,23 +35,24 @@ export const isAttempt = (id: unknown): id is string => typeof id === "string" &
 
 /** How an attempt started, from what a browser says. Made anew, so nothing else that it sent gets through. */
 export function beginOf(said: unknown): Begin | null {
-  const { attempt, detail, photo } = (said ?? {}) as Record<string, unknown>;
+  const { attempt, detail, photo, recording } = (said ?? {}) as Record<string, unknown>;
   const start = STARTS.find((one) => one === detail);
-  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }) } : null;
+  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }), ...(isAttempt(recording) && { recording }) } : null;
 }
 export const startOf = ({ detail, photo }: Begin): Step => ({ stage: "start", detail, photo });
 
 /**
  * Notes stages once the reply is out, so a purchase never waits for it, and a stage that can't be noted is only logged. Each counts
  * once per attempt, but a buyer who backed out and then paid after all has paid. `onlyAfter` is for what a browser says by
- * itself: it adds nothing to an attempt that didn't get that far, so nobody can fill the table with made-up numbers.
+ * itself: it adds nothing to an attempt that didn't get that far, so nobody can fill the table with made-up numbers. PostHog gets what was
+ * counted, after that.
  */
-export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage): void {
+export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage, recording?: string): void {
   if (!isAttempt(attempt)) return;
   later(async () => {
     const begins = !onlyAfter && steps.some(({ stage }) => stage === "start");
     if (begins && !(await take(NOTES))) return console.error("stage of a purchase not counted: the day's limit is reached");
-    await save(attempt, steps, onlyAfter);
+    await save(attempt, steps, onlyAfter, recording);
   });
 }
 
@@ -77,16 +79,21 @@ function later(work: () => Promise<unknown>) {
   });
 }
 
-const save = (attempt: string, steps: Step[], onlyAfter?: Stage) =>
-  run(
+async function save(attempt: string, steps: Step[], onlyAfter?: Stage, recording?: string) {
+  const counted = await run(
     `insert into checkout_events as e (attempt, stage, detail, photo, pack, guest)
      select $1::uuid, stage, coalesce(detail, ''), photo, pack, guest
      from jsonb_to_recordset($2::text::jsonb) as step (stage text, detail text, photo boolean, pack smallint, guest boolean)
      where ($3::text is null or exists (select from checkout_events where attempt = $1::uuid and stage = $3::text))
        and not (stage = 'unconfirmed' and exists (select from checkout_events where attempt = $1::uuid and stage = 'confirmed'))
-     on conflict (attempt, stage) do update set detail = excluded.detail, at = excluded.at where e.detail = 'cancelled' and excluded.detail = 'paid'`,
+     on conflict (attempt, stage) do update set detail = excluded.detail, at = excluded.at where e.detail = 'cancelled' and excluded.detail = 'paid'
+     returning stage, detail, photo, pack, guest, (extract(epoch from at) * 1000)::float as at`,
     [attempt, JSON.stringify(steps), onlyAfter ?? null],
   );
+  // Stages that were counted in one go have one time, so each is moved a millisecond further than the stage before it.
+  const stages = (counted as unknown as Counted[]).map((one) => ({ ...one, at: one.at + STAGES.indexOf(one.stage) }));
+  await sendStages(attempt, stages, recording).catch(() => console.error("stage of a purchase not sent to PostHog"));
+}
 
 /** How many attempts got to a stage in one way, by when they started. `wait` is only for "confirmed": the seconds from coming back to the coins, in three groups. */
 export type Count = { stage: Stage; detail: string; photo: boolean | null; pack: number | null; guest: boolean | null; wait: string | null; week: number; month: number; ever: number };
