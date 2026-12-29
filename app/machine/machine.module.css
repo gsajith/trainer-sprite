@@ -1584,7 +1584,13 @@ button.frame:active .plus {
 
   .options {
     display: flex;
-    gap: 22px;
+    flex-wrap: wrap;
+    gap: 14px 22px;
+  }
+
+  /* The way to the editor has a line of its own. */
+  .choice.toEditor {
+    flex-basis: 100%;
   }
 
   .choice {

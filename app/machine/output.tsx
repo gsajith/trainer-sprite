@@ -134,7 +134,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           </div>
           <div className={styles.options}>
             <Options stroke={stroke} shadow={shadow} onStroke={setStroke} onShadow={setShadow} />
-            <div className={styles.choice} data-words="true">
+            <div className={`${styles.choice} ${styles.toEditor}`} data-words="true">
               <button ref={opener} type="button" disabled={!made} onClick={() => setEditing(true)}>
                 Add a background
               </button>
