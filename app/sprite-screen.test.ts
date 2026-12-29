@@ -240,7 +240,7 @@ test("a chosen photo has the line that the spot's dashes grow into, and an empty
   expect(await lines()).toHaveLength(0);
   const [line] = await lines("blob:photo");
   expect(line).toBeDefined();
-  expect([...(await lines("blob:another"))]).toEqual([line]); // the same one, so it doesn't start again
+  expect((await lines("blob:another"))[0]).toBe(line); // the same one, so it doesn't start again
   expect(await lines()).toHaveLength(0);
 });
 
