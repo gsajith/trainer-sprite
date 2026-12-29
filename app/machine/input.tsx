@@ -6,6 +6,7 @@ import { Art } from "../lineup/art";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import { OutOfCoins, PackKeys } from "./buy";
+import { Chosen } from "./chosen";
 import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { Cabinet, type Sign } from "./machine";
@@ -157,14 +158,12 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
           +
         </span>
         Yours
-        {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-        {old ? <img src={old} alt="" className={styles.photo} decoding="sync" data-photo data-old data-leaves={leaves} /> : null}
+        {old ? <Chosen photo={old} old leaves={leaves} sync /> : null}
       </button>
     );
   return (
     <div className={styles.frame} data-part>
-      {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file */}
-      <img key={photo} src={photo} alt="Your photo" className={styles.photo} data-photo />
+      <Chosen photo={photo} />
       {busy ? null : (
         <button type="button" className={styles.change} onClick={onPick}>
           Change<span className={styles.unseen}> photo</span>

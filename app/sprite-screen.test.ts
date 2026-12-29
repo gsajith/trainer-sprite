@@ -8,6 +8,7 @@ import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
 import { LOOK } from "@/lib/look";
 import { spriteSize } from "@/lib/sprite-size";
 import { AccountView } from "./account/account-view";
+import { dashes } from "./machine/chosen";
 import { EXAMPLES } from "./machine/input";
 import { SpriteView } from "./sprite/[run]/sprite-view";
 import { SpriteScreen, type State } from "./sprite-screen";
@@ -227,6 +228,24 @@ test("after New photo, a group's photo moves back on the picture that stays", as
   const photos = moved.filter((one) => one.matches("[data-photo]"));
   expect(photos).toHaveLength(1);
   expect(photos[0].isConnected).toBe(true);
+});
+
+test("a chosen photo has the line that the spot's dashes grow into, and an empty spot keeps its own", async () => {
+  const body = document.createElement("div");
+  const root = createRoot(body);
+  const lines = async (photo?: string) => {
+    await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    return body.querySelectorAll("rect[pathLength]");
+  };
+  expect(await lines()).toHaveLength(0);
+  const [line] = await lines("blob:photo");
+  expect(line).toBeDefined();
+  expect((await lines("blob:another"))[0]).toBe(line); // the same one, so it doesn't start again
+  expect(await lines()).toHaveLength(0);
+});
+
+test.each([[125.5, 246, 100], [94, 214.5, 82], [70.65, 176, 64]])("a spot of %d x %d has whole pairs of a dash and a gap", (width, height, count) => {
+  expect(dashes(width, height)).toBe(count);
 });
 
 test("the examples on the machine have the size of their files", () => {

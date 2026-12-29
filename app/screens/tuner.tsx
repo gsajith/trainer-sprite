@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react";
 import type { Shape } from "@/lib/fake-sprite";
 import { LOOK } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
@@ -119,6 +119,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
   const [open, setOpen] = useState(false);
   const [bare, setBare] = useState(true);
   const [plays, setPlays] = useState(false);
+  const [fills, setFills] = useState(false);
   const [buying, setBuying] = useState(false);
   const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
@@ -141,15 +142,16 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     setValues(read(query.get("look")));
     setBare(query.has("bare"));
     setPlays(query.has("play"));
+    setFills(query.has("fill"));
     setOpen(matchMedia("(min-width: 60rem)").matches);
     setReady(true);
   }, []);
 
   useEffect(() => {
-    if (!ready || plays) return; // a reload plays it again
+    if (!ready || plays || fills) return; // a reload plays it again
     const timer = setTimeout(() => history.replaceState(null, "", address(id, values, bare)), 200); // Safari refuses over 100 in 10 seconds
     return () => clearTimeout(timer);
-  }, [ready, id, values, bare, plays]);
+  }, [ready, id, values, bare, plays, fills]);
 
   // A link with `play` presses the key by itself, once the pictures are there.
   useEffect(() => {
@@ -188,6 +190,12 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     setBuying(!!opens(next));
     setPlaying(undefined);
   }
+  /** With `fill` in the address, a press on the empty spot puts the made-up photo in and a press on the photo takes it out, without the file picker. */
+  function fill(event: MouseEvent) {
+    if (!(event.target as Element).closest("[data-part]:not([data-example])")) return;
+    event.stopPropagation();
+    show(id === "empty" ? "chosen" : "empty");
+  }
   function play(then = "done") {
     setId("checking");
     setPlaying(then);
@@ -212,7 +220,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
       <div className={styles.frame} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties}>
         <div ref={view} className={styles.view} data-view hidden={!ready}>
-          <div className={styles.screen} onClickCapture={(event) => stay(event, "page" in screen && !screen.live)}>
+          <div className={styles.screen} onClickCapture={(event) => (fills ? fill(event) : stay(event, "page" in screen && !screen.live))}>
             <Tuning value={{ look: values, night, style: font }}>
               {"page" in screen ? (
                 screen.page(sample)
