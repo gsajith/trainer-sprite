@@ -1,57 +1,53 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { expect, test } from "vitest";
 import manifest from "./manifest";
 
 const NAVY = [0x1b, 0x1f, 0x4b];
+const at = (file: string) => path.join(import.meta.dirname, "..", file);
 
-async function pixels(file: string) {
-  const { data, info } = await sharp(path.join(import.meta.dirname, "..", file)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { size: info.width, height: info.height, at: (x: number, y: number) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)] };
-}
+// The approved pictures. A new one means a new hash here. The 16 and the 32 icons are drawn on their own, so neither is a rescale of another file.
+const SOURCES = {
+  "app/opengraph-image.png": "9ecc125c11f19734757bd7b15556a63b5237113f1c50143549b9c828f77f6765", // the picture of a shared link
+  "app/icon1.png": "bd41b8a11a8726f93c4cfa4c45b1131a6458b15376dcf3934810732186088542",
+  "app/icon2.png": "e99cda488d20bbe3a687aed287287d079db18cd2f5753efc757d7b00c89456a2",
+  "public/icons/icon-512.png": "c6e75d26638c35973bc10e79f14aa7b8bbc7570cc9a44c598c1f9a09d867e6dd",
+};
 
-/** Checks that a file is the 16 px mark, `scale` times as large, in the middle of a navy square. */
-async function expectMark(file: string, size: number, scale: number) {
-  const mark = await pixels("app/icon1.png");
-  const icon = await pixels(file);
-  expect([icon.size, icon.height]).toEqual([size, size]);
-  const edge = (size - 16 * scale) / 2;
-  const wrong: string[] = [];
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const column = Math.floor((x - edge) / scale);
-      const row = Math.floor((y - edge) / scale);
-      const expected = column >= 0 && column < 16 && row >= 0 && row < 16 ? mark.at(column, row) : NAVY;
-      if (String(icon.at(x, y)) !== String(expected)) wrong.push(`${x},${y}`);
-    }
-  }
-  expect(wrong.slice(0, 5), file).toEqual([]);
-}
+/** The 512 drawing at `width`, with square pixels, on navy. */
+const drawing = (width: number) => sharp(at("public/icons/icon-512.png")).flatten({ background: "#1b1f4b" }).resize(width, width, { kernel: "nearest" }).raw().toBuffer();
 
-test("the tab and home screen icons are the mark at whole-number scales", async () => {
-  await expectMark("app/icon1.png", 16, 1);
-  await expectMark("app/icon2.png", 32, 2);
-  // iOS rounds the corners, so this one has a navy edge around the mark.
-  await expectMark("app/apple-icon.png", 180, 9);
+test("the link picture and the 16, 32 and 512 icons are the approved files, byte for byte", () => {
+  for (const [file, hash] of Object.entries(SOURCES)) expect(createHash("sha256").update(readFileSync(at(file))).digest("hex"), file).toBe(hash);
 });
 
-test("every icon in the manifest is the mark, and a maskable one keeps it inside the safe circle", async () => {
-  const scales: Record<string, number> = { "icon-192": 12, "icon-512": 32, "maskable-192": 7, "maskable-512": 19 };
-  const mark = await pixels("app/icon1.png");
-  const icons = manifest().icons ?? [];
-  expect(icons).toHaveLength(4);
-  for (const { src, sizes, purpose } of icons) {
-    const name = path.basename(src, ".png");
-    const size = Number.parseInt(sizes ?? "", 10);
-    await expectMark(`public${src}`, size, scales[name]);
-    if (purpose !== "maskable") continue;
-    // The circle's radius is 40% of the icon. Measured from the middle to the farthest corner of each drawn pixel.
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        if (String(mark.at(x, y)) === String(NAVY)) continue;
-        const reach = Math.hypot(Math.max(8 - x, x + 1 - 8), Math.max(8 - y, y + 1 - 8)) * scales[name];
-        expect(reach).toBeLessThanOrEqual(0.4 * size);
+test("the apple and maskable icons are full squares with the drawing in the middle", async () => {
+  // Each with the size of one cell of the drawing's 16 by 16 grid.
+  for (const [file, size, cell] of [["app/apple-icon.png", 180, 11], ["public/icons/maskable-192.png", 192, 8], ["public/icons/maskable-512.png", 512, 22]] as const) {
+    const { data, info } = await sharp(at(file)).raw().toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height, info.channels], file).toEqual([size, size, 3]); // three channels: no transparent pixel
+    const width = 16 * cell;
+    const edge = (size - width) / 2;
+    const expected = await drawing(width);
+    let wrong = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const inside = x >= edge && x < edge + width && y >= edge && y < edge + width;
+        const from = ((y - edge) * width + x - edge) * 3;
+        const colour = inside ? [...expected.subarray(from, from + 3)] : NAVY;
+        if (String([...data.subarray((y * size + x) * 3, (y * size + x) * 3 + 3)]) !== String(colour)) wrong++;
+        // The circle's radius is 40% of the icon, measured from the middle to the far corner of each drawn pixel.
+        else if (file.includes("maskable") && String(colour) !== String(NAVY)) expect(Math.hypot(Math.max(size / 2 - x, x + 1 - size / 2), Math.max(size / 2 - y, y + 1 - size / 2))).toBeLessThanOrEqual(0.4 * size);
       }
     }
+    expect(wrong, file).toBe(0);
   }
+});
+
+test("the manifest's 192 icon is the 512 drawing, smaller", async () => {
+  expect(manifest().icons).toHaveLength(4);
+  const small = await sharp(at("public/icons/icon-192.png")).flatten({ background: "#1b1f4b" }).raw().toBuffer();
+  expect(small.equals(await drawing(192))).toBe(true);
 });
