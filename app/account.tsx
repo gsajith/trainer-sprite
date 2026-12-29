@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { PACK } from "@/lib/pack";
 import { buyPack } from "./actions";
+import { newAttempt, reportBack } from "./report-stage";
 import styles from "./lineup/lineup.module.css";
 
 /** Who is here. `credits` is missing when the database didn't answer, because 0 would look like lost credits. */
@@ -13,6 +14,9 @@ export type Account = "guest" | { email: string; credits?: number; canBuy: boole
 
 /** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
 export const BEFORE_BUYING = "credits-before";
+
+/** Session storage: the attempt that left for the checkout from the button here (lib/attempts.ts). */
+const LEFT = "attempt-account";
 
 export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} coins`);
 
@@ -63,15 +67,22 @@ export function BuyPack({ credits, className }: { credits?: number; className: s
 
   // Back from Stripe, the browser can show this page as it was left.
   useEffect(() => {
-    const ready = ({ persisted }: PageTransitionEvent) => persisted && setState("ready");
+    reportBack(LEFT);
+    const ready = ({ persisted }: PageTransitionEvent) => {
+      if (!persisted) return;
+      reportBack(LEFT);
+      setState("ready");
+    };
     window.addEventListener("pageshow", ready);
     return () => window.removeEventListener("pageshow", ready);
   }, []);
 
   async function buy(from: string) {
     setState("opening");
-    const checkout = await buyPack(from, false).catch(() => null);
+    const begin = newAttempt("account");
+    const checkout = await buyPack(from, false, PACK.credits, begin).catch(() => null);
     if (checkout) {
+      sessionStorage.setItem(LEFT, begin.attempt);
       if (credits !== undefined) sessionStorage.setItem(BEFORE_BUYING, String(credits));
       return window.location.assign(checkout);
     }

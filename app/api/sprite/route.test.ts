@@ -1175,3 +1175,52 @@ test.each([["1", 10, 8], ["more", 10, 8]])("with the setting on, a paid drawing 
     await forgetChecks();
   }
 });
+
+/** How the sprite of this attempt ended, for the page /counts. */
+const spriteOf = async (attempt: string) => {
+  await drawAll(); // the notes too
+  await drawAll(); // and those that a drawing left
+  return (await db.query<{ detail: string }>("select detail from checkout_events where attempt = $1 and stage = 'sprite'", [attempt])).rows.map(({ detail }) => detail);
+};
+const paidAttempt = async () => {
+  const attempt = randomUUID();
+  await db.query("insert into checkout_events (attempt, stage) values ($1, 'confirmed')", [attempt]);
+  return attempt;
+};
+
+test.each([
+  ["made", {}, undefined],
+  ["failed", { SPRITE_FAKE: "failed" }, undefined],
+  ["refused", { SPRITE_FAKE: "refused" }, undefined],
+  ["refused", { CHECK_FAKE: "under-18" }, undefined],
+  ["refused", {}, "not a photo"],
+])("the sprite after paying is counted as %s with %o and the photo %s", async (end, settings, body) => {
+  for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+  const attempt = await paidAttempt();
+  await post(body, { "x-attempt": attempt });
+  expect(await spriteOf(attempt)).toEqual([end]);
+});
+
+test("a saved sprite counts as made, and a warning as nothing yet", async () => {
+  await draw();
+  const [saved, warned] = [await paidAttempt(), await paidAttempt()];
+  await post(undefined, { "x-attempt": saved });
+  vi.stubEnv("CHECK_FAKE", "dark");
+  newBrowser(); // with a free sprite left
+  await post(new Uint8Array(other), { "x-attempt": warned });
+  expect([await spriteOf(saved), await spriteOf(warned)]).toEqual([["made"], []]);
+});
+
+test("a sprite isn't counted for an attempt that didn't pay, or for no attempt", async () => {
+  const attempt = randomUUID();
+  await db.query("insert into checkout_events (attempt, stage, detail) values ($1, 'checkout', 'opened')", [attempt]);
+  await post(undefined, { "x-attempt": attempt });
+  await post("not a photo", { "x-attempt": "ada@example.com" });
+  await spriteOf(attempt);
+  expect((await db.query("select stage from checkout_events")).rows).toEqual([{ stage: "checkout" }]);
+});
+
+test("a sprite is drawn when its stage can't be counted", async () => {
+  setQuery(async (text, values) => (text.includes("into checkout_events") ? Promise.reject(new Error("no answer")) : (await db.query<Record<string, unknown>>(text, values)).rows));
+  expect(await draw(undefined, { "x-attempt": randomUUID() })).toMatchObject({ state: "done" });
+});

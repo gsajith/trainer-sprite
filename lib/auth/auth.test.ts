@@ -340,6 +340,42 @@ test.each([["the emailed link", async () => void (await click(await emailedLink(
   },
 );
 
+test("a guest who bought is counted when they sign in, by the attempt that Stripe names, and a sign-in goes on without Stripe", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+  const attempt = "00000000-0000-4000-8000-000000000001";
+  const resend = network.getMockImplementation()!;
+  let stripe = () => Response.json({ id: "cs_test_ada", metadata: { attempt } });
+  network.mockImplementation(async (url, init) => (String(url).startsWith("https://api.stripe.com/v1/checkout/sessions/cs_test_") ? stripe() : resend(url, init)));
+  const signsIn = async (id: string, email: string) => {
+    await guestPack(id, email);
+    expect(await click(await emailedLink(email))).toBe("/match?a=1");
+    await Promise.all(inBackground);
+  };
+  await signsIn("ada", ADA);
+  expect(await rows("checkout_events")).toMatchObject([{ attempt, stage: "sign-in" }]);
+  stripe = () => Response.json({ error: { type: "api_error" } }, { status: 500 });
+  await signsIn("bob", "bob@example.com");
+  expect(await rows("checkout_events")).toHaveLength(1);
+  expect(consoleError).toHaveBeenCalledWith("stage of a purchase not counted: no answer from the database or Stripe");
+});
+
+test("a guest's second pack is counted at the sign-in when Stripe doesn't answer for the first", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+  const attempt = "00000000-0000-4000-8000-000000000002";
+  const resend = network.getMockImplementation()!;
+  let asked = 0;
+  network.mockImplementation(async (url, init) => {
+    if (!String(url).startsWith("https://api.stripe.com/v1/checkout/sessions/")) return resend(url, init);
+    return asked++ ? Response.json({ id: "cs_test_2", metadata: { attempt } }) : Response.json({ error: { type: "invalid_request_error" } }, { status: 404 });
+  });
+  await guestPack("one", ADA);
+  await guestPack("two", ADA);
+  await click(await emailedLink());
+  await Promise.all(inBackground);
+  expect(asked).toBe(2);
+  expect(await rows("checkout_events")).toMatchObject([{ attempt, stage: "sign-in" }]);
+});
+
 test("asking for a link, or a Google account whose address wasn't checked, moves nothing", async () => {
   await guestPack("ada", ADA);
   const link = await emailedLink();
