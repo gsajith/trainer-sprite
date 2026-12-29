@@ -11,11 +11,11 @@ const ROWS: { stage: Stage; name: string; parts: Part[] }[] = [
     stage: "start",
     name: "Out of coins",
     parts: [
-      ["Pressed the make key", ({ detail }) => detail === "make key"],
-      ["Pressed the coin slot", ({ detail }) => detail === "coin slot"],
-      ["Tried again after a checkout", ({ detail }) => detail === "again"],
-      ["Used the account's button instead", ({ detail }) => detail === "account"],
-      ["With a photo chosen", ({ photo }) => photo === true],
+      ["Make key", ({ detail }) => detail === "make key"],
+      ["Coin slot", ({ detail }) => detail === "coin slot"],
+      ["Again after a checkout", ({ detail }) => detail === "again"],
+      ["Account's button", ({ detail }) => detail === "account"],
+      ["With a photo", ({ photo }) => photo === true],
       ["Without a photo", ({ photo }) => photo === false],
     ],
   },
@@ -38,7 +38,7 @@ const ROWS: { stage: Stage; name: string; parts: Part[] }[] = [
     name: "Coins confirmed",
     parts: [
       ["At once", ({ wait }) => wait === "at once"],
-      ["Within a minute of coming back", ({ wait }) => wait === "within a minute"],
+      ["Within a minute", ({ wait }) => wait === "within a minute"],
       ["Later", ({ wait }) => wait === "later"],
     ],
   },
@@ -56,7 +56,7 @@ const TIMES = ["week", "month", "ever"] as const;
 export function CountsView({ counts, newest }: { counts: Count[]; newest: Attempt[] }) {
   const sum = (time: (typeof TIMES)[number], of: (count: Count) => boolean) => counts.filter(of).reduce((total, count) => total + count[time], 0);
   return (
-    <Lineup title="Counts">
+    <Lineup title="Counts" text="All times are UTC.">
       <div className={`${look.policy} ${styles.counts}`}>
         <table>
           <thead>
@@ -96,7 +96,7 @@ export function CountsView({ counts, newest }: { counts: Count[]; newest: Attemp
         <ol className={styles.newest}>
           {newest.map(({ began, steps }, i) => (
             <li key={i}>
-              <time dateTime={`${began.replace(" ", "T")}Z`}>{began} UTC</time>
+              <time dateTime={`${began.replace(" ", "T")}Z`}>{began}</time>
               <ol>
                 {steps.map((step) => (
                   <li key={step.stage}>

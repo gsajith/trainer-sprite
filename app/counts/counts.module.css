@@ -1,3 +1,7 @@
+.counts {
+  overflow-wrap: break-word; /* or the narrow columns break inside a number */
+}
+
 .counts table {
   width: 100%;
   border-collapse: collapse;
@@ -8,6 +12,14 @@
   padding: 0.25rem 0 0.25rem 0.5rem;
   text-align: right;
   vertical-align: baseline;
+}
+
+.counts :is(td, th:not(:first-child)) {
+  white-space: nowrap;
+}
+
+.counts td small {
+  display: block;
 }
 
 .counts th:first-child {

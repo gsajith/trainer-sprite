@@ -57,7 +57,7 @@ test("the owner sees how many attempts got to each stage, and each attempt with 
   signedIn = OWNER;
   const html = await page();
   const cells = (name: string) => new RegExp(`<th scope="row">${name}</th>(.*?)</tr>`).exec(html)![1].match(/(?<=<td>)\d+/g);
-  expect([cells("Out of coins"), cells("Pressed the coin slot"), cells("30 coins"), cells("As a member"), cells("Opened")]).toEqual([["1", "2", "2"], ["0", "1", "1"], ["1", "1", "1"], ["0", "0", "0"], ["1", "1", "1"]]);
+  expect([cells("Out of coins"), cells("Coin slot"), cells("30 coins"), cells("As a member"), cells("Opened")]).toEqual([["1", "2", "2"], ["0", "1", "1"], ["1", "1", "1"], ["0", "0", "0"], ["1", "1", "1"]]);
   const [first, second] = html.slice(html.indexOf("Newest attempts")).split("<time").slice(1);
   expect(first.match(/(?<=<li>)[^<]+(?= <small>)/g)).toEqual(["Out of coins: make key, photo", "Pressed a pack: 30 coins, guest", "Checkout: opened"]);
   expect(second.match(/(?<=<li>)[^<]+(?= <small>)/g)).toEqual(["Out of coins: coin slot, no photo"]);
