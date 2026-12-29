@@ -4,8 +4,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { expect, test } from "vitest";
-import { errorLines, isTestCheckout, printable, refusal } from "./buy-pack.ts";
+import { errors } from "playwright-core";
+import { expect, test, vi } from "vitest";
+import { errorLines, isTestCheckout, payTwice, printable, refusal } from "./buy-pack.ts";
 
 test("a run stops while a dev server is running, before it asks that one for a link", async () => {
   const asked: string[] = [];
@@ -22,8 +23,8 @@ test("a run stops while a dev server is running, before it asks that one for a l
     const child = spawn(process.execPath, [resolve(import.meta.dirname, "buy-pack.ts")], { cwd: dir, env });
     let errors = "";
     child.stderr.on("data", (chunk) => (errors += chunk));
-    expect(await new Promise((done) => child.on("close", done))).toBe(1);
-    expect(errors).toMatch(/^buy-pack: a dev server is running .* RESEND_API_KEY it would send a real email/m);
+    expect(await new Promise((done) => child.on("close", done))).toBe(2);
+    expect(errors).toMatch(/^buy-pack: could not run: a dev server is running .* RESEND_API_KEY it would send a real email/m);
     expect(asked).toEqual(["GET /"]);
   } finally {
     server.close();
@@ -73,4 +74,36 @@ test("a secret setting is taken out whole, and so are the parts of the database'
   expect(printable("getaddrinfo ENOTFOUND ep-one.neon.tech", settings)).toBe("getaddrinfo ENOTFOUND <setting>");
   expect(printable("user owner with p!ss or p%21ss for ada%40example.com", settings)).toBe("user <setting> with <setting> or <setting> for <email>");
   expect(printable("p%zz9", { DATABASE_URL: "postgresql://owner:p%zz9@ep-one.neon.tech/db" })).toBe("<setting>");
+});
+
+const slow = () => Promise.reject(new errors.TimeoutError("waiting took too long"));
+const OPEN = { status: "open", payment_status: "unpaid", url: "https://checkout.stripe.com/c/pay/cs_test_a" } as const;
+
+test("a payment that takes too long is tried once more while Stripe says it is unpaid, on the same checkout", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const pay = vi.fn<(again?: string) => Promise<unknown>>().mockImplementationOnce(slow).mockResolvedValue(null);
+  await payTwice(pay, async () => OPEN);
+  expect(pay.mock.calls).toEqual([[undefined], [OPEN.url]]);
+  expect(log.mock.calls.flat()).toEqual(["the checkout at Stripe: open and unpaid", "paying once more"]);
+  log.mockRestore();
+});
+
+test.each([
+  ["paid", async () => ({ status: "complete", payment_status: "paid", url: null }) as const, 1, "the checkout at Stripe: paid"],
+  ["expired", async () => ({ status: "expired", payment_status: "unpaid", url: null }) as const, 1, "the checkout at Stripe: expired"],
+  ["unknown to us", () => Promise.reject(new Error("offline")), 1, "Stripe doesn't say how the checkout is"],
+  ["still unpaid after the second try", async () => OPEN, 2, "the checkout at Stripe: open and unpaid"],
+])("a checkout that is %s isn't paid again, and the run fails with what took too long", async (_, ask, tries, says) => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const pay = vi.fn(slow);
+  await expect(payTwice(pay, ask)).rejects.toThrow("waiting took too long");
+  expect(pay).toHaveBeenCalledTimes(tries);
+  expect(log).toHaveBeenLastCalledWith(says);
+  log.mockRestore();
+});
+
+test("anything else that goes wrong while paying isn't tried again", async () => {
+  const pay = vi.fn(() => Promise.reject(new Error("the checkout isn't a test one")));
+  await expect(payTwice(pay, async () => OPEN)).rejects.toThrow("test one");
+  expect(pay).toHaveBeenCalledOnce();
 });
