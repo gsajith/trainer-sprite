@@ -33,7 +33,7 @@ type Questions = typeof CHECK_QUESTIONS;
 /** How many people a photo is about, passers-by left out. "more" is five or more. */
 export type People = Exclude<keyof Questions["people"]["criteria"], "0">;
 
-/** Refused, or fine apart from the flaws, the worst first. With several people, and group sprites off, `person` says where the one to draw is. */
+/** Refused, or fine apart from the flaws, the worst first. `person` says where the nearest person is, and an answer from before it was always there can lack it. */
 export type Verdict = { refused: Refusal } | { people: People; flaws: Flaw[]; person?: Box };
 
 type Choices = { [Name in Exclude<keyof Questions, "bodyBox">]: keyof Questions[Name]["criteria"] };
@@ -94,7 +94,7 @@ function judge(answers: Asked): Verdict {
     blurry: chosen.sharpness === "blurry",
     colors: sureNot("light", ["normal", "dark"], answers),
   };
-  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), ...(several && !groupsOn() && { person: box }) };
+  return { people: chosen.people, flaws: (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found[flaw]), person: box };
 }
 
 function likeliest(name: string, answers: Asked): string {

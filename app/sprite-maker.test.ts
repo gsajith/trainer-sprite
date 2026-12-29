@@ -57,6 +57,21 @@ test.each([[true, "1"], [false, null]])("a start may use a credit only when the 
   expect(starts()).toEqual([sent]);
 });
 
+test("where the person is stays with the photo, also when it is chosen again after a reload", async () => {
+  const person = { top: 0.5, bottom: 0.9, left: 0.2, right: 0.4 };
+  answer = (run) => ({ run, state: "running", person });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  const page = await open({ usesCredit: false, left: 1 });
+  await page.press();
+  await page.hear();
+  expect(page.screen().state).toMatchObject({ step: "done", person });
+  // Only this browser's storage is left. The saved sprite comes without a check.
+  answer = () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," });
+  expect(await ask(photo, false)).toMatchObject({ step: "done", saved: true, person });
+  const other = await ask(new File(["another photo"], "you.jpg", { type: "image/jpeg" }), false);
+  expect(other).toMatchObject({ step: "done", person: undefined });
+});
+
 type Home = Pick<ComponentProps<typeof SpriteMaker>, "usesCredit" | "left">;
 /** The home page in a browser, with a photo chosen. */
 async function open(home: Home) {

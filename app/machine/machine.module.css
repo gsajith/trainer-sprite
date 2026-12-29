@@ -279,7 +279,7 @@ button.slot {
 }
 
 .chosen .photo {
-  object-position: inherit; /* a move between the two machines is the whole spot's */
+  object-position: inherit; /* unless chosen.tsx knows where the person is */
   border-radius: 0;
   clip-path: inset(1px round 13px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
 }
@@ -986,7 +986,7 @@ button.frame:active .plus {
   padding-top: 32px;
 }
 
-/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, */
+/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, unless it is known where the person is (crop.ts), */
 .result[data-place="under"] .chosen {
   object-position: 50% 25%;
 }

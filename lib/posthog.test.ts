@@ -18,6 +18,8 @@ vi.mock("@/app/actions", () => ({}));
 const PHOTO = "blob:https://site.test/the-photo";
 const SPRITE = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 96, 0, 0, 0, 96]).toString("base64")}`;
 const EMAIL = "someone@example.com";
+/** Where the photo is cropped (app/machine/chosen.tsx), which comes from where the person is. */
+const CROP = "12.34% 56.78%";
 const RUN = "3f0c9d1e-5b7a-4c1e-9a53-0d6f1f1f2a11";
 const TOKEN = "a-sign-in-token";
 const nothing = () => {};
@@ -54,6 +56,8 @@ async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later:
   await settle();
   document.body.insertAdjacentHTML("afterbegin", later); // at the end happy-dom's recorder misses it
   await settle();
+  for (const picture of document.querySelectorAll("img")) picture.style.objectPosition = CROP;
+  await settle();
   for (const [id, value] of [["typed", "typed one"], ["chosen", "C:\\fakepath\\Anna Smith.jpg"]]) {
     const input = document.getElementById(id)!;
     Object.defineProperty(input, "value", { value });
@@ -72,10 +76,11 @@ test("a recording has a blank box for the photo spot and the sprite, and still t
   const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
   const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false } });
   for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save PNG"]] as const) {
-    const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
+    const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}" style="object-position: ${CROP}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
     expect(new Set(pictures.map(({ tagName }) => tagName))).toEqual(new Set(["img", "canvas"]));
     for (const { attributes } of pictures) expect(attributes).toHaveProperty("rr_width"); // the size of the box, which only a picture that is left out has
     expect(held).toContain(words);
+    expect(held).not.toContain("56.78");
     expect(held).not.toContain("the-photo");
     expect(held).not.toContain("base64,");
     expect(held).not.toContain(EMAIL);

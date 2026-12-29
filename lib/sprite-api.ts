@@ -1,4 +1,5 @@
 // What the home page and app/api/sprite agree on.
+import type { Box } from "./jev";
 
 /** The page's own photos, shrunk to 1152 pixels, stay well under this. */
 export const MAX_PHOTO_BYTES = 2_000_000;
@@ -28,6 +29,6 @@ export type SpriteRun = { run: string } & (
 /**
  * A warning means that nothing was started: the visitor goes on with `x-anyway`, or chooses another photo. `wait` is how many
  * seconds a limit lasts. `checked` is the sealed answer of the photo's check, which comes back in `x-checked` with the
- * same photo, so it isn't checked twice.
+ * same photo, so it isn't checked twice. `person` comes with a started drawing only: where in the photo the nearest person is.
  */
-export type SpriteReply = (SpriteRun | { error: SpriteError; wait?: number } | { warning: Warning }) & { checked?: string };
+export type SpriteReply = (SpriteRun | { error: SpriteError; wait?: number } | { warning: Warning }) & { checked?: string; person?: Box };

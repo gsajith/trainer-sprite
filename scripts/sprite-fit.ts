@@ -25,7 +25,7 @@ const AT_ONCE = 6;
 /** Faults that main has, which don't fail the check. Take a line out with the change that fixes it: the check fails until then. */
 const KNOWN = [
   // Beside the photo, 160 columns are just too many for whole pixels, and only a sprite wider than 160 is smoothed there.
-  ...["done", "done-copies", "done-before", "guest-done", "member-done"].map((state) => `${state}/large-upright at 320 px, 1x: one of its pixels is 0.92 of the screen's, without smoothing`),
+  ...["done", "done-low", "done-copies", "done-before", "guest-done", "member-done"].map((state) => `${state}/large-upright at 320 px, 1x: one of its pixels is 0.92 of the screen's, without smoothing`),
 ];
 
 type Box = { left: number; right: number; top: number; bottom: number };

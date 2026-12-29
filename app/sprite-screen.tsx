@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { Box } from "@/lib/jev";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
 import { spriteSize } from "@/lib/sprite-size";
@@ -26,8 +27,9 @@ export type State =
   | { step: "warned"; warning: Warning }
   // Without a run only on /screens. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
   // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
-  | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean }
-  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean }
+  // `person` is where the chosen photo's nearest person is, when that is known.
+  | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean; person?: Box }
+  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
@@ -242,6 +244,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             sign={sign}
             stage={stage}
             photo={photo}
+            person={state.person}
             sprite={state.sprite}
             run={state.run}
             saved={state.saved}

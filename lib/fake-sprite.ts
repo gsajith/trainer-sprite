@@ -1,5 +1,6 @@
 // Made-up sprites, drawn in code at no cost: what the fake generator answers with, and the group sprites on /screens.
 import sharp from "sharp";
+import type { Box } from "./jev";
 import type { Size } from "./sprite-size";
 
 /** One person's canvas, the largest of each shape for a group (issue #166), two larger ones for many people (issue #203), and two that are taller than wide (issue #229). */
@@ -62,6 +63,15 @@ export async function fakePhoto(shape: Shape): Promise<Buffer> {
   const back = `<rect width="${wide}" height="${high}" fill="#b9d3dc"/><circle cx="${wide * 0.8}" cy="${high * 0.55}" r="${high * 0.3}" fill="#7f9f83"/><circle cx="${wide * 0.12}" cy="${high * 0.6}" r="${high * 0.26}" fill="#8fae8c"/><rect y="${high * 0.68}" width="${wide}" height="${high}" fill="#c9b48c"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${wide * 4}" height="${high * 4}" viewBox="0 0 ${wide} ${high}">${back}<g transform="translate(${(wide - width) / 2} 22)">${drawn(PEOPLE[shape], 2.5)}</g></svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
+}
+
+/** An upright photo with four people low in it, and where the first of them is. */
+export async function fakeLowPhoto(): Promise<{ photo: Buffer; person: Box }> {
+  const [wide, high, left, top] = [180, 240, 18, 128];
+  const back = `<rect width="${wide}" height="${high}" fill="#b9d3dc"/><rect y="150" width="${wide}" height="${high}" fill="#c9b48c"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${wide * 4}" height="${high * 4}" viewBox="0 0 ${wide} ${high}">${back}<g transform="translate(${left} ${top})">${drawn(PEOPLE.wide, 2.5)}</g></svg>`;
+  const person = { top: top / high, bottom: (top + 96) / high, left: left / wide, right: (left + 34) / wide };
+  return { photo: await sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer(), person };
 }
 
 /** The sprite, and its large copy as the finish step makes it: whole square pixels in the middle of 1024. */

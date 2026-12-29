@@ -54,7 +54,7 @@ function fakeVerdict(): Verdict | undefined {
   if (refused) return { refused };
   const people = (["2", "3", "4", "more"] satisfies People[]).find((count) => found.includes(count)) ?? (found.includes("several-people") ? "2" : "1");
   const flaws = (Object.keys(FLAWS) as Flaw[]).filter((flaw) => found.includes(flaw) || (flaw === "several-people" && people !== "1"));
-  return { people, flaws, ...(flaws.includes("several-people") && !groupsOn() && { person: { top: 0, bottom: 1, left: 0, right: 0.5 } }) };
+  return { people, flaws, person: people === "1" ? { top: 0, bottom: 1, left: 0.25, right: 0.75 } : { top: 0, bottom: 1, left: 0, right: 0.5 } };
 }
 
 const key = () => createHmac("sha256", process.env.PHOTO_FINGERPRINT_SECRET!).update("photo check").digest();
