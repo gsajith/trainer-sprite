@@ -104,6 +104,10 @@ test("an event is cleaned too, and names no place", () => {
   expect(settings.before_send(event)!.properties).toEqual({ $current_url: "https://site.test/sign-in/link", $referrer: "https://checkout.stripe.com", note: "from ***", count: 2, $geoip_disable: true });
 });
 
+test("a recording has no console messages and no network requests, whatever the project's settings in PostHog say", () => {
+  expect(settings).toMatchObject({ enable_recording_console_log: false, capture_performance: false, session_recording: { recordHeaders: false, recordBody: false } });
+});
+
 test("PostHog writes no cookie and nothing to the browser's storage", async () => {
   const asked = vi.fn(async (...request: unknown[]) => (void request, Response.json({ hasFeatureFlags: false, sessionRecording: { endpoint: "/s/" } })));
   vi.stubGlobal("fetch", asked);
