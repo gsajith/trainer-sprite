@@ -11,6 +11,8 @@ const labelFont = Figtree({ subsets: ["latin"], variable: "--label-font" });
 
 export const metadata: Metadata = {
   title: "SpriteBooth",
+  // Shared links show app/opengraph-image.png, and need its address on the site's own domain.
+  metadataBase: new URL("https://spritebooth.com"),
   // The whole site stays out of search engines until launch.
   robots: { index: false, follow: false },
 };

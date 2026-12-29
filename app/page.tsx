@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn } from "@/lib/auth/auth";
@@ -10,6 +11,9 @@ import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
 import { Unlock } from "./unlock";
 import { guestCredits, whoIsHere } from "./who";
+
+// The home page's own title, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
+export const metadata: Metadata = { title: "SpriteBooth: turn a photo into a pixel sprite of you" };
 
 export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings

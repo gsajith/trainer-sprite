@@ -1,0 +1,1 @@
+SpriteBooth, a pixel art photo booth machine showing six pixel people walking. Photo to pixel art.

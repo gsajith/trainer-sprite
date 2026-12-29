@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
-// The pictures are the booth mark: a 16 by 16 drawing at whole-number scales, so its pixels stay square.
-// A maskable one keeps it inside the middle circle that every launcher shows (app/icons.test.ts).
+// The pictures are the booth mark, version 4, at whole-number multiples of its 16 by 16 grid, so its pixels stay square.
+// A maskable one is a full square and keeps the booth inside the middle circle that every launcher shows (app/icons.test.ts).
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "SpriteBooth",
