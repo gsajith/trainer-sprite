@@ -12,8 +12,11 @@ import { SpriteMaker } from "./sprite-maker";
 import { Unlock } from "./unlock";
 import { guestCredits, whoIsHere } from "./who";
 
-// The home page's own title, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
-export const metadata: Metadata = { title: "SpriteBooth: turn a photo into a pixel sprite of you" };
+// The home page's own title and description, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
+export const metadata: Metadata = {
+  title: "SpriteBooth: turn a photo into a pixel sprite of you",
+  description: "Upload a photo and get back a pixel art sprite of you, ready to save and share.",
+};
 
 export default async function Home() {
   const jar = await cookies(); // read first, so the page is never built ahead with the build's settings
