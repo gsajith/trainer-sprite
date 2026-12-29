@@ -1,0 +1,101 @@
+// PostHog in the browser: it records how a page is used, for Gautham to watch. instrumentation-client.ts loads this file only when the site has a key.
+// It keeps its ids in the page's memory, so it writes no cookie and nothing to the browser's storage, and every page load counts as a new visitor.
+// The rest of this file is about what must never leave the browser: a photo, a sprite, an email address, a sign-in token, the address of a sprite's page.
+import type { PostHogConfig } from "posthog-js/dist/module.slim.no-external";
+
+/** Where app/relay answers. Not named after what it does, because ad blockers look for that. */
+export const RELAY = "/relay";
+
+const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
+
+/** Any text of a page, without email addresses. */
+export const cleanText = (text: string) => text.replace(EMAIL, "***");
+
+/** An address without what it can carry: the query of a sign-in link, the id of a sprite's page, which is all that keeps the page private, and any path on another site, such as Stripe's checkout. */
+export function cleanAddress(address: string): string {
+  if (!URL.canParse(address, location.href)) return "";
+  const url = new URL(address, location.href);
+  if (!/^https?:$/.test(url.protocol)) return ""; // the photo and the sprite are blob: and data: addresses
+  if (url.origin !== location.origin) return url.origin;
+  const path = url.pathname.replace(/^\/sprite\/.+/, "/sprite/***");
+  return address.startsWith("/") ? path : url.origin + path;
+}
+
+/** Attributes that hold an address. */
+const ADDRESSES = new Set(["href", "src", "action", "formaction", "poster"]);
+
+function cleanAttribute(name: string, value: string): string {
+  if (ADDRESSES.has(name)) return cleanAddress(value);
+  if (name === "value" || name === "srcset" || /(?:data|blob):/i.test(value)) return "";
+  return cleanText(value);
+}
+
+/**
+ * Every picture is left out of a recording, not only the photo and the sprite, so that a new place for either is left out too. A blank box of the same size takes its place.
+ * `maskAllInputs` leaves two kinds of input as they are: a file input, with the photo's file name, and a hidden one, with the sign-in token.
+ */
+export const recording = {
+  blockSelector: "img, picture, canvas, video, svg image, input[type=file], input[type=hidden]",
+  maskAllInputs: true,
+  maskTextSelector: "*",
+  maskTextFn: cleanText,
+  maskAttributeFn: cleanAttribute,
+  captureCanvas: { recordCanvas: false },
+  recordHeaders: false,
+  recordBody: false,
+  // Also cleans the page's own address in a recording.
+  maskCapturedNetworkRequestFn: (request) => ({ ...request, name: cleanAddress(request.name ?? "") }),
+} satisfies PostHogConfig["session_recording"];
+
+/** An event's own fields. What a recording holds is one of them, a list, and is clean by then. */
+function cleanProperties(properties: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(properties).map(([name, value]) => [name, typeof value !== "string" ? value : /^(https?:|\/)/.test(value) ? cleanAddress(value) : cleanText(value)]),
+  );
+}
+
+/** Autocapture, heatmaps, surveys and the like aren't in the build that `startPostHog` loads, so PostHog's own settings can't turn them on either. */
+export const settings = {
+  api_host: RELAY,
+  ui_host: "https://us.posthog.com",
+  defaults: "2026-08-30",
+  persistence: "memory",
+  person_profiles: "never",
+  capture_pageview: false, // only recordings, and the events this site sends by name
+  capture_pageleave: false,
+  capture_performance: false,
+  advanced_disable_feature_flags: true,
+  advanced_disable_feature_flags_on_first_load: true,
+  enable_recording_console_log: false,
+  disable_external_dependency_loading: true, // no script of theirs is fetched to run on this site's pages
+  mask_personal_data_properties: true, // the ids of ad clicks
+  session_recording: recording,
+  // Next.js answers an address that ends in a slash with a redirect, which would send each recording twice.
+  rewriteRequestPath: (url) => {
+    url.pathname = url.pathname.replace(/\/$/, "");
+    return url;
+  },
+  before_send: (event) => event && { ...event, properties: { ...cleanProperties(event.properties), $geoip_disable: true } }, // the relay hides the visitor's address, so a place would be the server's
+} satisfies Partial<PostHogConfig>;
+
+/** The entry with which PostHog tries out localStorage, even with its ids in memory. It takes it away again at once. */
+const TRIAL = "__mplssupport__";
+
+export async function startPostHog(key: string) {
+  // Refused its trial, PostHog does without localStorage. So nothing of it is ever written there.
+  const write = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (name, value) {
+    if (name === TRIAL) throw new Error("not for PostHog");
+    write.call(this, name, value);
+  };
+  try {
+    const [{ default: posthog }, { SessionReplayExtensions }] = await Promise.all([
+      import("posthog-js/dist/module.slim.no-external"),
+      import("posthog-js/dist/extension-bundles"),
+      import("posthog-js/dist/posthog-recorder"),
+    ]);
+    posthog.init(key, { ...settings, extensionClasses: SessionReplayExtensions });
+  } finally {
+    Storage.prototype.setItem = write;
+  }
+}

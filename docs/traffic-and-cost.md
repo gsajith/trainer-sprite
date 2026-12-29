@@ -233,6 +233,7 @@ Every setting the site reads, and the service it belongs to. Only the ones in bo
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in |
 | `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` | Sign-in, which runs on our own server and database and costs nothing more |
 | `CRON_SECRET` | The daily job, one function call a day |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | PostHog: recordings of visits. Each one also costs the hosting some function calls and data, because it goes through `app/relay` |
 | `MATCH_ACCESS_CODE`, `PHOTO_FINGERPRINT_SECRET` | Our own code, no service |
 | `VERCEL_PROJECT_PRODUCTION_URL`, `NODE_ENV` | Set by Vercel and Next.js |
 | `SPRITE_FAKE`, `SPRITE_FAKE_PICTURE`, `SPRITE_FOLDER`, `PAIRS_FOLDER`, `PHONE_HOST`, `LOCAL_SPRITE_COMMAND`, `VERCEL_OIDC_TOKEN`, `CHECK_FAKE` | Dev server only |

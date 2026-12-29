@@ -51,6 +51,10 @@ export default function PrivacyPage() {
         <li>The outside services that check the photo and help make the sprite receive it, as described above.</li>
         <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
         <li>Our database provider stores your sprites, account and purchase records.</li>
+        <li>
+          Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll.
+          Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser.
+        </li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
         <li>
           Our payment provider receives your email address and payment details from you. From us it receives your email address and an account ID if you&apos;re

@@ -1,0 +1,146 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options {"url": "https://site.test/", "settings": {"enableIframePageLoading": true}}
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, test, vi } from "vitest";
+import { AccountView } from "@/app/account/account-view";
+import { Confirm } from "@/app/sign-in/link/confirm";
+import { SpriteScreen } from "@/app/sprite-screen";
+import { cleanAddress, recording, settings, startPostHog } from "./posthog";
+
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/app/sign-in/link/actions", () => ({ openLink: () => {} }));
+vi.mock("@/app/account/actions", () => ({ deleteAccount: () => {} }));
+vi.mock("@/app/actions", () => ({}));
+
+const PHOTO = "blob:https://site.test/the-photo";
+const SPRITE = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 96, 0, 0, 0, 96]).toString("base64")}`;
+const EMAIL = "someone@example.com";
+const RUN = "3f0c9d1e-5b7a-4c1e-9a53-0d6f1f1f2a11";
+const TOKEN = "a-sign-in-token";
+const nothing = () => {};
+// The recorder looks for these. happy-dom has the names without the classes behind them.
+for (const name of ["DOMTokenList", "NodeList"] as const) if (!window[name]) Object.defineProperty(window, name, { value: class { forEach() {} } });
+// It reads the text of a page through the class that all nodes share, and there happy-dom has none to give.
+let shared = Node.prototype;
+while (!Object.hasOwn(shared, "textContent")) shared = Object.getPrototypeOf(shared);
+Object.defineProperty(shared, "textContent", { configurable: true, get: function (this: Text) { return this.nodeType === 3 ? this.data : null; }, set: () => {} });
+Object.defineProperty(document.documentElement, "style", { value: { scrollBehavior: "" } });
+
+let stop: (() => void) | undefined;
+afterEach(() => {
+  stop?.();
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  vi.resetModules();
+});
+
+type Node = { tagName?: string; attributes?: Record<string, unknown>; childNodes?: Node[] };
+const tags = (node: Node): Node[] => [node, ...(node.childNodes ?? []).flatMap(tags)];
+
+/** What a recording holds of a page: the page as it opens, then with `later` added to it, then a visitor who types and chooses a file. */
+async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later: string) {
+  vi.resetModules(); // the recorder remembers its last recording, and misses what changes in the next
+  const { record } = await import("posthog-js/dist/rrweb");
+  const events: { data: { node?: Node; adds?: { node: Node }[]; text?: string } }[] = [];
+  document.body.innerHTML = `${renderToStaticMarkup(page)}<input id="typed"><input type="file" id="chosen">`;
+  stop = record({ ...recording, emit: (event: (typeof events)[number]) => events.push(event) } as Parameters<typeof record>[0]);
+  document.body.insertAdjacentHTML("beforeend", later);
+  for (const [id, value] of [["typed", "typed one"], ["chosen", "C:\\fakepath\\Anna Smith.jpg"]]) {
+    const input = document.getElementById(id)!;
+    Object.defineProperty(input, "value", { value });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(events.some(({ data }) => data.text === "*********")).toBe(true); // it hears what is typed
+  const pictures = events.flatMap(({ data }) => [...(data.node ? [data.node] : []), ...(data.adds ?? []).map(({ node }) => node)].flatMap(tags)).filter(({ tagName }) => tagName === "img" || tagName === "canvas");
+  return { held: JSON.stringify(events), pictures };
+}
+
+test("a recording has a blank box for the photo spot and the sprite, and still the rest of the page", async () => {
+  const props = { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
+  const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
+  const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false } });
+  for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save PNG"]] as const) {
+    const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
+    expect(new Set(pictures.map(({ tagName }) => tagName))).toEqual(new Set(["img", "canvas"]));
+    for (const { attributes } of pictures) expect(attributes).toHaveProperty("rr_width"); // the size of the box, which only a picture that is left out has
+    expect(held).toContain(words);
+    expect(held).not.toContain("the-photo");
+    expect(held).not.toContain("base64,");
+    expect(held).not.toContain(EMAIL);
+    stop?.();
+  }
+});
+
+test("a recording has no email address, no sign-in token, no sprite's address and nothing that was typed", async () => {
+  const account = createElement(AccountView, { email: EMAIL, credits: 7, canBuy: true, sprites: [{ run: RUN, sprite: SPRITE, made: "December 27" }] });
+  const confirm = createElement(Confirm, { email: EMAIL, current: "other@example.com", token: TOKEN, next: "/" });
+  for (const screen of [account, confirm]) {
+    const html = renderToStaticMarkup(screen);
+    expect(html).toContain(EMAIL);
+    const { held } = await recorded(screen, `<a href="/sprite/${RUN}" title="${EMAIL}">${EMAIL}</a><input type="hidden" value="${TOKEN}"><textarea>typed two</textarea>`);
+    expect(held).toContain("***"); // where an address was
+    for (const secret of [EMAIL, "other@example.com", RUN, TOKEN, "typed one", "typed two", "Anna Smith", "base64,"]) expect(held).not.toContain(secret);
+    stop?.();
+  }
+});
+
+test.each([
+  ["https://site.test/sign-in/link?token=abc#x", "https://site.test/sign-in/link"],
+  [`/sprite/${RUN}?x=1`, "/sprite/***"],
+  ["https://checkout.stripe.com/c/pay/cs_test_123", "https://checkout.stripe.com"],
+  [PHOTO, ""],
+  [SPRITE, ""],
+  ["mailto:someone@example.com", ""],
+])("the address %s is sent as %s", (address, sent) => {
+  expect(cleanAddress(address)).toBe(sent);
+});
+
+test("an event is cleaned too, and names no place", () => {
+  const event = { uuid: "1", event: "opened", properties: { $current_url: "https://site.test/sign-in/link?token=abc", $referrer: "https://checkout.stripe.com/c/pay/cs_test_123", note: `from ${EMAIL}`, count: 2 } };
+  expect(settings.before_send(event)!.properties).toEqual({ $current_url: "https://site.test/sign-in/link", $referrer: "https://checkout.stripe.com", note: "from ***", count: 2, $geoip_disable: true });
+});
+
+test("PostHog writes no cookie and nothing to the browser's storage", async () => {
+  const asked = vi.fn(async (...request: unknown[]) => (void request, Response.json({ hasFeatureFlags: false, sessionRecording: { endpoint: "/s/" } })));
+  vi.stubGlobal("fetch", asked);
+  window.fetch = asked as typeof window.fetch;
+  const write = vi.spyOn(Storage.prototype, "setItem");
+  const before = Storage.prototype.setItem;
+  const cookie = vi.spyOn(document, "cookie", "set");
+  await startPostHog("phc_made_up");
+  await vi.waitFor(() => expect(String(asked.mock.calls[0]?.[0])).toContain("/relay/array/phc_made_up/config")); // it runs
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(write).not.toHaveBeenCalled();
+  expect(cookie).not.toHaveBeenCalled();
+  expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, ""]);
+  expect(Storage.prototype.setItem).toBe(before); // the site itself can write again
+});
+
+const init = vi.fn();
+const recorderLoaded = vi.fn();
+function withoutTheRealOne() {
+  vi.doMock("posthog-js/dist/module.slim.no-external", () => ({ default: { init } }));
+  vi.doMock("posthog-js/dist/posthog-recorder", () => (recorderLoaded(), {}));
+}
+
+test("without a key the page loads no PostHog, asks for nothing and shows no error", async () => {
+  withoutTheRealOne();
+  vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", undefined);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const shown = [vi.spyOn(console, "error"), vi.spyOn(console, "warn")];
+  await import("@/instrumentation-client");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  for (const never of [init, recorderLoaded, fetch, ...shown]) expect(never).not.toHaveBeenCalled();
+});
+
+test("with a key the page starts PostHog with these settings", async () => {
+  withoutTheRealOne();
+  vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "phc_made_up");
+  await import("@/instrumentation-client");
+  await vi.waitFor(() => expect(init).toHaveBeenCalledWith("phc_made_up", expect.objectContaining({ api_host: "/relay", persistence: "memory" })));
+});
