@@ -37,7 +37,6 @@ export function CoinsView({ account, checkout, added, waits, onPack }: Props) {
               <div className={styles.chest}>
                 <Chest />
               </div>
-              {/* TEXT_PENDING */}
               <h2 className={added ? styles.gold : `${styles.gold} ${styles.tells}`} aria-live="polite">
                 {added ? (
                   <>
