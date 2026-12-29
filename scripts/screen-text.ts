@@ -29,7 +29,7 @@ export function lookAt(): Seen {
   const keys = [...view.querySelectorAll("button, a, [role=button], select, input:not([type=file])")].filter(shown);
   const buttons = keys.flatMap((key) => {
     const box = cut(key.getBoundingClientRect(), key);
-    return box ? [{ key, words: words(key.textContent), box }] : [];
+    return box ? [{ key, words: words(key.textContent || key.ariaLabel || ""), box }] : [];
   });
   const numberOf = (element: Element) => buttons.findIndex(({ key }) => key.contains(element));
 

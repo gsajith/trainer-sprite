@@ -57,7 +57,9 @@ const SCHEMES = ["light", "dark"] as const;
 /** States that have no text of their own on purpose. */
 const WORDLESS = ["chest", "chest-half", "chest-empty", "unavailable"]; // the chest is only a picture, and the last one says all in its headline
 /** Overlaps made on purpose, as the check prints them after the picture's name, each with a reason. */
-const ON_PURPOSE: string[] = [];
+const ON_PURPOSE = [
+  '"How to use coins" and the button "Throw a coin out of the treasure chest"', // beside the chest, over the empty corner of its box
+];
 
 type Side = { name: "before" | "branch"; folder: string; url: string; server: ChildProcess };
 type Size = (typeof SIZES)[number];
