@@ -89,8 +89,8 @@ test("a payment that takes too long is tried once more while Stripe says it is u
 });
 
 test.each([
-  ["paid", async () => ({ status: "complete", payment_status: "paid", url: null }) as const, 1, "the checkout at Stripe: paid"],
-  ["expired", async () => ({ status: "expired", payment_status: "unpaid", url: null }) as const, 1, "the checkout at Stripe: expired"],
+  ["paid", async () => ({ status: "complete", payment_status: "paid", url: OPEN.url }) as const, 1, "the checkout at Stripe: paid"],
+  ["expired", async () => ({ status: "expired", payment_status: "unpaid", url: OPEN.url }) as const, 1, "the checkout at Stripe: expired"],
   ["unknown to us", () => Promise.reject(new Error("offline")), 1, "Stripe doesn't say how the checkout is"],
   ["still unpaid after the second try", async () => OPEN, 2, "the checkout at Stripe: open and unpaid"],
 ])("a checkout that is %s isn't paid again, and the run fails with what took too long", async (_, ask, tries, says) => {
