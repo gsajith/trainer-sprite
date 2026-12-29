@@ -1,8 +1,9 @@
-// Where Stripe sends a buyer after paying. The webhook can be late, so this adds the credits too.
+// Where Stripe sends a buyer after paying, and one who backs out, whose address has no session_id. The webhook can be late, so this adds the credits too.
 import { cookies } from "next/headers";
 import { visitorKey } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
+import { note, notePaid } from "@/lib/attempts";
 import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
@@ -16,11 +17,17 @@ export async function GET(request: Request) {
   if (id && canBuy()) {
     try {
       const mayAsk = ((await member(request.headers)) || guestValue(await cookies())) && (await take(CHECKOUTS, visitorKey(request.headers)));
-      if (mayAsk) added = await addPack(await findCheckout(id));
+      if (mayAsk) {
+        const checkout = await findCheckout(id);
+        added = await addPack(checkout);
+        if (added) notePaid(checkout);
+      }
     } catch (error) {
       console.error(`credits not added on return, so the webhook has to: ${reason(error)}`);
     }
   }
+  // Not from Stripe but from the address, so it counts only for an attempt that opened a checkout.
+  if (!added) note(query.get("attempt"), id ? [{ stage: "back", detail: "paid" }, { stage: "unconfirmed" }] : [{ stage: "back", detail: "cancelled" }], "checkout");
   const page = safeNext(query.get("next"));
   return new Response(null, { status: 303, headers: { Location: id && page === "/" ? `/?${added ? COINS_ADDED : COINS_WAIT}` : page } });
 }

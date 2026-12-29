@@ -257,7 +257,7 @@ test("with nothing left the make key opens the pack keys and sends nothing, and 
   const onBuying = vi.fn();
   const page = await open(READY, { left: 0, onBuying });
   await act(async () => page.key("Make my sprite")!.click());
-  expect(onBuying).toHaveBeenLastCalledWith(true);
+  expect(onBuying).toHaveBeenLastCalledWith(true, "make key");
   expect(page.onMake).not.toHaveBeenCalled();
 
   const shop = await open(READY, { left: 0, onBuying, buying: true });

@@ -34,6 +34,11 @@ export default function PrivacyPage() {
           recognizes your browser. We delete the address once you sign in with it, use up the coins or get a refund. The rest of the purchase record stays.
         </li>
         <li>
+          <b>The steps of buying coins.</b> To see where buying goes wrong, we note each step from running out of coins to paying, making a sprite right after, and
+          signing in. A note says which pack it was, whether you were signed in and whether you had chosen a photo. It has no photo, email address or name in it. A
+          random number connects the steps of one purchase. We don&apos;t use a cookie or the code for your browser for this. These notes stay.
+        </li>
+        <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
           sign in by email, for up to 90 days. For the same time, we remember that your browser has had its free sprite. We also count, for a day, how many photos it sends.
         </li>
@@ -58,7 +63,7 @@ export default function PrivacyPage() {
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
         <li>
           Our payment provider receives your email address and payment details from you. From us it receives your email address and an account ID if you&apos;re
-          signed in, or a code for your browser if you aren&apos;t. We never see your card details.
+          signed in, or a code for your browser if you aren&apos;t, and the random number of your purchase. We never see your card details.
         </li>
         <li>If you sign in with Google, Google knows that you signed in here.</li>
       </ul>

@@ -96,6 +96,14 @@ _Avoid_: Token, point, and "credit" in any text a person sees
 10, 30 or 100 credits sold together through Stripe Checkout.
 _Avoid_: Bundle, plan, subscription
 
+**Attempt**:
+One try at buying a pack, from the press that shows the packs to the sprite made after paying. It has a random number and no visitor.
+_Avoid_: Funnel, conversion, session
+
+**Stage**:
+How far an attempt got: start, pack, checkout, back, unconfirmed, confirmed, sprite or sign-in. Each counts once per attempt.
+_Avoid_: Step in the funnel, analytics event
+
 **Daily cap**:
 The most the site spends on free sprites in one UTC day.
 _Avoid_: Quota, budget
