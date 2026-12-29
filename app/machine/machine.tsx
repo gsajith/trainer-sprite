@@ -53,8 +53,9 @@ export function Machine({ account, counted, news, face, stage, onDrop, children 
     // A group's sprite takes the photo another place, so the photo goes there from where it was.
     const [from, to] = [before.photo, now.photo];
     if (from && to && (Object.keys(to) as (keyof Spot)[]).some((key) => from[key] !== to[key])) {
-      const at = ({ left, top, width, height, crop }: Spot) => ({ left: `${left - to.left}px`, top: `${top - to.top}px`, width: `${width}px`, height: `${height}px`, objectPosition: crop });
+      const at = ({ left, top, width, height }: Spot) => ({ left: `${left - to.left}px`, top: `${top - to.top}px`, width: `${width}px`, height: `${height}px` });
       photo!.animate([at(from), at(to)], how);
+      photo!.querySelector("img")!.animate({ objectPosition: [from.crop, to.crop] }, how);
     }
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const top = machine.getBoundingClientRect().top + scrollY;
@@ -84,7 +85,7 @@ type Spot = { left: number; top: number; width: number; height: number; /** Whic
 /** Where the photo's frame lies on the screen, whatever a flip does to it meanwhile. */
 function inside(photo: HTMLElement, screen: HTMLElement): Spot {
   const frame = photo.parentElement!;
-  const spot = { left: 0, top: 0, width: frame.offsetWidth, height: frame.offsetHeight, crop: getComputedStyle(photo).objectPosition };
+  const spot = { left: 0, top: 0, width: frame.offsetWidth, height: frame.offsetHeight, crop: getComputedStyle(photo.querySelector("img")!).objectPosition };
   for (let one: HTMLElement | null = frame; one && one !== screen; one = one.offsetParent as HTMLElement | null) {
     spot.left += one.offsetLeft;
     spot.top += one.offsetTop;

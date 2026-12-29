@@ -25,8 +25,9 @@ export function Chosen({ photo, person, old, leaves, sync }: Props) {
   const spot = useRef<HTMLSpanElement>(null);
   const place = useCallback(() => {
     const { offsetWidth: width, offsetHeight: height } = spot.current!.parentElement!; // the frame, because a move changes the spot's own size
-    const { naturalWidth, naturalHeight } = spot.current!.querySelector("img")!;
-    spot.current!.style.objectPosition = cropPosition(person, { width: naturalWidth, height: naturalHeight }, { width, height });
+    const picture = spot.current!.querySelector("img")!;
+    // On the picture itself, because a visit's recording leaves pictures out whole (lib/posthog.ts), and this says something about the photo.
+    picture.style.objectPosition = cropPosition(person, { width: picture.naturalWidth, height: picture.naturalHeight }, { width, height });
   }, [person]);
 
   useLayoutEffect(() => count(spot.current), []);
