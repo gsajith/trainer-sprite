@@ -285,7 +285,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `CRON_SECRET` | The daily job that deletes expired sprites and sign-in rows. Vercel sends it along by itself. Without it the job refuses every call. Production only. |
 | `DAILY_BUDGET_USD` | The most free sprites may cost per UTC day, in dollars. 2 when it isn't set, and 0 stops them. |
 | `DAILY_CHECKS` | How many photos may be checked in a day, for the whole site. 40,000 when it isn't set. 0 stops all checks, and then only a photo checked in the last 24 hours can still become a sprite. |
-| `GROUP_SPRITES` | `1` turns group sprites on: one sprite of everybody in a photo, the photo check's other rules and the texts that go with them, also on the terms and privacy pages (`lib/groups.ts`). On the day you switch it on, put that day's date on both pages. Anything else is off. Leave it unset in Production until issue #178. |
+| `GROUP_SPRITES` | `1` turns group sprites on: one sprite of everybody in a photo, the photo check's other rules and the texts that go with them, also on the terms and privacy pages (`lib/groups.ts`). On the day you switch it on, put that day's date on both pages (the two `on` dates in `app/policy-dates.ts`). Anything else is off. Leave it unset in Production until issue #178. |
 | `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
 | `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
