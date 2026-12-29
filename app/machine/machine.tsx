@@ -94,6 +94,8 @@ function inside(photo: HTMLElement, screen: HTMLElement): Spot {
 }
 
 type CabinetProps = {
+  /** In place of the sign. */
+  head?: ReactNode;
   sign?: Sign;
   stage?: Stage;
   /** The pack keys are out, and the sign asks about coins. */
@@ -107,13 +109,13 @@ type CabinetProps = {
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ sign = "trainer", stage, buying, screen, keys, children }: CabinetProps) {
+export function Cabinet({ head, sign = "trainer", stage, buying, screen, keys, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        <div className={styles.sign} data-asks={buying}>
+        {head ?? <div className={styles.sign} data-asks={buying}>
           {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "turn"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
-        </div>
+        </div>}
         {screen}
         {keys}
       </div>

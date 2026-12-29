@@ -117,10 +117,12 @@ type Props = {
   /** For /screens: the kind of sprite on the sign, and a share key that only copies. */
   sign?: Sign;
   copies?: boolean;
+  /** The editor is open from the start. */
+  edits?: boolean;
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, sign, copies, edits }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -255,6 +257,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
               setStage("unturn");
             }}
             copies={copies}
+            edits={edits}
           />
         ) : (
           <Input

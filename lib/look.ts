@@ -1,3 +1,5 @@
+import type { PictureShape } from "./scene";
+
 /** Every value of the look that /screens can tune. Sizes with a "Wide" twin switch at 48rem. Sprite sizes are whole numbers, which keeps their edges hard. */
 export const LOOK = {
   people: 6,
@@ -68,5 +70,7 @@ export const LOOK = {
   chestPop: 660,
   wordsAt: 250,
   linkAt: 490,
+  /** The picture that the editor saves. */
+  shape: "tall" as PictureShape,
 };
 export type Look = typeof LOOK;

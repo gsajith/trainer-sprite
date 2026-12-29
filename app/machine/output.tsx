@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
 import { isGroup, isLarge, sized, spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
@@ -9,10 +9,13 @@ import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { Chosen } from "./chosen";
+import { Editor, NOTHING_YET } from "./editor";
 import { Icon } from "./icons";
 import { Cabinet, type Sign } from "./machine";
 import styles from "./machine.module.css";
 import type { Stage } from "./move";
+import { paint } from "./paint";
+import { SHARING_FAILED, useSaving } from "./saving";
 
 const STROKES = [0, 1, 2, 3];
 
@@ -33,18 +36,23 @@ type Props = {
   onNew?: () => void;
   /** For /screens: the share key copies, even where the device can share. */
   copies?: boolean;
+  /** For /screens: the editor is open from the start. */
+  edits?: boolean;
   /** What stands below the machine in place of the way to the sprite's page. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: the photo beside it, a sticker's stroke and shadow to choose, and the files. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, edits, children }: Props) {
   const { swap } = useLook().look;
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
   const [pixels, setPixels] = useState<Pixels>();
   const [files, setFiles] = useState<{ png: File; pngUrl: string; svgUrl: string }>();
-  const [shared, setShared] = useState<"copied" | "failed">();
+  const { shared, save, share } = useSaving(copies);
+  const [editing, setEditing] = useState(!!edits);
+  const [arrangement, setArrangement] = useState(NOTHING_YET);
+  const opener = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
   const size = spriteSize(sprite);
@@ -67,13 +75,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     };
   }, [sprite]);
 
+  const made = useMemo(() => pixels && sticker(pixels, stroke, shadow), [pixels, stroke, shadow]);
+
   // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one.
   useEffect(() => {
-    if (!pixels) return;
+    if (!made || editing) return;
     let gone = false;
     const urls: string[] = [];
     const address = (blob: Blob) => (urls.push(URL.createObjectURL(blob)), urls.at(-1)!);
-    const made = sticker(pixels, stroke, shadow);
     paint(preview.current!, made);
     const timer = setTimeout(() => {
       paint(document.createElement("canvas"), enlarge(made, SAVED)).toBlob((blob) => {
@@ -89,36 +98,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       setFiles(undefined);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [pixels, stroke, shadow]);
+  }, [made, editing]);
 
-  useEffect(() => {
-    if (shared !== "copied") return;
-    const timer = setTimeout(() => setShared(undefined), 700);
-    return () => clearTimeout(timer);
-  }, [shared]);
-
-  /** A plain download, but on an iPhone or iPad the share sheet, whose Save Image puts the picture in Photos. */
-  async function save(event: MouseEvent, { png, pngUrl }: { png: File; pngUrl: string }) {
-    setShared(undefined);
-    if (!downloadsToFiles() || !navigator.canShare?.({ files: [png] })) return;
-    event.preventDefault();
-    try {
-      await navigator.share({ files: [png] });
-    } catch (error) {
-      if (!closedSheet(error)) Object.assign(document.createElement("a"), { href: pngUrl, download: png.name }).click();
-    }
-  }
-
-  /** Through the device's own share sheet, or onto the clipboard where it has none. */
-  async function share({ png }: { png: File }) {
-    setShared(undefined);
-    try {
-      if (!copies && navigator.canShare?.({ files: [png] })) return await navigator.share({ files: [png] });
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-      setShared("copied");
-    } catch (error) {
-      if (!closedSheet(error)) setShared("failed");
-    }
+  if (editing && made) {
+    const close = () => {
+      setEditing(false);
+      setTimeout(() => opener.current?.focus({ preventScroll: true })); // once it is there again
+    };
+    return <Editor sticker={made} photo={photo} arrangement={arrangement} onArrange={setArrangement} onClose={close} copies={copies} />;
   }
 
   return (
@@ -145,7 +132,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </button>
             ) : null}
           </div>
-          <Options stroke={stroke} shadow={shadow} onStroke={setStroke} onShadow={setShadow} />
+          <div className={styles.options}>
+            <Options stroke={stroke} shadow={shadow} onStroke={setStroke} onShadow={setShadow} />
+            <div className={styles.choice} data-words="true">
+              <button ref={opener} type="button" disabled={!made} onClick={() => setEditing(true)}>
+                Add a background
+              </button>
+            </div>
+          </div>
         </div>
       }
       keys={
@@ -175,7 +169,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       <div className={styles.unseen} aria-live="polite">
         {shared === "copied" ? "Copied" : null}
       </div>
-      <div role="alert">{shared === "failed" ? "Sharing didn't work. Save the PNG instead." : null}</div>
+      <div role="alert">{shared === "failed" ? SHARING_FAILED : null}</div>
       {saved ? <div>You made this one already.</div> : null}
       {children ?? (
         <Link href={`/sprite/${run}`} className={page.quiet}>
@@ -189,10 +183,10 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 /** The sticker's stroke and shadow. */
 function Options({ stroke, shadow, onStroke, onShadow }: { stroke: number; shadow: boolean; onStroke: (stroke: number) => void; onShadow: (shadow: boolean) => void }) {
   return (
-    <div className={styles.options}>
+    <>
       <Choice name="Outline" options={STROKES.map((width) => [String(width), width])} value={stroke} onChange={onStroke} />
       <Choice name="Shadow" options={[["Off", false], ["On", true]]} value={shadow} onChange={onShadow} />
-    </div>
+    </>
   );
 }
 
@@ -208,16 +202,4 @@ function Choice<T extends number | boolean>({ name, options, value, onChange }: 
       ))}
     </div>
   );
-}
-
-/** Closed without sharing, or pressed again while it was still open. Neither is a failure. */
-const closedSheet = (error: unknown) => error instanceof DOMException && ["AbortError", "InvalidStateError"].includes(error.name);
-
-/** iPhones and iPads put every download in Files, and no page can write to Photos. No feature gives them away, so this reads the browser's name, where an iPad calls itself a Mac. */
-const downloadsToFiles = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
-
-function paint(canvas: HTMLCanvasElement, { width, height, data }: Pixels): HTMLCanvasElement {
-  Object.assign(canvas, { width, height });
-  canvas.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
-  return canvas;
 }
