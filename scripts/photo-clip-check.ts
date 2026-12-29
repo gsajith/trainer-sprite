@@ -3,7 +3,8 @@
 //
 // The screens comparison compares with main, so it can't tell that main is wrong. This one looks: on
 // /screens?state=chosen it paints the line green and takes the spot with a red photo and with a cyan one. A pixel that
-// differs holds some of the photo, so it has to be two thirds line, or have line further out on all four sides.
+// differs holds some of the photo, so it has to be two thirds line, or have line further out on all four sides. A soft
+// pixel of the line's round corner may also be half line, when the photo hardly shows in it.
 //
 // It needs Chromium and WebKit in Playwright's cache. It uses the server that .dev-url names, or starts one when none answers.
 import { type BrowserType, chromium, webkit } from "playwright-core";
@@ -21,14 +22,20 @@ const SCREENS = [[1280, 1], [390, 2], [1280, 2]];
 /** How far a channel of 255 has to move to count, which one column of photo at a tenth of its strength does. */
 const NOISE = 4;
 
+/** How far a channel may move in a pixel that is only about half line: a sixteenth of the photo's strength. The photo ends under
+ * the line, and a round corner's soft pixels let that much through. With 12 or 13 of photo in
+ * one of them, WebKit draws two thirds line on a Mac and less on Linux (#258). A photo that shows beside the line moves it by 64. */
+const FAINT = 16;
+
 type Picture = { data: Uint8Array; width: number; height: number };
 
-/** The pixels that hold some of the photo and are neither two thirds line nor inside it on every side, from two pictures of three values for each pixel that differ only in the photo's colour. */
+/** The pixels that hold some of the photo and are neither line nor inside it on every side, from two pictures of three values for each pixel that differ only in the photo's colour. */
 export function outside(red: Picture, cyan: Uint8Array) {
   const { data, width, height } = red;
-  const line = (x: number, y: number) => {
+  /** Whether the pixel is mostly line: two thirds or more, because a round corner has few pixels that are all line. */
+  const line = (x: number, y: number, least = 170) => {
     const i = (y * width + x) * 3;
-    return data[i] < 85 && data[i + 1] > 170 && data[i + 2] < 85; // two thirds line or more: a round corner has few pixels that are all line
+    return data[i] < 255 - least && data[i + 1] > least && data[i + 2] < 255 - least;
   };
   const rows = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => x).filter((x) => line(x, y)));
   const columns = Array.from({ length: width }, (_, x) => Array.from({ length: height }, (_, y) => y).filter((y) => line(x, y)));
@@ -39,10 +46,11 @@ export function outside(red: Picture, cyan: Uint8Array) {
       const i = (y * width + x) * 3;
       // Red to cyan takes red away and adds green and blue. Anything less on one of them is the line's own soft edge, which
       // a browser can draw a little differently the second time.
-      if (Math.min(data[i] - cyan[i], cyan[i + 1] - data[i + 1], cyan[i + 2] - data[i + 2]) <= NOISE) continue;
+      const moved = Math.min(data[i] - cyan[i], cyan[i + 1] - data[i + 1], cyan[i + 2] - data[i + 2]);
+      if (moved <= NOISE) continue;
       photo++;
       const inside = rows[y][0] < x && rows[y].at(-1)! > x && columns[x][0] < y && columns[x].at(-1)! > y;
-      if (!inside && !line(x, y)) found.push({ x, y });
+      if (!inside && !line(x, y, moved <= FAINT ? 127 : undefined)) found.push({ x, y });
     }
   }
   return { photo, found };
