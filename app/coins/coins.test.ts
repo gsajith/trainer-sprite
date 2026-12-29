@@ -1,0 +1,130 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Account } from "../account";
+import { Coins } from "./coins";
+
+const refresh = vi.fn();
+const router = { refresh };
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/coins", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
+const CHECKOUT = "https://checkout.example/c/1";
+const buyPack = vi.fn<(...asked: unknown[]) => Promise<string | null>>();
+vi.mock("../actions", () => ({ buyPack: (...asked: unknown[]) => buyPack(...asked) }));
+
+const ADA: Account = { email: "ada@example.com", credits: 5, canBuy: true };
+let root: Root | undefined;
+let body: HTMLElement;
+const assign = vi.fn();
+
+/** Loads the page at an address, as a browser does on the way back from the checkout. */
+async function load(address: string, account: Account, credits?: number) {
+  await leave();
+  history.replaceState(null, "", address);
+  body = document.createElement("div");
+  root = createRoot(body);
+  await show(account, credits);
+}
+const show = (account: Account, credits?: number) => act(async () => root!.render(createElement(Coins, { account, credits })));
+const leave = () => act(async () => { root?.unmount(); root = undefined; });
+const headline = () => body.querySelector("h2")!.textContent;
+const strip = () => body.querySelector('[data-machine] [role="alert"]:not([hidden])')?.textContent;
+const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
+const press = (coins: number) => act(async () => key(coins).click());
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.spyOn(location, "assign").mockImplementation(assign);
+  for (const mock of [assign, refresh, buyPack]) mock.mockReset();
+  buyPack.mockResolvedValue(CHECKOUT);
+  sessionStorage.clear();
+});
+afterEach(async () => {
+  await leave();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test.each([["guest", "guest" as Account, true, 10], ["guest", "guest" as Account, true, 30], ["member", ADA, false, 100]])("a %s's press opens the checkout of that pack, which leads back here", async (_, account, guest, coins) => {
+  await load("/coins", account, 5);
+  await press(coins);
+  expect(buyPack.mock.calls).toEqual([["/coins", guest, coins]]);
+  expect(assign.mock.calls).toEqual([[CHECKOUT]]);
+});
+
+test("while a checkout opens, no other pack can be pressed", async () => {
+  let answer: (address: string | null) => void = () => {};
+  buyPack.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await load("/coins", ADA, 5);
+  await press(30);
+  expect(body.textContent).toContain("Opening checkout");
+  await press(100);
+  expect(buyPack).toHaveBeenCalledOnce();
+  await act(async () => answer(CHECKOUT));
+  expect(assign).toHaveBeenCalledOnce();
+});
+
+test.each([["is refused", () => Promise.resolve(null)], ["gets no answer", () => Promise.reject(new Error("offline"))]])("a checkout that %s says so, and the packs can be pressed again", async (_, answer) => {
+  buyPack.mockImplementationOnce(answer);
+  await load("/coins", ADA, 5);
+  await press(30);
+  expect(strip()).toBe("Checkout didn't open. Try again.");
+  expect(assign).not.toHaveBeenCalled();
+  expect(refresh).toHaveBeenCalled(); // the sign-in may have ended
+  await press(30);
+  expect(assign).toHaveBeenCalledOnce();
+});
+
+test("back from paying, the page says how many coins came, once", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=added", ADA, 35);
+  expect(headline()).toBe("30 coins added!");
+  expect(location.search).toBe("");
+  await load("/coins", ADA, 35);
+  expect(headline()).toBe("1 coin makes 1 sprite");
+});
+
+test("before the payment is confirmed it says so and looks again, also after a reload, until the coins are there", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  for (let i = 0; i < 2; i++) {
+    await load("/coins?coins=wait", ADA, 5);
+    expect(strip()).toContain("Your coins aren't here yet.");
+  }
+  refresh.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(refresh).toHaveBeenCalledOnce();
+  await show(ADA, 35);
+  expect([headline(), strip(), location.search]).toEqual(["30 coins added!", undefined, ""]);
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("backing out says nothing, and coins that come later some other way aren't called bought", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins", ADA, 5);
+  expect([headline(), strip()]).toEqual(["1 coin makes 1 sprite", undefined]);
+  await show(ADA, 35);
+  expect(headline()).toBe("1 coin makes 1 sprite");
+});
+
+test("somebody else who is here after the payment isn't told of coins that they didn't buy", async () => {
+  await load("/coins", "guest", 0);
+  await press(30);
+  await load("/coins?coins=wait", ADA, 5);
+  expect([headline(), strip(), location.search]).toEqual(["1 coin makes 1 sprite", undefined, ""]);
+});
+
+test("a page that the browser shows as it was left can be used again", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  expect(key(30)).toBeUndefined();
+  await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  await press(30);
+  expect(buyPack).toHaveBeenCalledTimes(2);
+});

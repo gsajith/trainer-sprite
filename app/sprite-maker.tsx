@@ -12,6 +12,7 @@ import { type Account, BEFORE_BUYING } from "./account";
 import { buyPack } from "./actions";
 import { check } from "./photo-picker";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
+import { useLooks } from "./use-looks";
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
@@ -21,9 +22,6 @@ const CHECKED = "photo-checked-";
 
 /** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
 const FROM_KEYS = "from-pack-keys";
-
-/** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
-const LOOKS = { every: 4000, until: 5 * 60_000 };
 
 const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
@@ -132,16 +130,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   useEffect(() => comeBack(), [credits, visitor]);
 
   // The credits come once the payment is confirmed, and then the page goes on by itself.
-  const waits = awaiting && (state.step === "ready" || state.step === "error");
-  useEffect(() => {
-    if (!waits) return;
-    const timer = setInterval(refresh, LOOKS.every);
-    const end = setTimeout(() => clearInterval(timer), LOOKS.until);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(end);
-    };
-  }, [waits, refresh]);
+  useLooks(awaiting && (state.step === "ready" || state.step === "error"), refresh);
 
   // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {

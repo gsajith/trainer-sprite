@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Account } from "../account";
+import { CoinsView } from "../coins/coins-view";
 import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
 import type { Pair } from "@/lib/pairs";
@@ -87,6 +88,12 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
+      { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} checkout={{}} onPack={() => {}} /> },
+      { id: "coins-member", name: "Coins page, member", page: () => <CoinsView key="member" account={member(7)} checkout={{}} onPack={() => {}} /> },
+      { id: "coins-opening", name: "Coins page, the checkout opens", page: () => <CoinsView key="opening" account={guest} checkout={{ opening: 30 }} onPack={() => {}} /> },
+      { id: "coins-failed", name: "Coins page, the checkout didn't open", page: () => <CoinsView key="failed" account={guest} checkout={{ failed: true }} onPack={() => {}} /> },
+      { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} checkout={{}} added={100} onPack={() => {}} /> },
+      { id: "coins-wait", name: "Coins page, not confirmed yet", page: () => <CoinsView key="wait" account={guest} checkout={{}} waits onPack={() => {}} /> },
       { id: "chest", name: "The chest", page: () => <ChestScreen key="full" />, live: true },
       { id: "chest-half", name: "The chest, half empty", page: () => <ChestScreen key="half" coins={12} />, live: true },
       { id: "chest-empty", name: "The chest, empty", page: () => <ChestScreen key="empty" coins={0} />, live: true },

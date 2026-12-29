@@ -13,6 +13,7 @@ import { Machine, type Sign } from "./machine/machine";
 import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { Output } from "./machine/output";
+import { Policies } from "./policies";
 
 export type State =
   /** `added` is how many credits a payment just brought, and with `starts` the first of them goes to the chosen photo without a press. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
@@ -61,9 +62,13 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
 /** What these two say after their titles while group sprites are on. */
 const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn.", "several-people": "Sprites get less detailed with more people." };
 
+/** What the strip says of a payment, here and on the page of packs. */
+export const UNCONFIRMED: { title: string; text?: string } = { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
+export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try again." };
+
 /** What the strip above the keys says. */
 function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
-  if (state.step === "unconfirmed") return { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
+  if (state.step === "unconfirmed") return UNCONFIRMED;
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
@@ -260,7 +265,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             onPack={(credits) => onPack?.(credits)}
             busy={checking || making}
             opening={checkout?.opening}
-            problem={buying ? (checkout?.failed ? { title: "Checkout didn't open. Try again." } : undefined) : making ? undefined : said(state, groups)}
+            problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
             main={main()}
             other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}
@@ -307,15 +312,7 @@ function Privacy({ children }: { children?: ReactNode }) {
         </details>
         {children}
       </div>
-      {/* In a new tab, because leaving this page loses the chosen photo. */}
-      <nav aria-label="Policies">
-        <a href="/privacy" target="_blank">
-          Privacy
-        </a>
-        <a href="/terms" target="_blank">
-          Terms
-        </a>
-      </nav>
+      <Policies />
     </div>
   );
 }

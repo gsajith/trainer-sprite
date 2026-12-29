@@ -14,9 +14,9 @@ import { printable, readSettings } from "./buy-pack.ts";
 import { ownMessages, publicLines } from "./public-lines.ts";
 
 const PATHS = [
-  /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|sign-in|sprite)\//,
+  /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|coins|sign-in|sprite)\//,
   /^app\/(match\/)?actions\.ts$/,
-  /^app\/(machine\/(buy|input|slot)|account|page|sprite-maker|sprite-screen|unlock|who|match\/page)\.tsx?$/,
+  /^app\/(machine\/(buy|input|slot)|account|page|sprite-maker|sprite-screen|unlock|use-looks|who|match\/page)\.tsx?$/,
   /^lib\/(auth\/.*|access|account|checked|credits|guest|kept-photo|match-store|pack|runs)\.ts$/,
   /^db\//,
   /^(proxy|next\.config)\.ts$/,
