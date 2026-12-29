@@ -34,6 +34,14 @@ async function main() {
   const all = sessions.filter((session) => theirs.includes(session) || browsers.has(session.metadata?.browser ?? ""));
   const made = { addresses, checkouts: all.map(({ id }) => id), attempts: all.flatMap(({ metadata }) => metadata?.attempt ?? []) };
 
+  // A pack or a sprite among them that belongs to any other address would mean that the match above is wrong.
+  const others = await sql.query(
+    `select p.email, m.email as member, maker.email as maker from credit_purchases p left join members m on m.id = p.member_id
+     left join sprite_runs r on r.credit_from = p.checkout_session left join members maker on maker.id = r.made_by where p.checkout_session = any($1::text[])`,
+    [made.checkouts],
+  );
+  if (others.some((row) => [row.email, row.member, row.maker].some((address) => address && !isMadeUp(String(address))))) throw new Error("a row of another address is among them, so none was deleted");
+
   console.log(`${addresses.size} made-up members with ${made.checkouts.length} checkouts`);
   if (!process.argv.includes("--yes")) return console.log("Nothing deleted. Add --yes to delete them, with their packs, sprites and stages.");
   const gone = await clearRows((text, values) => sql.query(text, values), made);
