@@ -263,6 +263,8 @@ GitHub runs the first four on every pull request that isn't a draft, then starts
 
 Vercel deploys every push to main to https://trainer-sprite.vercel.app. Pull requests get no preview deployment. The build first runs `scripts/price-settings.ts`, which stops it when `STRIPE_SECRET_KEY` is set and a pack has no price setting, so the site keeps its last deployment. Then it runs `npm run migrate`, which runs `db/match.sql`, `db/auth.sql` and `db/credits.sql`. They create any missing table, column or index.
 
+After a production deployment, `.github/workflows/live.yml` runs `scripts/live-check.ts` against https://spritebooth.com. It fails when the deployment isn't of the newest commit on main, when no script of the home page has the PostHog key, or when `app/relay` doesn't answer with the recorder's settings. Two merges in quick succession can fail the first one's run. It makes no recording. It runs only while "deployment_status Events" is on in the Vercel project's Git settings.
+
 ## Environment variables
 
 The site needs the first three for the Match tab and all of the first six for the home page, and says so without them. A change that starts reading a variable adds its name here, never its value.
