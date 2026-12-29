@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
+import type { Begin } from "@/lib/attempts";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
@@ -11,7 +12,7 @@ import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } f
 import { type Account, BEFORE_BUYING } from "./account";
 import { buyPack } from "./actions";
 import { check } from "./photo-picker";
-import { reportStage, startAttempt } from "./report-stage";
+import { newAttempt, reportBack, reportStage } from "./report-stage";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
@@ -23,8 +24,10 @@ const CHECKED = "photo-checked-";
 /** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
 const FROM_KEYS = "from-pack-keys";
 
-/** Session storage: the attempt whose checkout was opened from the pack keys (lib/attempts.ts), for what comes after it. */
-const ATTEMPT = "attempt";
+/** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
+const LEFT = "attempt-left";
+/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. */
+const PAID = "attempt-paid";
 
 /** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
 const LOOKS = { every: 4000, until: 5 * 60_000 };
@@ -50,7 +53,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   /** The last press on a pack key, until the keys go away. It `leaves` once the browser is on its way to Stripe's page. */
   const press = useRef<{ leaves?: boolean }>(undefined);
   /** The attempt that the open pack keys started, until a press on one of them. */
-  const fresh = useRef<string>(undefined);
+  const fresh = useRef<Begin>(undefined);
   /** The attempt that paid for the chosen photo's sprite, until that is made or turned down. */
   const paidFor = useRef<string>(undefined);
   /** Where that press leads, with the photo that has to be there again afterwards and the credits at the press. */
@@ -106,12 +109,17 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     const had = sessionStorage.getItem(BEFORE_BUYING);
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
-    const attempt = sessionStorage.getItem(ATTEMPT) ?? undefined;
     const says = location.search.slice(1);
     const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
-    if (!paid) reportCancelled();
     const kept = keptPhoto(visitor);
     forgetPhoto();
+    const gone = sessionStorage.getItem(LEFT);
+    // "Wait" can still be about an earlier payment, and then this one was backed out of.
+    if (gone && (says === COINS_ADDED || (says === COINS_WAIT && !sessionStorage.getItem(PAID)))) {
+      sessionStorage.removeItem(LEFT);
+      sessionStorage.setItem(PAID, gone);
+    } else reportBack(LEFT);
+    const paidAttempt = sessionStorage.getItem(PAID) ?? undefined;
     if (boughtBy !== null && boughtBy !== visitor) {
       // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
       forgetBuying();
@@ -133,7 +141,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     forgetBuying();
     clearSearch();
     if (added > 0) {
-      if (paid) paidFor.current = attempt;
+      if (paid) paidFor.current = paidAttempt;
       setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
     } else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
@@ -159,7 +167,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
     press.current = undefined;
-    reportCancelled();
+    reportBack(LEFT);
     forgetCheckout();
     setCheckout({});
     refresh(); // it may be paid after all, in another tab
@@ -188,7 +196,10 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       if (!awaiting) sessionStorage.removeItem(FROM_KEYS);
       return location.replace(`/${location.search}`); // without a #, which would load nothing
     }
-    if (open && by) fresh.current = startAttempt(by, !!photo);
+    if (open && by) {
+      fresh.current = newAttempt(by, !!photo);
+      reportStage({ stage: "start", ...fresh.current });
+    }
     setCheckout({});
     setBuying(open);
   }
@@ -199,9 +210,9 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     const mine: typeof press.current = (press.current = {});
     setCheckout({ opening: pack });
     // An attempt ends with its checkout, so the next press from the same keys starts another.
-    const attempt = fresh.current ?? startAttempt("again", !!photo);
+    const begin = fresh.current ?? newAttempt("again", !!photo);
     fresh.current = undefined;
-    reportStage({ attempt, stage: "pack", pack });
+    reportStage({ stage: "start", ...begin, pack });
     const small = photo && (await shrink(photo.file));
     if (press.current !== mine) return;
     if (typeof small === "string") {
@@ -211,9 +222,9 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     }
     // A guest's answer brings a cookie, and with it this page again. As one transition `way` waits until all of that is here: Safari shows an error page when the browser leaves before.
     startAsking(async () => {
-      const address = await buyPack("/", account === "guest", pack, attempt).catch(() => null);
+      const address = await buyPack("/", account === "guest", pack, begin).catch(() => null);
       if (press.current !== mine) return;
-      if (address) return startAsking(() => setWay({ press: mine, attempt, address, photo: small, had: credits }));
+      if (address) return startAsking(() => setWay({ press: mine, attempt: begin.attempt, address, photo: small, had: credits }));
       setCheckout({ failed: true });
       refresh(); // shows a guest's page, in case the sign-in has ended
     });
@@ -223,7 +234,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (!mine || press.current !== mine) return;
     sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
-    sessionStorage.setItem(ATTEMPT, attempt);
+    sessionStorage.setItem(LEFT, attempt);
     if (small) await keepPhoto(small, visitor); // last, because it can fill the storage
     if (press.current !== mine) return forgetCheckout();
     mine.leaves = true;
@@ -267,7 +278,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     });
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
     const next = await ask(file, nextIsCredit, goesOn, paidFor.current);
-    if (next.step !== "warned") paidFor.current = undefined; // a warning isn't the end yet
+    if (next.step === "error" || ("chosen" in next && next.chosen)) paidFor.current = undefined; // a warning, or another photo's drawing that comes first, isn't the end yet
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
     const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
     settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
@@ -320,16 +331,11 @@ function clearSearch() {
   if ([COINS_ADDED, COINS_WAIT].includes(location.search.slice(1))) history.replaceState(null, "", "/");
 }
 
-/** The buyer is back without having paid. Stripe's own way back says so on the server too, but the browser's Back doesn't. */
-function reportCancelled() {
-  const attempt = sessionStorage.getItem(ATTEMPT);
-  if (attempt) reportStage({ attempt, stage: "back", detail: "cancelled" });
-}
-
 function forgetBuying() {
   sessionStorage.removeItem(BEFORE_BUYING);
   sessionStorage.removeItem(FROM_KEYS);
-  sessionStorage.removeItem(ATTEMPT);
+  sessionStorage.removeItem(LEFT);
+  sessionStorage.removeItem(PAID);
 }
 
 export function shown(reply: SpriteReply, chosen = true, saved = false): State {

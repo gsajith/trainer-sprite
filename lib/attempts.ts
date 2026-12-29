@@ -7,10 +7,13 @@ import { run, take } from "./match-store";
 import { isRunId } from "./runs";
 
 /** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or the account's own button for a pack. */
-export type Start = "make key" | "coin slot" | "again" | "account";
+const STARTS = ["make key", "coin slot", "again", "account"] as const;
+export type Start = (typeof STARTS)[number];
+/** An attempt's number and how it started. `photo` says whether one was chosen, which the account's button doesn't know. */
+export type Begin = { attempt: string; detail: Start; photo?: boolean };
 export type SpriteEnd = "made" | "failed" | "refused";
 
-/** The stages in their order. "back" with "paid" means that Stripe sent the buyer to the page for those who paid. Only "confirmed" means that we heard it from Stripe. */
+/** The stages in their order. "back" is how Stripe's page ended: "paid" when Stripe says so, also of a buyer who never came back, or when it sent them to the address for those who paid. Only "confirmed" means that the coins are there. */
 export type Step =
   | { stage: "start"; detail: Start; photo?: boolean }
   | { stage: "pack"; pack: number; guest: boolean }
@@ -23,11 +26,19 @@ export type Step =
 export type Stage = Step["stage"];
 export const STAGES: Stage[] = ["start", "pack", "checkout", "back", "unconfirmed", "confirmed", "sprite", "sign-in"];
 
-/** For the whole site, how often a start or a press on a pack is noted. Only these can begin an attempt, so this bounds how fast the table grows. What Stripe says is always noted. */
+/** For the whole site, how often a start is noted, with the press on a pack that may come with it. This bounds how fast the table grows. What Stripe says is always noted. */
 export const NOTES = { name: "stages", most: 10_000, hours: 24 };
 
 /** Whether it can be an attempt's number: a random UUID, as a run's is. */
 export const isAttempt = (id: unknown): id is string => typeof id === "string" && isRunId(id);
+
+/** How an attempt started, from what a browser says. Made anew, so nothing else that it sent gets through. */
+export function beginOf(said: unknown): Begin | null {
+  const { attempt, detail, photo } = (said ?? {}) as Record<string, unknown>;
+  const start = STARTS.find((one) => one === detail);
+  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }) } : null;
+}
+export const startOf = ({ detail, photo }: Begin): Step => ({ stage: "start", detail, photo });
 
 /**
  * Notes stages once the reply is out, so a purchase never waits for it, and a stage that can't be noted is only logged. Each counts
@@ -37,7 +48,7 @@ export const isAttempt = (id: unknown): id is string => typeof id === "string" &
 export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage): void {
   if (!isAttempt(attempt)) return;
   later(async () => {
-    const begins = !onlyAfter && steps.some(({ stage }) => stage === "start" || stage === "pack");
+    const begins = !onlyAfter && steps.some(({ stage }) => stage === "start");
     if (begins && !(await take(NOTES))) return console.error("stage of a purchase not counted: the day's limit is reached");
     await save(attempt, steps, onlyAfter);
   });
@@ -48,13 +59,12 @@ export const notePaid = ({ metadata }: Stripe.Checkout.Session) => note(metadata
 
 /** Notes that the guest who bought these packs has signed in. Only Stripe knows which attempts they were. */
 export function noteSignIn(checkouts: string[]): void {
-  if (!checkouts.length) return;
-  later(async () => {
-    for (const id of checkouts) {
+  // Each by itself, so one that Stripe doesn't answer for doesn't cost the others.
+  for (const id of checkouts)
+    later(async () => {
       const { metadata } = await findCheckout(id);
       if (isAttempt(metadata?.attempt)) await save(metadata.attempt, [{ stage: "sign-in" }]);
-    }
-  });
+    });
 }
 
 function later(work: () => Promise<unknown>) {

@@ -1,11 +1,7 @@
-import type { Start } from "@/lib/attempts";
+import type { Begin, Start } from "@/lib/attempts";
 
-/** The stages that the server can't see by itself, for app/api/credits/stage. */
-export type Report = { attempt: string } & (
-  | { stage: "start"; detail: Exclude<Start, "account">; photo: boolean }
-  | { stage: "pack"; pack: number }
-  | { stage: "back"; detail: "cancelled" }
-);
+/** The stages that the server can't see by itself, for app/api/credits/stage: how an attempt started, with the pack once one is pressed, and that the buyer is back without having paid. */
+export type Report = ({ stage: "start"; pack?: number } & Begin) | { stage: "back"; detail: "cancelled"; attempt: string };
 
 /** Tells the server about a stage of buying. Nothing waits for it, and when it is blocked or lost the purchase goes on. */
 export function reportStage(report: Report): void {
@@ -13,9 +9,12 @@ export function reportStage(report: Report): void {
   fetch("/api/credits/stage", { method: "POST", keepalive: true, body: JSON.stringify(report) }).catch(() => {});
 }
 
-/** Starts an attempt and gives its number. */
-export function startAttempt(detail: Exclude<Start, "account">, photo: boolean): string {
-  const attempt = crypto.randomUUID();
-  reportStage({ attempt, stage: "start", detail, photo });
-  return attempt;
+/** An attempt that starts now. */
+export const newAttempt = (detail: Start, photo?: boolean): Begin => ({ attempt: crypto.randomUUID(), detail, photo });
+
+/** Reports the attempt that this browser left for Stripe's page with, kept in session storage under `key`, as cancelled, once. A payment counts more than this, so it does no harm when the buyer paid after all. */
+export function reportBack(key: string): void {
+  const attempt = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  if (attempt) reportStage({ stage: "back", detail: "cancelled", attempt });
 }

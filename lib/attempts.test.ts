@@ -7,7 +7,7 @@ import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as report } from "@/app/api/credits/stage/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { ACCESS_COOKIE, accessToken } from "./access";
-import { counts, note, NOTES, STAGES } from "./attempts";
+import { type Begin, counts, note, NOTES, STAGES } from "./attempts";
 import { creditBalance } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
@@ -45,8 +45,8 @@ const checkouts = new Map<string, object>();
 let paid: boolean;
 
 /** Presses a pack and gives the checkout's id. */
-async function press(pack: number, attempt?: string) {
-  expect(await buyPack("/", !signedIn, pack, attempt)).toBe(PAGE);
+async function press(pack: number, begin?: Begin) {
+  expect(await buyPack("/", !signedIn, pack, begin)).toBe(PAGE);
   return [...checkouts.keys()].at(-1)!;
 }
 const pay = (checkout: string) => checkouts.set(checkout, { ...checkouts.get(checkout), payment_status: "paid", customer: "cus_123", customer_details: { email: "Ada@Example.com" } });
@@ -64,11 +64,12 @@ async function hear(checkout: string) {
 /** The browser reports a stage. */
 const says = async (body: unknown, headers: Record<string, string> = {}) =>
   (await report(new Request(`${SITE}/api/credits/stage`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { host: "localhost:3000", origin: SITE, "x-forwarded-for": address, ...headers } }))).status;
-const starts = async (detail = "make key") => {
-  const attempt = randomUUID();
-  expect(await says({ attempt, stage: "start", detail, photo: true })).toBe(204);
+const begin = (detail: Begin["detail"] = "make key"): Begin => ({ attempt: randomUUID(), detail, photo: true });
+const starts = async (detail?: Begin["detail"]) => {
+  const started = begin(detail);
+  expect(await says({ stage: "start", ...started })).toBe(204);
   await settled(); // nobody presses a pack within a few milliseconds
-  return attempt;
+  return started;
 };
 /** The newest attempt as the page /counts shows it. */
 const newest = async () => {
@@ -114,24 +115,24 @@ afterEach(async () => {
 
 test.each([["guest", null], ["member", ADA]])("a %s's purchase has each stage once, in order, however often Stripe and the browser report it", async (_, who) => {
   signedIn = who;
-  const attempt = await starts();
-  await says({ attempt, stage: "pack", pack: 30 });
-  const checkout = await press(30, attempt);
+  const start = await starts();
+  await says({ stage: "start", ...start, pack: 30 });
+  const checkout = await press(30, start);
   await settled();
   pay(checkout);
   expect(await goBack(checkout, "success_url")).toBe("303 /?coins=added");
   await hear(checkout);
   await goBack(checkout, "success_url");
   expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back paid", "confirmed"]);
-  expect((await rows()).find(({ stage }) => stage === "pack")).toMatchObject({ attempt, pack: 30, guest: !who });
+  expect((await rows()).find(({ stage }) => stage === "pack")).toMatchObject({ attempt: start.attempt, pack: 30, guest: !who });
 });
 
 test.each([["with Stripe's own link", true], ["with the browser's Back", false]])("backing out %s ends at the fourth stage", async (_, link) => {
-  const attempt = await starts();
-  const checkout = await press(10, attempt);
+  const start = await starts();
+  const checkout = await press(10, start);
   await settled();
   if (link) expect(await goBack(checkout, "cancel_url")).toBe("303 /");
-  else await says({ attempt, stage: "back", detail: "cancelled" });
+  else await says({ attempt: start.attempt, stage: "back", detail: "cancelled" });
   expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back cancelled"]);
 });
 
@@ -174,10 +175,21 @@ test("a return that Stripe can't confirm after its webhook has isn't a wait", as
   expect((await counts()).counts.find(({ stage }) => stage === "confirmed")).toMatchObject({ wait: "at once" });
 });
 
-test("the account's button counts from its press", async () => {
+test("the account's button counts from its press, and a member backs out of it without the access code too", async () => {
   signedIn = ADA;
-  await press(10);
-  expect(await newest()).toEqual(["start account", "pack", "checkout opened"]);
+  jar.delete(ACCESS_COOKIE);
+  const start: Begin = { attempt: randomUUID(), detail: "account" };
+  await press(10, start);
+  await settled();
+  expect(await says({ attempt: start.attempt, stage: "back", detail: "cancelled" })).toBe(204);
+  expect(await newest()).toEqual(["start account", "pack", "checkout opened", "back cancelled"]);
+});
+
+test("a press counts with its start when the browser's own reports are lost, and also when only the action is", async () => {
+  await press(10, begin());
+  expect(await newest()).toEqual(["start make key", "pack", "checkout opened"]);
+  await says({ stage: "start", ...begin("coin slot"), pack: 10 });
+  expect(await newest()).toEqual(["start coin slot", "pack"]);
 });
 
 test("a checkout that doesn't open is counted, for whatever reason", async () => {
@@ -191,7 +203,7 @@ test("a checkout that doesn't open is counted, for whatever reason", async () =>
 
 test.each([["fails", () => Promise.reject(new Error("no answer"))], ["never ends", () => new Promise<never>(() => {})]])("a purchase goes through while every note of a stage %s", async (how, way) => {
   notesInstead(way);
-  const checkout = await press(30, randomUUID());
+  const checkout = await press(30, begin());
   pay(checkout);
   expect(await hear(checkout)).toBe(200);
   expect(await goBack(checkout, "success_url")).toBe("303 /?coins=added");
@@ -205,9 +217,12 @@ test.each([["fails", () => Promise.reject(new Error("no answer"))], ["never ends
 
 test("no row has an email, a photo or an id of Stripe's after a whole purchase", async () => {
   signedIn = ADA;
-  const attempt = await starts();
-  await says({ attempt, stage: "back", detail: "cancelled", email: ADA.email, photo: "data:image/jpeg;base64,YQ==" });
-  const checkout = await press(30, attempt);
+  const { attempt } = begin();
+  const more = { email: ADA.email, customer: "cus_123", photo: "data:image/jpeg;base64,YQ==" };
+  await says({ attempt, stage: "start", detail: "make key", pack: 30, ...more });
+  await settled();
+  await says({ attempt, stage: "back", detail: "cancelled", ...more });
+  const checkout = await press(30, { attempt, detail: "make key", ...more } as unknown as Begin);
   pay(checkout);
   await goBack(checkout, "success_url");
   await hear(checkout);
@@ -235,9 +250,9 @@ test.each(["ada@example.com", "cus_123", "data:image/jpeg;base64,YQ==", "photo.j
 });
 
 test("a browser can't say that it paid, and nothing about an attempt that didn't get that far", async () => {
-  const attempt = await starts();
+  const { attempt } = await starts();
   for (const made of [
-    { attempt, stage: "confirmed" }, { attempt, stage: "back", detail: "paid" }, { attempt, stage: "start", detail: "account" }, { attempt, stage: "pack", pack: 1000 },
+    { attempt, stage: "confirmed" }, { attempt, stage: "back", detail: "paid" }, { attempt, stage: "start", detail: "stolen" }, { attempt, stage: "pack", pack: 10 },
     { attempt: "ada@example.com", stage: "start", detail: "again" }, { stage: "start", detail: "again" }, "not json", "null", "[]",
   ])
     expect(await says(made)).toBe(400);
@@ -261,13 +276,12 @@ test("a report comes from our own page, with the access code, small, and 200 tim
 
 test("whoever may not buy can't start an attempt with the action either", async () => {
   jar.delete(ACCESS_COOKIE);
-  for (const attempt of [undefined, randomUUID()]) expect(await buyPack("/", true, 10, attempt)).toBeNull();
+  for (const start of [undefined, begin()]) expect(await buyPack("/", true, 10, start)).toBeNull();
   expect(await rows()).toEqual([]);
 });
 
 test("a day's limit for the whole site stops new attempts, from the browser and from the action, but no payment", async () => {
-  const attempt = await starts();
-  const checkout = await press(10, attempt);
+  const checkout = await press(10, await starts());
   await settled();
   await db.query("update match_limits set used = $1 where key = 'stages:everyone'", [NOTES.most]);
   address = "203.0.113.2";

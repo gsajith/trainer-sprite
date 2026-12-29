@@ -254,14 +254,14 @@ async function until(done: () => boolean) {
 /** The page of a visitor without a coin, who presses a pack key. Gives where the browser went. */
 async function pays(more: object = {}, chooses = true) {
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
-  const { root, screen } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest", ...more });
+  const { root, show, screen } = await arrive({ usesCredit: false, left: 0, credits: 0, account: "guest", ...more });
   if (chooses) await act(async () => screen().onPhoto(photo));
   await act(async () => screen().onBuying!(true));
   await act(async () => screen().onPack!(30));
   await until(() => !screen().checkout!.opening || assign.mock.calls.length > 0);
   const gone = assign.mock.lastCall?.[0];
   assign.mockRestore();
-  return { gone, screen, leave: () => act(async () => root.unmount()) };
+  return { gone, show, screen, leave: () => act(async () => root.unmount()) };
 }
 type Arrival = Home & { credits?: number; account?: Account };
 /** The home page as it loads. */
@@ -277,7 +277,7 @@ const at = (address: string) => history.replaceState(null, "", address);
 test("a pack key goes to Stripe's page for that pack, and the photo stays in this browser", async () => {
   buyPack.mockClear();
   const { gone } = await pays();
-  expect(buyPack).toHaveBeenCalledWith("/", true, 30, expect.any(String));
+  expect(buyPack).toHaveBeenCalledWith("/", true, 30, expect.any(Object));
   expect(gone).toBe("https://checkout.stripe.com/c/1");
   expect(sessionStorage.getItem("photo")).toBe(`guest data:image/jpeg;base64,${btoa("a photo")}`);
   expect(fetch.mock.calls.filter(([url]) => url !== "/api/credits/stage")).toEqual([]); // nothing of it went to our server
@@ -304,7 +304,7 @@ test("a photo that fills the browser's storage doesn't stop the checkout", async
   const { gone } = await pays();
   vi.unstubAllGlobals();
   expect(gone).toBe("https://checkout.stripe.com/c/1");
-  expect([...kept.keys()]).toEqual(["credits-before", "from-pack-keys", "attempt", "photo"]);
+  expect([...kept.keys()]).toEqual(["credits-before", "from-pack-keys", "attempt-left", "photo"]);
 });
 
 test("nobody pays for a photo that can't be sent", async () => {
@@ -552,9 +552,9 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
   assign.mockRestore();
   expect(reports()).toEqual([
     { attempt, stage: "start", detail: by, photo: chooses },
-    { attempt, stage: "pack", pack: 30 },
+    { attempt, stage: "start", detail: by, photo: chooses, pack: 30 }, // the whole of it, in case the first is lost
   ]);
-  expect(buyPack).toHaveBeenCalledWith("/", true, 30, attempt);
+  expect(buyPack).toHaveBeenCalledWith("/", true, 30, { attempt, detail: by, photo: chooses });
 });
 
 test("each time the keys come out is an attempt of its own, and so is a press after a checkout that didn't open", async () => {
@@ -563,10 +563,10 @@ test("each time the keys come out is an attempt of its own, and so is a press af
   buyPack.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
   await act(async () => screen().onPack!(10));
   await act(async () => screen().onPack!(10));
-  expect(reports().map(({ stage, detail }) => detail ?? stage)).toEqual(["coin slot", "coin slot", "pack", "again", "pack"]);
-  const [first, second, , third] = reports().map(({ attempt }) => attempt);
+  expect(reports().map(({ detail, pack }) => [detail, pack])).toEqual([["coin slot", undefined], ["coin slot", undefined], ["coin slot", 10], ["again", 10]]);
+  const [first, second, pressed, third] = reports().map(({ attempt }) => attempt);
+  expect(pressed).toBe(second);
   expect(new Set([first, second, third]).size).toBe(3);
-  expect(reports().map(({ attempt }) => attempt)).toEqual([first, second, second, third, third]);
 });
 
 test("back without paying is reported once, and back from paying isn't: the server knows that", async () => {
@@ -605,6 +605,40 @@ test("the sprite that was paid for goes with its attempt, past a warning too, an
   await act(async () => screen().onMake());
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([attempt, attempt, null]);
+});
+
+test.each([["as it was left", false], ["loaded again", true]])("backing out of a second checkout while the first payment is waited for ends the second only, on the page %s", async (_, again) => {
+  await (await pays()).leave();
+  const first = reports()[0].attempt;
+  at("/?coins=wait");
+  const page = await pays();
+  const second = reports().at(-1)!.attempt;
+  expect(second).not.toBe(first);
+  fetch.mockClear();
+  let { screen, show } = page;
+  if (again) {
+    await page.leave();
+    ({ screen, show } = await arrive(NO_COINS));
+  } else await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  expect(reports()).toEqual([{ attempt: second, stage: "back", detail: "cancelled" }]);
+  await show({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
+  if (!screen().photo) return expect(sessionStorage.length).toBe(0); // the first payment's photo is only on the page as it was left
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([first]);
+});
+
+test("a start that finds another drawing running keeps the attempt for the photo that was paid for", async () => {
+  await (await pays()).leave();
+  const { attempt } = reports()[0];
+  at("/?coins=added");
+  const { screen } = await arrive({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
+  answer = () => ({ run: "earlier", state: "running" });
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  await act(async () => screen().onMake());
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  answer = started;
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([attempt, attempt]);
 });
 
 test("another photo than the one that waited goes without the attempt", async () => {

@@ -31,7 +31,7 @@ const ROWS: { stage: Stage; name: string; parts: Part[] }[] = [
     ],
   },
   { stage: "checkout", name: "Checkout", parts: [["Opened", ({ detail }) => detail === "opened"], ["Didn't open", ({ detail }) => detail === "failed"]] },
-  { stage: "back", name: "Came back", parts: [["Paid", ({ detail }) => detail === "paid"], ["Cancelled", ({ detail }) => detail === "cancelled"]] },
+  { stage: "back", name: "Left Stripe's page", parts: [["Paid", ({ detail }) => detail === "paid"], ["Cancelled", ({ detail }) => detail === "cancelled"]] },
   { stage: "unconfirmed", name: "Told that the coins aren't here yet", parts: [] },
   {
     stage: "confirmed",
