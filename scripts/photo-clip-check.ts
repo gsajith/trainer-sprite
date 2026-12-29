@@ -22,15 +22,19 @@ const SCREENS = [[1280, 1], [390, 2], [1280, 2]];
 /** How far a channel of 255 has to move to count, which one column of photo at a tenth of its strength does. */
 const NOISE = 4;
 
-/** How far a channel may move in a pixel that is only about half line: a sixteenth of the photo's strength. The photo ends under
- * the line, and a round corner's soft pixels let that much through. With 12 or 13 of photo in
- * one of them, WebKit draws two thirds line on a Mac and less on Linux (#258). A photo that shows beside the line moves it by 64. */
+/** How far a channel may move in a round corner's pixel that is only about half line: a sixteenth of the photo's strength. The
+ * photo ends under the line, and a corner's soft pixels let that much through. With 12 or 13 of photo in one of them, WebKit
+ * draws two thirds line on a Mac and less on Linux (#258). On a straight side the same is a whole column of photo. */
 const FAINT = 16;
+
+/** What a picture shows round the spot, and the radius of the line's outer edge, in the page's pixels. */
+const MARGIN = 4;
+const RADIUS = 14;
 
 type Picture = { data: Uint8Array; width: number; height: number };
 
-/** The pixels that hold some of the photo and are neither line nor inside it on every side, from two pictures of three values for each pixel that differ only in the photo's colour. */
-export function outside(red: Picture, cyan: Uint8Array) {
+/** The pixels that hold some of the photo and are neither line nor inside it on every side, from two pictures of three values for each pixel that differ only in the photo's colour. `corner` is how far a round corner reaches into the picture. */
+export function outside(red: Picture, cyan: Uint8Array, corner: number) {
   const { data, width, height } = red;
   /** Whether the pixel is mostly line: two thirds or more, because a round corner has few pixels that are all line. */
   const line = (x: number, y: number, least = 170) => {
@@ -50,7 +54,8 @@ export function outside(red: Picture, cyan: Uint8Array) {
       if (moved <= NOISE) continue;
       photo++;
       const inside = rows[y][0] < x && rows[y].at(-1)! > x && columns[x][0] < y && columns[x].at(-1)! > y;
-      if (!inside && !line(x, y, moved <= FAINT ? 127 : undefined)) found.push({ x, y });
+      const soft = moved <= FAINT && Math.min(x, width - 1 - x) < corner && Math.min(y, height - 1 - y) < corner;
+      if (!inside && !line(x, y, soft ? 127 : undefined)) found.push({ x, y });
     }
   }
   return { photo, found };
@@ -71,7 +76,7 @@ async function measure(type: BrowserType, url: string, width: number, scale: num
     if (shown.scale !== scale || shown.width !== width) throw new Error(`the browser opened ${shown.width} px at ${shown.scale}x`);
     await page.addStyleTag({ content: "[data-photo] rect { stroke: #0f0 !important; } [data-photo] img { animation: none !important; transition: none !important; } [data-photo] ~ button { visibility: hidden !important; }" }); // CHANGE lies over the line
     const box = (await spot.boundingBox())!;
-    const clip = { x: Math.floor(box.x) - 4, y: Math.floor(box.y) - 4, width: Math.ceil(box.width) + 8, height: Math.ceil(box.height) + 8 };
+    const clip = { x: Math.floor(box.x) - MARGIN, y: Math.floor(box.y) - MARGIN, width: Math.ceil(box.width) + 2 * MARGIN, height: Math.ceil(box.height) + 2 * MARGIN };
     const take = async (color: string) => {
       const png = await sharp({ create: { width: 400, height: 400, channels: 3, background: color } }).png().toBuffer();
       await spot.locator("img").evaluate(async (img: HTMLImageElement, src) => {
@@ -83,7 +88,7 @@ async function measure(type: BrowserType, url: string, width: number, scale: num
     };
     const red = await take("#f00");
     const cyan = await take("#0ff");
-    const { photo, found } = outside({ data: red.data, width: red.info.width, height: red.info.height }, cyan.data);
+    const { photo, found } = outside({ data: red.data, width: red.info.width, height: red.info.height }, cyan.data, (MARGIN + RADIUS) * scale);
     if (!photo) throw new Error("the photo's colour changed no pixel, so nothing was checked");
     const columns = [...new Set(found.map(({ x }) => x))];
     const where = found.length ? `${found.length} pixels of the photo outside the line, in columns ${columns.slice(0, 6).join(", ")} of ${red.info.width}` : "inside the line";
