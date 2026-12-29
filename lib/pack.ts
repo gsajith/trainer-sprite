@@ -6,7 +6,7 @@ export const PACKS = [
 ];
 export type Pack = (typeof PACKS)[number];
 
-/** The one that the account page and its menu sell. */
+/** The smallest, which the others are compared with. */
 export const PACK = PACKS[0];
 
 /** The setting that names Stripe's price of a pack: STRIPE_PRICE_ID for the smallest, STRIPE_PRICE_ID_30 for the one of 30, and so on. */
@@ -18,7 +18,10 @@ export const packOf = (credits: unknown): Pack | undefined => PACKS.find((pack) 
 /** How many dollars fewer it costs than as many credits in packs of the smallest size. */
 export const saved = ({ credits, dollars }: Pack) => (credits / PACK.credits) * PACK.dollars - dollars;
 
-/** In the home page's address after paying, from the route that asked Stripe: the credits are there. */
+/** The page that sells all of them. */
+export const COINS_PAGE = "/coins";
+
+/** In the address of the home page or the page of packs after paying, from the route that asked Stripe: the credits are there. */
 export const COINS_ADDED = "coins=added";
 /** Or they aren't there yet, because the payment isn't confirmed or something didn't answer. */
 export const COINS_WAIT = "coins=wait";

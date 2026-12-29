@@ -313,6 +313,7 @@ button.slot {
   padding: 3px 5px;
   font-size: min(2.8cqi, 0.75rem);
   color: var(--m-ink);
+  text-decoration: none;
   text-transform: uppercase;
   background: var(--m-pill);
   border: 3px solid var(--m-rim);
@@ -1395,6 +1396,15 @@ button.frame:active .plus {
 
   .offer[data-wide="true"] .gold span {
     display: block;
+  }
+
+  /* On the page of packs: two lines, clear of the pill on their left and of the chest's sparkle. A wide screen has three. */
+  .offer[data-wide="true"] .tells {
+    font-size: min(6.4cqi, 2rem);
+  }
+
+  .offer[data-wide="true"] .tells span:first-child {
+    display: inline;
   }
 }
 

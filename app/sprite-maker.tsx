@@ -9,11 +9,12 @@ import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
-import { type Account, BEFORE_BUYING } from "./account";
+import type { Account } from "./account";
 import { buyPack } from "./actions";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
+import { useLooks } from "./use-looks";
 
 /** Session storage: the run whose start the server hasn't answered yet, for a reload in that moment. */
 const SENT = "sprite-run";
@@ -21,16 +22,16 @@ const SENT = "sprite-run";
 /** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
 const CHECKED = "photo-checked-";
 
+/** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
+export const BEFORE_BUYING = "credits-before";
+
 /** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
 const FROM_KEYS = "from-pack-keys";
 
 /** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
 const LEFT = "attempt-left";
-/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when the payment waited for is the account button's, which waits for no sprite. */
+/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was. */
 const PAID = "attempt-paid";
-
-/** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
-const LOOKS = { every: 4000, until: 5 * 60_000 };
 
 const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
@@ -152,16 +153,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   useEffect(() => comeBack(), [credits, visitor]);
 
   // The credits come once the payment is confirmed, and then the page goes on by itself.
-  const waits = awaiting && (state.step === "ready" || state.step === "error");
-  useEffect(() => {
-    if (!waits) return;
-    const timer = setInterval(refresh, LOOKS.every);
-    const end = setTimeout(() => clearInterval(timer), LOOKS.until);
-    return () => {
-      clearInterval(timer);
-      clearTimeout(end);
-    };
-  }, [waits, refresh]);
+  useLooks(awaiting && (state.step === "ready" || state.step === "error"), refresh);
 
   // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {

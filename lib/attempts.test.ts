@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import Stripe from "stripe";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -175,14 +176,14 @@ test("a return that Stripe can't confirm after its webhook has isn't a wait", as
   expect((await counts()).counts.find(({ stage }) => stage === "confirmed")).toMatchObject({ wait: "at once" });
 });
 
-test("the account's button counts from its press, and a member backs out of it without the access code too", async () => {
+test("the page of packs counts from the press on one, and a member backs out of it without the access code too", async () => {
   signedIn = ADA;
   jar.delete(ACCESS_COOKIE);
-  const start: Begin = { attempt: randomUUID(), detail: "account" };
+  const start: Begin = { attempt: randomUUID(), detail: "coins page" };
   await press(10, start);
   await settled();
   expect(await says({ attempt: start.attempt, stage: "back", detail: "cancelled" })).toBe(204);
-  expect(await newest()).toEqual(["start account", "pack", "checkout opened", "back cancelled"]);
+  expect(await newest()).toEqual(["start coins page", "pack", "checkout opened", "back cancelled"]);
 });
 
 test("a press counts with its start when the browser's own reports are lost, and also when only the action is", async () => {
@@ -292,4 +293,15 @@ test("a day's limit for the whole site stops new attempts, from the browser and 
   await rows();
   expect((await counts()).newest).toHaveLength(1);
   expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back paid", "confirmed"]);
+});
+
+test("a table from before the page of packs keeps its rows and takes the new start", async () => {
+  await db.exec(`
+    alter table checkout_events drop constraint checkout_events_words;
+    alter table checkout_events add constraint checkout_events_words check ((stage, detail) in (('start', 'account')));
+    insert into checkout_events (attempt, stage, detail) values (gen_random_uuid(), 'start', 'account')`);
+  await db.exec(readFileSync("db/credits.sql", "utf8"));
+  await db.exec("insert into checkout_events (attempt, stage, detail) values (gen_random_uuid(), 'start', 'coins page')");
+  expect((await db.query("select detail from checkout_events order by detail")).rows).toEqual([{ detail: "account" }, { detail: "coins page" }]);
+  await expect(db.exec("insert into checkout_events (attempt, stage, detail) values (gen_random_uuid(), 'start', 'ada@example.com')")).rejects.toThrow("checkout_events_words");
 });
