@@ -20,7 +20,7 @@ import { PACK, packOf } from "@/lib/pack";
 export async function buyPack(page: string, guest: boolean, credits = PACK.credits, begin?: Begin): Promise<string | null> {
   const pack = packOf(credits); // the browser can ask for anything
   if (!pack) return null;
-  const start: Begin = beginOf(begin) ?? { attempt: randomUUID(), detail: "account" }; // a page from before a deploy says nothing of it
+  const start: Begin = beginOf(begin) ?? { attempt: randomUUID(), detail: "coins page" }; // a page from before a deploy says nothing of it
   let asGuest = guest;
   let mayBuy = false;
   let address: string | null = null;

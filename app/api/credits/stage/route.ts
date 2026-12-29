@@ -16,7 +16,7 @@ const reply = (status: number) => new Response(null, { status });
 
 export async function POST(request: Request) {
   if (fromElsewhere(request.headers)) return reply(403);
-  // A member can buy without the access code too, on their account's page.
+  // A member can buy without the access code too, on /coins.
   const who = await member(request.headers);
   if (!who && !hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return reply(401);
   const body = await readUpTo(request, MOST_BYTES);

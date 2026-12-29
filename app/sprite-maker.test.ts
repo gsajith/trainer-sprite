@@ -627,8 +627,8 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   expect(sentAlong()).toEqual([first]);
 });
 
-test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout while the account button's payment is waited for is reported, on the page %s", async (_, again) => {
-  sessionStorage.setItem("credits-before", "0"); // all that the button leaves here
+test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout while an earlier payment is waited for is reported, on the page %s", async (_, again) => {
+  sessionStorage.setItem("credits-before", "0"); // all that is left here of that payment
   at("/?coins=wait");
   const page = await pays();
   const { attempt } = reports()[0];

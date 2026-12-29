@@ -325,16 +325,18 @@ async function main() {
     console.log(`balance before: ${before}`);
 
     await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ coins?$/ })).click();
-    const buy = page.getByRole("button", { name: /coins for/ });
+    const buy = page.getByRole("link", { name: "Buy more coins" });
     if (!(await buy.waitFor({ timeout: 5000 }).then(() => true, () => false)))
       throw new Error("the server sells no packs: it lacks a STRIPE_ setting");
     await buy.click();
+    await packKey(page, 10).click();
     const checkout = await payWithTestCard(page);
-    await page.waitForURL(`${server.url}/account`, { timeout: 90_000 });
+    await page.getByText("10 coins added!").waitFor({ timeout: 90_000 });
+    await page.goto(`${server.url}/account`);
     const after = await balance(page);
     console.log(`balance after: ${after}`);
     if (after <= before) throw new Error("paid, but the balance didn't go up");
-    await compareStages(checkout, ["start account", "pack", "checkout opened", "back paid", "confirmed"], settings);
+    await compareStages(checkout, ["start coins page", "pack", "checkout opened", "back paid", "confirmed"], settings);
   } finally {
     await browser.close();
     server.child.kill();

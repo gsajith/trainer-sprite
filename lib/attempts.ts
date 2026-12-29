@@ -7,10 +7,10 @@ import { run, take } from "./match-store";
 import { type Counted, sendStages } from "./posthog-stages";
 import { isRunId } from "./runs";
 
-/** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or the account's own button for a pack. */
-const STARTS = ["make key", "coin slot", "again", "account"] as const;
+/** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or one on the page of packs. Rows from before that page can say "account". */
+const STARTS = ["make key", "coin slot", "again", "coins page"] as const;
 export type Start = (typeof STARTS)[number];
-/** An attempt's number and how it started. `photo` says whether one was chosen, which the account's button doesn't know. `recording` is PostHog's id of the page's recording. Only PostHog gets it. */
+/** An attempt's number and how it started. `photo` says whether one was chosen, which the page of packs doesn't know. `recording` is PostHog's id of the page's recording. Only PostHog gets it. */
 export type Begin = { attempt: string; detail: Start; photo?: boolean; recording?: string };
 export type SpriteEnd = "made" | "failed" | "refused";
 

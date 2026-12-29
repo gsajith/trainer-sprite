@@ -7,9 +7,9 @@ import { note, notePaid } from "@/lib/attempts";
 import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
-import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
 
-/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page hears whether the pack was added, because only a buyer who paid gets a sprite started by itself. */
+/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page and the page of packs hear whether the pack was added: on the first only a buyer who paid gets a sprite started by itself, and the second says what came. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const id = query.get("session_id");
@@ -29,5 +29,5 @@ export async function GET(request: Request) {
   // Not from Stripe but from the address, so it counts only for an attempt that opened a checkout.
   if (!added) note(query.get("attempt"), id ? [{ stage: "back", detail: "paid" }, { stage: "unconfirmed" }] : [{ stage: "back", detail: "cancelled" }], "checkout");
   const page = safeNext(query.get("next"));
-  return new Response(null, { status: 303, headers: { Location: id && page === "/" ? `/?${added ? COINS_ADDED : COINS_WAIT}` : page } });
+  return new Response(null, { status: 303, headers: { Location: id && (page === "/" || page === COINS_PAGE) ? `${page}?${added ? COINS_ADDED : COINS_WAIT}` : page } });
 }

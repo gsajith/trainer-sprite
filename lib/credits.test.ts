@@ -29,8 +29,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => jar.get(name), set: (name: string, value: string, settings: object) => void jar.set(name, { value, ...settings }) }),
 }));
 vi.mock("next/server", () => ({ after: (work: () => Promise<void>) => void work() })); // the stages of buying, which lib/attempts.test.ts covers
-let page: string;
-vi.mock("next/navigation", () => ({ usePathname: () => page, useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
 
 const SITE = "http://localhost:3000";
 const ADA = { id: "ada", email: "ada@example.com" };
@@ -85,7 +84,6 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   signedIn = ADA;
-  page = "/";
   network.mockReset();
   consoleError.mockClear();
 });
@@ -154,6 +152,11 @@ test("the return asks Stripe only for a member and with an id, and never leads o
   signedIn = null;
   expect(await back({ id: "cs_test_2" })).toBe("303 /match?a=1");
   expect(network).not.toHaveBeenCalled();
+});
+
+test("the page of packs hears whether the coins came, like the home page", async () => {
+  expect(await back({}, "/coins")).toBe("303 /coins?coins=added");
+  expect(await back({ id: "cs_test_2", payment_status: "unpaid" }, "/coins")).toBe("303 /coins?coins=wait");
 });
 
 test("the button opens a checkout with Managed Payments that leads back to the same page", async () => {
@@ -335,22 +338,21 @@ test("when Stripe refuses, the log gets its reason without its message, which ca
   expect(consoleError.mock.calls).toEqual([["checkout didn't open: StripeInvalidRequestError email_invalid req_1"]]);
 });
 
-test("the header shows the balance and the button, but no button on the sign-in pages", async () => {
+test("the header shows the balance and leads to the page of packs", async () => {
   expect(await header()).toContain(">0 coins</button>");
   await report();
   expect(await header()).toContain(">10 coins</button>");
   await spend(9);
   expect(await header()).toContain(">1 coin</button>");
-  expect(await header()).toContain("10 coins for $3");
-  page = "/sign-in/link";
-  expect(await header()).not.toContain("for $3");
+  expect(await header()).toMatch(/<a [^>]*href="\/coins"[^>]*>Buy more coins<\/a>/);
+  expect(await header()).not.toContain("$"); // the packs are on that page
 });
 
 test.each(["STRIPE_SECRET_KEY", "STRIPE_PRICE_ID", "STRIPE_PRICE_ID_30", "STRIPE_PRICE_ID_100", "STRIPE_WEBHOOK_SECRET", "TYPESAFE_API_KEY"])("without %s nothing is for sale", async (name) => {
   vi.stubEnv(name, "");
   expect(canBuy()).toBe(false);
   expect(await header()).toContain("0 coins");
-  expect(await header()).not.toContain("for $3");
+  expect(await header()).not.toContain("Buy more coins");
   expect(await buyPack("/", false)).toBeNull();
   expect(await report()).toBe(name === "STRIPE_SECRET_KEY" || name === "STRIPE_WEBHOOK_SECRET" ? 503 : 200); // a pack already sold still arrives, and its refund too
   expect(await back()).toBe("303 /match?a=1");
