@@ -5,11 +5,14 @@
 // /screens that shows a sprite, at eight widths and three scales. Each sprite has to be inside its box, with square
 // pixels that are whole pixels of the screen or smoothed. The New photo key may not lie on it, and the page may not scroll sideways.
 //
+// It exits with 1 when a sprite doesn't fit, and with 2 when a page didn't open, twice: that says nothing about the sprites.
+//
 // It uses the server that .dev-url names, or starts one when none answers.
 import { chromium, type Page } from "playwright-core";
 import { applies, devServer } from "./outline-check.ts";
+import { exitCode, openTwice } from "./preflight.ts";
 
-const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/account\/account-view\.tsx$/, /^scripts\/sprite-fit\.ts$/];
+const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/account\/account-view\.tsx$/, /^scripts\/(sprite-fit|preflight)\.ts$/];
 
 /** Whether a change to this file can move or resize a sprite. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
@@ -97,7 +100,7 @@ async function measureAll(url: string, scale: number) {
   try {
     const context = await browser.newContext({ deviceScaleFactor: scale, reducedMotion: "reduce" });
     const list = await context.newPage();
-    await list.goto(`${url}/screens`);
+    await openTwice(() => list.goto(`${url}/screens`));
     const options = list.locator("select[aria-label=State] option");
     await options.first().waitFor({ state: "attached" });
     const states = await options.evaluateAll((options) => options.filter((option) => option.dataset.sprite === "true").map((option) => (option as HTMLOptionElement).value));
@@ -110,7 +113,7 @@ async function measureAll(url: string, scale: number) {
         const page = await context.newPage();
         for (let job = jobs.shift(); job; job = jobs.shift()) {
           const { sprite, size, state } = job;
-          await page.goto(`${url}/screens?${new URLSearchParams({ state, look: JSON.stringify({ width: "full", sprite }), bare: "" })}`);
+          await openTwice(() => page.goto(`${url}/screens?${new URLSearchParams({ state, look: JSON.stringify({ width: "full", sprite }), bare: "" })}`));
           await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]"));
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
@@ -149,5 +152,5 @@ async function main() {
 if (import.meta.main)
   main().catch((error) => {
     console.error(`sprite-fit: ${error instanceof Error ? error.message : error}`);
-    process.exitCode = 1;
+    process.exitCode = exitCode(error);
   });
