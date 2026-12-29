@@ -37,7 +37,7 @@ function cleanAttribute(name: string, value: string): string {
 
 /**
  * Every picture is left out of a recording, not only the photo and the sprite, so that a new place for either is left out too. A blank box of the same size takes its place.
- * `maskAllInputs` leaves two kinds of input as they are: a file input, with the photo's file name, and a hidden one, with the sign-in token.
+ * `maskAllInputs` leaves a file input as it is, with the photo's file name. A hidden one is masked by it, and left out as well because it can hold the sign-in token.
  */
 export const recording = {
   blockSelector: "img, picture, canvas, video, svg image, input[type=file], input[type=hidden]",
