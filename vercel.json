@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "buildCommand": "npm run migrate && npm run build",
+  "buildCommand": "node scripts/price-settings.ts && npm run migrate && npm run build",
   "functions": {
     "api/draw.py": { "maxDuration": 200, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" },
     "api/finish.py": { "maxDuration": 60, "excludeFiles": "{app,db,docs,lib,node_modules,.github,.husky,.next}/**" }

@@ -15,6 +15,7 @@ import { eraseMember } from "./account";
 import { canBuy, claimPacks, creditBalance, RECEIPT } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
+import { packOf } from "./pack";
 import { SCHEMA } from "./test-schema";
 
 // The real tables and Stripe's own library. Only its network and who is signed in are faked.
@@ -52,6 +53,9 @@ const giveMoneyBack = (event: object = {}, options: { type?: string; secret?: st
   network.mockImplementation(async () => Response.json({ object: "list", data: [{ ...PAID, ...checkout }], has_more: false }));
   return report({ id: "ch_1", object: "charge", payment_intent: "pi_1", metadata: {}, client_reference_id: undefined, ...event }, { type: "charge.refunded", ...options });
 };
+/** Stripe opens a checkout for a pack, at the price that the page says unless `checkout` has another. */
+const sells = (credits: number, checkout: object = {}) =>
+  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1", amount_subtotal: packOf(credits)!.dollars * 100, currency: "usd", ...checkout }));
 /** Drawings that hold so many of a pack's credits. */
 const spend = (count: number, pack = PAID.id) =>
   db.query("insert into sprite_runs (id, visitor, sprite, credit_from, credit_slot) select gen_random_uuid(), n, 'png', $1, n from generate_series(1, $2::int) n", [pack, count]);
@@ -150,7 +154,7 @@ test("the return asks Stripe only for a member and with an id, and never leads o
 });
 
 test("the button opens a checkout with Managed Payments that leads back to the same page", async () => {
-  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
+  sells(10);
   expect(await buyPack("/match?a=1", false)).toBe("https://checkout.stripe.com/c/1");
   const [url, init] = network.mock.calls[0];
   expect(String(url)).toBe("https://api.stripe.com/v1/checkout/sessions");
@@ -172,12 +176,23 @@ test("the button opens a checkout with Managed Payments that leads back to the s
 });
 
 test.each([[10, "price_1"], [30, "price_30"], [100, "price_100"]])("a pack of %i is sold at its own price and brings its own number of credits", async (credits, price) => {
-  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
+  sells(credits);
   await buyPack("/", false, credits);
   const asked = Object.fromEntries(new URLSearchParams(String(network.mock.lastCall![1]?.body)));
   expect(asked).toMatchObject({ "line_items[0][price]": price, "line_items[0][quantity]": "1", "metadata[credits]": String(credits) });
   await report({ metadata: { site: asked["metadata[site]"], credits: asked["metadata[credits]"] } });
   expect(await creditBalance("ada")).toBe(credits);
+});
+
+test.each([
+  ["another amount", 30, { amount_subtotal: 2000 }],
+  ["another currency", 10, { currency: "eur" }],
+  ["no amount", 10, { amount_subtotal: null }],
+])("a pack isn't sold when Stripe's price isn't the page's, and the log says so: %s", async (_, credits, checkout) => {
+  sells(credits, checkout);
+  expect(await buyPack("/", false, credits)).toBeNull();
+  expect(network).toHaveBeenCalledOnce();
+  expect(consoleError.mock.calls).toEqual([[expect.stringMatching(new RegExp(`Stripe asks .* for the pack of ${credits}, `))]]);
 });
 
 test("a pack that isn't for sale opens no checkout, whatever the browser asks for", async () => {
@@ -190,7 +205,7 @@ test("a pack that isn't for sale opens no checkout, whatever the browser asks fo
 /** A guest presses the button. Gives what Stripe was asked for, and leaves the browser its cookie. */
 async function guestBuys(): Promise<Record<string, string>> {
   signedIn = null;
-  network.mockImplementation(async () => Response.json({ ...PAID, url: "https://checkout.stripe.com/c/1" }));
+  sells(10);
   expect(await buyPack("/", true)).toBe("https://checkout.stripe.com/c/1");
   return Object.fromEntries(new URLSearchParams(String(network.mock.lastCall![1]?.body)));
 }
@@ -240,9 +255,10 @@ test("a guest's credits are there on return without any webhook", async () => {
 
 test("one address asks Stripe at most 40 times an hour for a member too, on the way to its page and back", async () => {
   const url = "https://checkout.stripe.com/x";
-  for (let i = 0; i < 20; i++) expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", url]);
+  const open = { url, amount_subtotal: 300, currency: "usd" };
+  for (let i = 0; i < 20; i++) expect([await back(open), await buyPack("/", false)]).toEqual(["303 /match?a=1", url]);
   network.mockClear();
-  expect([await back({ url }), await buyPack("/", false)]).toEqual(["303 /match?a=1", null]);
+  expect([await back(open), await buyPack("/", false)]).toEqual(["303 /match?a=1", null]);
   expect(network).not.toHaveBeenCalled();
   address = "203.0.113.2";
   expect(await buyPack("/", false)).toBe(url);
