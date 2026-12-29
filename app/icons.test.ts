@@ -8,8 +8,9 @@ import manifest from "./manifest";
 const NAVY = [0x1b, 0x1f, 0x4b];
 const at = (file: string) => path.join(import.meta.dirname, "..", file);
 
-// The approved drawings. The 16 and the 32 are drawn on their own, so neither is a rescale of another file.
+// The approved pictures. A new one means a new hash here. The 16 and the 32 icons are drawn on their own, so neither is a rescale of another file.
 const SOURCES = {
+  "app/opengraph-image.png": "04e4c590697bed79615fae1b69090eb3f99af183db2350a15d8807676da87a4f", // the picture of a shared link
   "app/icon1.png": "bd41b8a11a8726f93c4cfa4c45b1131a6458b15376dcf3934810732186088542",
   "app/icon2.png": "e99cda488d20bbe3a687aed287287d079db18cd2f5753efc757d7b00c89456a2",
   "public/icons/icon-512.png": "c6e75d26638c35973bc10e79f14aa7b8bbc7570cc9a44c598c1f9a09d867e6dd",
@@ -18,7 +19,7 @@ const SOURCES = {
 /** The 512 drawing at `width`, with square pixels, on navy. */
 const drawing = (width: number) => sharp(at("public/icons/icon-512.png")).flatten({ background: "#1b1f4b" }).resize(width, width, { kernel: "nearest" }).raw().toBuffer();
 
-test("the 16, 32 and 512 icons are the approved files, byte for byte", () => {
+test("the link picture and the 16, 32 and 512 icons are the approved files, byte for byte", () => {
   for (const [file, hash] of Object.entries(SOURCES)) expect(createHash("sha256").update(readFileSync(at(file))).digest("hex"), file).toBe(hash);
 });
 
