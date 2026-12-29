@@ -351,7 +351,7 @@ describe("PostHog", () => {
     expect(await names()).toEqual(["start", "pack", "checkout opened", "back paid", "confirmed", "sprite made", "sign-in"]);
     const events = await sent();
     expect(new Set(events.map(({ timestamp }) => timestamp)).size).toBe(events.length); // stages of one moment keep their order
-    for (const { properties } of events) expect(properties).toMatchObject({ distinct_id: attempt, $process_person_profile: false, $geoip_disable: true });
+    for (const { properties } of events) expect(properties).toMatchObject({ distinct_id: attempt, $process_person_profile: false, $geoip_disable: true, $ip: "192.0.2.1" });
     expect(events[0].properties).toMatchObject({ detail: "make key", photo: true });
     expect(events[1].properties).toMatchObject({ pack: 30, guest: true, $session_id: RECORDING });
   });
@@ -360,7 +360,7 @@ describe("PostHog", () => {
     await purchase();
     const events = await sent();
     const fields = new Set(events.flatMap(({ properties }) => Object.keys(properties)));
-    expect([...fields].sort()).toEqual(["$geoip_disable", "$process_person_profile", "$session_id", "detail", "distinct_id", "guest", "pack", "photo"]);
+    expect([...fields].sort()).toEqual(["$geoip_disable", "$ip", "$process_person_profile", "$session_id", "detail", "distinct_id", "guest", "pack", "photo"]);
     expect(batches()[0][1]?.headers).toEqual({ "Content-Type": "application/json" });
     expect(JSON.stringify(events)).not.toMatch(/@|cs_test|cus_|pi_|data:|blob:|example\.com/i);
   });
