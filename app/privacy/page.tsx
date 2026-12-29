@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { groupsOn } from "@/lib/groups";
 import { Policy, Support } from "../policy";
 
 export const metadata: Metadata = { title: "Privacy" };
+export const dynamic = "force-dynamic"; // never built ahead with the build's settings, because the words depend on one
 
 // Each statement has to be true of the code. A change to what is stored or sent, or for how long, changes this page too.
 // It says what happens and not how, and names no provider (ADR 0002).
@@ -92,8 +94,9 @@ export default function PrivacyPage() {
 
       <h2 id="support">Questions and requests</h2>
       <p>
-        Email <Support /> to ask a question, get a copy of your data, or have it corrected or deleted. SpriteBooth is for adults. If someone under 18 has used it,
-        tell us and we&apos;ll delete their data.
+        Email <Support /> to ask a question, get a copy of your data, or have it corrected or deleted. SpriteBooth is for adults.{" "}
+        {groupsOn() && "A photo you upload can show children. We handle it the same way as any other photo. "}
+        If someone under 18 has used it, tell us and we&apos;ll delete their data.
       </p>
       <p>
         See also our <Link href="/terms">terms</Link>.

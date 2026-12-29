@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { groupsOn } from "@/lib/groups";
 import { Policy, Support } from "../policy";
 
 export const metadata: Metadata = { title: "Terms" };
+export const dynamic = "force-dynamic"; // never built ahead with the build's settings, because the words depend on one
 
 // What it says of coins has to be true of lib/credits.ts and lib/runs.ts, which call them credits.
 export default function TermsPage() {
+  const groups = groupsOn();
   return (
-    <Policy title="Terms" updated="December 27, 2026">
+    <Policy title="Terms" updated={groups ? "December 29, 2026" : "December 27, 2026"}>
       <p>These terms apply when you use SpriteBooth. If you don&apos;t agree with them, please don&apos;t use the site.</p>
 
       <h2>Your age</h2>
@@ -15,8 +18,17 @@ export default function TermsPage() {
 
       <h2>Your photo</h2>
       <ul>
-        <li>Only upload a photo that you have the right to use.</li>
-        <li>Only upload a photo of yourself, or of an adult who has agreed to it.</li>
+        {groups ? (
+          <>
+            <li>By uploading a photo, you confirm that you have the right to use it.</li>
+            <li>Everyone in the photo has agreed to it. For a child, a parent or guardian has agreed.</li>
+          </>
+        ) : (
+          <>
+            <li>Only upload a photo that you have the right to use.</li>
+            <li>Only upload a photo of yourself, or of an adult who has agreed to it.</li>
+          </>
+        )}
         <li>Don&apos;t upload nudity or anything illegal, and don&apos;t use a sprite to harass or impersonate someone.</li>
       </ul>
       <p>
