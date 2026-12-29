@@ -1,9 +1,10 @@
-"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person.
+"""A photo of two to four people, for draw.py: what the provider is asked in place of generate.py's one person. large_group.py
+does the same for five or more.
 
 The people are drawn in one picture, arranged as in the photo. The model that lists their traits also says who is an adult,
 who stands and who sits on shoulders. Those are fixed choices, because they pick the canvas and the size to draw at.
 """
-import json, re
+import re
 from typing import NamedTuple
 
 from PIL import Image
@@ -26,6 +27,7 @@ class Canvas(NamedTuple):
     rows: int
     width: int  # the picture around it
     height: int
+    block: int = BLOCK  # picture pixels to one sprite pixel
 
 
 SQUARE = Canvas(80, 80, 1024, 1024)  # one adult with children held or close
@@ -57,29 +59,30 @@ def ask_traits(photo, people):
     return g.chat(g.VISION_MODEL, text, photo, max_tokens=LONGEST_REPLY)
 
 
-def line(value, longest):
-    return " ".join(str(value).split())[:longest]
-
-
 def true(value):
     """An error for any other answer than true or false, as a guess could pick the wrong canvas."""
     return {"true": True, "false": False}[str(value).lower()]
 
 
+def person(one):
+    """The traits of one person as they go into the prompt, and about how many tokens they take. An error when one is missing or is neither a string nor null."""
+    values = {name: g.written(one[name], g.LONGEST_TRAIT) for name in TRAITS}
+    if NO_SHOES.fullmatch(g.plain(one["shoes"] or "", g.LONGEST_TRAIT)):
+        values["shoes"] = g.written(SHOES, g.LONGEST_TRAIT)
+    return {name: text for name, (text, _) in values.items()}, sum(count for _, count in values.values())
+
+
 def read_traits(data, people):
-    """The trait list in a reply, each value one short line. An error when it has another number of people, or lacks something."""
-    said = json.loads(re.search(r"\{.*\}", data["choices"][0]["message"]["content"], re.S)[0])
+    """The trait list in a reply, each value as generate.py's written() has it. An error when it has another number of people, or lacks something."""
+    said = g.object_in(g.text_of(data))
     if len(said["people"]) != people:
         raise ValueError("another number of people")
     if any(one["age"] not in ("adult", "child") for one in said["people"]):
         raise ValueError("neither adult nor child")
-    people = [{name: line(one[name], g.LONGEST_TRAIT) for name in TRAITS} |
+    people = [person(one)[0] |
               {"adult": one["age"] == "adult", "standing": true(one["standing"]), "on_shoulders": true(one["on_shoulders"])}
               for one in said["people"]]
-    for one in people:
-        if NO_SHOES.fullmatch(one["shoes"]):
-            one["shoes"] = SHOES
-    return {"arrangement": line(said["arrangement"], LONGEST_ARRANGEMENT), "people": people,
+    return {"arrangement": g.written(said["arrangement"], LONGEST_ARRANGEMENT)[0], "people": people,
             "pink_or_purple_clothing": true(said["pink_or_purple_clothing"])}
 
 
@@ -92,7 +95,7 @@ def guide(grey, canvas):
     """The grey adult in the picture we ask for, on clear, standing where the people stand."""
     page = Image.new("RGBA", (canvas.columns, canvas.rows))
     page.paste(grey, ((canvas.columns - grey.width) // 2, canvas.rows - 2 - grey.height))
-    page = page.resize((canvas.columns * BLOCK, canvas.rows * BLOCK), Image.Resampling.NEAREST)
+    page = page.resize((canvas.columns * canvas.block, canvas.rows * canvas.block), Image.Resampling.NEAREST)
     picture = Image.new("RGBA", (canvas.width, canvas.height))
     picture.paste(page, ((canvas.width - page.width) // 2, (canvas.height - page.height) // 2))
     return picture

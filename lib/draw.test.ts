@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { draw } from "./draw";
+import { ADULT, draw } from "./draw";
 
 const photo = Buffer.from("a photo");
 const pictures = { sheet: btoa("sheet"), mannequin: btoa("grey") };
@@ -38,6 +39,13 @@ test("says how many people to draw", async () => {
   expect(JSON.parse(Buffer.from(send.mock.calls[0][1]!.body as Uint8Array).toString())).toMatchObject({ people: 3 });
 });
 
+test("five or more are asked for as more, and their number comes back", async () => {
+  const send = answer(200, { raw: btoa("raw"), cost: 0.0782, people: 21 });
+  vi.stubGlobal("fetch", send);
+  expect(await draw(photo, pictures, "more")).toEqual({ raw: Buffer.from("raw"), cost: 0.0782, people: 21 });
+  expect(JSON.parse(Buffer.from(send.mock.calls[0][1]!.body as Uint8Array).toString())).toMatchObject({ people: "more" });
+});
+
 test("a picture that didn't come says why and what it cost", async () => {
   vi.stubGlobal("fetch", answer(502, { error: "refused", cost: 0.0006 }));
   expect(await draw(photo, pictures)).toEqual({ problem: "refused", cost: 0.0006 });
@@ -50,6 +58,19 @@ test("a picture that didn't come says why and what it cost", async () => {
 test("without an answer the cost is the most it can be", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 504 })));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, 4)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+  expect(await draw(photo, pictures, "more")).toEqual({ problem: "failed", cost: 0.125 });
+});
+
+test("a drawing that broke after a paid call names no cost, and counts as the most it can be", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("fetch", answer(500, { error: "the drawing failed" }));
+  expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+});
+
+test("the grey figure for several people has the name that the load script gives it", () => {
+  expect(readFileSync("scripts/load-drawing-pictures.py", "utf8")).toContain(`[("sheet", sheet), ("${ADULT}", adult),`);
 });

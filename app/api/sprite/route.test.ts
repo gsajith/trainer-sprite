@@ -9,7 +9,7 @@ import { creditBalance } from "@/lib/credits";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
-import { deleteExpired, deleteOwnSprite, endRun, hasFreeSprite, newestRun } from "@/lib/runs";
+import { deleteExpired, deleteOwnSprite, endRun, findSprite, hasFreeSprite, memberSprites, newestRun } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
 import { GET, POST } from "./route";
@@ -1072,4 +1072,106 @@ test.each([
   vi.stubEnv("GROUP_SPRITES", before);
   await post(undefined, { ...HOME, "x-checked": checked });
   expect(checks()).toBe(2);
+});
+
+// Group sprites, with the setting on. The most a drawing can cost is $0.1055, and $0.1255 for five or more people.
+
+/** Turns the setting on, and has the check find so many people. */
+function groupOf(people: string) {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  vi.stubEnv("CHECK_FAKE", people);
+}
+const sizeOf = async (url: string) => {
+  const { width, height } = await sharp(Buffer.from(url.split(",")[1], "base64")).metadata();
+  return [width, height];
+};
+
+test.each([["1", [80, 80]], ["2", [96, 96]], ["4", [144, 96]], ["more", [256, 128]]])("a photo of %s people gives one sprite of them on the result screen, on its own page and in the account's list", async (people, size) => {
+  groupOf(people);
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true)`);
+  signedIn = "ada";
+  const { run, sprite } = await draw(undefined, ANYWAY);
+  expect(await sizeOf(sprite)).toEqual(size);
+  expect((await findSprite(run))?.sprite).toBe(sprite);
+  expect(await memberSprites("ada")).toMatchObject([{ run, sprite }]);
+});
+
+test.each([["1", 0.1055], ["2", 0.1055], ["3", 0.1055], ["4", 0.1055], ["more", 0.1255]])("a start for %s people reserves $%d, and the end settles it to the real cost", async (people, most) => {
+  groupOf(people);
+  await start(undefined, ANYWAY);
+  expect(await spent()).toBeCloseTo(most, 6);
+  await drawAll(); // the fake one costs nothing
+  expect(await spent()).toBeCloseTo(0, 6);
+});
+
+test("with the setting off a photo of five or more people reserves what one person's does, because one is drawn", async () => {
+  vi.stubEnv("CHECK_FAKE", "more");
+  const { run } = await start(undefined, ANYWAY);
+  expect(await spent()).toBeCloseTo(0.1055, 6);
+  await drawAll();
+  expect(await sizeOf((await look(run)).sprite)).toEqual([80, 80]);
+});
+
+test("the last of a day's cap can be enough for four people and too little for five", async () => {
+  vi.stubEnv("DAILY_BUDGET_USD", "0.12");
+  groupOf("more");
+  expect(await start(undefined, { ...HOME, ...ANYWAY })).toMatchObject({ error: "too-many" });
+  expect([await runs(), await spent()]).toEqual([0, 0]);
+  groupOf("4");
+  expect((await post(new Uint8Array(other), { ...HOME, ...ANYWAY })).status).toBe(202);
+});
+
+test("where that is so, a button that named a credit draws five with the credit, and four with the free sprite", async () => {
+  await buyer(1);
+  await db.query("delete from free_spend");
+  vi.stubEnv("DAILY_BUDGET_USD", "0.12");
+  for (const [people, left] of [["more", 0], ["4", 0]] as const) {
+    groupOf(people);
+    await forgetBrowser();
+    expect(await draw(undefined, { ...PAY, ...ANYWAY })).toMatchObject({ state: "done" });
+    expect(await creditBalance("ada")).toBe(left);
+  }
+  expect((await db.query("select credit_from from sprite_runs order by started desc limit 2")).rows).toEqual([{ credit_from: null }, { credit_from: "cs_live_ada" }]);
+});
+
+test.each(["4", "more"])("a group of %s takes one free sprite, or one credit of a member or a guest, and a failure gives it back", async (people) => {
+  const key = await guestBuyer(1);
+  const guest = jar.get(guestCookie())!;
+  await buyer(1);
+  groupOf(people);
+  for (const [who, holder] of [["ada", "ada"], [null, key]] as const) {
+    signedIn = who;
+    if (who) jar.delete(guestCookie());
+    else jar.set(guestCookie(), guest);
+    vi.stubEnv("SPRITE_FAKE", "failed");
+    await paidStart(ANYWAY);
+    expect(await creditBalance(holder)).toBe(0);
+    await drawAll();
+    expect(await creditBalance(holder)).toBe(1);
+    vi.stubEnv("SPRITE_FAKE", "1");
+    expect(await draw(undefined, { ...HOME, ...PAY, ...ANYWAY })).toMatchObject({ state: "done" });
+    expect(await creditBalance(holder)).toBe(0);
+  }
+  jar.delete(guestCookie());
+  newBrowser();
+  vi.stubEnv("SPRITE_FAKE", "failed");
+  await draw(undefined, { ...ELSEWHERE, ...ANYWAY });
+  vi.stubEnv("SPRITE_FAKE", "1");
+  expect(await draw(undefined, { ...ELSEWHERE, ...ANYWAY, ...AGAIN })).toMatchObject({ state: "done" });
+  expect(await start(undefined, { ...ELSEWHERE, ...ANYWAY, ...AGAIN })).toMatchObject({ error: "free-used" });
+});
+
+test.each([["1", 10, 8], ["more", 10, 8]])("with the setting on, a paid drawing for %s people whose cost isn't known counts as $0.1255 of the $1.055 that failures may cost in a day", async (people, off, on) => {
+  await buyer(30);
+  vi.stubEnv("CHECK_FAKE", people);
+  for (const [setting, most] of [["", off], ["1", on]] as const) {
+    vi.stubEnv("GROUP_SPRITES", setting);
+    const statuses = [];
+    for (let i = 0; i < 11; i++) statuses.push((newBrowser(), await paidStart(ANYWAY)).status);
+    expect(statuses).toEqual([...Array(most).fill(202), ...Array(11 - most).fill(429)]);
+    await db.query("update sprite_runs set started = now() - interval '7 minutes' where cost is null"); // their servers died
+    expect((newBrowser(), await paidStart(ANYWAY)).status).toBe(429);
+    await db.query("update sprite_runs set started = now() - interval '25 hours'");
+    await forgetChecks();
+  }
 });

@@ -82,3 +82,183 @@ old = "    except Exception:  # whatever the reply was, it holds no trait list o
 new = """    except Exception:  # whatever the reply was, it holds no trait list of this many people
         open("reply.txt", "w").write(str(data))"""
 says = 'a file was written'
+
+[[break]]
+name = "the photo is missing from a large group's trait request"
+file = "scripts/spike/large_group.py"
+old = 'v1.txt").read_text(), photo, '
+new = 'v1.txt").read_text(), "", '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "the photo is missing from a large group's picture request"
+file = "scripts/spike/large_group.py"
+old = 'return prompt, (photo, g.on_key(sheet, key), '
+new = 'return prompt, (g.on_key(sheet, key), g.on_key(sheet, key), '
+says = "the photo or the example sheet of a large group wasn't sent"
+
+[[break]]
+name = "one of a large group is missing from the prompt"
+file = "scripts/spike/large_group.py"
+old = 'for n, one in enumerate(listed.people, 1)'
+new = 'for n, one in enumerate(listed.people[:20], 1)'
+says = 'somebody described is missing from the prompt'
+
+[[break]]
+name = "a trait list of a large group that was cut off is thrown away"
+file = "scripts/spike/large_group.py"
+old = """            return found, False
+"""
+new = """            return [], False
+"""
+says = "a list that was cut off isn't used as far as it goes"
+
+[[break]]
+name = "a large group is drawn after the provider's filter ended its trait list"
+file = "scripts/spike/large_group.py"
+old = 'text = g.text_of(data)'
+new = 'text = str(data["choices"][0]["message"]["content"])'
+says = "a picture was paid for after the provider's filter"
+
+[[break]]
+name = "a large group's trait list may be longer than a picture can cost"
+file = "scripts/spike/large_group.py"
+old = 'LONGEST_LIST = 3_450'
+new = 'LONGEST_LIST = 5_000'
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's traits are printed"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            print(listed)"""
+says = 'something of the photo was printed'
+
+[[break]]
+name = "a file is written for a large group"
+file = "scripts/spike/draw.py"
+old = '            counted = listed.number'
+new = """            counted = listed.number
+            open("traits.txt", "w").write(str(listed))"""
+says = 'a file was written'
+
+[[break]]
+name = "plain English counts as more tokens than it takes, which cuts a large group's list short"
+file = "scripts/spike/generate.py"
+old = '(rest, 4)'
+new = '(rest, 1)'
+says = 'plain English is counted too high'
+
+[[break]]
+name = "a word that takes more tokens in the prompt than in the reply is counted as plain English"
+file = "scripts/spike/generate.py"
+old = 'odd = re.search(r"[^ -~]|  ", value.translate(SIGNS))'
+new = 'odd = False'
+says = 'counted too low'
+
+[[break]]
+name = "a large group's picture is held at what a smaller one can cost"
+file = "scripts/spike/large_group.py"
+old = 'MOST_PER_PICTURE = 0.12 '
+new = 'MOST_PER_PICTURE = 0.10 '
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "a large group's picture that may have been drawn is counted as a smaller one"
+file = "scripts/spike/draw.py"
+old = '{"most": large_group.MOST_PER_PICTURE} if large else {}'
+new = '{}'
+says = 'is counted too low'
+
+[[break]]
+name = "a canvas has a size whose output tokens nobody looked up"
+file = "scripts/spike/draw.py"
+old = """    "1024x1536": 1132,  # guess
+"""
+new = ''
+says = "OUTPUT_TOKENS doesn't say what a picture of 1024x1536 takes"
+
+[[break]]
+name = "a drawing that breaks after a call counts as free"
+file = "scripts/spike/draw.py"
+old = '        raise MayBePaid(type(error).__name__) from None'
+new = '        raise'
+says = 'is answered with a cost of 0'
+
+[[break]]
+name = "a bill over what was held isn't printed"
+file = "scripts/spike/generate.py"
+old = '        print(line, flush=True)'
+new = '        pass'
+says = "a bill over what was held isn't in the log"
+
+[[break]]
+name = "the traits of two to four people may take more tokens than a picture can cost"
+file = "scripts/spike/generate.py"
+old = 'TOKENS_EACH = 0.3 '
+new = 'TOKENS_EACH = 0.5 '
+says = 'dearer than what is held for it'
+
+[[break]]
+name = "one person is drawn after the provider's filter ended the trait list"
+file = "scripts/spike/generate.py"
+old = 'said = object_in(text_of(data))'
+new = 'said = object_in(data["choices"][0]["message"]["content"])'
+says = "a picture of one person was paid for after the provider's filter"
+
+[[break]]
+name = "a value of one person's trait list isn't cut to its tokens"
+file = "scripts/spike/generate.py"
+old = 'written(said[name], LONGEST_TRAIT)[0]'
+new = 'plain(said[name], LONGEST_TRAIT)'
+says = "a value of one person isn't cut to its tokens"
+
+[[break]]
+name = "a value of a group's trait list isn't cut to its tokens"
+file = "scripts/spike/group.py"
+old = 'return {name: text for name, (text, _) in values.items()}'
+new = 'return {name: g.plain(one[name], g.LONGEST_TRAIT) for name in values}'
+says = 'a value of a group takes more tokens than it may'
+
+[[break]]
+name = "a control character of a value goes into the prompt"
+file = "scripts/spike/generate.py"
+old = '[^!-~]+'
+new = '\s+'
+says = "a value isn't one plain line"
+
+[[break]]
+name = "a sign that isn't ASCII is dropped, so what stood around it becomes one number"
+file = "scripts/spike/generate.py"
+old = 'normalize("NFKD", value).translate(SIGNS)'
+new = 'normalize("NFKD", value)'
+says = 'a sign or another script changes what a value says'
+
+[[break]]
+name = "a value that is no string goes into the prompt"
+file = "scripts/spike/generate.py"
+old = '        raise ValueError("not a string")'
+new = '        value = str(value)'
+says = 'was written into the prompt'
+
+[[break]]
+name = "a word counts as fewer tokens than the tokenizer finds"
+file = "scripts/spike/generate.py"
+old = '(rest, 4)'
+new = '(rest, 9)'
+says = 'counted too low'
+
+[[break]]
+name = "a null in the trait list of one person loses the drawing"
+file = "scripts/spike/generate.py"
+old = 'isinstance(said[name], str | None)'
+new = 'isinstance(said[name], str)'
+says = "one person isn't drawn when a trait is null"
+
+[[break]]
+name = "a null in the trait list of a group is an error"
+file = "scripts/spike/generate.py"
+old = 'if value is None:'
+new = 'if False:'
+says = "raise ValueError"

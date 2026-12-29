@@ -936,6 +936,8 @@ button.frame:active .plus {
 .result[data-place="beside"] {
   --fit: calc(var(--inner) - 12px - 64px); /* the photo keeps at least this width */
   --well: calc((var(--columns) + 8) * var(--art));
+  /* The key takes 126px from the photo's left side on. Where the photo and the gap are narrower it would lie on the sprite, so it gets a line above both: 36px, else nothing. */
+  --line-above: clamp(0px, (126px - var(--inner) + var(--well)) * 999, 36px);
 }
 
 .result[data-place] .well {
@@ -946,6 +948,12 @@ button.frame:active .plus {
 .result[data-place="beside"] .duo {
   height: auto;
   min-height: var(--duo);
+  padding-top: var(--line-above);
+}
+
+.result[data-place="beside"] .new {
+  top: calc(6px - var(--line-above) / 6);
+  left: calc(6px - var(--line-above) / 6);
 }
 
 .result[data-place="beside"] .well {
