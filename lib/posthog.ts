@@ -22,7 +22,8 @@ export function cleanAddress(address: string): string {
   const url = new URL(address, location.href);
   if (!/^https?:$/.test(url.protocol)) return ""; // the photo and the sprite are blob: and data: addresses
   if (url.origin !== location.origin) return url.origin;
-  const path = url.pathname.replace(/^\/sprite\/.+/, "/sprite/***");
+  // No address of this site has a % in it, so one that does was typed by hand and can hide an id.
+  const path = url.pathname.includes("%") ? "/***" : cleanPage(url.pathname).replace(/^\/sprite\/.+/, "/sprite/***");
   return address.startsWith("/") ? path : url.origin + path;
 }
 

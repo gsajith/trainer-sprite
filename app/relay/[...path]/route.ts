@@ -1,5 +1,6 @@
 // What PostHog's script in the browser sends goes through here, because ad blockers drop requests to PostHog's own address.
 // A handler and not a rewrite: a rewrite would also pass on the site's cookies, which sign a member in and hold a guest's credits, and the visitor's IP address.
+import { fromElsewhere } from "@/lib/generator";
 import { EVENTS } from "@/lib/posthog-stages";
 
 const ASSETS = "https://us-assets.i.posthog.com";
@@ -31,5 +32,6 @@ export async function GET(request: Request, { params }: Context) {
 export async function POST(request: Request, { params }: Context) {
   const path = (await params).path.join("/");
   if (!SENDS.has(path)) return new Response(null, { status: 404 });
+  if (fromElsewhere(request.headers)) return new Response(null, { status: 403 });
   return pass(`${EVENTS}/${path}/`, request, { method: "POST", body: await request.arrayBuffer(), headers: { "Content-Type": request.headers.get("content-type") ?? "text/plain" } });
 }

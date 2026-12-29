@@ -16,7 +16,7 @@ const ask = (path: string, init?: RequestInit) => {
   const handler = init?.method === "POST" ? POST : GET;
   return handler(new Request(`https://site.test/relay/${path}`, init), { params: Promise.resolve({ path: path.split("?")[0].split("/") }) });
 };
-const event = { method: "POST", body: "an event", headers: { "Content-Type": "text/plain", Cookie: "session=secret", Authorization: "Bearer secret", "X-Forwarded-For": "203.0.113.7", Referer: "https://site.test/sign-in/link?token=abc" } };
+const event = { method: "POST", body: "an event", headers: { "Content-Type": "text/plain", Cookie: "session=secret", Authorization: "Bearer secret", "X-Forwarded-For": "203.0.113.7", Referer: "https://site.test/sign-in/link?token=abc", Host: "site.test", Origin: "https://site.test" } };
 
 test("an event goes to PostHog without cookies, the visitor's address or the page's", async () => {
   await ask("e?compression=gzip-js", event);
@@ -34,6 +34,11 @@ test("PostHog's answer can set no cookie and open as no page", async () => {
 
 test.each([["login"], ["array/another-key/config"], ["static/array.js"], ["api/projects", event], ["e/../login", event]])("%s isn't passed on", async (path, init?: RequestInit) => {
   expect((await ask(path, init)).status).toBe(404);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test.each(["https://elsewhere.test", "null", ""])("nothing is passed on from another page (%s)", async (origin) => {
+  expect((await ask("e", { ...event, headers: { ...event.headers, Origin: origin } })).status).toBe(403);
   expect(fetch).not.toHaveBeenCalled();
 });
 

@@ -33,11 +33,14 @@ export const NOTES = { name: "stages", most: 10_000, hours: 24 };
 /** Whether it can be an attempt's number: a random UUID, as a run's is. */
 export const isAttempt = (id: unknown): id is string => typeof id === "string" && isRunId(id);
 
+/** Whether it can be a recording's id, which is a UUID with a time in it. A sprite's is another kind, so none gets to PostHog this way. */
+const isRecording = (id: unknown): id is string => isAttempt(id) && id[14] === "7";
+
 /** How an attempt started, from what a browser says. Made anew, so nothing else that it sent gets through. */
 export function beginOf(said: unknown): Begin | null {
   const { attempt, detail, photo, recording } = (said ?? {}) as Record<string, unknown>;
   const start = STARTS.find((one) => one === detail);
-  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }), ...(isAttempt(recording) && { recording }) } : null;
+  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }), ...(isRecording(recording) && { recording }) } : null;
 }
 export const startOf = ({ detail, photo }: Begin): Step => ({ stage: "start", detail, photo });
 

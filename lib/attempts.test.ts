@@ -392,7 +392,7 @@ describe("PostHog", () => {
     expect(properties).not.toHaveProperty("photo");
   });
 
-  test.each(["ada@example.com", "x".repeat(36), 7, null])("a recording that is %s isn't passed on", async (recording) => {
+  test.each(["ada@example.com", "x".repeat(36), "3f0c9d1e-5b7a-4c1e-9a53-0d6f1f1f2a11", 7, null])("a recording that is %s isn't passed on", async (recording) => {
     await says({ stage: "start", ...begin(), recording });
     const [event] = await sent();
     expect(event.event).toBe("start");

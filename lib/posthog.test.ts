@@ -104,6 +104,9 @@ test("an address with an apostrophe goes whole, and a sprite's id from any text 
 test.each([
   ["https://site.test/sign-in/link?token=abc#x", "https://site.test/sign-in/link"],
   [`/sprite/${RUN}?x=1`, "/sprite/***"],
+  [`https://site.test/Sprite/${RUN}`, "https://site.test/Sprite/***"],
+  [`/%73prite/${RUN}`, "/***"],
+  [`/sprite/%${RUN.charCodeAt(0).toString(16)}${RUN.slice(1)}`, "/***"],
   ["https://checkout.stripe.com/c/pay/cs_test_123", "https://checkout.stripe.com"],
   [PHOTO, ""],
   [SPRITE, ""],
