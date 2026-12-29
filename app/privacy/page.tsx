@@ -97,7 +97,7 @@ export default function PrivacyPage() {
       <p>
         Email <Support /> to ask a question, get a copy of your data, or have it corrected or deleted. SpriteBooth is for adults.{" "}
         {groupsOn() && "A photo you upload can show children. We handle it the same way as any other photo. "}
-        If someone under 18 has used it, tell us and we&apos;ll delete their data.
+        If someone under 18 has used SpriteBooth, tell us and we&apos;ll delete their data.
       </p>
       <p>
         See also our <Link href="/terms">terms</Link>.

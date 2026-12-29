@@ -16,7 +16,7 @@ const EVERYONE =
   "<li>By uploading a photo, you confirm that you have the right to use it.</li><li>Everyone in the photo has agreed to it. For a child, a parent or guardian has agreed.</li>";
 const FOR_ADULTS = "SpriteBooth is for adults. ";
 const CHILDREN = "A photo you upload can show children. We handle it the same way as any other photo. ";
-const UNDER_18 = "If someone under 18 has used it, tell us and we&#x27;ll delete their data.";
+const UNDER_18 = "If someone under 18 has used SpriteBooth, tell us and we&#x27;ll delete their data.";
 
 test("without group sprites the terms ask for a photo of one adult", () => {
   const off = page(terms, "");

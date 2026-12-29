@@ -7,7 +7,7 @@ export const UPDATED = {
     on: { date: "December 29, 2026", words: "65fa6d7d8f39" },
   },
   privacy: {
-    off: { date: "December 29, 2026", words: "5937b0da4ba7" },
-    on: { date: "December 29, 2026", words: "2f0de6c71214" },
+    off: { date: "December 29, 2026", words: "41788d95562a" },
+    on: { date: "December 29, 2026", words: "11aae0e5ec50" },
   },
 } satisfies Record<string, Record<"off" | "on", Version>>;
