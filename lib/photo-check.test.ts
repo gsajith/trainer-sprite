@@ -18,6 +18,9 @@ const WHERE = { top: 0.05, bottom: 0.95, left: 0.3, right: 0.7 };
 let box: typeof WHERE;
 let services: Record<string, () => Response | Promise<Response>>;
 
+/** What a photo that isn't refused gets on top: where the nearest person is. */
+const judged = (verdict: object) => ("refused" in verdict ? verdict : { ...verdict, person: box });
+
 beforeEach(() => {
   vi.stubEnv("AI_GATEWAY_TOKEN", "the-safety-key");
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
@@ -37,7 +40,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 test("a good photo has nothing against it, after one call to each service, the safety one first", async () => {
-  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
+  expect(await checkPhoto(photo)).toEqual(judged({ people: "1", flaws: [] }));
   expect(asked()).toEqual(["ai-gateway.vercel.sh", "api.typesafe.ai"]);
   expect(send.mock.calls[0][0]).toBe("https://ai-gateway.vercel.sh/v1/moderations");
   const [safety, jev] = send.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
@@ -55,7 +58,7 @@ test.each(["sexual", "self-harm", "self-harm/intent", "self-harm/instructions", 
 
 test("a fight without gore is let through", async () => {
   found = { violence: true };
-  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
+  expect(await checkPhoto(photo)).toEqual(judged({ people: "1", flaws: [] }));
 });
 
 test.each<[object, string]>([
@@ -90,7 +93,7 @@ test.each<[object, string[]]>([
   [{ sharpness: "blurry", covered: "yes", lowest: "waist", facing: "back" }, ["legs", "covered", "back", "blurry"]],
 ])("%o has the flaws %o, the worst first", async (answers, flaws) => {
   seen = answers;
-  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws });
+  expect(await checkPhoto(photo)).toEqual(judged({ people: "1", flaws }));
 });
 
 test.each<[object, object]>([
@@ -102,30 +105,30 @@ test.each<[object, object]>([
   [{ light: { normal: 0.25, tinted: 0.4, "black and white": 0.35 } }, { people: "1", flaws: ["colors"] }],
 ])("a doubtful %o gives %o", async (answers, verdict) => {
   seen = answers;
-  expect(await checkPhoto(photo)).toEqual(verdict);
+  expect(await checkPhoto(photo)).toEqual(judged(verdict));
 });
 
 test("a person who fills less than 45% of the photo's height is small", async () => {
   box = { top: 0.4, bottom: 0.84, left: 0.4, right: 0.5 };
-  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: ["small"] });
+  expect(await checkPhoto(photo)).toEqual(judged({ people: "1", flaws: ["small"] }));
   box.bottom = 0.86;
-  expect(await checkPhoto(photo)).toEqual({ people: "1", flaws: [] });
+  expect(await checkPhoto(photo)).toEqual(judged({ people: "1", flaws: [] }));
 });
 
-test.each(["2", "3", "4", "more"])("with %s people it says so, and where the one to draw is", async (people) => {
+test.each(["2", "3", "4", "more"])("with %s people it says so", async (people) => {
   seen = { people };
-  expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"], person: box });
+  expect(await checkPhoto(photo)).toEqual(judged({ people, flaws: ["several-people"] }));
 });
 
 test.each<[Record<string, number>, object]>([
-  [{ "1": 0.4, "3": 0.25, "4": 0.2, more: 0.15 }, { people: "3", flaws: ["several-people"], person: WHERE }],
-  [{ "0": 0.4, "3": 0.1, "4": 0.2, more: 0.3 }, { people: "more", flaws: ["several-people"], person: WHERE }],
+  [{ "1": 0.4, "3": 0.25, "4": 0.2, more: 0.15 }, { people: "3", flaws: ["several-people"] }],
+  [{ "0": 0.4, "3": 0.1, "4": 0.2, more: 0.3 }, { people: "more", flaws: ["several-people"] }],
   [{ "1": 0.55, "3": 0.2, "4": 0.25 }, { people: "1", flaws: [] }],
-  [{ "2": 0.5, "3": 0.3, "4": 0.15 }, { people: "2", flaws: ["several-people"], person: WHERE }],
+  [{ "2": 0.5, "3": 0.3, "4": 0.15 }, { people: "2", flaws: ["several-people"] }],
   [{ "0": 0.5, "1": 0.3, "3": 0.2 }, { refused: "no-person" }],
 ])("in doubt about %o, three and up count together", async (people, verdict) => {
   seen = { people };
-  expect(await checkPhoto(photo)).toEqual(verdict);
+  expect(await checkPhoto(photo)).toEqual(judged(verdict));
 });
 
 /** Everything Jev reads with one question: what is sent beside the questions, and the question itself. */
@@ -197,9 +200,9 @@ test.each(FAILURES)("when %s the photo doesn't pass, and the error gives nothing
 describe("with group sprites on", () => {
   beforeEach(() => vi.stubEnv("GROUP_SPRITES", "1"));
 
-  test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are, and nobody is picked out", async (people) => {
+  test.each(["2", "3", "4", "more"])("%s people are warned about, however many they are", async (people) => {
     seen = { people, bare: "no" };
-    expect(await checkPhoto(photo)).toEqual({ people, flaws: ["several-people"] });
+    expect(await checkPhoto(photo)).toEqual(judged({ people, flaws: ["several-people"] }));
   });
 
   const CHILD = { minor: "yes", people: "2" };
@@ -216,7 +219,7 @@ describe("with group sprites on", () => {
     ["a child who is surely dressed", { ...CHILD, bare: { no: 0.75, yes: 0.25 } }, { people: "2", flaws: ["several-people"] }],
   ])("%s", async (_, answers, verdict) => {
     seen = { bare: "no", ...answers };
-    expect(await checkPhoto(photo)).toEqual(verdict);
+    expect(await checkPhoto(photo)).toEqual(judged(verdict));
   });
 
   // Each of the two, while the other one is surely the bad answer.

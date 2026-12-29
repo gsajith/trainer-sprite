@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DotGothic16, Jersey_20, Pixelify_Sans, Silkscreen } from "next/font/google";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { fakePhoto, fakeSprite, type Shape } from "@/lib/fake-sprite";
+import { fakeLowPhoto, fakePhoto, fakeSprite, type Shape } from "@/lib/fake-sprite";
 import { examplePairs, type Pair, screensOpen } from "@/lib/pairs";
 import { Tuner } from "./tuner";
 
@@ -14,15 +14,17 @@ const dotGothic = DotGothic16({ subsets: ["latin"], weight: "400" });
 const jersey = Jersey_20({ subsets: ["latin"], weight: "400" });
 const FONTS = { "Jersey 20": jersey.style.fontFamily, Pixelify: pixelify.style.fontFamily, Silkscreen: silkscreen.style.fontFamily, DotGothic: dotGothic.style.fontFamily };
 
+const address = (photo: Buffer) => `data:image/jpeg;base64,${photo.toString("base64")}`;
+
 async function group(shape: Shape): Promise<[Shape, Pair]> {
   const [photo, { sprite }] = await Promise.all([fakePhoto(shape), fakeSprite(shape)]);
-  return [shape, { photo: `data:image/jpeg;base64,${photo.toString("base64")}`, sprite: `data:image/png;base64,${sprite.toString("base64")}` }];
+  return [shape, { photo: address(photo), sprite: `data:image/png;base64,${sprite.toString("base64")}` }];
 }
 
 // On the dev server only. Every state of the site by its own link, with nothing sent to a model.
 export default async function ScreensPage() {
   if (!screensOpen(await headers())) notFound();
   const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square", "large-tall", "large-upright"];
-  const [examples, ...groups] = await Promise.all([examplePairs(), ...shapes.map(group)]);
-  return <Tuner {...examples} groups={Object.fromEntries(groups)} fonts={FONTS} />;
+  const [examples, low, ...groups] = await Promise.all([examplePairs(), fakeLowPhoto(), ...shapes.map(group)]);
+  return <Tuner {...examples} low={{ ...low, photo: address(low.photo) }} groups={Object.fromEntries(groups)} fonts={FONTS} />;
 }

@@ -7,7 +7,7 @@ import type { Pair } from "@/lib/pairs";
 import { load } from "../lineup/figure";
 import { Tuning, useNight } from "../lineup/lineup";
 import { SpriteScreen } from "../sprite-screen";
-import { GROUPS, SCREENS, showsSprite } from "./states";
+import { GROUPS, type Low, SCREENS, showsSprite } from "./states";
 import { stay } from "./stay";
 import styles from "./tuner.module.css";
 
@@ -111,7 +111,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
 ];
 /** The real screen with every value on a control. The address holds the state and what was changed. */
-export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair; groups: Record<string, Pair>; fonts: Record<string, string> }) {
+export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: Pair; low: Low; groups: Record<string, Pair>; fonts: Record<string, string> }) {
   const [id, setId] = useState("empty");
   const [values, setValues] = useState<Values>(START);
   const [past, setPast] = useState<Values[]>([]);
@@ -214,7 +214,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const sample = { pairs, sprite, scaled, list };
+  const sample = { pairs, sprite, scaled, list, low };
   const font = { "--pixel-font": fonts[values.pixelFont] } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
@@ -230,7 +230,7 @@ export function Tuner({ pairs, you, groups, fonts }: { pairs: Pair[]; you: Pair;
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}
-                  photo={screen.photo ? (own ?? photo) : undefined}
+                  photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
                   usesCredit={!!screen.usesCredit}
                   left={screen.left}
                   sign={screen.sign}

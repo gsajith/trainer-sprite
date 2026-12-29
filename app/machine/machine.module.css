@@ -986,7 +986,7 @@ button.frame:active .plus {
   padding-top: 32px;
 }
 
-/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, */
+/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, unless it is known where the person is (crop.ts), */
 .result[data-place="under"] .chosen {
   object-position: 50% 25%;
 }

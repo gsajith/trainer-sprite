@@ -7,6 +7,7 @@ import { fingerprint } from "@/lib/fingerprint";
 import { note, type SpriteEnd } from "@/lib/attempts";
 import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
+import { groupsOn } from "@/lib/groups";
 import { guestKey } from "@/lib/guest";
 import { JevError } from "@/lib/jev";
 import { checkedPhoto, cropTo } from "@/lib/photo";
@@ -82,15 +83,16 @@ async function start(request: Request): Promise<Response> {
     const other = await startRun(...wanted, most);
     if (other) return instead(other, request);
 
+    const oneOfSeveral = verdict.people !== "1" && !groupsOn();
     after(async () => {
       // The run has to end whatever happens here, so a place in the photo that makes no sense isn't cut out.
-      const one = verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
-      const made = await generate(one ?? photo, "front", verdict.people);
+      const one = oneOfSeveral && verdict.person && (await cropTo(photo, verdict.person).catch(() => undefined));
+      const made = await generate(one || photo, "front", verdict.people);
       console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
       noteSprite(request, "problem" in made ? made.problem : "made");
       await keep(run, made, print, most);
     });
-    return reply(202, { run, state: "running", checked });
+    return reply(202, { run, state: "running", person: verdict.person, checked });
   } catch {
     console.error("sprite failed: no answer from the database");
     return fail(502, "failed");

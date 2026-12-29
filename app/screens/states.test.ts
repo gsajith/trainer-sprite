@@ -5,5 +5,5 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 
 test("a state that is made of the visitor's sprite shows it, and no other", () => {
   const shown = SCREENS.filter(showsSprite).map(({ id }) => id);
-  expect(shown).toEqual(["done-earlier", "done", "done-copies", "done-reload", "done-before", "guest-done", "member-done", "sprite", "sprite-other", "account"]);
+  expect(shown).toEqual(["done-earlier", "done", "done-low", "done-copies", "done-reload", "done-before", "guest-done", "member-done", "sprite", "sprite-other", "account"]);
 });

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import type { Begin } from "@/lib/attempts";
+import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
@@ -21,6 +22,9 @@ const SENT = "sprite-run";
 
 /** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
 const CHECKED = "photo-checked-";
+
+/** Session storage: where the person in a photo is, by the photo's hash. The same photo's saved sprite comes without a new check. */
+const PERSON = "photo-person-";
 
 /** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
 export const BEFORE_BUYING = "credits-before";
@@ -74,6 +78,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const chosen = drawing && state.chosen;
   const before = drawing ? state.before : undefined;
   const paid = drawing && state.paid;
+  const person = drawing ? state.person : undefined;
   // Until the page has been read again its props are from while the credit or free sprite that came back was gone. So the next one is of the same kind.
   // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
   const returned = refreshing ? cameBack : undefined;
@@ -247,7 +252,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
         const next = await look(run, ++looks);
         if (gone) return;
         if (!next) return again();
-        const now = shown(before && !("run" in next) ? before : next, chosen);
+        const now = shown(before && !("run" in next) ? before : next, chosen, false, person);
         // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         refresh();
@@ -260,7 +265,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, chosen, before, paid, refresh, settle]);
+  }, [run, chosen, before, paid, person, refresh, settle]);
 
   async function make(file: File) {
     const goesOn = anyway || state.step === "warned";
@@ -330,12 +335,12 @@ function forgetBuying() {
   sessionStorage.removeItem(PAID);
 }
 
-export function shown(reply: SpriteReply, chosen = true, saved = false): State {
+export function shown(reply: SpriteReply, chosen = true, saved = false, person?: Box): State {
   if ("run" in reply && reply.state === "failed" && !chosen) return { step: "ready", earlierFailed: true }; // nobody has looked at the chosen photo yet
   if ("error" in reply) return failed(reply.error, "wait" in reply ? reply.wait : undefined);
   if ("warning" in reply) return { step: "warned", warning: reply.warning };
-  if (reply.state === "running") return { step: "drawing", run: reply.run, chosen };
-  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
+  if (reply.state === "running") return { step: "drawing", run: reply.run, chosen, person };
+  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved, person };
 }
 
 /** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
@@ -344,7 +349,8 @@ export async function ask(file: File, mayPay: boolean, anyway = false, attempt?:
   if (typeof body === "string") return failed(body);
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
   const digest = await crypto.subtle.digest("SHA-256", await body.arrayBuffer());
-  const place = CHECKED + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const place = CHECKED + hash;
   const checked = sessionStorage.getItem(place);
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
@@ -353,14 +359,20 @@ export async function ask(file: File, mayPay: boolean, anyway = false, attempt?:
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if (reply.checked) sessionStorage.setItem(place, reply.checked);
-    if (!("run" in reply) || reply.run === run) return shown(reply);
+    if (reply.person) sessionStorage.setItem(PERSON + hash, JSON.stringify(reply.person));
+    if (!("run" in reply) || reply.run === run) return shown(reply, true, false, reply.person);
     // Another run: the saved sprite of this photo, or an earlier drawing that still runs.
     const saved = reply.state === "done";
-    return shown(reply, saved, saved);
+    return shown(reply, saved, saved, saved ? whereIn(hash) : undefined);
   } catch {
     // The answer got lost, but the drawing may have started. Asking for the run tells.
     return { step: "drawing", run, chosen: true };
   }
+}
+
+function whereIn(hash: string): Box | undefined {
+  const kept = sessionStorage.getItem(PERSON + hash);
+  return kept ? (JSON.parse(kept) as Box) : undefined;
 }
 
 /** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */

@@ -59,10 +59,10 @@ const post = (body: BodyInit = new Uint8Array(photo), headers: Record<string, st
   POST(new Request("http://site/api/sprite", {
     method: "POST", body, headers: { "x-forwarded-for": `198.51.100.${++addresses}`, host: "site", origin: "http://site", "x-run": randomUUID(), ...headers },
   }));
-/** What a start answers, without the signed answer of the photo's check when it draws. */
+/** What a start answers, without the signed answer of the photo's check and the person's place when it draws. */
 const start = async (...args: Parameters<typeof post>) => {
-  const { checked, ...reply } = await (await post(...args)).json();
-  return "error" in reply ? { ...reply, ...(checked && { checked }) } : reply;
+  const { checked, person, ...reply } = await (await post(...args)).json();
+  return "error" in reply ? { ...reply, ...(person && { person }), ...(checked && { checked }) } : reply;
 };
 const look = async (run: string) => (await GET(new Request(`http://site/api/sprite?run=${run}`))).json();
 /** Starts a drawing, lets it finish and gives what the page then sees. */
@@ -775,6 +775,12 @@ test("a photo with warnings waits for the visitor, and takes nothing until they 
   expect([drawings.length, await runs()]).toEqual([0, 0]);
   expect((await post(undefined, { ...HOME, ...ANYWAY })).status).toBe(202);
   expect([drawings.length, await runs()]).toEqual([1, 1]);
+});
+
+test.each([["1", "", 1], ["4", "", 0.5], ["4", "1", 0.5]])("a started drawing of %s people, group sprites \"%s\", says where the nearest person is", async (people, groups, right) => {
+  vi.stubEnv("GROUP_SPRITES", groups);
+  vi.stubEnv("CHECK_FAKE", people);
+  expect(await (await post(undefined, ANYWAY)).json()).toMatchObject({ state: "running", person: { top: 0, bottom: 1, left: 0, right } });
 });
 
 test("the answer that the browser keeps can't be read there, and its length says nothing either", async () => {

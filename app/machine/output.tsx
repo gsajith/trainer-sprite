@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import type { Box } from "@/lib/jev";
 import { isGroup, isLarge, sized, spriteSize } from "@/lib/sprite-size";
 import { enlarge, type Pixels, SAVED, sticker, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
@@ -20,6 +21,8 @@ type Props = {
   stage?: Stage;
   /** Gone after a reload, because the site never stores it. */
   photo?: string;
+  /** Where in the photo the person is, for the part of it that shows. */
+  person?: Box;
   sprite: string;
   /** Its run, for the link to its page. */
   run: string;
@@ -35,7 +38,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: the photo beside it, a sticker's stroke and shadow to choose, and the files. */
-export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
   const { swap } = useLook().look;
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -127,7 +130,7 @@ export function Output({ sign, stage, photo, sprite, run, saved, mainKey, onNew,
           <div className={styles.duo}>
             {photo ? (
               <div className={styles.beside}>
-                <Chosen photo={photo} sync />
+                <Chosen photo={photo} person={person} sync />
               </div>
             ) : null}
             <div className={styles.well}>
