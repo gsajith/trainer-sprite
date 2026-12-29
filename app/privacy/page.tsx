@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy" };
 // It says what happens and not how, and names no provider (ADR 0002).
 export default function PrivacyPage() {
   return (
-    <Policy title="Privacy" updated="December 28, 2026">
+    <Policy title="Privacy" updated="December 29, 2026">
       <h2>Your photo</h2>
       <p>
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
