@@ -11,6 +11,7 @@ const fits: Fit = { sprite: box(10, 10, 138, 202), room: box(0, 0, 160, 202), ar
 
 test("a sprite inside its box with whole or smoothed pixels fits", () => {
   expect(faults(fits, 1)).toEqual([]);
+  expect(faults({ ...fits, key: box(0, 0, 160, 10) }, 1)).toEqual([]);
   expect(faults({ ...fits, art: { width: 1.5, height: 1.5 } }, 2)).toEqual([]);
   expect(faults({ ...fits, art: { width: 0.8, height: 0.8 }, smooth: true }, 1)).toEqual([]);
 });
@@ -24,6 +25,7 @@ test.each<[string, Partial<Fit>]>([
   ["0.92 of the screen's", { art: { width: 0.92, height: 0.92 } }],
   ["1.50 of the screen's", { art: { width: 1.5, height: 1.5 } }],
   ["sideways", { scrolls: true }],
+  ["New photo key lies 5.0 px over", { key: box(0, 0, 15, 30) }],
 ])("%s is a fault", (words, wrong) => {
   expect(faults({ ...fits, ...wrong }, 1)).toEqual([expect.stringContaining(words)]);
 });

@@ -16,10 +16,13 @@ export const MOST_COST = 0.105;
 /** The same for five or more people, whose square picture is dearer: as in scripts/spike/large_group.py. */
 export const MOST_LARGE_COST = 0.125;
 
+/** The name in the database of the grey figure for a photo of several people. scripts/load-drawing-pictures.py stores it under the same one. */
+export const ADULT = "adult";
+
 /** How many people one picture shows, as long as the photo's check can count them. */
 export type People = 1 | 2 | 3 | 4;
 
-/** Throws only when nothing was sent. After that a failure is a problem with its cost, because it may have been paid for. The sheet and mannequin are base64 PNGs, and for a group photo the mannequin is the one named "adult". "more" is five or more. */
+/** Throws only when nothing was sent. After that a failure is a problem with its cost, because it may have been paid for. The sheet and mannequin are base64 PNGs, and for a group photo the mannequin is the one named ADULT. "more" is five or more. */
 export async function draw(photo: Buffer, pictures: { sheet: string; mannequin: string }, people: People | "more" = 1): Promise<Drawn> {
   const most = people === "more" ? MOST_LARGE_COST : MOST_COST;
   const body = Buffer.from(JSON.stringify({ model: DEFAULT_MODEL.trainer, photo: photo.toString("base64"), ...pictures, people }));

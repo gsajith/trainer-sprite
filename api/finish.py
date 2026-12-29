@@ -1,13 +1,12 @@
 """POST /api/finish with a raw picture as the body: the trainer sprite and its scaled copy, as JSON.
 
-A picture of several people says how many: /api/finish?people=3.
+A picture of several people says how many in a header, X-People: 3. It is not in the address, because a host can log that.
 
 Vercel runs this file beside the Next.js site. Only the site's own server may call it (lib/finish.ts), as every call
 costs processor time. The work is finish() in scripts/spike/finish.py. Nothing is stored, and no part of a picture is logged.
 """
 import base64, re, resource, sys, threading, time
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts/spike"))
 from finish import Refused, finish
@@ -21,7 +20,7 @@ class handler(ServerOnly):
     purpose = "finish"
 
     def answer(self, raw):
-        people = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get("people", ["1"])
+        people = self.headers.get_all("X-People", ["1"])
         if len(people) != 1 or not re.fullmatch("[1-9][0-9]{0,3}", people[0]):  # up to MOST_COUNTED of finish.py
             return 400, {"error": "a wrong number of people"}
         if not ONE_AT_A_TIME.acquire(timeout=MOST_WAIT):

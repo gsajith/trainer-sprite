@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { draw } from "./draw";
+import { ADULT, draw } from "./draw";
 
 const photo = Buffer.from("a photo");
 const pictures = { sheet: btoa("sheet"), mannequin: btoa("grey") };
@@ -68,4 +69,8 @@ test("a drawing that broke after a paid call names no cost, and counts as the mo
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", answer(500, { error: "the drawing failed" }));
   expect(await draw(photo, pictures)).toEqual({ problem: "failed", cost: 0.105 });
+});
+
+test("the grey figure for several people has the name that the load script gives it", () => {
+  expect(readFileSync("scripts/load-drawing-pictures.py", "utf8")).toContain(`[("sheet", sheet), ("${ADULT}", adult),`);
 });

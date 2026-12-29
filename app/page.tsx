@@ -5,7 +5,7 @@ import { canBuy } from "@/lib/credits";
 import { groupsOn } from "@/lib/groups";
 import { rowPairs } from "@/lib/pairs";
 import { hasFreeSprite, newestRun } from "@/lib/runs";
-import { siteGenerator } from "@/lib/sprite-generator";
+import { mostFor, siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
 import { Unlock } from "./unlock";
@@ -24,15 +24,19 @@ export default async function Home() {
       </Lineup>
     );
   const browser = jar.get(VISITOR_COOKIE)?.value;
+  const whose = [freeSpriteKey(browser ?? "", request), browser && browserKey(browser)] as const;
   const [last, account, asGuest, free] = await Promise.all([
     lastRun(browser),
     whoIsHere(),
     guestCredits(),
-    hasFreeSprite(freeSpriteKey(browser ?? "", request), browser && browserKey(browser)).catch(() => undefined),
+    hasFreeSprite(...whose).catch(() => undefined),
   ]);
   const credits = typeof account === "object" ? account.credits : asGuest;
   // Both are unknown when the database doesn't answer, so the page promises nothing.
-  const usesCredit = !!credits && free === false;
+  // What is left of the day's cap can be enough for one person's free sprite and too little for a large group's. Then the group
+  // uses a coin, and the start still takes the free sprite for a smaller photo.
+  const freeForAll = credits && free && groupsOn() ? await hasFreeSprite(...whose, mostFor("more")).catch(() => undefined) : free;
+  const usesCredit = !!credits && freeForAll === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
   return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} />;
 }

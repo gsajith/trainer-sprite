@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { sprites } from "./match";
 import { setQuery } from "./match-store";
+import type { People } from "./photo-check";
 import { fakeGenerator, hostedGenerator, siteGenerator } from "./sprite-generator";
 
 const photo = Buffer.from("the pixels of the photo");
@@ -25,12 +26,13 @@ beforeEach(async () => {
      select id, convert_to(id, 'UTF8'), convert_to(id, 'UTF8'), true from unnest($1::text[]) as id`,
     [ALL.map(({ id }) => id)],
   );
-  await db.query("insert into drawing_pictures values ('sheet', 'examples'), ('9.3', 'grey 9.3'), ('2.1', 'grey 2.1')");
+  await db.query("insert into drawing_pictures values ('sheet', 'examples'), ('9.3', 'grey 9.3'), ('2.1', 'grey 2.1'), ('adult', 'grey adult')");
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL", "AI_GATEWAY_TOKEN"]) vi.stubEnv(name, "set");
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site.example");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
   vi.stubEnv("SPRITE_FAKE", "");
+  vi.stubEnv("GROUP_SPRITES", "");
   people = "1";
   services = {
     draw: () => Response.json({ raw: btoa("raw"), cost: 0.07 }),
@@ -71,6 +73,68 @@ test.each(["2", "more"])("with %s people one is drawn, and no sprite of two is c
   const pairs = ALL.filter((sprite) => sprite.people !== "1").map(({ id }) => id);
   expect(pairs).not.toHaveLength(0);
   for (const id of Object.keys(questions.pick.criteria)) expect(pairs).not.toContain(id);
+});
+
+/** The number of people that the finish step hears each time, null for one. */
+const finishedFor = () => send.mock.calls.filter(([url]) => String(url).endsWith("/finish")).map(([, init]) => new Headers(init!.headers).get("X-People"));
+/** Everything that was sent, as text. */
+const sent = () => send.mock.calls.map(([url, init]) => [String(url), JSON.stringify(init!.headers), typeof init?.body === "string" ? init.body : Buffer.from(init!.body as Uint8Array).toString()]);
+
+test.each<[People, number, string]>([["2", 2, "2"], ["3", 3, "3"], ["4", 4, "4"]])("with the setting on, the drawing and the finish step hear that there are %s people, and nothing is matched", async (count, drawn, finished) => {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  expect(await hostedGenerator(photo, "front", count)).toEqual({ sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0.07 });
+  const [[drawUrl, , asked], [, , raw]] = sent();
+  expect(drawUrl).toBe("https://site.example/api/draw");
+  expect(JSON.parse(asked)).toMatchObject({ people: drawn, photo: photo.toString("base64"), sheet: btoa("examples"), mannequin: btoa("grey adult") });
+  expect([finishedFor(), raw]).toEqual([[finished], "raw"]);
+  expect(calls()).toHaveLength(2);
+});
+
+// Never under five: the finish step has less room for figures in a small group, and the drawing step's number can be too low.
+test.each([[5, 5], [21, 21], [100, 100], [3, 5], [undefined, 5]])("with the setting on, of five or more the drawing step counts %s, and the finish step hears %s", async (counted, finished) => {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  services.draw = () => Response.json({ raw: btoa("raw"), cost: 0.08, people: counted });
+  expect(await hostedGenerator(photo, "front", "more")).toMatchObject({ sprite: Buffer.from("small"), cost: 0.08 });
+  expect(JSON.parse(sent()[0][2])).toMatchObject({ people: "more", mannequin: btoa("grey adult") });
+  expect(finishedFor()).toEqual([String(finished)]);
+});
+
+test("one person is drawn and finished with the same requests whether the setting is on or off, and off that goes for every photo", async () => {
+  const asked: unknown[] = [];
+  for (const [setting, count] of [["", "1"], ["1", "1"], ["", "3"], ["", "more"]] as const) {
+    send.mockClear();
+    vi.stubEnv("GROUP_SPRITES", setting);
+    await hostedGenerator(photo, "front", count);
+    asked.push(sent());
+  }
+  expect(asked[0]).toHaveLength(4);
+  for (const other of asked.slice(1)) expect(other).toEqual(asked[0]);
+});
+
+// lib/checked.ts leaves the count out of the log for the same reason: the host's log has the visitor's address beside it.
+test("no address that is called tells how many people a photo shows", async () => {
+  await hostedGenerator(photo, "front", "1");
+  const alone = new Set(sent().map(([url]) => url));
+  vi.stubEnv("GROUP_SPRITES", "1");
+  for (const count of ["2", "4", "more"] as const) {
+    send.mockClear();
+    await hostedGenerator(photo, "front", count);
+    for (const [url] of sent()) expect(alone).toContain(url);
+  }
+});
+
+test("a group whose drawing or cleanup fails says so with its cost, and a busy finish step hears the number again", async () => {
+  vi.stubEnv("GROUP_SPRITES", "1");
+  const works = services.finish;
+  services.finish = vi.fn(works).mockImplementationOnce(() => Response.json({ error: "busy" }, { status: 503 }));
+  expect(await hostedGenerator(photo, "front", "3")).toHaveProperty("sprite");
+  expect([calls(), finishedFor()]).toEqual([["draw", "finish", "finish"], ["3", "3"]]);
+  services.finish = () => Response.json({ error: "no figure in the picture" }, { status: 422 });
+  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0.07 });
+  services.draw = () => Response.json({ error: "refused", cost: 0.0006 }, { status: 502 });
+  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "refused", cost: 0.0006 });
+  await db.query("delete from drawing_pictures where name = 'adult'");
+  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0 });
 });
 
 test("a refusal says so, with its cost", async () => {

@@ -26,7 +26,8 @@ For Gautham. An agent can't do these, except where it says so.
 | --- | --- | --- | --- | --- |
 | Looks only | $0 | $0 | $0.0001 | $0.0001 |
 | Uploads a photo that is refused | $0 expected | $0 when unsafe, else $0.00025 | $0.0001 | $0.0004 |
-| Makes the free sprite | $0.0744 | $0.00075 | $0.002 | $0.077 |
+| Makes the free sprite, of one person | $0.0744 | $0.00075 | $0.002 | $0.077 |
+| Makes the free sprite, of a group, with group sprites on | $0.071 to $0.107 | $0.00025 | $0.002 | $0.073 to $0.109 |
 | Buys a pack and uses all ten | $0.744 | $0.0075 | $0.02 | $0.77, and Stripe keeps $0.49 of the $3 |
 
 A pack leaves about $1.74 of its $3. If all ten drawings cost the most one can, it leaves about $1.43.
@@ -34,8 +35,8 @@ A pack leaves about $1.74 of its $3. If all ten drawings cost the most one can, 
 Where these come from:
 
 - **Gateway.** Measured: $0.0738 for the picture (`openai/gpt-image-2.6-sunburst`) and $0.0006 for the trait list (`google/gemini-3.1-flash-lite`). The gateway [adds no markup](https://vercel.com/docs/ai-gateway/pricing). List prices per million tokens: the picture model [$5 for text in, $8 for pictures in, $30 out](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), the trait model [$0.25 in, $1.50 out](https://ai-gateway.vercel.sh/v1/models).
-- **Large groups.** The site doesn't send a photo of several people yet. Measured on 2026-12-28 with six photos of 6 to 70 people, the trait list included: $0.074 to $0.082 for a photo wider than tall, and $0.107 for the one that wasn't, whose square picture has nearly twice the output tokens. The list costs $0.0042 at its limit of 2,500 tokens. The most a drawing of a large group can cost is $0.125. For one to four people it stays $0.105. Before the site sends such a photo, its start has to reserve $0.1255 in place of $0.1055.
-- **Jev.** Two calls for a drawing and one for the check, each counted at $0.00025. It costs [$0.042 per million input tokens, and half that through 2026-12-31](https://docs.typesafe.ai/models). The numbers here use the full price.
+- **Groups.** The site draws them only with `GROUP_SPRITES=1`. All measured on 2026-12-28 with the trait list included. Two to four people, five photos: $0.071 to $0.074, about as much as one person. Five or more, six photos of 6 to 70 people: $0.074 to $0.082 for a photo wider than tall, and $0.107 for the one that wasn't, whose square picture has nearly twice the output tokens. The list costs $0.0042 at its limit of 2,500 tokens. The most a drawing of five or more people can cost is $0.125, and its start reserves $0.1255. For one to four people it is $0.105, and the start reserves $0.1055. The sums on this page are for one person.
+- **Jev.** Two calls for a drawing of one person, none for a group's, and one for the check, each counted at $0.00025. It costs [$0.042 per million input tokens, and half that through 2026-12-31](https://docs.typesafe.ai/models). The numbers here use the full price.
 - **Safety check.** OpenAI calls the model [free](https://developers.openai.com/api/docs/models/omni-moderation-latest). What the gateway bills for it is not found.
 - **Hosting.** The two numbers are rounded up from the sums under "Hosting".
 - **Stripe.** [2.9% and $0.30](https://stripe.com/pricing) for a domestic card, and [3.5% more](https://stripe.com/managed-payments) for Managed Payments: $0.492 of $3. The surcharge for foreign cards, and whether the fee also counts the sales tax, are not found.
@@ -105,7 +106,7 @@ At 100,000 visitors with everybody drawing, the busiest hour starts about 85 dra
 
 ### What each daily cap allows
 
-A start reserves $0.1055 until its drawing has ended, so the cap also bounds how many free drawings run at once.
+A start reserves $0.1055, or $0.1255 for five or more people, until its drawing has ended, so the cap also bounds how many free drawings run at once.
 
 | `DAILY_BUDGET_USD` | Free sprites a day | Used up at | Free drawings at once |
 | --- | --- | --- | --- |
@@ -222,7 +223,7 @@ Every setting the site reads, and the service it belongs to. Only the ones in bo
 | --- | --- |
 | **`DAILY_BUDGET_USD`** | Free sprites a day |
 | **`DAILY_CHECKS`** | Photo checks a day |
-| `GROUP_SPRITES` | Our own code. With `1` the photo check lets children pass, and photos of several people with a warning. Anything else is off. Off in Production until issue #178. The check stays one call to each service |
+| `GROUP_SPRITES` | Our own code. With `1` a photo of several people gives one sprite of all of them, and the photo check lets children pass, and photos of several people with a warning. Anything else is off. Off in Production until issue #178. The check stays one call to each service. What a group's drawing costs is under "What one visitor costs" |
 | `AI_GATEWAY_TOKEN` | Gateway: the picture, the trait list and the safety check |
 | `TYPESAFE_API_KEY` | Jev. Also signs the access cookie, the hashes and the calls to the Python functions |
 | `DATABASE_URL` | Database |

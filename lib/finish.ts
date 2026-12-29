@@ -19,7 +19,7 @@ const MOST_SECONDS = 60; // the function's maxDuration in vercel.json
 
 /** people is how many the picture shows, or for five or more what draw() counted. Throws when this picture can't become a sprite, and FinishBusy when a later try can work. */
 export async function finish(raw: Buffer, people = 1): Promise<Finished> {
-  const { status, reply } = await callPython("finish", raw, MOST_SECONDS, people === 1 ? "" : `?people=${people}`);
+  const { status, reply } = await callPython("finish", raw, MOST_SECONDS, people === 1 ? {} : { "X-People": String(people) });
   if (status === 503) throw new FinishBusy("finish: busy, try again");
   const said = reply as { error?: string; sprite: string; scaled: string; figure: Finished["figure"]; problem: Finished["problem"] } | null;
   if (status !== 200 || !said) throw new SafeError(`finish: ${status} ${said?.error ?? "no answer"}`);
