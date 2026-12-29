@@ -36,7 +36,8 @@ export default function PrivacyPage() {
         <li>
           <b>The steps of buying coins.</b> To see where buying goes wrong, we note each step from running out of coins to paying, making a sprite right after, and
           signing in. A note says which pack it was, whether you were signed in and whether you had chosen a photo. It has no photo, email address or name in it. A
-          random number connects the steps of one purchase. We don&apos;t use a cookie or the code for your browser for this. These notes stay.
+          random number connects the steps of one purchase. We don&apos;t use a cookie or the code for your browser for this. These notes stay. Our analytics
+          provider gets them too, and they can lead to the recording of that visit.
         </li>
         <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you

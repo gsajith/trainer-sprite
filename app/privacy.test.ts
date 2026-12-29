@@ -68,6 +68,8 @@ const SERVICES = {
   database: "Our database provider stores your sprites, account and purchase records.",
   // lib/posthog.test.ts holds the rest of what the page says about it.
   PostHog: "Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll. Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser.",
+  // lib/attempts.test.ts holds what is in them.
+  "PostHog, the stages of buying": "These notes stay. Our analytics provider gets them too, and they can lead to the recording of that visit.",
 };
 
 const readable = (html: string) =>
