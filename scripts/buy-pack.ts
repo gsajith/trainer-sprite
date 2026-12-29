@@ -21,7 +21,7 @@ import { parseEnv, stripVTControlCharacters } from "node:util";
 import { chromium, type Page } from "playwright-core";
 import Stripe from "stripe";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
-import { PACK, PACKS } from "../lib/pack.ts";
+import { PACKS, priceSetting } from "../lib/pack.ts";
 
 /** Why a run isn't allowed, or null. */
 export const refusal = (key: string | undefined) => (/^(sk|rk)_test_/.test(key ?? "") ? null : "STRIPE_SECRET_KEY isn't a test key");
@@ -260,12 +260,12 @@ async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJ
 /** Stripe charges what the page says for every pack. */
 async function comparePrices(settings: NodeJS.ProcessEnv) {
   const stripe = new Stripe(settings.STRIPE_SECRET_KEY!);
-  for (const { credits, dollars } of PACKS) {
-    const setting = credits === PACK.credits ? "STRIPE_PRICE_ID" : `STRIPE_PRICE_ID_${credits}`;
+  for (const pack of PACKS) {
+    const setting = priceSetting(pack);
     const id = settings[setting];
     if (!id) throw new Error(`no ${setting}`);
     const price = await stripe.prices.retrieve(id);
-    if (price.unit_amount !== dollars * 100 || price.currency !== "usd" || price.type !== "one_time") throw new Error("a pack costs something else in Stripe than on the page");
+    if (price.unit_amount !== pack.dollars * 100 || price.currency !== "usd" || price.type !== "one_time") throw new Error("a pack costs something else in Stripe than on the page");
   }
   console.log("Stripe charges what the page says for each pack");
 }

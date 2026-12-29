@@ -1,13 +1,13 @@
 // Credits and the pack that buys them, through Stripe Checkout. The tables are in db/credits.sql.
 import Stripe from "stripe";
 import { run } from "./match-store";
-import { type Pack, PACK, PACKS } from "./pack";
+import { type Pack, PACKS, priceSetting } from "./pack";
 
 // One Stripe account can sell for several sites, and a webhook hears of every checkout in it.
 const SITE = "trainer-sprite";
 
-/** Stripe's price of a pack: STRIPE_PRICE_ID for the smallest, STRIPE_PRICE_ID_30 for the one of 30, and so on. */
-const priceOf = (pack: Pack) => process.env[pack === PACK ? "STRIPE_PRICE_ID" : `STRIPE_PRICE_ID_${pack.credits}`];
+/** Stripe's price of a pack. */
+const priceOf = (pack: Pack) => process.env[priceSetting(pack)];
 
 /** Whether what Stripe reports can be read. Without the signing secret, a buyer who never comes back gets no credits. */
 export const hearsStripe = () => !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_WEBHOOK_SECRET;
@@ -27,10 +27,10 @@ export const CHECKOUTS = { name: "checkout", most: 40, hours: 1 };
 /** Who pays: a member, or a guest by their browser's key (lib/guest.ts). Stripe asks a guest for their address. */
 export type Buyer = { id: string; email: string } | { browser: string };
 
-/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site. */
-export async function openCheckout(buyer: Buyer, page: string, pack: Pack): Promise<string> {
+/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site. Null when Stripe would charge something else than the page says. */
+export async function openCheckout(buyer: Buyer, page: string, pack: Pack): Promise<string | null> {
   const site = process.env.BETTER_AUTH_URL; // the only address where they are signed in
-  const { url } = await stripe().checkout.sessions.create({
+  const { url, amount_subtotal, currency } = await stripe().checkout.sessions.create({
     mode: "payment",
     // Stripe is the seller of record and handles sales tax. It refuses some other settings with this on:
     // https://docs.stripe.com/payments/managed-payments/update-checkout#remove-unsupported-parameters
@@ -43,6 +43,11 @@ export async function openCheckout(buyer: Buyer, page: string, pack: Pack): Prom
     success_url: `${site}/api/credits/return?session_id={CHECKOUT_SESSION_ID}&next=${encodeURIComponent(page)}`,
     cancel_url: `${site}${page}`,
   });
+  // The subtotal is before the sales tax, which Stripe adds once it knows where the buyer is.
+  if (amount_subtotal !== pack.dollars * 100 || currency !== "usd") {
+    console.error(`checkout didn't open: Stripe asks ${amount_subtotal} ${currency} for the pack of ${pack.credits}, and the page says ${pack.dollars * 100} usd`);
+    return null;
+  }
   return url!; // a page of Stripe's own always has one
 }
 
