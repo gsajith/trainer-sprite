@@ -1,0 +1,106 @@
+// How far each attempt to buy a pack gets, for the private page /counts (checkout_events in db/credits.sql). An attempt is a
+// random number and nothing else: no row here says who it was, and none leads to an account, a pack or a payment.
+import { after } from "next/server";
+import type Stripe from "stripe";
+import { findCheckout } from "./credits";
+import { run } from "./match-store";
+import { isRunId } from "./runs";
+
+/** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or the account's own button for a pack. */
+export type Start = "make key" | "coin slot" | "again" | "account";
+export type SpriteEnd = "made" | "failed" | "refused";
+
+/** The stages in their order. "back" with "paid" means that Stripe sent the buyer to the page for those who paid. Only "confirmed" means that we heard it from Stripe. */
+export type Step =
+  | { stage: "start"; detail: Start; photo?: boolean }
+  | { stage: "pack"; pack: number; guest: boolean }
+  | { stage: "checkout"; detail: "opened" | "failed" }
+  | { stage: "back"; detail: "paid" | "cancelled" }
+  | { stage: "unconfirmed" }
+  | { stage: "confirmed" }
+  | { stage: "sprite"; detail: SpriteEnd }
+  | { stage: "sign-in" };
+export type Stage = Step["stage"];
+export const STAGES: Stage[] = ["start", "pack", "checkout", "back", "unconfirmed", "confirmed", "sprite", "sign-in"];
+
+/** Whether it can be an attempt's number: a random UUID, as a run's is. */
+export const isAttempt = (id: unknown): id is string => typeof id === "string" && isRunId(id);
+
+/**
+ * Notes stages once the reply is out, so a purchase never waits for it, and a stage that can't be noted is only logged. Each counts
+ * once per attempt, but a buyer who backed out and then paid after all has paid. `onlyAfter` is for what a browser says by
+ * itself: it adds nothing to an attempt that didn't get that far, so nobody can fill the table with made-up numbers.
+ */
+export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage): void {
+  if (isAttempt(attempt)) later(() => save(attempt, steps, onlyAfter));
+}
+
+/** Notes that Stripe says this checkout is paid. */
+export const notePaid = ({ metadata }: Stripe.Checkout.Session) => note(metadata?.attempt, [{ stage: "back", detail: "paid" }, { stage: "confirmed" }]);
+
+/** Notes that the guest who bought these packs has signed in. Only Stripe knows which attempts they were. */
+export function noteSignIn(checkouts: string[]): void {
+  if (!checkouts.length) return;
+  later(async () => {
+    for (const id of checkouts) {
+      const { metadata } = await findCheckout(id);
+      if (isAttempt(metadata?.attempt)) await save(metadata.attempt, [{ stage: "sign-in" }]);
+    }
+  });
+}
+
+function later(work: () => Promise<unknown>) {
+  after(async () => {
+    try {
+      await work();
+    } catch {
+      console.error("stage of a purchase not counted: no answer from the database or Stripe"); // the error can quote a setting
+    }
+  });
+}
+
+const save = (attempt: string, steps: Step[], onlyAfter?: Stage) =>
+  run(
+    `insert into checkout_events as e (attempt, stage, detail, photo, pack, guest)
+     select $1::uuid, stage, coalesce(detail, ''), photo, pack, guest
+     from jsonb_to_recordset($2::text::jsonb) as step (stage text, detail text, photo boolean, pack smallint, guest boolean)
+     where ($3::text is null or exists (select from checkout_events where attempt = $1::uuid and stage = $3::text))
+       and not (stage = 'unconfirmed' and exists (select from checkout_events where attempt = $1::uuid and stage = 'confirmed'))
+     on conflict (attempt, stage) do update set detail = excluded.detail, at = excluded.at where e.detail = 'cancelled' and excluded.detail = 'paid'`,
+    [attempt, JSON.stringify(steps), onlyAfter ?? null],
+  );
+
+/** How many attempts got to a stage in one way, by when they started. `wait` is only for "confirmed": the seconds from coming back to the coins, in three groups. */
+export type Count = { stage: Stage; detail: string; photo: boolean | null; pack: number | null; guest: boolean | null; wait: string | null; week: number; month: number; ever: number };
+export type Attempt = { began: string; steps: { stage: Stage; detail: string; photo: boolean | null; pack: number | null; guest: boolean | null; seconds: number }[] };
+
+const NEWEST = 50;
+
+/** Everything that the page /counts shows. */
+export async function counts(): Promise<{ counts: Count[]; newest: Attempt[] }> {
+  const [found, rows] = await Promise.all([
+    run(
+      `with e as (
+         select *, min(at) over (partition by attempt) as began, at - max(at) filter (where stage = 'back') over (partition by attempt) as waited from checkout_events
+       )
+       select stage, detail, photo, pack, guest,
+         case when stage = 'confirmed' then case when waited < interval '1 second' then 'at once' when waited < interval '1 minute' then 'within a minute' else 'later' end end as wait,
+         (count(*) filter (where began > now() - interval '7 days'))::int as week,
+         (count(*) filter (where began > now() - interval '30 days'))::int as month,
+         count(*)::int as ever
+       from e group by 1, 2, 3, 4, 5, 6`,
+      [],
+    ),
+    run(
+      `with newest as (select attempt, min(at) as began from checkout_events group by attempt order by began desc limit ${NEWEST})
+       select to_char(began at time zone 'utc', 'YYYY-MM-DD HH24:MI') as began, json_agg(json_build_object(
+         'stage', stage, 'detail', detail, 'photo', photo, 'pack', pack, 'guest', guest, 'seconds', extract(epoch from at - began)::float) order by at) as steps
+       from newest join checkout_events using (attempt) group by attempt, newest.began order by newest.began desc`,
+      [],
+    ),
+  ]);
+  const newest = rows as unknown as Attempt[];
+  // By stage and not by time: what the browser reports can arrive after what the server noted.
+  for (const { steps } of newest) steps.sort((a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage));
+  return { counts: found as unknown as Count[], newest };
+}

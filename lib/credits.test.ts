@@ -28,6 +28,7 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "x-forwarded-for": address }),
   cookies: async () => ({ get: (name: string) => jar.get(name), set: (name: string, value: string, settings: object) => void jar.set(name, { value, ...settings }) }),
 }));
+vi.mock("next/server", () => ({ after: (work: () => Promise<void>) => void work() })); // the stages of buying, which lib/attempts.test.ts covers
 let page: string;
 vi.mock("next/navigation", () => ({ usePathname: () => page, useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) }));
 
@@ -35,6 +36,8 @@ const SITE = "http://localhost:3000";
 const ADA = { id: "ada", email: "ada@example.com" };
 const SECRET = "whsec_test";
 const PAID = { id: "cs_test_1", object: "checkout.session", payment_status: "paid", client_reference_id: ADA.id, metadata: { site: "trainer-sprite", credits: "10" } };
+
+const UUID = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 
 const db = new PGlite();
 const network = vi.fn<typeof fetch>();
@@ -167,12 +170,13 @@ test("the button opens a checkout with Managed Payments that leads back to the s
     customer_email: "ada@example.com",
     "metadata[site]": "trainer-sprite",
     "metadata[credits]": "10",
+    "metadata[attempt]": expect.stringMatching(UUID),
     integration_identifier: expect.any(String),
-    success_url: `${SITE}/api/credits/return?session_id={CHECKOUT_SESSION_ID}&next=%2Fmatch%3Fa%3D1`,
-    cancel_url: `${SITE}/match?a=1`,
+    success_url: expect.stringMatching(/&session_id={CHECKOUT_SESSION_ID}$/),
+    cancel_url: expect.stringMatching(`^${SITE}/api/credits/return\\?next=%2Fmatch%3Fa%3D1&attempt=${UUID}$`),
   });
   await buyPack("//evil.example", false);
-  expect(new URLSearchParams(String(network.mock.calls[1][1]?.body)).get("cancel_url")).toBe(`${SITE}/`);
+  expect(new URLSearchParams(String(network.mock.calls[1][1]?.body)).get("cancel_url")).toContain("?next=%2F&");
 });
 
 test.each([[10, "price_1"], [30, "price_30"], [100, "price_100"]])("a pack of %i is sold at its own price and brings its own number of credits", async (credits, price) => {

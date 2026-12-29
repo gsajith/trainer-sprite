@@ -340,6 +340,25 @@ test.each([["the emailed link", async () => void (await click(await emailedLink(
   },
 );
 
+test("a guest who bought is counted when they sign in, by the attempt that Stripe names, and a sign-in goes on without Stripe", async () => {
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
+  const attempt = "00000000-0000-4000-8000-000000000001";
+  const resend = network.getMockImplementation()!;
+  let stripe = () => Response.json({ id: "cs_test_ada", metadata: { attempt } });
+  network.mockImplementation(async (url, init) => (String(url).startsWith("https://api.stripe.com/v1/checkout/sessions/cs_test_") ? stripe() : resend(url, init)));
+  const signsIn = async (id: string, email: string) => {
+    await guestPack(id, email);
+    expect(await click(await emailedLink(email))).toBe("/match?a=1");
+    await Promise.all(inBackground);
+  };
+  await signsIn("ada", ADA);
+  expect(await rows("checkout_events")).toMatchObject([{ attempt, stage: "sign-in" }]);
+  stripe = () => Response.json({ error: { type: "api_error" } }, { status: 500 });
+  await signsIn("bob", "bob@example.com");
+  expect(await rows("checkout_events")).toHaveLength(1);
+  expect(consoleError).toHaveBeenCalledWith("stage of a purchase not counted: no answer from the database or Stripe");
+});
+
 test("asking for a link, or a Google account whose address wasn't checked, moves nothing", async () => {
   await guestPack("ada", ADA);
   const link = await emailedLink();
