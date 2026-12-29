@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "https://site.test/", "settings": {"enableIframePageLoading": true}}
+import { gunzipSync } from "node:zlib";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
@@ -140,6 +141,23 @@ test("PostHog writes no cookie and nothing to the browser's storage, and an atte
   expect(cookie).not.toHaveBeenCalled();
   expect([localStorage.length, sessionStorage.length, document.cookie]).toEqual([0, 0, ""]);
   expect(Storage.prototype.setItem).toBe(before); // the site itself can write again
+});
+
+test("a visitor who leaves right after the first click still leaves a recording, zipped once so that it fits", async () => {
+  const asked = vi.fn(async () => Response.json({ hasFeatureFlags: false, supportedCompression: ["gzip", "gzip-js"], sessionRecording: { endpoint: "/s/" } }));
+  vi.stubGlobal("fetch", asked);
+  window.fetch = asked as unknown as typeof window.fetch;
+  const left: Blob[] = [];
+  for (const [name, value] of [["userAgent", "Mozilla/5.0 Chrome/159.0.0.0"], ["webdriver", false]]) Object.defineProperty(navigator, name as string, { configurable: true, value }); // PostHog drops what a bot does
+  Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: (_: string, body: Blob) => left.push(body) > 0 });
+  document.body.innerHTML = `<style>${".a { color: red } ".repeat(200)}</style><button>Buy</button>`; // PostHog zips only what is long
+  await startPostHog("phc_made_up");
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  document.querySelector("button")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  for (const leaving of ["beforeunload", "pagehide", "unload"]) window.dispatchEvent(new Event(leaving)); // happy-dom lacks what tells PostHog that it knows pagehide
+  const sent = gunzipSync(Buffer.from(await left[0].arrayBuffer())).toString();
+  expect(sent).toContain("color: red");
 });
 
 const init = vi.fn();
