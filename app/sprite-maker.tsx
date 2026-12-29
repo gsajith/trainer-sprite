@@ -3,14 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
+import type { Begin } from "@/lib/attempts";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
-import { type Account, BEFORE_BUYING } from "./account";
+import type { Account } from "./account";
 import { buyPack } from "./actions";
 import { check } from "./photo-picker";
+import { newAttempt, reportBack, reportStage } from "./report-stage";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 import { useLooks } from "./use-looks";
 
@@ -20,8 +22,16 @@ const SENT = "sprite-run";
 /** Session storage: the sealed answer of a photo's check, by the photo's hash, for when the same photo is sent again. */
 const CHECKED = "photo-checked-";
 
+/** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
+export const BEFORE_BUYING = "credits-before";
+
 /** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
 const FROM_KEYS = "from-pack-keys";
+
+/** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
+const LEFT = "attempt-left";
+/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was. */
+const PAID = "attempt-paid";
 
 const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
@@ -43,8 +53,12 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const [checkout, setCheckout] = useState<Checkout>({});
   /** The last press on a pack key, until the keys go away. It `leaves` once the browser is on its way to Stripe's page. */
   const press = useRef<{ leaves?: boolean }>(undefined);
+  /** The attempt that the open pack keys started, until a press on one of them. */
+  const fresh = useRef<Begin>(undefined);
+  /** The attempt that paid for the chosen photo's sprite, until that is made or turned down. */
+  const paidFor = useRef<string>(undefined);
   /** Where that press leads, with the photo that has to be there again afterwards and the credits at the press. */
-  const [way, setWay] = useState<{ press: typeof press.current; address: string; photo: Blob | null; had: number }>();
+  const [way, setWay] = useState<{ press: typeof press.current; attempt: string; address: string; photo: Blob | null; had: number }>();
   const [, startAsking] = useTransition();
   /** A payment isn't confirmed yet. Kept apart from `state`, so that a wrong photo doesn't end the wait. */
   const [awaiting, setAwaiting] = useState(false);
@@ -97,8 +111,16 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
     const says = location.search.slice(1);
+    const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
     const kept = keptPhoto(visitor);
     forgetPhoto();
+    const gone = sessionStorage.getItem(LEFT);
+    // "Wait" can still be about an earlier payment, and then this one was backed out of.
+    if ((says === COINS_ADDED && gone) || (says === COINS_WAIT && sessionStorage.getItem(PAID) === null)) {
+      sessionStorage.removeItem(LEFT);
+      sessionStorage.setItem(PAID, gone ?? "");
+    } else reportBack(LEFT);
+    const paidAttempt = sessionStorage.getItem(PAID) || undefined;
     if (boughtBy !== null && boughtBy !== visitor) {
       // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
       forgetBuying();
@@ -116,12 +138,13 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       setAwaiting(true); // asked again when the page has been read again
       return setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
     }
-    const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
     setAwaiting(false);
     forgetBuying();
     clearSearch();
-    if (added > 0) setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
-    else if (boughtBy !== null) {
+    if (added > 0) {
+      if (paid) paidFor.current = paidAttempt;
+      setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
+    } else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
       setBuying(left === 0);
     }
@@ -136,6 +159,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
     press.current = undefined;
+    reportBack(LEFT);
     forgetCheckout();
     setCheckout({});
     refresh(); // it may be paid after all, in another tab
@@ -157,12 +181,16 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (!buying) press.current = undefined;
   }, [buying]);
 
-  /** Takes the pack keys out, or puts them away. */
-  function showKeys(open: boolean) {
+  /** Takes the pack keys out, or puts them away. `by` is what was pressed for them. */
+  function showKeys(open: boolean, by?: "make key" | "coin slot") {
     if (press.current?.leaves) {
       // The browser is on its way to Stripe's page. Only another page change stops that everywhere, `window.stop()` doesn't in Safari's engine. So the home page comes in again, with the photo and without the keys.
       if (!awaiting) sessionStorage.removeItem(FROM_KEYS);
       return location.replace(`/${location.search}`); // without a #, which would load nothing
+    }
+    if (open && by) {
+      fresh.current = newAttempt(by, !!photo);
+      reportStage({ stage: "start", ...fresh.current });
     }
     setCheckout({});
     setBuying(open);
@@ -173,6 +201,10 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     if (credits === undefined) return;
     const mine: typeof press.current = (press.current = {});
     setCheckout({ opening: pack });
+    // An attempt ends with its checkout, so the next press from the same keys starts another.
+    const begin = fresh.current ?? newAttempt("again", !!photo);
+    fresh.current = undefined;
+    reportStage({ stage: "start", ...begin, pack });
     const small = photo && (await shrink(photo.file));
     if (press.current !== mine) return;
     if (typeof small === "string") {
@@ -182,18 +214,19 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     }
     // A guest's answer brings a cookie, and with it this page again. As one transition `way` waits until all of that is here: Safari shows an error page when the browser leaves before.
     startAsking(async () => {
-      const address = await buyPack("/", account === "guest", pack).catch(() => null);
+      const address = await buyPack("/", account === "guest", pack, begin).catch(() => null);
       if (press.current !== mine) return;
-      if (address) return startAsking(() => setWay({ press: mine, address, photo: small, had: credits }));
+      if (address) return startAsking(() => setWay({ press: mine, attempt: begin.attempt, address, photo: small, had: credits }));
       setCheckout({ failed: true });
       refresh(); // shows a guest's page, in case the sign-in has ended
     });
   }
 
-  const leave = useEffectEvent(async ({ press: mine, address, photo: small, had }: NonNullable<typeof way>) => {
+  const leave = useEffectEvent(async ({ press: mine, attempt, address, photo: small, had }: NonNullable<typeof way>) => {
     if (!mine || press.current !== mine) return;
     sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
+    sessionStorage.setItem(LEFT, attempt);
     if (small) await keepPhoto(small, visitor); // last, because it can fill the storage
     if (press.current !== mine) return forgetCheckout();
     mine.leaves = true;
@@ -236,7 +269,8 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       setState({ step: "checking" });
     });
     (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
-    const next = await ask(file, nextIsCredit, goesOn);
+    const next = await ask(file, nextIsCredit, goesOn, paidFor.current);
+    if (next.step === "error" || ("chosen" in next && next.chosen)) paidFor.current = undefined; // a warning, or another photo's drawing that comes first, isn't the end yet
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
     const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
     settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
@@ -262,6 +296,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       mainKey={mainKey}
       saveKey={saveKey}
       onNew={() => {
+        paidFor.current = undefined;
         flushSync(() => {
           setPhoto(null);
           setState({ step: "ready" });
@@ -270,6 +305,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       }}
       onPhoto={(file) => {
         const picked = check(file);
+        paidFor.current = undefined; // that was for the photo before
         flushSync(() => {
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
@@ -290,6 +326,8 @@ function clearSearch() {
 function forgetBuying() {
   sessionStorage.removeItem(BEFORE_BUYING);
   sessionStorage.removeItem(FROM_KEYS);
+  sessionStorage.removeItem(LEFT);
+  sessionStorage.removeItem(PAID);
 }
 
 export function shown(reply: SpriteReply, chosen = true, saved = false): State {
@@ -300,8 +338,8 @@ export function shown(reply: SpriteReply, chosen = true, saved = false): State {
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, chosen, saved };
 }
 
-/** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. */
-export async function ask(file: File, mayPay: boolean, anyway = false): Promise<State> {
+/** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
+export async function ask(file: File, mayPay: boolean, anyway = false, attempt?: string): Promise<State> {
   const body = await shrink(file);
   if (typeof body === "string") return failed(body);
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
@@ -311,7 +349,7 @@ export async function ask(file: File, mayPay: boolean, anyway = false): Promise<
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }), ...(anyway && { "x-anyway": "1" }), ...(checked && { "x-checked": checked }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }), ...(anyway && { "x-anyway": "1" }), ...(checked && { "x-checked": checked }), ...(attempt && { "x-attempt": attempt }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if (reply.checked) sessionStorage.setItem(place, reply.checked);

@@ -36,3 +36,27 @@ drop table if exists credit_balances;
 -- Without "on delete", the database refuses to delete a member whose runs weren't emptied first (lib/account.ts).
 alter table sprite_runs add column if not exists made_by text references members (id);
 create index if not exists sprite_runs_made_by on sprite_runs (made_by);
+
+-- How far each attempt to buy a pack got, one row per stage (lib/attempts.ts), for the private page /counts.
+create table if not exists checkout_events (
+  attempt uuid not null, -- a random number that no other table has. Stripe gets it with the checkout
+  stage text not null,
+  detail text not null default '', -- how the attempt started, or how the stage ended
+  photo boolean, -- at the start: whether a photo was chosen. Null for a start on the page of packs, which doesn't know
+  pack smallint, -- at the press on a pack: how many credits it has
+  guest boolean, -- and whether a guest pressed
+  at timestamptz not null default now(),
+  primary key (attempt, stage)
+);
+-- These words and no others, so that no address, photo or id of Stripe's can get in. Set anew each time, so that a table from before gets new words
+-- too. A word stays for as long as rows may have it: 'account' was a button in the menu.
+alter table checkout_events drop constraint if exists checkout_events_words;
+alter table checkout_events add constraint checkout_events_words check ((stage, detail) in (
+  ('start', 'make key'), ('start', 'coin slot'), ('start', 'again'), ('start', 'coins page'), ('start', 'account'),
+  ('pack', ''),
+  ('checkout', 'opened'), ('checkout', 'failed'),
+  ('back', 'paid'), ('back', 'cancelled'),
+  ('unconfirmed', ''), ('confirmed', ''),
+  ('sprite', 'made'), ('sprite', 'failed'), ('sprite', 'refused'),
+  ('sign-in', '')
+));

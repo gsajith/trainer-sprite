@@ -5,8 +5,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { COINS_WAIT } from "@/lib/pack";
-import { BEFORE_BUYING } from "./account";
-import { SpriteMaker } from "./sprite-maker";
+import { BEFORE_BUYING, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: async (file: Blob) => file }));
@@ -18,6 +17,7 @@ const router = { refresh: () => void reads++ };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 /** The presses on a pack that have no answer yet. */
 const asked: ((address: string | null) => void)[] = [];
+vi.mock("./report-stage", () => ({ reportStage: () => {}, reportBack: (key: string) => sessionStorage.removeItem(key), newAttempt: () => ({ attempt: "an attempt" }) }));
 vi.mock("./actions", () => ({ buyPack: () => new Promise((resolve) => asked.push(resolve)) }));
 
 const photo = new File(["a photo"], "me.jpg", { type: "image/jpeg" });

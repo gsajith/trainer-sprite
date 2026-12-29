@@ -13,6 +13,8 @@ const CHECKOUT = "https://checkout.example/c/1";
 const buyPack = vi.fn<(...asked: unknown[]) => Promise<string | null>>();
 vi.mock("../actions", () => ({ buyPack: (...asked: unknown[]) => buyPack(...asked) }));
 
+/** What the page told the server about the stages of buying. */
+const reports = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const ADA: Account = { email: "ada@example.com", credits: 5, canBuy: true };
 let root: Root | undefined;
 let body: HTMLElement;
@@ -35,10 +37,12 @@ const press = (coins: number) => act(async () => key(coins).click());
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", reports);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.spyOn(location, "assign").mockImplementation(assign);
-  for (const mock of [assign, refresh, buyPack]) mock.mockReset();
+  for (const mock of [assign, refresh, buyPack, reports]) mock.mockReset();
   buyPack.mockResolvedValue(CHECKOUT);
+  reports.mockResolvedValue(new Response(null, { status: 204 }));
   sessionStorage.clear();
 });
 afterEach(async () => {
@@ -51,7 +55,7 @@ afterEach(async () => {
 test.each([["guest", "guest" as Account, true, 10], ["guest", "guest" as Account, true, 30], ["member", ADA, false, 100]])("a %s's press opens the checkout of that pack, which leads back here", async (_, account, guest, coins) => {
   await load("/coins", account, 5);
   await press(coins);
-  expect(buyPack.mock.calls).toEqual([["/coins", guest, coins]]);
+  expect(buyPack.mock.calls).toEqual([["/coins", guest, coins, { attempt: expect.any(String), detail: "coins page" }]]);
   expect(assign.mock.calls).toEqual([[CHECKOUT]]);
 });
 
@@ -127,4 +131,20 @@ test("a page that the browser shows as it was left can be used again", async () 
   await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
   await press(30);
   expect(buyPack).toHaveBeenCalledTimes(2);
+});
+
+test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout is reported once, by its own number, on the page %s", async (_, again) => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  reports.mockClear();
+  await press(10);
+  expect(reports).not.toHaveBeenCalled(); // the action notes the start and the press
+  const [first, second] = buyPack.mock.calls.map(([, , , begin]) => (begin as { attempt: string }).attempt);
+  expect(first).not.toBe(second);
+  for (let i = 0; i < 2; i++) {
+    if (again) await load("/coins", ADA, 5);
+    else await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  }
+  expect(reports.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([{ stage: "back", detail: "cancelled", attempt: second }]);
 });

@@ -281,7 +281,7 @@ button.slot {
 .chosen .photo {
   object-position: inherit; /* a move between the two machines is the whole spot's */
   border-radius: 0;
-  clip-path: inset(0.5px round 13.5px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
+  clip-path: inset(1px round 13px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
 }
 
 /* The line stays flush with the spot's outer edge while it gets thinner, so its middle moves outwards. */

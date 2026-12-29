@@ -10,9 +10,6 @@ import styles from "./lineup/lineup.module.css";
 /** Who is here. `credits` is missing when the database didn't answer, because 0 would look like lost credits. */
 export type Account = "guest" | { email: string; credits?: number; canBuy: boolean };
 
-/** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
-export const BEFORE_BUYING = "credits-before";
-
 export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} coins`);
 
 /** At the right of the header, with a member's credits unless the page shows them itself. A member's credits open a small menu with their address, which leads to their account, the page of packs unless they are on it, and the way out. */

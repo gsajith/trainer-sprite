@@ -98,7 +98,8 @@ type Props = {
   /** The machine shows the pack keys. */
   buying?: boolean;
   checkout?: Checkout;
-  onBuying?: (buying: boolean) => void;
+  /** Takes the pack keys out or puts them away. `by` is what was pressed for them. */
+  onBuying?: (buying: boolean, by?: "make key" | "coin slot") => void;
   /** Goes to pay for the pack of so many credits. */
   onPack?: (credits: number) => void;
   /** Whether group sprites are on (lib/groups.ts), which only the server knows. */
@@ -145,7 +146,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
-    if (had === 0 && forSale) return onBuying?.(true); // nothing to spend, so nothing is sent either
+    if (had === 0 && forSale) return onBuying?.(true, "make key"); // nothing to spend, so nothing is sent either
     setBefore(had ?? null);
     onMake();
   };

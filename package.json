@@ -15,6 +15,7 @@
     "screens": "node scripts/screens.ts",
     "outline": "node scripts/outline-check.ts",
     "sprite-fit": "node scripts/sprite-fit.ts",
+    "photo-clip": "node scripts/photo-clip-check.ts",
     "migrate": "node scripts/migrate.mjs",
     "buy-pack": "node scripts/buy-pack.ts"
   },

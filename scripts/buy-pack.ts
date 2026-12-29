@@ -4,7 +4,7 @@
 //
 // `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, waits for the sprite that
 // makes itself, then signs in with the address it paid with and prints what moved. Then another browser buys as a
-// guest, gets a refund, and backs out of a second checkout. Its server has the fake generator, no
+// guest, gets a refund, and backs out of a second checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
 // free sprites and a made-up access code.
 //
 // When it fails it also prints the errors of its server.
@@ -18,6 +18,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { unescape } from "node:querystring"; // unlike decodeURIComponent it takes a stray %
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv, stripVTControlCharacters } from "node:util";
+import { neon } from "@neondatabase/serverless";
 import { chromium, type Page } from "playwright-core";
 import Stripe from "stripe";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
@@ -199,7 +200,7 @@ const packKey = (page: Page, credits: number) => page.getByRole("button", { name
 const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ });
 
 /** A guest with a photo buys 30, the sprite makes itself, and they sign in with the address they paid with. */
-async function spendAndClaim(page: Page, { url, log }: Server) {
+async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = newAddress();
   await visit(page, url);
   const photo = await page.screenshot({ type: "jpeg" });
@@ -210,7 +211,7 @@ async function spendAndClaim(page: Page, { url, log }: Server) {
   await packKey(page, 30).click();
   await testCheckout(page);
   if (sent) throw new Error("the photo went to the server before it was paid for");
-  await payAsGuest(page, url, address);
+  const checkout = await payAsGuest(page, url, address);
   await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 }); // nobody pressed anything
   console.log(`starts after paying as a guest with a photo: ${sent}`);
   await page.getByRole("button", { name: /New photo/ }).click();
@@ -229,6 +230,7 @@ async function spendAndClaim(page: Page, { url, log }: Server) {
   await coinSlot(page).waitFor();
   console.log("coins in the browser after signing out: 0");
   if (sent !== 1 || before !== 29 || moved !== 29) throw new Error("the coins don't add up");
+  await compareStages(checkout, ["start make key", "pack", "checkout opened", "back paid", "confirmed", "sprite made", "sign-in"], settings);
 }
 
 /** A guest without a photo buys 10 and gets their money back, and the coins go. Then they back out of another checkout. */
@@ -246,15 +248,30 @@ async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJ
 
   await coinSlot(page).click();
   await packKey(page, 100).click();
-  await testCheckout(page);
+  const left = await testCheckout(page);
   await page.goBack();
   if (page.url() !== `${url}/`) throw new Error("Back from the checkout didn't lead to the page they came from");
   await packKey(page, 100).waitFor();
   console.log("backing out of a checkout led to the pack keys again");
+  await compareStages(left, ["start coin slot", "pack", "checkout opened", "back cancelled"], settings);
   await signIn(page, url, log, address);
   const claimed = await balance(page);
   console.log(`coins on the account after the refund: ${claimed}`);
   if (claimed !== 0) throw new Error("the refunded pack moved to the account");
+}
+
+/** The database has each stage of this purchase that a buyer went through, and no other. They are written after the replies, so it looks for a while. */
+async function compareStages(checkout: string, wanted: string[], settings: NodeJS.ProcessEnv) {
+  const { metadata } = await new Stripe(settings.STRIPE_SECRET_KEY!).checkout.sessions.retrieve(checkout);
+  const sql = neon(settings.DATABASE_URL!);
+  let found: string[] = [];
+  for (let waited = 0; waited < 10_000 && found.length < wanted.length; waited += 500) {
+    await sleep(500);
+    const rows = await sql.query("select trim(stage || ' ' || detail) as stage from checkout_events where attempt = $1", [metadata?.attempt]);
+    found = rows.map(({ stage }) => String(stage));
+  }
+  if (found.sort().join() !== [...wanted].sort().join()) throw new Error("the stages that were counted aren't those of the purchase");
+  console.log(`stages counted: ${wanted.length}`);
 }
 
 /** Stripe charges what the page says for every pack. */
@@ -300,7 +317,7 @@ async function main() {
   try {
     const page = await browser.newPage();
     if (guest) {
-      await spendAndClaim(page, server);
+      await spendAndClaim(page, server, settings);
       return await refundAndReturn(await (await browser.newContext()).newPage(), server, settings);
     }
     await comparePrices(settings);
@@ -314,12 +331,13 @@ async function main() {
       throw new Error("the server sells no packs: it lacks a STRIPE_ setting");
     await buy.click();
     await packKey(page, 10).click();
-    await payWithTestCard(page);
+    const checkout = await payWithTestCard(page);
     await page.getByText("10 coins added!").waitFor({ timeout: 90_000 });
     await page.goto(`${server.url}/account`);
     const after = await balance(page);
     console.log(`balance after: ${after}`);
     if (after <= before) throw new Error("paid, but the balance didn't go up");
+    await compareStages(checkout, ["start coins page", "pack", "checkout opened", "back paid", "confirmed"], settings);
   } finally {
     await browser.close();
     server.child.kill();
