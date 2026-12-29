@@ -7,7 +7,7 @@ import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as report } from "@/app/api/credits/stage/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { ACCESS_COOKIE, accessToken } from "./access";
-import { counts, note, STAGES } from "./attempts";
+import { counts, note, NOTES, STAGES } from "./attempts";
 import { creditBalance } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
@@ -67,6 +67,7 @@ const says = async (body: unknown, headers: Record<string, string> = {}) =>
 const starts = async (detail = "make key") => {
   const attempt = randomUUID();
   expect(await says({ attempt, stage: "start", detail, photo: true })).toBe(204);
+  await settled(); // nobody presses a pack within a few milliseconds
   return attempt;
 };
 /** The newest attempt as the page /counts shows it. */
@@ -262,4 +263,19 @@ test("whoever may not buy can't start an attempt with the action either", async 
   jar.delete(ACCESS_COOKIE);
   for (const attempt of [undefined, randomUUID()]) expect(await buyPack("/", true, 10, attempt)).toBeNull();
   expect(await rows()).toEqual([]);
+});
+
+test("a day's limit for the whole site stops new attempts, from the browser and from the action, but no payment", async () => {
+  const attempt = await starts();
+  const checkout = await press(10, attempt);
+  await settled();
+  await db.query("update match_limits set used = $1 where key = 'stages:everyone'", [NOTES.most]);
+  address = "203.0.113.2";
+  await starts();
+  await press(10);
+  pay(checkout);
+  await hear(checkout);
+  await rows();
+  expect((await counts()).newest).toHaveLength(1);
+  expect(await newest()).toEqual(["start make key", "pack", "checkout opened", "back paid", "confirmed"]);
 });

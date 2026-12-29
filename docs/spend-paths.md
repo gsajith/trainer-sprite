@@ -72,7 +72,7 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 | `POST /api/auth/sign-in/magic-link` | One email | No access code. 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |
 | `POST /api/generate` | One gateway run | Only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
 
-Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), counting the stages of a purchase (200 reports an hour per address from the browser), the page with those counts, the daily job and the `/cleanup` page.
+Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), counting the stages of a purchase (200 reports an hour per address from the browser, 10,000 starts and presses a day in total), the page with those counts, the daily job and the `/cleanup` page.
 
 Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale. An address gets 40 such calls an hour for buying (`lib/credits.ts`), and a guest needs the access code too. A sign-in that moves a guest's packs looks up the checkout of each.
 

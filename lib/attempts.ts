@@ -1,9 +1,9 @@
 // How far each attempt to buy a pack gets, for the private page /counts (checkout_events in db/credits.sql). An attempt is a
-// random number and nothing else: no row here says who it was, and none leads to an account, a pack or a payment.
+// random number and nothing else: no row here says who it was, or names an account, a pack or a payment.
 import { after } from "next/server";
 import type Stripe from "stripe";
 import { findCheckout } from "./credits";
-import { run } from "./match-store";
+import { run, take } from "./match-store";
 import { isRunId } from "./runs";
 
 /** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or the account's own button for a pack. */
@@ -23,6 +23,9 @@ export type Step =
 export type Stage = Step["stage"];
 export const STAGES: Stage[] = ["start", "pack", "checkout", "back", "unconfirmed", "confirmed", "sprite", "sign-in"];
 
+/** For the whole site, how often a start or a press on a pack is noted. Only these can begin an attempt, so this bounds how fast the table grows. What Stripe says is always noted. */
+export const NOTES = { name: "stages", most: 10_000, hours: 24 };
+
 /** Whether it can be an attempt's number: a random UUID, as a run's is. */
 export const isAttempt = (id: unknown): id is string => typeof id === "string" && isRunId(id);
 
@@ -32,7 +35,12 @@ export const isAttempt = (id: unknown): id is string => typeof id === "string" &
  * itself: it adds nothing to an attempt that didn't get that far, so nobody can fill the table with made-up numbers.
  */
 export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage): void {
-  if (isAttempt(attempt)) later(() => save(attempt, steps, onlyAfter));
+  if (!isAttempt(attempt)) return;
+  later(async () => {
+    const begins = !onlyAfter && steps.some(({ stage }) => stage === "start" || stage === "pack");
+    if (begins && !(await take(NOTES))) return console.error("stage of a purchase not counted: the day's limit is reached");
+    await save(attempt, steps, onlyAfter);
+  });
 }
 
 /** Notes that Stripe says this checkout is paid. */
