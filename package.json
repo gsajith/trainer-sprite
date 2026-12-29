@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint --max-warnings 0",
     "test": "vitest run",
-    "at-once": "vitest run --config scripts/at-once.config.ts",
+    "at-once": "node scripts/preflight.ts && vitest run --config scripts/at-once.config.ts",
     "screens": "node scripts/screens.ts",
     "outline": "node scripts/outline-check.ts",
     "sprite-fit": "node scripts/sprite-fit.ts",

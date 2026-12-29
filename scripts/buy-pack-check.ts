@@ -4,6 +4,8 @@
 // It runs in a copy of the commit, in a temporary folder with a server of its own. So it needs nobody to stop the
 // dev server here, and Next.js allows only one per folder.
 //
+// It exits with 1 when a purchase failed and with 2 when it could not run, such as without an answer from the database or Stripe.
+//
 // What it prints can end up in a public comment, so of the runs it prints only publicLines(). All they said, with
 // secrets taken out, goes to buy-pack.log in the git folder.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -11,6 +13,7 @@ import { appendFileSync, existsSync, mkdtempSync, realpathSync, rmSync, symlinkS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { printable, readSettings } from "./buy-pack.ts";
+import { COULD_NOT_RUN } from "./preflight.ts";
 import { ownMessages, publicLines } from "./public-lines.ts";
 
 const PATHS = [
@@ -21,7 +24,7 @@ const PATHS = [
   /^db\//,
   /^(proxy|next\.config)\.ts$/,
   /^package(-lock)?\.json$/,
-  /^scripts\/((buy-pack(-check)?|public-lines)\.ts|(dev|columns)\.mjs)$/,
+  /^scripts\/((buy-pack(-check|-rows)?|preflight|public-lines)\.ts|(dev|columns)\.mjs)$/,
   /^\.github\/local-checks$/,
 ];
 
@@ -41,12 +44,13 @@ function main() {
   const settings = readSettings();
   const own = ownMessages();
   const copy = mkdtempSync(join(tmpdir(), "buy-pack-"));
-  /** Runs one step in the copy. False when it failed. */
+  /** Runs one step in the copy. False when it failed or could not run, which then is what this exits with. */
   const step = (name: string, command: string, args: string[]) => {
     const { status, stdout, stderr } = spawnSync(command, args, { cwd: copy, encoding: "utf8", timeout: 600_000, maxBuffer: 2 ** 26 });
     const output = `${stdout ?? ""}\n${stderr ?? ""}`;
     appendFileSync(log, `${name}\n${output.split("\n").map((line) => printable(line, settings)).join("\n")}\n`);
-    console.log([`${name}: ${status === 0 ? "passed" : "FAILED"}`, ...publicLines(output, own).slice(-10)].join("\n  "));
+    process.exitCode = status === 0 ? 0 : status === COULD_NOT_RUN ? COULD_NOT_RUN : 1;
+    console.log([`${name}: ${["passed", "FAILED", "COULD NOT RUN"][process.exitCode]}`, ...publicLines(output, own).slice(-10)].join("\n  "));
     return status === 0;
   };
   try {
@@ -57,7 +61,6 @@ function main() {
       step("As a member", process.execPath, ["scripts/buy-pack.ts"]) &&
       step("As a guest", process.execPath, ["scripts/buy-pack.ts", "--guest"]);
     if (passed) return;
-    process.exitCode = 1;
     console.log("The full output, with secrets taken out, is on the machine that ran this: git rev-parse --git-path buy-pack.log");
   } finally {
     rmSync(copy, { recursive: true, force: true }); // stops a server that is still there, too (scripts/dev.mjs)

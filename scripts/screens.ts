@@ -3,14 +3,20 @@
 // origin/main that the branch contains. The states that show a sprite are compared once more with each group sprite of
 // /screens, such as `done/wide`. What only this folder has is taken twice, because a state that starts something by
 // itself would differ at random for everybody after the merge.
-// Exits 0 when all is equal, 1 when something differs or doesn't hold still, and 2 when it couldn't compare.
+// In this folder's states it also reads the texts: one that lies over a button or another text is a fault, and so is a
+// state that shows no text beside the site's name and the headline.
+// Exits 0 when all is equal, 1 when something differs, doesn't hold still or has such a fault, and 2 when it couldn't compare.
 //
 //   npm run screens                    every state, as .github/local-checks runs it
 //   npm run screens -- done sprite     only these states, for a quick look while you work, or `done/wide`
 //   npm run screens -- --since <commit>
 //                                      with that commit in place of main, and without skipping anything: what changed
 //                                      since then, in a pull request whose list names the states it changes
+//   npm run screens -- --always        without relying on an earlier pass
 //   npm run screens -- --shots <dir>   no comparison: this folder's picture of every state, for .github/look-shots
+//
+// A pass is noted in the git folder with its commit. The next run of every state relies on it, and names it, when nothing
+// that it would read has changed since then, here or on main.
 //
 // A state that changes on purpose goes in scripts/screens-may-differ.txt. The pictures that differ are
 // in .screens/, which git ignores: they stay out of the public repo.
@@ -22,9 +28,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright-core";
 import sharp from "sharp";
+import { lookAt, overlaps, type Seen } from "./screen-text.ts";
 
 const LIST = "scripts/screens-may-differ.txt";
 const PICTURES = ".screens";
+/** Not read by any run: documents, tests, tables, the Python functions and other scripts, except their JSON, which lib/ imports. Any file that isn't one of these counts as read. */
+const UNREAD = [/\.md$/, /\.test\.tsx?$/, /^(docs|db|api|\.github|\.husky)\//, /^scripts\/(?!(screens|screens-may-differ|screen-text|dev|columns)\.\w+$|.*\.json$)/];
 /** Stands for the saved files in the list and on the command line, beside the states. */
 export const FILES = "saved-files";
 /** Before local-check.sh's 25 minutes are over, because its alarm would leave the servers running. */
@@ -45,6 +54,12 @@ const SIZES = [
   { width: 1280, height: 800, scale: 1, groups: true },
 ] as { width: number; height: number; scale: number; groups?: boolean }[];
 const SCHEMES = ["light", "dark"] as const;
+/** States that have no text of their own on purpose. */
+const WORDLESS = ["chest", "chest-half", "chest-empty", "unavailable"]; // the chest is only a picture, and the last one says all in its headline
+/** Overlaps made on purpose, as the check prints them after the picture's name, each with a reason. */
+const ON_PURPOSE = [
+  '"How to use coins" and the button "Throw a coin out of the treasure chest"', // beside the chest, over the empty corner of its box
+];
 
 type Side = { name: "before" | "branch"; folder: string; url: string; server: ChildProcess };
 type Size = (typeof SIZES)[number];
@@ -89,6 +104,31 @@ export async function difference(a: Buffer, b: Buffer): Promise<{ pixels: number
   }
   return pixels ? { pixels, where: `within ${right - left + 1} x ${bottom - top + 1} at ${left},${top}` } : undefined;
 }
+
+/** Whether a change to this file can change what a run finds. */
+export const reads = (file: string) => !UNREAD.some((path) => path.test(file));
+
+type Pass = { /** What passed. */ commit: string; /** The commit of main it was compared with. */ base: string };
+const note = () => git("rev-parse", "--path-format=absolute", "--git-path", "screens-pass.json").trim();
+const files = (list: string) => list.split("\0").filter((file) => file && reads(file));
+
+/** Files that a run reads and that differ from this commit in the folder, committed or not. */
+const changedSince = (commit: string) => files(git("diff", "--name-only", "--no-renames", "-z", commit) + git("ls-files", "-z", "--others", "--exclude-standard"));
+
+/** The commit of the last pass when a run now would read the same files, here and on main. */
+export function earlierPass(base: string): string | undefined {
+  try {
+    const pass = JSON.parse(readFileSync(note(), "utf8")) as Pass;
+    return changedSince(pass.commit).length || files(git("diff", "--name-only", "--no-renames", "-z", pass.base, base)).length ? undefined : pass.commit;
+  } catch {
+    return undefined; // no pass yet, or a commit that git no longer has
+  }
+}
+
+/** The commit that the folder is at, or undefined when it holds changes that no commit has. */
+export const cleanCommit = () => (changedSince("HEAD").length ? undefined : git("rev-parse", "HEAD").trim());
+
+export const notePass = (pass: Pass) => writeFileSync(note(), JSON.stringify(pass));
 
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 2 ** 28, stdio: ["ignore", "pipe", "pipe"] });
 
@@ -263,7 +303,13 @@ async function has(browser: Browser, side: Side): Promise<Has> {
   return { states: all.map(({ state }) => state), sprites: all.filter(({ sprite }) => sprite).map(({ state }) => state), shapes };
 }
 
-type Shots = { view: string; name: string; shots: Buffer[]; again: () => Promise<Buffer[]> };
+type Shots = { view: string; name: string; shots: Buffer[]; /** The texts on the last side. */ seen: Seen; again: () => Promise<Buffer[]> };
+
+/** What is wrong with the texts of a view, as lines to print. */
+export function textFaults(view: string, seen: Seen): string[] {
+  const wordless = !WORDLESS.includes(view) && !seen.texts.some(({ body }) => body);
+  return [...(wordless ? ["it shows no text beside its headline"] : []), ...overlaps(seen).filter((overlap) => !ON_PURPOSE.includes(overlap)).map((overlap) => `${overlap} lie over each other`)];
+}
 
 /** Calls `each` with every view at every size, by day and at night, and its picture from each side. The second one is taken `later` than the first. */
 async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => Promise<void>, later = 0) {
@@ -288,7 +334,9 @@ async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => 
                 return shoot(both[i]);
               }),
             );
-          await each({ view, name: `${view.replace("/", "-")}-${size.width}-${scheme}`, shots: await take(), again: take });
+          const shots = await take();
+          const seen = await both.at(-1)!.evaluate(lookAt);
+          await each({ view, name: `${view.replace("/", "-")}-${size.width}-${scheme}`, shots, seen, again: take });
           count++;
         }
       }),
@@ -317,7 +365,7 @@ function keep(name: string, which: string, data: Buffer) {
 }
 
 /** Prints what differs and what doesn't hold still, and returns the names of the views it is in. */
-async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<{ differing: Set<string>; moving: Set<string> }> {
+async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<{ differing: Set<string>; moving: Set<string>; faulty: Set<string> }> {
   const browser = await launch(SIZES[1]);
   const [old, now] = await Promise.all([before, branch].map((side) => has(browser, side)));
   if (!now.sprites.length || !now.shapes.length) throw new Error("/screens has no state with a group sprite");
@@ -338,11 +386,18 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
   const left = names(ours).filter((name) => !skipped.includes(name));
   if (skips && left.length) console.log(`Compared all the same, because main's list has the same line from an earlier change: ${left.join(", ")}`);
 
-  const [differing, moving] = [new Set<string>(), new Set<string>()];
+  const [differing, moving, faulty] = [new Set<string>(), new Set<string>(), new Set<string>()];
+  const read = ({ view, name, seen }: Shots) => {
+    for (const fault of textFaults(view, seen)) {
+      faulty.add(view);
+      console.log(`TEXT ${name}: ${fault}`);
+    }
+  };
   const report = (view: string, what: string) => (differing.add(view), console.log(`DIFFERS ${what}`));
   for (const view of known) if (!all.includes(view) && !skipped.some((name) => covers(name, view))) report(view, `${view}: gone`);
 
   await shootAll([before, branch], both.filter(wanted), async (taken) => {
+    read(taken);
     const what = await change(taken);
     if (!what) return;
     report(taken.view, what);
@@ -354,6 +409,7 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
   if (added.length) {
     console.log(`Not compared but taken twice, because only this folder has them: ${added.join(", ")}`);
     await shootAll([branch, branch], added, async (taken) => {
+      read(taken);
       const what = await change(taken);
       if (!what) return;
       moving.add(taken.view);
@@ -361,6 +417,10 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
       ["first", "second"].forEach((name, i) => keep(taken.name, name, taken.shots[i]));
     }, LATER);
   }
+
+  // A look that may differ is still read.
+  const unread = both.filter((view) => asked(view) && !wanted(view));
+  if (unread.length) await shootAll([branch], unread, async (taken) => read(taken));
 
   if (wanted(FILES)) {
     const [old, now] = await Promise.all([before, branch].map((side) => savedFiles(browser, side)));
@@ -374,7 +434,7 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
     console.log(`${now.size} saved files compared`);
   }
   await browser.close();
-  return { differing, moving };
+  return { differing, moving, faulty };
 }
 
 /** This folder's picture of every state, with every group sprite too, one file each. */
@@ -387,7 +447,11 @@ async function shots(side: Side, folder: string) {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ options: { shots: { type: "string" }, since: { type: "string" } }, allowPositionals: true });
+  const { values, positionals } = parseArgs({ options: { shots: { type: "string" }, since: { type: "string" }, always: { type: "boolean" } }, allowPositionals: true });
+  const whole = values.shots === undefined && values.since === undefined && !positionals.length;
+  const main = git("merge-base", "HEAD", "origin/main").trim();
+  const relied = whole && !values.always && earlierPass(main);
+  if (relied) return console.log(`Passed already: this relies on the run at commit ${relied.slice(0, 7)}. Nothing that a run reads has changed since. -- --always runs it anyway.`), 0;
   const root = mkdtempSync(path.join(tmpdir(), "screens-"));
   const started: ChildProcess[] = [];
   const clean = async () => {
@@ -409,22 +473,30 @@ async function main(): Promise<number> {
 
   try {
     const folder = (name: Side["name"]) => (mkdirSync(path.join(root, name)), path.join(root, name));
+    const at = cleanCommit(); // now, because a commit can be made while this runs
     copyBranch(folder("branch"));
+    const ours = cleanCommit() === at ? at : undefined; // an edit during the copy
     if (values.shots !== undefined) {
       if (!existsSync(values.shots)) throw new Error("--shots names no folder");
       await shots(await serve("branch", path.join(root, "branch"), started), values.shots);
       return 0;
     }
-    const commit = values.since === undefined ? git("merge-base", "HEAD", "origin/main").trim() : git("rev-parse", "--verify", `${values.since}^{commit}`).trim();
+    const commit = values.since === undefined ? main : git("rev-parse", "--verify", `${values.since}^{commit}`).trim();
     const than = values.since === undefined ? "main" : commit.slice(0, 7);
     copyCommit(folder("before"), commit);
     rmSync(PICTURES, { recursive: true, force: true });
     mkdirSync(PICTURES);
     console.log(`Compares this folder with ${values.since === undefined ? `main at ${commit.slice(0, 7)}` : than}`);
     const [before, branch] = await Promise.all((["before", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
-    const { differing, moving } = await compare(before, branch, positionals, values.since === undefined);
+    const { differing, moving, faulty } = await compare(before, branch, positionals, values.since === undefined);
     if (moving.size) console.log(`\nThese states don't hold still: ${[...moving].join(", ")}\nTwo pictures of the same code differ, in ${PICTURES}/. With reduced motion a state on /screens may not start anything by itself.`);
-    if (!differing.size) return console.log(`Nothing else differs from ${than}.`), moving.size ? 1 : 0;
+    if (faulty.size) console.log(`\nThese states have a text over something else, or none at all: ${[...faulty].join(", ")}\nIf that is on purpose, add it to ON_PURPOSE or WORDLESS in scripts/screens.ts.`);
+    if (!differing.size) {
+      console.log(`Nothing else differs from ${than}.`);
+      if (moving.size || faulty.size) return 1;
+      if (whole && ours) notePass({ commit: ours, base: main });
+      return 0;
+    }
     console.log(`\nDifferent from ${than}: ${[...differing].join(", ")}\nThe pictures are in ${PICTURES}/.${values.since === undefined ? ` If this is on purpose, name them in ${LIST}.` : ""}`);
     return 1;
   } finally {

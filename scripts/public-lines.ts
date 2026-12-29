@@ -33,7 +33,7 @@ function messages(file: string): Message[] {
 /** Our own messages: the site's, the dev server's and those of buy-pack. The one with the most text first. */
 export function ownMessages(): Message[] {
   const site = ["app", "lib"].flatMap((folder) => readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => `${folder}/${name}`));
-  const files = [...site.filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.")), "scripts/dev.mjs", "scripts/buy-pack.ts"];
+  const files = [...site.filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.")), "scripts/dev.mjs", "scripts/buy-pack.ts", "scripts/preflight.ts"];
   return files.flatMap(messages).sort((a, b) => b.parts.join("").length - a.parts.join("").length);
 }
 

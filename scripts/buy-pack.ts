@@ -7,25 +7,31 @@
 // guest, gets a refund, and backs out of a second checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
 // free sprites and a made-up access code.
 //
-// When it fails it also prints the errors of its server.
+// Before it starts it checks the database and Stripe, and exits with 2 when it could not run, which says nothing about the code.
+// When a payment takes too long it prints what Stripe says of the checkout, and pays once more when it is still unpaid.
+// When it fails it exits with 1 and also prints the errors of its server.
+//
+// At the end it deletes the members, packs, sprites and stages that it made. With --keep they stay.
 //
 // It starts its server without a RESEND_API_KEY, so that it prints the sign-in links instead of emailing them.
 // It doesn't start while the server that .dev-url names is running: that one can have the key, and Next.js
 // allows one server per folder.
 import { type ChildProcess, spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { unescape } from "node:querystring"; // unlike decodeURIComponent it takes a stray %
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv, stripVTControlCharacters } from "node:util";
 import { neon } from "@neondatabase/serverless";
-import { chromium, type Page } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, errors, type Page } from "playwright-core";
 import Stripe from "stripe";
 import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
 import { PACKS, priceSetting } from "../lib/pack.ts";
+import { clearRows, newAddress } from "./buy-pack-rows.ts";
+import { checkDatabase, checkStripe, CouldNotRunError, exitCode } from "./preflight.ts";
 
 /** Why a run isn't allowed, or null. */
-export const refusal = (key: string | undefined) => (/^(sk|rk)_test_/.test(key ?? "") ? null : "STRIPE_SECRET_KEY isn't a test key");
+export const refusal = (key: string | undefined) => (/^(sk|rk)_test_/.test(key ?? "") ? null : "could not run: STRIPE_SECRET_KEY isn't a test key");
 
 /** The server can have another key than the one read here, so the checkout itself has to say it is a test. */
 export function isTestCheckout(url: string): boolean {
@@ -69,11 +75,26 @@ let serverErrors = "";
 
 type Server = { url: string; log: () => string; child: ChildProcess };
 
-/** Starts a server for this run. */
-async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<Server> {
+/** What this run made, to delete it at the end. */
+const made = { addresses: new Set<string>(), checkouts: new Set<string>(), attempts: new Set<string>() };
+
+/** Notes every attempt to buy that a page of our own server starts, also one that never gets to a checkout. */
+const noteAttempts = (context: BrowserContext, url: string) =>
+  context.on("request", (request) => {
+    if (new URL(request.url()).origin !== url) return;
+    for (const [, attempt] of (request.postData() ?? "").matchAll(/"attempt":"([0-9a-f-]{36})"/g)) made.attempts.add(attempt);
+  });
+
+/** Stops when a run can't start, before it makes anything. */
+async function preflight(settings: NodeJS.ProcessEnv) {
   const running = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
   if (running && (await fetch(running).catch(() => null)))
-    throw new Error("a dev server is running in this folder. If it has a RESEND_API_KEY it would send a real email to a made-up address. Stop it and run this again, and it starts its own without the key.");
+    throw new CouldNotRunError("could not run: a dev server is running in this folder. If it has a RESEND_API_KEY it would send a real email to a made-up address. Stop it and run this again, and it starts its own without the key.");
+  await Promise.all([checkDatabase(settings.DATABASE_URL), checkStripe(settings.STRIPE_SECRET_KEY!)]);
+}
+
+/** Starts a server for this run. */
+async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<Server> {
   let output = "";
   const child = spawn(process.execPath, ["scripts/dev.mjs"], {
     env: {
@@ -81,6 +102,7 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
       ...(guest && { SPRITE_FAKE: "1", DAILY_BUDGET_USD: "0" }),
       RESEND_API_KEY: "",
       BETTER_AUTH_SECRET: madeUp(), // sign-in emails are counted by a hash with it, and nothing is emailed here, so each run gets its own 20 a day
+      DATABASE_URL: settings.DATABASE_URL, // the one that was checked and that this run's rows are deleted from, and not one from another env file
       STRIPE_SECRET_KEY: settings.STRIPE_SECRET_KEY, // the test key that was checked, and not one from another env file
       STRIPE_WEBHOOK_SECRET: settings.STRIPE_WEBHOOK_SECRET,
     },
@@ -102,8 +124,12 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
 
 const madeUp = () => randomBytes(24).toString("hex");
 
-/** Resend's own test address, so nothing would bounce if a server did send mail. */
-const newAddress = () => `delivered+buy-pack-${randomUUID().slice(0, 8)}@resend.dev`;
+/** An address for this run, which goes with its rows. */
+function ownAddress(): string {
+  const address = newAddress();
+  made.addresses.add(address);
+  return address;
+}
 
 /** Signs in on the account page. */
 async function signIn(page: Page, url: string, log: () => string, address: string) {
@@ -138,13 +164,51 @@ async function balance(page: Page): Promise<number> {
 async function testCheckout(page: Page): Promise<string> {
   await page.waitForURL((to) => to.hostname === "checkout.stripe.com", { timeout: 30_000 });
   if (!isTestCheckout(page.url())) throw new Error("the checkout isn't a test one, so no card was typed");
-  return /cs_test_\w+/.exec(page.url())![0];
+  const checkout = /cs_test_\w+/.exec(page.url())![0];
+  made.checkouts.add(checkout);
+  return checkout;
 }
 
-/** Fills Stripe's payment page and pays. Stripe asks a guest for their address too. Gives the checkout's id. */
-async function payWithTestCard(page: Page, address?: string): Promise<string> {
-  const checkout = await testCheckout(page);
+type Asked = Pick<Stripe.Checkout.Session, "status" | "payment_status" | "url">;
 
+/**
+ * Pays, and when that takes too long prints what Stripe says of the checkout. While it is still open and unpaid it pays once more, on the
+ * address of the checkout that `pay` then gets.
+ */
+export async function payTwice(pay: (again?: string) => Promise<unknown>, ask: () => Promise<Asked>): Promise<void> {
+  for (let again: string | undefined; ; ) {
+    try {
+      return void (await pay(again));
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) throw error;
+      const asked = await ask().catch(() => null);
+      const unpaid = asked?.status === "open" && asked.payment_status === "unpaid";
+      // Each in words of our own, which a public comment may have (scripts/public-lines.ts).
+      console.log(!asked ? "Stripe doesn't say how the checkout is" : unpaid ? "the checkout at Stripe: open and unpaid" : asked.payment_status === "paid" ? "the checkout at Stripe: paid" : asked.status === "expired" ? "the checkout at Stripe: expired" : "the checkout at Stripe: closed and unpaid");
+      if (again || !unpaid || !asked.url) throw error;
+      console.log("paying once more");
+      again = asked.url;
+    }
+  }
+}
+
+/** Pays with the test card on the page that a pack key opened, and waits until the buyer is `back`. Gives the checkout's id. */
+async function payWithTestCard(page: Page, settings: NodeJS.ProcessEnv, back: () => Promise<unknown>, address?: string): Promise<string> {
+  const checkout = await testCheckout(page);
+  const pay = async (again?: string) => {
+    if (again) {
+      await page.goto(again);
+      await testCheckout(page);
+    }
+    await fillAndPay(page, address);
+    await back();
+  };
+  await payTwice(pay, () => new Stripe(settings.STRIPE_SECRET_KEY!).checkout.sessions.retrieve(checkout));
+  return checkout;
+}
+
+/** Fills Stripe's payment page and presses its key. Stripe asks a guest for their address too. */
+async function fillAndPay(page: Page, address?: string) {
   // Stripe puts the card form in an iframe on some pages and in the page on others.
   const find = async (selector: string) => {
     for (let waited = 0; waited < 20_000; waited += 500) {
@@ -154,7 +218,7 @@ async function payWithTestCard(page: Page, address?: string): Promise<string> {
       }
       await sleep(500);
     }
-    throw new Error(`Stripe's page shows no ${selector}`);
+    throw new errors.TimeoutError(`Stripe's page shows no ${selector}`);
   };
   const fill = async (name: string, value: string) => (await find(`input[name="${name}"]`)).fill(value);
 
@@ -176,7 +240,6 @@ async function payWithTestCard(page: Page, address?: string): Promise<string> {
       .evaluate(() => document.querySelectorAll<HTMLInputElement>('input[name="linkOptIn"]').forEach((box) => box.checked && box.click()))
       .catch(() => {});
   await (await find('[data-testid="payment-form-submit-button"]')).click();
-  return checkout;
 }
 
 /** The coins a guest sees on the home page. */
@@ -189,19 +252,15 @@ async function visit(page: Page, url: string) {
   await page.goto(url);
 }
 
-/** Pays with the test card on the page that a pack key opened, and comes back to the home page. Gives the checkout's id. */
-async function payAsGuest(page: Page, url: string, address: string): Promise<string> {
-  const checkout = await payWithTestCard(page, address);
-  await page.waitForURL(`${url}/`, { timeout: 90_000 });
-  return checkout;
-}
+/** Pays and comes back to the home page. Gives the checkout's id. */
+const payAsGuest = (page: Page, settings: NodeJS.ProcessEnv, url: string, address: string) => payWithTestCard(page, settings, () => page.waitForURL(`${url}/`, { timeout: 90_000 }), address);
 
 const packKey = (page: Page, credits: number) => page.getByRole("button", { name: new RegExp(`^${credits} coins`) });
 const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ });
 
 /** A guest with a photo buys 30, the sprite makes itself, and they sign in with the address they paid with. */
 async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
-  const address = newAddress();
+  const address = ownAddress();
   await visit(page, url);
   await page.locator('input[type="file"]').setInputFiles("public/examples/beige/photo.jpg");
   let sent = 0;
@@ -210,7 +269,7 @@ async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.
   await packKey(page, 30).click();
   await testCheckout(page);
   if (sent) throw new Error("the photo went to the server before it was paid for");
-  const checkout = await payAsGuest(page, url, address);
+  const checkout = await payAsGuest(page, settings, url, address);
   await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 }); // nobody pressed anything
   console.log(`starts after paying as a guest with a photo: ${sent}`);
   await page.getByRole("button", { name: /New photo/ }).click();
@@ -234,11 +293,11 @@ async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.
 
 /** A guest without a photo buys 10 and gets their money back, and the coins go. Then they back out of another checkout. */
 async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
-  const address = newAddress();
+  const address = ownAddress();
   await visit(page, url);
   await coinSlot(page).click();
   await packKey(page, 10).click();
-  const checkout = await payAsGuest(page, url, address);
+  const checkout = await payAsGuest(page, settings, url, address);
   console.log(`coins after paying as a guest: ${await guestCoins(page)}`);
   await refund(checkout, url, settings);
   await page.goto(url);
@@ -279,7 +338,7 @@ async function comparePrices(settings: NodeJS.ProcessEnv) {
   for (const pack of PACKS) {
     const setting = priceSetting(pack);
     const id = settings[setting];
-    if (!id) throw new Error(`no ${setting}`);
+    if (!id) throw new CouldNotRunError(`could not run: there is no ${setting}`);
     const price = await stripe.prices.retrieve(id);
     if (price.unit_amount !== pack.dollars * 100 || price.currency !== "usd" || price.type !== "one_time") throw new Error("a pack costs something else in Stripe than on the page");
   }
@@ -300,7 +359,8 @@ async function refund(checkout: string, url: string, settings: NodeJS.ProcessEnv
 async function main() {
   const settings = readSettings();
   const refused = refusal(settings.STRIPE_SECRET_KEY);
-  if (refused) throw new Error(refused);
+  if (refused) throw new CouldNotRunError(refused);
+  await preflight(settings);
 
   const guest = process.argv.includes("--guest");
   // A guest's access cookie is made from these two, here and on the server. A member's run needs the first, to count checkouts, and any value will do.
@@ -309,18 +369,27 @@ async function main() {
   settings.STRIPE_WEBHOOK_SECRET ||= `whsec_${madeUp()}`;
   const server = await devServer(settings, guest);
   // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch(() => {
     server.child.kill();
-    throw error;
+    throw new CouldNotRunError("could not run: the browser didn't start. Is Playwright's Chromium installed?");
   });
+  let closing: Promise<void> | undefined;
+  /** Once: at the end, or when this is stopped before. */
+  const close = () => (closing ??= closeAll(browser, server, settings));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => close().finally(() => process.exit(1)));
   try {
-    const page = await browser.newPage();
+    const visitor = async () => {
+      const context = await browser.newContext();
+      noteAttempts(context, server.url);
+      return context.newPage();
+    };
+    const page = await visitor();
     if (guest) {
       await spendAndClaim(page, server, settings);
-      return await refundAndReturn(await (await browser.newContext()).newPage(), server, settings);
+      return await refundAndReturn(await visitor(), server, settings);
     }
     await comparePrices(settings);
-    await signIn(page, server.url, server.log, newAddress());
+    await signIn(page, server.url, server.log, ownAddress());
     const before = await balance(page);
     console.log(`balance before: ${before}`);
 
@@ -330,17 +399,30 @@ async function main() {
       throw new Error("the server sells no packs: it lacks a STRIPE_ setting");
     await buy.click();
     await packKey(page, 10).click();
-    const checkout = await payWithTestCard(page);
-    await page.getByText("10 coins added!").waitFor({ timeout: 90_000 });
+    const checkout = await payWithTestCard(page, settings, () => page.getByText("10 coins added!").waitFor({ timeout: 90_000 }));
     await page.goto(`${server.url}/account`);
     const after = await balance(page);
     console.log(`balance after: ${after}`);
     if (after <= before) throw new Error("paid, but the balance didn't go up");
     await compareStages(checkout, ["start coins page", "pack", "checkout opened", "back paid", "confirmed"], settings);
   } finally {
-    await browser.close();
-    server.child.kill();
+    await close();
   }
+}
+
+/** Ends the browser and the server, and then deletes what they made, so that nothing is written after it. */
+async function closeAll(browser: Browser, { child }: Server, settings: NodeJS.ProcessEnv) {
+  await browser.close();
+  const stopped = new Promise((done) => (child.exitCode === null && child.signalCode === null ? child.once("exit", done) : done(0)));
+  child.kill();
+  await Promise.race([stopped, sleep(10_000, undefined, { ref: false })]);
+  if (process.argv.includes("--keep")) return console.log("kept its members, packs, sprites and stages in the dev database");
+  const sql = neon(settings.DATABASE_URL!);
+  // Rows that stay don't make a purchase wrong, so this doesn't fail the run.
+  await clearRows((text, values) => sql.query(text, values), made).then(
+    ({ members, packs, sprites, stages }) => console.log(`deleted its own rows: ${members} members, ${packs} packs, ${sprites} sprites, ${stages} stages`),
+    () => console.error("buy-pack: its rows are still in the dev database, because deleting them failed"),
+  );
 }
 
 if (import.meta.main)
@@ -349,5 +431,5 @@ if (import.meta.main)
     for (const line of errorLines(serverErrors, settings)) console.error(`server: ${line}`);
     const kind = error instanceof Error && error.name !== "Error" ? `${error.name}: ` : "";
     console.error(`buy-pack: ${kind}${printable(error, settings)}`);
-    process.exitCode = 1;
+    process.exitCode = exitCode(error);
   });

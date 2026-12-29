@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import type { Account } from "../account";
 import { CoinsView } from "../coins/coins-view";
+import { CountsView } from "../counts/counts-view";
 import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
+import type { Attempt, Count } from "@/lib/attempts";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
@@ -38,6 +40,38 @@ const drawing = (): State => ({ step: "drawing", chosen: true });
 const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
+
+const count = (stage: Count["stage"], detail: string, ever: number, more: Partial<Count> = {}): Count => ({ stage, detail, photo: null, pack: null, guest: null, wait: null, week: Math.round(ever / 9), month: Math.round(ever / 3), ever, ...more });
+const COUNTS: Count[] = [
+  count("start", "make key", 1240, { photo: true }),
+  count("start", "coin slot", 310, { photo: false }),
+  count("start", "again", 45, { photo: true }),
+  count("start", "coins page", 160),
+  count("start", "account", 12),
+  count("pack", "", 420, { pack: 10, guest: true }),
+  count("pack", "", 230, { pack: 30, guest: false }),
+  count("pack", "", 60, { pack: 100, guest: true }),
+  count("checkout", "opened", 690),
+  count("checkout", "failed", 20),
+  count("back", "paid", 380),
+  count("back", "cancelled", 240),
+  count("unconfirmed", "", 15),
+  count("confirmed", "", 350, { wait: "at once" }),
+  count("confirmed", "", 25, { wait: "within a minute" }),
+  count("confirmed", "", 5, { wait: "later" }),
+  count("sprite", "made", 290),
+  count("sprite", "failed", 8),
+  count("sprite", "refused", 4),
+  count("sign-in", "", 90),
+];
+const step = (stage: Count["stage"], detail: string, seconds: number, more: Partial<Attempt["steps"][number]> = {}) => ({ stage, detail, photo: null, pack: null, guest: null, seconds, ...more });
+const ATTEMPTS: Attempt[] = [
+  {
+    began: "2026-12-29 09:41",
+    steps: [step("start", "make key", 0, { photo: true }), step("pack", "", 6, { pack: 30, guest: true }), step("checkout", "opened", 7), step("back", "paid", 95), step("confirmed", "", 95), step("sprite", "made", 140), step("sign-in", "", 300)],
+  },
+  { began: "2026-12-28 22:05", steps: [step("start", "coins page", 0), step("pack", "", 0, { pack: 100, guest: false }), step("checkout", "opened", 1), step("back", "cancelled", 1210)] },
+];
 
 export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
@@ -137,6 +171,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "account", name: "Account", page: ({ list }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made, i) => ({ run: made, sprite: list[i], made }))} /> },
       { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },
       { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
+      { id: "counts", name: "Counts, for the owner", page: () => <CountsView counts={COUNTS} newest={ATTEMPTS} /> },
+      { id: "counts-none", name: "Counts, no attempts yet", page: () => <CountsView counts={[]} newest={[]} /> },
       { id: "code", name: "Access code", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="There's a spot for you"><Unlock /></Lineup> },
       { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" /> },
     ],
