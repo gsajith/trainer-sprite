@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -67,4 +68,20 @@ test("without attempts the page says so", async () => {
   await db.exec("truncate checkout_events");
   signedIn = OWNER;
   expect(await page()).toContain("No attempts yet.");
+});
+
+/** The words that the table allows, for the stages that the page breaks down by them. */
+const WORDS = [...readFileSync("db/credits.sql", "utf8").split("check ((stage, detail) in (")[1].split("));")[0].matchAll(/\('([^']+)', '([^']+)'\)/g)].map(([, stage, detail]) => [stage, detail]);
+
+test.each(WORDS)("a %s with the word %s is in exactly one named part", async (stage, detail) => {
+  await db.exec("truncate checkout_events");
+  await db.query("insert into checkout_events (attempt, stage, detail) values ($1, $2, $3)", [FIRST, stage, detail]);
+  signedIn = OWNER;
+  const html = await page();
+  const parts = [...html.matchAll(/<tr class="[^"]*"><th scope="row">([^<]+)<\/th><td>(\d+)<\/td>/g)].filter(([, , count]) => count !== "0").map(([, name]) => name);
+  expect(parts).toHaveLength(1);
+});
+
+test("the words were found, the one of the old button too", () => {
+  expect(WORDS).toContainEqual(["start", "account"]);
 });
