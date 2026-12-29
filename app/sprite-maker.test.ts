@@ -627,6 +627,25 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   expect(sentAlong()).toEqual([first]);
 });
 
+test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout while the account button's payment is waited for is reported, on the page %s", async (_, again) => {
+  sessionStorage.setItem("credits-before", "0"); // all that the button leaves here
+  at("/?coins=wait");
+  const page = await pays();
+  const { attempt } = reports()[0];
+  fetch.mockClear();
+  let { screen, show } = page;
+  if (again) {
+    await page.leave();
+    ({ screen, show } = await arrive(NO_COINS));
+  } else await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  expect(reports()).toEqual([{ attempt, stage: "back", detail: "cancelled" }]);
+  await show({ ...NO_COINS, usesCredit: true, left: 10, credits: 10 });
+  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([null]);
+  expect(sessionStorage.getItem("attempt-paid")).toBeNull();
+});
+
 test("a start that finds another drawing running keeps the attempt for the photo that was paid for", async () => {
   await (await pays()).leave();
   const { attempt } = reports()[0];

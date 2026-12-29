@@ -26,7 +26,7 @@ const FROM_KEYS = "from-pack-keys";
 
 /** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
 const LEFT = "attempt-left";
-/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. */
+/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when the payment waited for is the account button's, which waits for no sprite. */
 const PAID = "attempt-paid";
 
 /** How often the page looks whether a payment has been confirmed, and for how long, in milliseconds. */
@@ -115,11 +115,11 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
     forgetPhoto();
     const gone = sessionStorage.getItem(LEFT);
     // "Wait" can still be about an earlier payment, and then this one was backed out of.
-    if (gone && (says === COINS_ADDED || (says === COINS_WAIT && !sessionStorage.getItem(PAID)))) {
+    if ((says === COINS_ADDED && gone) || (says === COINS_WAIT && sessionStorage.getItem(PAID) === null)) {
       sessionStorage.removeItem(LEFT);
-      sessionStorage.setItem(PAID, gone);
+      sessionStorage.setItem(PAID, gone ?? "");
     } else reportBack(LEFT);
-    const paidAttempt = sessionStorage.getItem(PAID) ?? undefined;
+    const paidAttempt = sessionStorage.getItem(PAID) || undefined;
     if (boughtBy !== null && boughtBy !== visitor) {
       // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
       forgetBuying();
