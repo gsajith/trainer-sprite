@@ -29,7 +29,10 @@ jobs:
       - run: npm run lint
       - run: npm test
       # Vercel builds only main (vercel.json), so this is a pull request's only build.
+      # The made-up key puts the recorder of visits in the build, for the last step.
       - run: npm run build
+        env:
+          NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: phc_made_up
       # Until launch, the home page tells search engines to stay away. Without its settings, as here, it stays closed.
       - run: |
           npx --no next start --port 3111 &
@@ -51,6 +54,10 @@ jobs:
           do
             grep -qF "<meta $tag" home.html || { echo "MISSING: $tag"; exit 1; }
           done
+      # A visitor who leaves at once still leaves a recording, on the server that the step before started.
+      - run: npm run exit-size -- http://localhost:3111
+        env:
+          SHOT_BROWSER: /usr/bin/google-chrome
 
   self-tests:
     runs-on: ubuntu-latest

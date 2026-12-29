@@ -5,6 +5,9 @@ import type { Stage } from "./attempts";
 /** Where PostHog takes events and recordings, for projects in its US region. */
 export const EVENTS = "https://us.i.posthog.com";
 
+/** An address that belongs to nobody, kept free for documentation. PostHog stores the sender's when an event has none. */
+const NO_ADDRESS = "192.0.2.1";
+
 /** A row that was added to checkout_events. `at` is in milliseconds. */
 export type Counted = { stage: Stage; detail: string; photo: boolean | null; pack: number | null; guest: boolean | null; at: number };
 
@@ -29,7 +32,8 @@ export async function sendStages(attempt: string, stages: Counted[], recording?:
       ...(counted.guest !== null && { guest: counted.guest }),
       ...(recording && { $session_id: recording }),
       $process_person_profile: false,
-      $geoip_disable: true, // the address is this server's
+      $ip: NO_ADDRESS,
+      $geoip_disable: true, // or PostHog looks up a place for it
     },
   }));
   const { ok } = await fetch(`${EVENTS}/batch/`, {
