@@ -24,6 +24,11 @@ const COOKIES = "We use cookies to remember which sprites and coins are yours, w
 
 const GUEST_ADDRESS = "We delete the address once you sign in with it, use up the coins or get a refund.";
 const GUEST_BROWSER = "We keep the email address you paid with, so that you can move the coins to an account, and a code that recognizes your browser.";
+const STAGE = "To see where buying goes wrong, we note each step from running out of coins to paying, making a sprite right after, and signing in."; // lib/attempts.ts
+const STAGE_DETAILS = "A note says which pack it was, whether you were signed in and whether you had chosen a photo.";
+const NOBODY = "It has no photo, email address or name in it."; // lib/attempts.test.ts holds this
+const ATTEMPT = "A random number connects the steps of one purchase. We don’t use a cookie or the code for your browser for this.";
+const STAGES_STAY = "These notes stay.";
 const PAYMENT = "The basic record of each drawing stays, and so does a payment code for each purchase, so that no payment counts twice.";
 
 /** Why a column needs no sentence. */
@@ -39,6 +44,7 @@ const COLUMNS: Record<string, Record<string, string | null>> = {
   },
   verifications: { id: UNUSED_EMAIL, identifier: UNUSED_EMAIL, value: UNUSED_EMAIL, expiresAt: UNUSED_EMAIL, createdAt: UNUSED_EMAIL, updatedAt: UNUSED_EMAIL },
   credit_purchases: { checkout_session: PAYMENT, member_id: ACCOUNT, browser: GUEST_BROWSER, email: GUEST_ADDRESS, credits: ACCOUNT, bought: ACCOUNT, refunded: ACCOUNT },
+  checkout_events: { attempt: ATTEMPT, stage: STAGE, detail: STAGE, photo: STAGE_DETAILS, pack: STAGE_DETAILS, guest: STAGE_DETAILS, at: STAGES_STAY },
   sprite_runs: {
     id: DRAWING, kind: DRAWING, started: DRAWING, cost: DRAWING, problem: DRAWING,
     visitor: COOKIES, sprite: SPRITE, scaled: SPRITE, fingerprint: SAME_PHOTO,
@@ -56,7 +62,7 @@ const SERVICES = {
   TypeSafe: PHOTO,
   OpenAI: PHOTO,
   Resend: "Our email provider delivers sign-in emails and the messages you send to support.",
-  Stripe: "From us it receives your email address and an account ID if you’re signed in, or a code for your browser if you aren’t.",
+  Stripe: "From us it receives your email address and an account ID if you’re signed in, or a code for your browser if you aren’t, and the random number of your purchase.",
   Google: "If you sign in with Google, Google knows that you signed in here.",
   hosting: "Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.",
   database: "Our database provider stores your sprites, account and purchase records.",
@@ -103,7 +109,7 @@ test("every column of a drawing has an entry for the home page's text", () => {
 });
 
 test("every sentence that covers data is still on the page", () => {
-  const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES), WAITS];
+  const sentences = [...Object.values(COLUMNS).flatMap((columns) => Object.values(columns)), ...Object.values(SERVICES), WAITS, NOBODY];
   for (const sentence of new Set(sentences)) if (sentence !== null) expect(text).toContain(sentence);
   for (const sentence of new Set(Object.values(HOME))) if (sentence !== null) expect(homeText).toContain(sentence);
 });
