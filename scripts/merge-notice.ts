@@ -22,11 +22,14 @@ export function settings(code: string, file = "code.tsx"): string[] {
     if (ts.isPropertyAccessExpression(node) && isEnv(node.expression)) found.push(node.name.text);
     if (ts.isElementAccessExpression(node) && isEnv(node.expression) && ts.isStringLiteralLike(node.argumentExpression)) found.push(node.argumentExpression.text);
     if (ts.isVariableDeclaration(node) && isEnv(node.initializer) && ts.isObjectBindingPattern(node.name))
-      for (const { propertyName, name, dotDotDotToken } of node.name.elements) if (!dotDotDotToken) found.push((propertyName ?? name).getText());
+      for (const { propertyName, name, dotDotDotToken } of node.name.elements) {
+        const key = propertyName ?? name;
+        if (!dotDotDotToken && (ts.isIdentifier(key) || ts.isStringLiteralLike(key))) found.push(key.text);
+      }
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true));
-  return found;
+  return found.filter((name) => /^\w+$/.test(name)); // a line break in a name would start a line of its own in the notice
 }
 
 /** Every setting that the code of a commit reads, tests aside. */

@@ -57,4 +57,9 @@ test("a setting that moves, a test's own and a table elsewhere say nothing", () 
 test("a setting is found however it is read", () => {
   expect(settings("// process.env.NAMED in a comment\n const text = 'process.env.TEXT';")).toEqual([]);
   expect(settings("process.env.A; process.env['B']; const { C, D = '1', E: e } = process.env; process.env[name]; ({ ...process.env });")).toEqual(["A", "B", "C", "D", "E"]);
+  expect(settings('const { "F": f, [name]: g } = process.env;')).toEqual(["F"]);
+});
+
+test("a name can't put a line of its own into the notice", () => {
+  expect(settings('process.env["A\\n::error::made up"]; const { "B\\n::error::made up": b } = process.env;')).toEqual([]);
 });
