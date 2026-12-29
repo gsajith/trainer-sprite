@@ -15,6 +15,7 @@ const ROWS: { stage: Stage; name: string; parts: Part[] }[] = [
       ["Coin slot", ({ detail }) => detail === "coin slot"],
       ["Again after a checkout", ({ detail }) => detail === "again"],
       ["Coins page", ({ detail }) => detail === "coins page"],
+      ["Account's button", ({ detail }) => detail === "account"], // which the coins page replaced
       ["With a photo", ({ photo }) => photo === true],
       ["Without a photo", ({ photo }) => photo === false],
     ],
