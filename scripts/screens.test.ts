@@ -56,7 +56,7 @@ test("a line can name one group sprite of a state", () => {
 /** A text of one line, 100 by 20. */
 const text = (words: string, left: number, top: number, more: Partial<Text> = {}): Text => ({ words, boxes: [{ left, top, right: left + 100, bottom: top + 20 }], block: top * 1000 + left, button: -1, body: true, ...more });
 const seen = (texts: Text[], ...buttons: Seen["buttons"]): Seen => ({ texts, buttons });
-const back = { words: "Back", box: { left: 0, top: 0, right: 60, bottom: 30 }, inside: -1 };
+const back = { words: "Back", box: { left: 0, top: 0, right: 60, bottom: 30 } };
 
 test("a text over a button or another text is a fault, and its own button isn't", () => {
   expect(overlaps(seen([text("1 coin", 50, 5), text("Back", 0, 5, { button: 0, boxes: [{ left: 5, top: 5, right: 45, bottom: 25 }] })], back))).toEqual(['"1 coin" and the button "Back"']);

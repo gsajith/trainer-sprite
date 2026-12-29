@@ -25,9 +25,9 @@ jobs:
         with:
           node-version-file: package.json
           cache: npm
+      - run: npm ci
       # Only tells, never fails: whether the merge changes the production tables (vercel.json) or reads a new setting.
       - run: node scripts/merge-notice.ts HEAD^1
-      - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

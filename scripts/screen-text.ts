@@ -3,7 +3,7 @@
 type Box = { left: number; top: number; right: number; bottom: number };
 /** `boxes` has one box per line. `button` is the number of the button around it. `body` is false for the site's name, the header and the headline. */
 export type Text = { words: string; boxes: Box[]; block: number; button: number; body: boolean };
-export type Button = { words: string; box: Box; inside: number };
+export type Button = { words: string; box: Box };
 export type Seen = { texts: Text[]; buttons: Button[] };
 
 /** Runs in the page, so it can use nothing from around it. */
@@ -48,7 +48,7 @@ export function lookAt(): Seen {
     if (!blocks.includes(block)) blocks.push(block);
     texts.push({ words: words(node.textContent!), boxes, block: blocks.indexOf(block), button: numberOf(element), body: !element.closest("header, h1") });
   }
-  return { texts, buttons: buttons.map(({ key, words, box }) => ({ words, box, inside: key.parentElement ? numberOf(key.parentElement) : -1 })) };
+  return { texts, buttons: buttons.map(({ words, box }) => ({ words, box })) };
 }
 
 /** The texts that lie over a button or another text, as "text" over "text". */

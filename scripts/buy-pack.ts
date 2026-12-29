@@ -338,7 +338,7 @@ async function comparePrices(settings: NodeJS.ProcessEnv) {
   for (const pack of PACKS) {
     const setting = priceSetting(pack);
     const id = settings[setting];
-    if (!id) throw new Error(`no ${setting}`);
+    if (!id) throw new CouldNotRunError(`could not run: there is no ${setting}`);
     const price = await stripe.prices.retrieve(id);
     if (price.unit_amount !== pack.dollars * 100 || price.currency !== "usd" || price.type !== "one_time") throw new Error("a pack costs something else in Stripe than on the page");
   }
@@ -369,9 +369,9 @@ async function main() {
   settings.STRIPE_WEBHOOK_SECRET ||= `whsec_${madeUp()}`;
   const server = await devServer(settings, guest);
   // SHOT_BROWSER is for a machine whose Playwright cache has another Chromium than this version wants.
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch((error) => {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER }).catch(() => {
     server.child.kill();
-    throw error;
+    throw new CouldNotRunError("could not run: the browser didn't start. Is Playwright's Chromium installed?");
   });
   let closing: Promise<void> | undefined;
   /** Once: at the end, or when this is stopped before. */
