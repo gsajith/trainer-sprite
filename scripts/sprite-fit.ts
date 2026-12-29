@@ -22,15 +22,16 @@ const SHAPES = { "large-wide": "256 x 128", "large-square": "192 x 192", "large-
 const WIDTHS = [320, 360, 390, 414, 480, 768, 1280, 1920];
 const SCALES = [1, 2, 3];
 const AT_ONCE = 6;
-/** Faults that main has, which don't fail the check. Take a line out with the change that fixes it: the check fails until then. */
-const KNOWN = [
+type Known = { sprite: keyof typeof SHAPES; width: number; scale: number; fault: string };
+/** Faults that main has in every state that shows the sprite beside a photo. They don't fail the check. Take a line out with the change that fixes it: the check fails until then. */
+export const KNOWN: Known[] = [
   // Beside the photo, 160 columns are just too many for whole pixels, and only a sprite wider than 160 is smoothed there.
-  ...["done", "done-low", "done-copies", "done-before", "guest-done", "member-done"].map((state) => `${state}/large-upright at 320 px, 1x: one of its pixels is 0.92 of the screen's, without smoothing`),
+  { sprite: "large-upright", width: 320, scale: 1, fault: "one of its pixels is 0.92 of the screen's, without smoothing" },
 ];
 
 type Box = { left: number; right: number; top: number; bottom: number };
 /** In CSS pixels. `art` is the width and height of one of the sprite's pixels. */
-export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels. */ size: string };
+export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** Whether it stands beside a photo. */ beside: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels. */ size: string };
 
 /** What is wrong with a sprite on a screen of this scale. */
 export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: number): string[] {
@@ -45,6 +46,21 @@ export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: 
     over > near && `the New photo key lies ${over.toFixed(1)} px over it`,
     scrolls && "the page scrolls sideways",
   ].filter((fault) => fault !== false);
+}
+
+/** A sprite that was measured, and what is wrong with it. */
+export type Result = { state: string; sprite: string; width: number; scale: number; beside: boolean; faults: string[] };
+
+/** The results with a fault that isn't known, those with known ones only, and the known faults that some sprite they are about doesn't have, or that are about none. */
+export function sorted(results: Result[]) {
+  const about = (known: Known, { sprite, width, scale, beside }: Result) => beside && sprite === known.sprite && width === known.width && scale === known.scale;
+  const bad = results.filter(({ faults }) => faults.length);
+  const isKnown = (result: Result) => result.faults.every((fault) => KNOWN.some((known) => about(known, result) && fault === known.fault));
+  const gone = KNOWN.filter((known) => {
+    const theirs = results.filter((result) => about(known, result));
+    return !theirs.length || theirs.some(({ faults }) => !faults.includes(known.fault));
+  });
+  return { fresh: bad.filter((result) => !isKnown(result)), known: bad.filter(isKnown), gone };
 }
 
 /** The sprite of the state that is open, once it has come to rest. */
@@ -83,7 +99,8 @@ async function measure(page: Page): Promise<Fit> {
         room = { left: Math.max(list.left, sprite.right - 160), right: Math.min(list.right, sprite.left + 160), top: sprite.bottom - 160, bottom: list.bottom };
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
       const button = [...document.querySelectorAll("[data-screen] button")].find((one) => one.textContent?.includes("New photo"));
-      return { key: button && box(button), sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
+      const beside = canvas?.closest<HTMLElement>("[data-screen]")!.dataset.place === "beside";
+      return { key: button && box(button), beside, sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
     });
     const next = JSON.stringify(fit);
     if (next === last) return fit;
@@ -93,8 +110,8 @@ async function measure(page: Page): Promise<Fit> {
   throw new Error(`${page.url()} doesn't come to rest`);
 }
 
-/** Every sprite on a screen of this scale, as lines to print. */
-async function measureAll(url: string, scale: number) {
+/** Every sprite on a screen of this scale. */
+async function measureAll(url: string, scale: number): Promise<Result[]> {
   // A real scale: an emulated one alone rounds positions to whole CSS pixels.
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SHOT_BROWSER, args: [`--force-device-scale-factor=${scale}`] });
   try {
@@ -106,7 +123,7 @@ async function measureAll(url: string, scale: number) {
     const states = await options.evaluateAll((options) => options.filter((option) => option.dataset.sprite === "true").map((option) => (option as HTMLOptionElement).value));
     if (!states.length) throw new Error("/screens has no state with a sprite");
 
-    const results: { line: string; bad: boolean }[] = [];
+    const results: Result[] = [];
     const jobs = Object.entries(SHAPES).flatMap(([sprite, size]) => states.map((state) => ({ sprite, size, state })));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
@@ -118,10 +135,8 @@ async function measureAll(url: string, scale: number) {
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
             const fit = await measure(page);
-            const what = `${state}/${sprite} at ${width} px, ${scale}x`;
-            if (fit.size !== size) throw new Error(`${what}: the sprite is ${fit.size}, not ${size}`);
-            const found = faults(fit, scale);
-            results.push({ bad: !!found.length, line: `${what}: ${found.join(", ")}` });
+            if (fit.size !== size) throw new Error(`${state}/${sprite} at ${width} px, ${scale}x: the sprite is ${fit.size}, not ${size}`);
+            results.push({ state, sprite, width, scale, beside: fit.beside, faults: faults(fit, scale) });
           }
         }
       }),
@@ -138,12 +153,13 @@ async function main() {
   const { url, child } = await devServer();
   try {
     const results = (await Promise.all(SCALES.map((scale) => measureAll(url, scale)))).flat();
-    const bad = results.filter(({ bad }) => bad).map(({ line }) => line);
-    const [fresh, fixed] = [bad.filter((line) => !KNOWN.includes(line)), KNOWN.filter((line) => !bad.includes(line))];
-    for (const line of bad) console.log(`${fresh.includes(line) ? "DOESN'T FIT" : "Known on main:"} ${line}`);
-    for (const line of fixed) console.log(`Not seen any more, take it out of KNOWN in scripts/sprite-fit.ts: ${line}`);
-    console.log(`${results.length} sprites measured, ${fresh.length} don't fit, ${bad.length - fresh.length} more are known`);
-    if (fresh.length || fixed.length) process.exitCode = 1;
+    const { fresh, known, gone } = sorted(results);
+    const line = ({ state, sprite, width, scale, faults }: Result) => `${state}/${sprite} at ${width} px, ${scale}x: ${faults.join(", ")}`;
+    for (const result of known) console.log(`Known on main: ${line(result)}`);
+    for (const result of fresh) console.log(`DOESN'T FIT ${line(result)}`);
+    for (const { sprite, width, scale, fault } of gone) console.log(`Not seen in every state beside a photo any more, so KNOWN in scripts/sprite-fit.ts has to change: ${sprite} at ${width} px, ${scale}x: ${fault}`);
+    console.log(`${results.length} sprites measured, ${fresh.length} don't fit, ${known.length} more are known`);
+    if (fresh.length || gone.length) process.exitCode = 1;
   } finally {
     child?.kill();
   }

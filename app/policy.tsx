@@ -5,7 +5,7 @@ import styles from "./lineup/lineup.module.css";
 
 const SUPPORT = "support@spritebooth.com";
 
-/** A page of plain text, such as the privacy page. `updated` changes with any change to what the page says. */
+/** A page of plain text, such as the privacy page. `updated` comes from policy-dates.ts and changes with any change to what the page says. */
 export function Policy({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
   return (
     <Lineup title={title}>

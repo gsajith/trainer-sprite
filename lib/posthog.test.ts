@@ -1,19 +1,22 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "https://site.test/", "settings": {"enableIframePageLoading": true}}
 import { gunzipSync } from "node:zlib";
-import { createElement } from "react";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountView } from "@/app/account/account-view";
 import { Confirm } from "@/app/sign-in/link/confirm";
 import { newAttempt } from "@/app/report-stage";
 import { SpriteScreen } from "@/app/sprite-screen";
+import type { Box } from "./jev";
 import { cleanAddress, recording, settings, startPostHog } from "./posthog";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/sign-in/link/actions", () => ({ openLink: () => {} }));
 vi.mock("@/app/account/actions", () => ({ deleteAccount: () => {} }));
 vi.mock("@/app/actions", () => ({}));
+vi.mock("@/app/lineup/figure", async (original) => ({ ...(await original<object>()), load: async () => null })); // happy-dom has no canvas to draw the sprite on
 
 const PHOTO = "blob:https://site.test/the-photo";
 const SPRITE = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 96, 0, 0, 0, 96]).toString("base64")}`;
@@ -86,6 +89,46 @@ test("a recording has a blank box for the photo spot and the sprite, and still t
     expect(held).not.toContain(EMAIL);
     stop?.();
   }
+});
+
+/** What a recording holds of the finished result screen with the person there, from the start and once the photo has loaded in another window size, and the crops the visitor saw. */
+async function recordedWith(person: Box) {
+  vi.resetModules();
+  document.body.innerHTML = ""; // the recorder leaves a frame of its own
+  const { record } = await import("posthog-js/dist/rrweb");
+  /** happy-dom gives nothing a size, and the crop needs the sizes of the photo and its spot. */
+  const spot = (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+  };
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(750);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(1000);
+  spot(300, 132);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false, person } as const;
+  await act(async () => root.render(createElement(SpriteScreen, { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
+  const picture = host.querySelector<HTMLImageElement>("img[alt='Your photo']")!;
+  const crops = [picture.style.objectPosition];
+  const events: object[] = [];
+  stop = record({ ...recording, emit: (event: object) => events.push({ ...event, timestamp: 0 }) } as Parameters<typeof record>[0]);
+  await settle();
+  spot(120, 400);
+  await act(async () => picture.dispatchEvent(new Event("load")));
+  crops.push(picture.style.objectPosition);
+  await settle();
+  stop?.();
+  await act(async () => root.unmount());
+  return { held: JSON.stringify(events), crops };
+}
+
+test("a recording of the finished result is the same wherever in the photo the person is", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const one = await recordedWith({ top: 0.1, bottom: 0.5, left: 0.1, right: 0.2 });
+  const other = await recordedWith({ top: 0.6, bottom: 0.9, left: 0.7, right: 0.9 });
+  for (const i of [0, 1]) expect(one.crops[i]).not.toBe(other.crops[i]); // the visitor sees another part of the photo
+  expect(one.held).toContain("Save PNG");
+  expect(one.held).toBe(other.held);
 });
 
 test("a recording has no email address, no sign-in token, no sprite's address and nothing that was typed", async () => {

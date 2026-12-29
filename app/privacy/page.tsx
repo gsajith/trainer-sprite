@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { groupsOn } from "@/lib/groups";
 import { Policy, Support } from "../policy";
+import { UPDATED } from "../policy-dates";
 
 export const metadata: Metadata = { title: "Privacy" };
 export const dynamic = "force-dynamic"; // never built ahead with the build's settings, because the words depend on one
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic"; // never built ahead with the build's se
 // It says what happens and not how, and names no provider (ADR 0002).
 export default function PrivacyPage() {
   return (
-    <Policy title="Privacy" updated="December 29, 2026">
+    <Policy title="Privacy" updated={UPDATED.privacy[groupsOn() ? "on" : "off"].date}>
       <h2>Your photo</h2>
       <p>
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
