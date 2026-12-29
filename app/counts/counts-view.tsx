@@ -56,7 +56,7 @@ const TIMES = ["week", "month", "ever"] as const;
 export function CountsView({ counts, newest }: { counts: Count[]; newest: Attempt[] }) {
   const sum = (time: (typeof TIMES)[number], of: (count: Count) => boolean) => counts.filter(of).reduce((total, count) => total + count[time], 0);
   return (
-    <Lineup title="Counts" text="All times are UTC.">
+    <Lineup title="Counts" text="The percentages are of all attempts. Times are UTC.">
       <div className={`${look.policy} ${styles.counts}`}>
         <table>
           <thead>
@@ -75,7 +75,8 @@ export function CountsView({ counts, newest }: { counts: Count[]; newest: Attemp
                   <th scope="row">{name}</th>
                   {TIMES.map((time) => (
                     <td key={time}>
-                      {sum(time, here)} <small>{share(sum(time, here), sum(time, (count) => count.stage === "start"))}</small>
+                      {sum(time, here)}
+                      {stage === "start" ? null : <small>{share(sum(time, here), sum(time, (count) => count.stage === "start"))}</small>}
                     </td>
                   ))}
                 </tr>
