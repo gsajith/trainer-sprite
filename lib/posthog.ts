@@ -47,6 +47,9 @@ export const recording = {
   maskTextFn: cleanPage,
   maskAttributeFn: cleanAttribute,
   captureCanvas: { recordCanvas: false },
+  // A visitor who leaves within 5 seconds of the first click, or without one, leaves before anything was sent, and a browser accepts
+  // 64 KB at most from a page that closes. PostHog zips each upload anyway. Zipped twice, the first one was 73 KB. Now it is 58 KB, nearly all of it this site's CSS.
+  compress_events: false,
   recordHeaders: false,
   recordBody: false,
   // Also cleans the page's own address in a recording.

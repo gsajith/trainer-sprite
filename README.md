@@ -205,6 +205,8 @@ PostHog also gets the stages of buying a pack (How far buyers get), for a funnel
 
 What the browser sends goes through `app/relay` on the site's own address, which passes on no cookies and no IP address. The build leaves out PostHog's other features, so its dashboard can't turn on more than recordings. `lib/posthog.test.ts` runs the real recorder over the site's screens. After an update of `posthog-js`, also look at a real recording.
 
+PostHog holds a recording back until the visitor moves the mouse, taps, scrolls or types, or until the page closes. So an open page that nobody touches shows up only once it is closed, and counts toward the plan's recordings too. Browsers that a script drives are left out.
+
 To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. Without the second, each stage is stored with the IP address of the server that sent it: PostHog fills in the field when it is missing or empty. Then set the key for Production on the Vercel project and redeploy.
 
 ## Support mail
