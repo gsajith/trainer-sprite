@@ -473,8 +473,9 @@ async function main(): Promise<number> {
 
   try {
     const folder = (name: Side["name"]) => (mkdirSync(path.join(root, name)), path.join(root, name));
-    const ours = cleanCommit(); // now, because a commit can be made while this runs
+    const at = cleanCommit(); // now, because a commit can be made while this runs
     copyBranch(folder("branch"));
+    const ours = cleanCommit() === at ? at : undefined; // an edit during the copy
     if (values.shots !== undefined) {
       if (!existsSync(values.shots)) throw new Error("--shots names no folder");
       await shots(await serve("branch", path.join(root, "branch"), started), values.shots);

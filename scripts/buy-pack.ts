@@ -78,9 +78,10 @@ type Server = { url: string; log: () => string; child: ChildProcess };
 /** What this run made, to delete it at the end. */
 const made = { addresses: new Set<string>(), checkouts: new Set<string>(), attempts: new Set<string>() };
 
-/** Notes every attempt to buy that a page of this browser starts, also one that never gets to a checkout. */
-const noteAttempts = (context: BrowserContext) =>
+/** Notes every attempt to buy that a page of our own server starts, also one that never gets to a checkout. */
+const noteAttempts = (context: BrowserContext, url: string) =>
   context.on("request", (request) => {
+    if (new URL(request.url()).origin !== url) return;
     for (const [, attempt] of (request.postData() ?? "").matchAll(/"attempt":"([0-9a-f-]{36})"/g)) made.attempts.add(attempt);
   });
 
@@ -101,6 +102,7 @@ async function devServer(settings: NodeJS.ProcessEnv, guest: boolean): Promise<S
       ...(guest && { SPRITE_FAKE: "1", DAILY_BUDGET_USD: "0" }),
       RESEND_API_KEY: "",
       BETTER_AUTH_SECRET: madeUp(), // sign-in emails are counted by a hash with it, and nothing is emailed here, so each run gets its own 20 a day
+      DATABASE_URL: settings.DATABASE_URL, // the one that was checked and that this run's rows are deleted from, and not one from another env file
       STRIPE_SECRET_KEY: settings.STRIPE_SECRET_KEY, // the test key that was checked, and not one from another env file
       STRIPE_WEBHOOK_SECRET: settings.STRIPE_WEBHOOK_SECRET,
     },
@@ -194,7 +196,10 @@ export async function payTwice(pay: (again?: string) => Promise<unknown>, ask: (
 async function payWithTestCard(page: Page, settings: NodeJS.ProcessEnv, back: () => Promise<unknown>, address?: string): Promise<string> {
   const checkout = await testCheckout(page);
   const pay = async (again?: string) => {
-    if (again) await page.goto(again);
+    if (again) {
+      await page.goto(again);
+      await testCheckout(page);
+    }
     await fillAndPay(page, address);
     await back();
   };
@@ -375,7 +380,7 @@ async function main() {
   try {
     const visitor = async () => {
       const context = await browser.newContext();
-      noteAttempts(context);
+      noteAttempts(context, server.url);
       return context.newPage();
     };
     const page = await visitor();

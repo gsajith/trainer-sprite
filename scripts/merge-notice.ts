@@ -29,8 +29,8 @@ function settingsAt(commit: string): Set<string> {
 if (import.meta.main) {
   const main = process.argv[2];
   if (!main) throw new Error("usage: node scripts/merge-notice.ts <commit of main>");
-  // On GitHub the line also stands at the top of the pull request's checks.
-  const say = (text: string) => console.log(process.env.GITHUB_ACTIONS ? `::notice::${text}` : text);
+  // On GitHub the line also stands at the top of the pull request's checks. It reads a % as the start of a code.
+  const say = (text: string) => console.log(process.env.GITHUB_ACTIONS ? `::notice::${text.replaceAll("%", "%25")}` : text);
   const tables = git("diff", "--name-only", "--no-renames", main, "HEAD", "--", ":(glob)db/*.sql").split("\n").filter(Boolean);
   if (tables.length) say(`this merge changes the production schema: ${tables.join(", ")}`);
   const before = settingsAt(main);
