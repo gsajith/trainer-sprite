@@ -11,7 +11,7 @@ import { PACK, packOf } from "@/lib/pack";
 
 /**
  * The address of a Stripe page that sells the pack of so many `credits` and leads back to `page`. Null when there is no such pack,
- * when Stripe doesn't answer or when the buyer's address has asked too often. `guest` says that the page offered a guest's pack:
+ * when Stripe doesn't answer or has another price for it, or when the buyer's address has asked too often. `guest` says that the page offered a guest's pack:
  * a member whose sign-in has ended since gets null, because their account wouldn't get the credits.
  */
 export async function buyPack(page: string, guest: boolean, credits = PACK.credits): Promise<string | null> {

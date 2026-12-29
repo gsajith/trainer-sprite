@@ -1,4 +1,4 @@
-/** The packs for sale, the smallest first. Stripe charges the prices that its own settings name (lib/credits.ts), and these are what the page says. So change both. */
+/** The packs for sale, the smallest first. Stripe charges the prices that its own settings name, and these are what the page says. So change both: a pack whose two prices differ opens no checkout (lib/credits.ts). */
 export const PACKS = [
   { credits: 10, dollars: 3 },
   { credits: 30, dollars: 7 },
@@ -8,6 +8,9 @@ export type Pack = (typeof PACKS)[number];
 
 /** The one that the account page and its menu sell. */
 export const PACK = PACKS[0];
+
+/** The setting that names Stripe's price of a pack: STRIPE_PRICE_ID for the smallest, STRIPE_PRICE_ID_30 for the one of 30, and so on. */
+export const priceSetting = (pack: Pack) => (pack === PACK ? "STRIPE_PRICE_ID" : `STRIPE_PRICE_ID_${pack.credits}`);
 
 /** The pack of so many credits, which a browser asks for by that number. Undefined when none has it. */
 export const packOf = (credits: unknown): Pack | undefined => PACKS.find((pack) => pack.credits === credits);
