@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (begin) {
     const pack = packOf(report.pack);
     const press: Step[] = pack ? [{ stage: "pack", pack: pack.credits, guest: !who }] : [];
-    note(begin.attempt, [startOf(begin), ...press]);
+    note(begin.attempt, [startOf(begin), ...press], undefined, begin.recording);
   } else note(report?.attempt, [{ stage: "back", detail: "cancelled" }], "checkout");
   return reply(204);
 }

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy" };
 // It says what happens and not how, and names no provider (ADR 0002).
 export default function PrivacyPage() {
   return (
-    <Policy title="Privacy" updated="December 28, 2026">
+    <Policy title="Privacy" updated="December 29, 2026">
       <h2>Your photo</h2>
       <p>
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
@@ -36,7 +36,8 @@ export default function PrivacyPage() {
         <li>
           <b>The steps of buying coins.</b> To see where buying goes wrong, we note each step from running out of coins to paying, making a sprite right after, and
           signing in. A note says which pack it was, whether you were signed in and whether you had chosen a photo. It has no photo, email address or name in it. A
-          random number connects the steps of one purchase. We don&apos;t use a cookie or the code for your browser for this. These notes stay.
+          random number connects the steps of one purchase. We don&apos;t use a cookie or the code for your browser for this. These notes stay. Our analytics
+          provider gets them too, and they can lead to the recording of that visit.
         </li>
         <li>
           <b>Protection against abuse.</b> To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you
@@ -56,6 +57,10 @@ export default function PrivacyPage() {
         <li>The outside services that check the photo and help make the sprite receive it, as described above.</li>
         <li>Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.</li>
         <li>Our database provider stores your sprites, account and purchase records.</li>
+        <li>
+          Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll.
+          Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser.
+        </li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>
         <li>
           Our payment provider receives your email address and payment details from you. From us it receives your email address and an account ID if you&apos;re
