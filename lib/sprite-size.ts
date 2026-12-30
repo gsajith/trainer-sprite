@@ -15,8 +15,5 @@ export function spriteSize(sprite: string): Size {
 /** Whether a sprite is larger than one person's ever is, 80 by 80. */
 export const isGroup = ({ width, height }: Size) => width > 80 || height > 80;
 
-/** Wider than four people's ever is, 144. On a narrow window whose screen has one pixel to a CSS pixel, such a sprite can't have a whole one for each of its own. */
-export const isLarge = ({ width }: Size) => width > 160;
-
 /** For the styles, which multiply it by the size of one of the sprite's pixels. */
 export const sized = ({ width, height }: Size) => ({ "--columns": width, "--rows": height }) as CSSProperties;

@@ -45,16 +45,52 @@ export function sticker(sprite: Pixels, stroke: number, shadow: boolean): Pixels
   return { width, height, data };
 }
 
-/** The same picture with every pixel this many wide and high. */
-export function enlarge({ width, height, data }: Pixels, times: number): Pixels {
-  const [wide, high] = [width * times, height * times];
-  const from = new Uint32Array(data.buffer);
-  const to = Uint32Array.from({ length: wide * high }, (_, i) => from[Math.floor(i / wide / times) * width + Math.floor((i % wide) / times)]);
-  return { width: wide, height: high, data: new Uint8ClampedArray(to.buffer) };
+/** The other way round, from left to right. */
+export function mirror({ width, height, data }: Pixels): Pixels {
+  const from = new Uint32Array(data.slice().buffer);
+  const to = Uint32Array.from(from, (_, i) => from[i - (i % width) + width - 1 - (i % width)]);
+  return { width, height, data: new Uint8ClampedArray(to.buffer) };
 }
 
-/** The same picture as a drawing of rectangles, one for each run of equal pixels in a row. It has no size of its own. */
-export function vector({ width, height, data }: Pixels): string {
+/** Pixels in a drawing: where their upper left corner is and how large one of them is. */
+export type Layer = { pixels: Pixels; x: number; y: number; times: number };
+
+/**
+ * Lays a layer over a picture that is `across` and `down` times as large as the one the layer was placed on. Each of its pixels
+ * becomes a block of one flat color, whose edges are whole pixels, so none blends with its neighbor at any size.
+ */
+export function lay(onto: Pixels, { pixels, x, y, times }: Layer, across = 1, down = across) {
+  const columns = blocks(pixels.width, x, times, across, onto.width);
+  const [from, to] = [new Uint32Array(pixels.data.buffer), new Uint32Array(onto.data.buffer)];
+  blocks(pixels.height, y, times, down, onto.height).forEach((row, high) =>
+    columns.forEach((column, wide) => {
+      const [source, target] = [row * pixels.width + column, high * onto.width + wide];
+      const part = pixels.data[source * 4 + 3] / 255;
+      if (!part) return;
+      if (part === 1 || !onto.data[target * 4 + 3]) to[target] = from[source];
+      else for (let i = 0; i < 3; i++) onto.data[target * 4 + i] = pixels.data[source * 4 + i] * part + onto.data[target * 4 + i] * (1 - part);
+    }),
+  );
+}
+
+/** For each place along one side of the picture, which of the layer's pixels covers it. Empty where none does. */
+function blocks(count: number, start: number, times: number, scale: number, length: number): number[] {
+  const found: number[] = [];
+  const edge = (i: number) => Math.round((start + i * times) * scale);
+  for (let i = 0; i < count; i++) for (let at = Math.max(0, edge(i)); at < Math.min(length, edge(i + 1)); at++) found[at] = i;
+  return found;
+}
+
+/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. */
+export function vector({ width, height }: Size, layers: Layer[], color?: string): string {
+  const back = color ? `<rect width="${width}" height="${height}" fill="${color}"/>` : "";
+  const groups = layers.map(({ pixels, x, y, times }) => `<g transform="translate(${short(x)} ${short(y)}) scale(${short(times)})">${rects(pixels)}</g>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${back}${groups.join("")}</svg>`;
+}
+
+const short = (value: number) => +value.toFixed(3);
+
+function rects({ width, data }: Pixels): string {
   const pixels = new Uint32Array(data.buffer);
   const rects: string[] = [];
   for (let start = 0; start < pixels.length; ) {
@@ -64,5 +100,5 @@ export function vector({ width, height, data }: Pixels): string {
     if (a) rects.push(`<rect x="${start % width}" y="${Math.floor(start / width)}" width="${end - start}" height="1" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
     start = end;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join("")}</svg>`;
+  return rects.join("");
 }
