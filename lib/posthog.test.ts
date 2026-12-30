@@ -116,7 +116,7 @@ async function recordedWith(person: Box) {
   const events: object[] = [];
   stop = record({ ...recording, emit: (event: object) => events.push({ ...event, timestamp: 0 }) } as Parameters<typeof record>[0]);
   await settle();
-  await act(async () => host.querySelector<HTMLElement>("[aria-label='Flip the sprite']")!.click()); // the screen is drawn anew while it is recorded
+  await act(async () => host.querySelector<HTMLElement>("[aria-label='Flip sprite']")!.click()); // the screen is drawn anew while it is recorded
   await ready();
   await settle();
   stop?.();
@@ -127,6 +127,7 @@ async function recordedWith(person: Box) {
 
 test("a recording of the finished result is the same wherever in the photo the person is", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ measureText: () => ({ width: 100 }) } as never); // for the name on the size slider
   // happy-dom gives nothing a size, and the picture is only drawn into one.
   vi.stubGlobal("ResizeObserver", class {
     constructor(private heard: (entries: object[]) => void) {}

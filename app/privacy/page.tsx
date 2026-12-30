@@ -72,6 +72,11 @@ export default function PrivacyPage() {
         <li>If you sign in with Google, Google knows that you signed in here.</li>
       </ul>
       <p>
+        When your finished sprite shows, your browser gets a small icon from an outside collection. If you add a Pokémon, it also gets the list and the pictures
+        from there. The companies that host the collection receive your IP address and see that the request comes from our site. Your photo and your sprite
+        aren&apos;t sent.
+      </p>
+      <p>
         We don&apos;t sell your data, and we don&apos;t share it with anyone else unless the law requires it. Some of these companies handle data outside your
         country, including in the United States. Your data travels over encrypted connections.
       </p>

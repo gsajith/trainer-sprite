@@ -413,7 +413,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               ref={canvas}
               tabIndex={0}
               role="img"
-              aria-label={`${several ? `Trainer sprite and ${there.length > 2 ? `${there.length - 1} buddies` : "buddy"}. The arrow keys move the one in front. Enter changes which is in front.` : "Trainer sprite. The arrow keys move it."}${back ? ` With Shift they move the ${back}. Shift and Enter selects it, and plus and minus resize it.` : ""}`}
+              aria-label={`${several ? `Trainer sprite and ${there.length - 1} Pokémon. The arrow keys move the one in front. Enter changes which is in front.` : "Trainer sprite. The arrow keys move it."}${back ? ` With Shift they move the ${back}. Shift and Enter selects it, and plus and minus resize it.` : ""}`}
               className={styles.picture}
               data-clear={alone}
               onPointerDown={press}

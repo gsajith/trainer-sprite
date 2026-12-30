@@ -125,3 +125,80 @@ test("in a drawing, the stickers lie on whole pixels, or its viewer would round 
   expect(places.length).toBeGreaterThan(8);
   expect(places.filter((at) => !Number.isInteger(at))).toEqual([]);
 });
+
+/** What the page has selected: the name on the size slider. */
+const chosen = (place: HTMLElement) => place.querySelector("input[aria-label^=Scale]")!.getAttribute("aria-label");
+const label = (place: HTMLElement) => place.querySelector("canvas[role=img]")!.getAttribute("aria-label");
+const tap = async (on: Element, x = 0, y = 0) => {
+  for (const [type, buttons] of [["pointerdown", 1], ["pointerup", 0]] as const) await act(async () => void on.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId: 1, clientX: x, clientY: y, buttons })));
+};
+
+test("a tap selects what it is on, a second one on the photo or the meadow or one beside everything ends that", async () => {
+  for (const [scene, name] of [[0, "photo"], [1, "meadow"], [2, "meadow"]] as const) {
+    const place = await open(scene, places);
+    const canvas = place.querySelector("canvas[role=img]")!;
+    const marked = () => vi.mocked(drawPicture).mock.lastCall![3];
+    expect(chosen(place)).toBe("Scale mossy pebble");
+    await tap(canvas, 54, 270);
+    expect(chosen(place)).toBe("Scale sprite");
+    await tap(canvas, 135, 60);
+    expect([chosen(place), marked()]).toEqual([`Scale ${name}`, "behind"]);
+    await tap(canvas, 135, 60);
+    expect([chosen(place), marked()]).toEqual(["Scale sprite", undefined]);
+    await tap(canvas, 135, 60);
+    await tap(place.querySelector("[aria-label='Shadow']")!); // a key keeps it
+    expect(chosen(place)).toBe(`Scale ${name}`);
+    await tap(document.body);
+    expect([chosen(place), marked()]).toEqual(["Scale sprite", undefined]);
+    await tap(canvas, 216, 270);
+    expect(chosen(place)).toBe("Scale mossy pebble");
+    expect(marked()).toBe((vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.at(-1)); // the last one touched is in front
+    document.body.innerHTML = "";
+  }
+});
+
+test("the keys move, scale and flip only what is selected, by hand or from the keyboard, and Reset puts all of it back", async () => {
+  const place = await open(1, places);
+  const canvas = place.querySelector("canvas[role=img]")!;
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const key = (key: string, shiftKey = false) => act(async () => void canvas.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true })));
+  const scene = () => {
+    const { behind, stickers } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+    const [first, second] = [...stickers].sort((a, b) => a.place.x - b.place.x);
+    return { behind, first, second };
+  };
+  const start = scene();
+  await key("ArrowUp"); // the creature is in front
+  await press("Flip mossy pebble");
+  const one = scene();
+  expect(one.second.place.y).toBeLessThan(start.second.place.y);
+  expect(one.second.whole).not.toBe(start.second.whole);
+  expect([one.first, one.behind]).toEqual([start.first, start.behind]);
+
+  await key("Enter"); // the other one comes to the front
+  expect(chosen(place)).toBe("Scale sprite");
+  await key("ArrowRight", true); // the meadow, which stays unselected
+  expect(chosen(place)).toBe("Scale sprite");
+  const two = scene();
+  expect([two.first.place, two.second.place]).toEqual([one.first.place, one.second.place]);
+  expect(two.behind).not.toEqual(one.behind);
+
+  await key("Enter", true);
+  expect(chosen(place)).toBe("Scale meadow");
+  await press("Flip meadow");
+  await key("+");
+  const three = scene();
+  expect([three.first.place, three.second.place]).toEqual([one.first.place, one.second.place]);
+  await press("Reset the picture");
+  expect(scene().behind).not.toEqual(start.behind); // the photo again, which is the first scene
+  await press("Next scene");
+  expect(scene().behind).toEqual(start.behind);
+  expect(new Set([scene().first.whole, scene().second.whole])).toEqual(new Set([start.first.whole, start.second.whole]));
+});
+
+test("the picture says who is on it and what the keys do", async () => {
+  const [photo, clear] = [await open(0), await open(4)];
+  const both = "Trainer sprite and 1 Pokémon. The arrow keys move the one in front. Enter changes which is in front.";
+  expect(label(photo)).toBe(`${both} With Shift they move the photo. Shift and Enter selects it, and plus and minus resize it.`);
+  expect(label(clear)).toBe(both);
+});
