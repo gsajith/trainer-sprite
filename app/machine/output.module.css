@@ -209,11 +209,6 @@
   white-space: nowrap;
 }
 
-/* name.tsx works out the size from the letters' exact widths. Chromium on Linux would round each small one to whole pixels, and the name would reach the slider. */
-.name span + span {
-  text-rendering: geometricPrecision;
-}
-
 .line button,
 .colors > * {
   box-sizing: border-box;

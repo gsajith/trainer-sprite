@@ -28,18 +28,25 @@ export function fitName(name: string, room: number, wide: (text: string) => numb
 /** What the size slider is for, below its word: the sprite, the photo or a creature's name. */
 export function Name({ children: name }: { children: string }) {
   const label = useRef<HTMLSpanElement>(null);
-  const [fit, setFit] = useState<ReturnType<typeof fitName>>({ size: LARGEST, lines: [name] });
+  const [fit, setFit] = useState<ReturnType<typeof fitName>>();
+  const [exact, setExact] = useState(false);
   useLayoutEffect(() => {
     const context = document.createElement("canvas").getContext("2d")!;
     context.font = `800 100px ${getComputedStyle(label.current!).fontFamily}`;
     // The letters are capitals and stand 0.02em apart, as in the CSS.
     setFit(fitName(name, label.current!.clientWidth, (text) => context.measureText(text.toUpperCase()).width / 100 + text.length * 0.02));
   }, [name]);
+  // Chromium on Linux rounds each small letter to whole pixels, and a name could reach the slider. Exact widths prevent that, but
+  // they change how the letters look on a Mac too, so only a name that came out too wide gets them. A pixel more is still clear of the slider.
+  useLayoutEffect(() => {
+    if (fit && label.current!.scrollWidth > label.current!.clientWidth + 1) setExact(true);
+  }, [fit]);
+  const { size, lines } = fit ?? { size: LARGEST, lines: [name] };
   return (
     <span ref={label} aria-hidden="true" className={styles.name}>
-      <span style={{ fontSize: fit.lines.length > 1 ? 12 : LARGEST }}>Scale</span>
-      {fit.lines.map((line) => (
-        <span key={line} style={{ fontSize: fit.size }}>
+      <span style={{ fontSize: lines.length > 1 ? 12 : LARGEST }}>Scale</span>
+      {lines.map((line) => (
+        <span key={line} style={{ fontSize: size, textRendering: exact ? "geometricPrecision" : undefined }}>
           {line}
         </span>
       ))}

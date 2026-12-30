@@ -3,17 +3,7 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-done # on Linux the name below Scale is narrower (#305)
-done-before # on Linux the name below Scale is narrower (#305)
-done-low # on Linux the name below Scale is narrower (#305)
-done-reload # on Linux the name below Scale is narrower (#305)
-done-held # on Linux the name below Scale is narrower (#305)
-done-buddy # on Linux the name below Scale is narrower (#305)
-done-buddy-uneven # on Linux the name below Scale is narrower (#305)
-done-buddy-apart # on Linux the name below Scale is narrower (#305)
-done-buddies-three # on Linux the name below Scale is narrower (#305)
-done-buddies-six # on Linux the name below Scale is narrower (#305)
-guest-done # on Linux the name below Scale is narrower (#305)
-member-done # on Linux the name below Scale is narrower (#305)
-sprite # on Linux the name below Scale is narrower (#305)
-sprite-other # on Linux the name below Scale is narrower (#305)
+done-buddy # on Linux the buddy's name below Scale is narrower (#305)
+done-buddy-uneven # on Linux the buddy's name below Scale is narrower (#305)
+done-buddy-apart # on Linux the buddy's name below Scale is narrower (#305)
+done-buddies-three # on Linux the buddy's name below Scale is narrower (#305)
