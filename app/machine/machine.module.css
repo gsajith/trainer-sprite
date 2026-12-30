@@ -610,47 +610,6 @@ button.frame:active .plus {
   border-radius: 16px;
 }
 
-/* The last coin is in and the sprite is being made: no more of the slot than its count, and the key takes the room. On a phone it stands above the slot and gets 13px of its height, so the machine stays as tall. */
-.keys,
-.slot,
-.keys > .key {
-  --shrink: 0.6s var(--smooth);
-}
-
-.keys {
-  transition: grid-template-columns var(--shrink);
-}
-
-.slot {
-  transition:
-    width var(--shrink),
-    height var(--shrink);
-}
-
-.keys > .key {
-  transition:
-    transform 0.08s,
-    box-shadow 0.08s,
-    min-height var(--shrink);
-}
-
-.slot[data-small="true"] {
-  width: 110px;
-  height: 78px;
-}
-
-.key:has(~ .slot[data-small="true"]) {
-  min-height: 81px;
-}
-
-.slot[data-small="true"] .lane {
-  left: 0;
-}
-
-.slot[data-small="true"] :is(.hole, .arrow) {
-  opacity: 0;
-}
-
 .hole {
   position: absolute;
   z-index: 1;
@@ -661,9 +620,7 @@ button.frame:active .plus {
   background: var(--m-rim);
   border-radius: 8px;
   box-shadow: 0 0 0 5px var(--m-slotRing);
-  transition:
-    box-shadow 0.15s,
-    opacity 0.25s;
+  transition: box-shadow 0.15s;
 }
 
 .slot[data-gulp="true"] .hole {
@@ -677,7 +634,6 @@ button.frame:active .plus {
   border: 8px solid transparent;
   border-right-color: color-mix(in srgb, var(--m-slotRing) 83%, black);
   border-left: 0;
-  transition: opacity 0.25s;
 }
 
 /* Clipped at the slot's middle, so the coin disappears into it. The coin stands beside the count, a quarter of its own width away. With more digits it comes closer before it gets near the slot. */
@@ -687,7 +643,6 @@ button.frame:active .plus {
   display: grid;
   grid-template: 100% / minmax(44px, 1fr) 84px minmax(4px, 21px) auto;
   align-items: center;
-  justify-content: end; /* the count keeps its place as the slot shrinks */
   overflow: hidden;
   padding-right: 14px;
 }
@@ -696,16 +651,21 @@ button.frame:active .plus {
   padding-right: 8px;
 }
 
-.lane canvas {
-  grid-column: 2;
+.lane :is(canvas, .missing) {
+  grid-area: 1 / 2;
   width: 84px;
   height: 84px;
   image-rendering: pixelated;
 }
 
+/* In the ring's color around the hole, so that it reads as the place for a coin. */
+.missing {
+  color: color-mix(in srgb, var(--m-slotRing) 70%, var(--m-slot));
+}
+
 .count {
   position: relative;
-  grid-column: 4;
+  grid-area: 1 / 4;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -1251,6 +1211,10 @@ button.frame:active .plus {
     animation: pop 0.3s ease-out;
   }
 
+  .missing {
+    animation: appear 0.3s ease-out;
+  }
+
   .chest {
     animation:
       appear 0.2s var(--after) ease-out backwards,
@@ -1275,11 +1239,7 @@ button.frame:active .plus {
 @media (prefers-reduced-motion: reduce) {
   .key,
   .plus,
-  .hole,
-  .arrow,
-  .slot,
-  .keys,
-  .keys > .key {
+  .hole {
     transition: none;
   }
 
@@ -1649,16 +1609,6 @@ button.frame:active .plus {
   .keys {
     grid-template-columns: 1fr 262px;
     margin-top: 16px;
-  }
-
-  .keys:has(> .slot[data-small="true"]) {
-    grid-template-columns: 1fr 110px;
-  }
-
-  .slot[data-small] {
-    width: 100%; /* of its column, which is what changes */
-    height: 91px;
-    transition: none;
   }
 
   .key {

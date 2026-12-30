@@ -3,7 +3,7 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
 import { inCredits } from "../account";
-import { COIN, drawCoin, REST } from "./coin";
+import { COIN, drawCoin, MISSING, REST } from "./coin";
 import styles from "./machine.module.css";
 import { isStill } from "./reshape";
 
@@ -22,8 +22,6 @@ type Props = {
   left?: number;
   /** One of them is being spent: the coin goes in, and the count goes down as it does. */
   spending: boolean;
-  /** A sprite is being made. With none left the slot then shrinks to its count, and the key beside it grows (machine.module.css). */
-  making: boolean;
   /** Pressing the slot leads to more coins once none is left. */
   onEmpty?: () => void;
   emptyKey?: Ref<HTMLButtonElement>;
@@ -31,7 +29,7 @@ type Props = {
 };
 
 /** The coin slot, the coin and the count. The only place that shows how many are left. */
-export function Slot({ left, spending, making, onEmpty, emptyKey, look }: Props) {
+export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
   const turning = useRef(false);
   // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
@@ -39,7 +37,6 @@ export function Slot({ left, spending, making, onEmpty, emptyKey, look }: Props)
   const paid = spending && step !== "rest" && step !== "back";
   const count = left === undefined ? undefined : paid ? left - 1 : left;
   const empty = count === 0 && !spending; // no way to more while the last one is being spent
-  const small = making && count === 0;
   const comesBack = !spending && step === "back";
   const coinShows = count !== 0 && step !== "in";
 
@@ -104,19 +101,25 @@ export function Slot({ left, spending, making, onEmpty, emptyKey, look }: Props)
       <span className={styles.arrow} />
       <span className={styles.lane}>
         <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" onMouseEnter={turn} />
+        {count === 0 ? (
+          <svg viewBox={`0 0 ${COIN} ${COIN}`} shapeRendering="crispEdges" fill="currentColor" className={styles.missing} aria-hidden="true">
+            <path d={MISSING.face} fillOpacity="0.3" />
+            <path d={MISSING.lines} />
+          </svg>
+        ) : null}
         {count === undefined ? null : <Count count={count} />}
       </span>
     </>
   );
   if (empty && onEmpty)
     return (
-      <button ref={emptyKey} type="button" className={styles.slot} data-small={small} onClick={onEmpty}>
+      <button ref={emptyKey} type="button" className={styles.slot} onClick={onEmpty}>
         {inside}
         <span className={styles.unseen}>. Need coins?</span>
       </button>
     );
   return (
-    <div className={styles.slot} data-gulp={spending && step === "gulp"} data-small={small} onClick={turn}>
+    <div className={styles.slot} data-gulp={spending && step === "gulp"} onClick={turn}>
       {inside}
     </div>
   );

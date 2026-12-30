@@ -129,7 +129,6 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
               <Slot
                 left={left}
                 spending={spending}
-                making={making}
                 onEmpty={
                   onBuying &&
                   (() => {
