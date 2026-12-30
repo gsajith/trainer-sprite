@@ -180,10 +180,30 @@
 }
 
 .list button {
-  font: 700 0.75rem/1.1 var(--label-font);
   color: var(--m-lit);
-  text-transform: capitalize;
   cursor: pointer;
+}
+
+/* What a search finds: the name, the picture and the one in the other color. */
+.list[data-rows="true"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 104px;
+}
+
+.list[data-rows="true"] > * {
+  justify-content: center;
+}
+
+.list > [aria-hidden] {
+  background: none;
+}
+
+.list > [aria-hidden] span {
+  padding: 0;
+  font-size: 0.8125rem; /* the longest usual name fits a 320px phone */
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .list button:active {
@@ -206,6 +226,8 @@
 
 .list span {
   display: -webkit-box;
+  font: 700 0.75rem/1.1 var(--label-font);
+  text-transform: capitalize;
   max-width: 100%;
   padding: 0 4px;
   overflow: hidden;

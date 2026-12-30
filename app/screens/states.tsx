@@ -111,6 +111,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "buddy", name: "No buddy yet", page: ({ creatures }) => <BuddyScreen key="none" source={creatures} />, live: true },
       { id: "buddy-list", name: "The list", page: ({ creatures }) => <BuddyScreen key="list" source={creatures} open="" />, live: true },
+      { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },
       { id: "buddy-no-match", name: "The list, no match", page: ({ creatures }) => <BuddyScreen key="no-match" source={creatures} open="zzz" />, live: true },
       { id: "buddy-unreachable", name: "The list, the collection can't be reached", page: () => <BuddyScreen key="unreachable" source={UNREACHABLE} open="" />, live: true },
       { id: "buddy-chosen", name: "With a buddy", page: ({ creatures }) => <BuddyScreen key="chosen" source={creatures} first={{ id: "1", name: "first buddy" }} />, live: true },

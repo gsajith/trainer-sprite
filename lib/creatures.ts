@@ -1,17 +1,18 @@
 // The creatures a visitor can add as a buddy. They come from an open collection on another site, and the visitor's browser
 // asks it directly. Only the setting CREATURE_SOURCE says which one.
 
-/** Where the collection's list is, and its pictures, with {id} in place of a creature's number. */
-export type CreatureSource = { list: string; pictures: string };
-export type Creature = { id: string; name: string };
+/** Where the collection's list is, and its pictures, with {id} in place of a creature's number. `others` are the pictures in the alternate color, where it has them. */
+export type CreatureSource = { list: string; pictures: string; others?: string };
+/** `other` is the same creature in its alternate color. */
+export type Creature = { id: string; name: string; other?: boolean };
 
-/** The setting holds both addresses with a space between them. Without it there are no buddies. */
+/** The setting holds the addresses with a space between them, in this order. Without it there are no buddies. */
 export function creatureSource(setting = process.env.CREATURE_SOURCE): CreatureSource | undefined {
-  const [list, pictures] = setting?.trim().split(/\s+/) ?? [];
-  return list && pictures?.includes("{id}") ? { list, pictures } : undefined;
+  const [list, pictures, others] = setting?.trim().split(/\s+/) ?? [];
+  return list && pictures?.includes("{id}") ? { list, pictures, others } : undefined;
 }
 
-export const pictureOf = ({ pictures }: CreatureSource, { id }: Creature) => pictures.replace("{id}", id);
+export const pictureOf = ({ pictures, others }: CreatureSource, { id, other }: Creature) => ((other && others) || pictures).replace("{id}", id);
 
 const asked = new Map<string, Promise<Creature[]>>();
 /** Every creature, from one request for as long as the page is open. After a failure the next call asks again. */

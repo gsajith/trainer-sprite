@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { type Creature, type CreatureSource, listCreatures, pictureOf, search } from "@/lib/creatures";
 import styles from "./buddy.module.css";
 
@@ -18,7 +18,7 @@ export function Buddy({ source, buddy, onBuddy, open }: Props) {
   const key = useRef<HTMLButtonElement>(null);
   return (
     <div className={styles.line}>
-      <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" onClick={() => setPicking(true)}>
+      <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy?.other ? labelOf(buddy) : undefined} onClick={() => setPicking(true)}>
         {buddy ? (
           <>
             <Picture source={source} creature={buddy} /> <span>{buddy.name}</span>
@@ -44,6 +44,10 @@ export function Buddy({ source, buddy, onBuddy, open }: Props) {
     </div>
   );
 }
+
+const keyOf = ({ id, other }: Creature) => `${id}${other ? " other" : ""}`;
+/** For a screen reader. The eye sees the color. */
+const labelOf = ({ name, other }: Creature) => (other ? `${name}, other color` : name);
 
 /** How many pictures may be missing before it counts as a collection that can't be reached. A few creatures have none. */
 const MOST_MISSING = 12;
@@ -76,6 +80,17 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
     };
   }, [source, tries]);
 
+  const close = () => dialog.current!.close(); // which gives the focus back
+  const pick = (one: Creature) => ({
+    "aria-pressed": one.id === buddy?.id && !!one.other === !!buddy.other,
+    onClick: () => {
+      onBuddy(one);
+      close();
+    },
+  });
+  const picture = (one: Creature) => <Picture source={source} creature={one} onMissing={() => setMissing((old) => new Set(old).add(keyOf(one)))} />;
+  const rows = !!source.others && !!wanted.trim(); // a search shows both colors of what it finds
+
   function again() {
     setFailed(false);
     setMissing(new Set());
@@ -83,7 +98,6 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
     dialog.current!.focus(); // the key goes away
   }
 
-  const close = () => dialog.current!.close(); // which gives the focus back
   return (
     <dialog ref={dialog} tabIndex={-1} className={styles.picker} aria-label="Add a buddy" onClose={onClose} onClick={(event: MouseEvent) => event.target === dialog.current && close()}>
       <div className={styles.sheet}>
@@ -99,22 +113,27 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
           </button>
         ) : (
           // A new search starts at the top of its own list. A finger on the list puts the phone's keyboard away.
-          <div key={wanted} className={styles.list} aria-busy={!found} onTouchMove={() => box.current!.blur()}>
+          <div key={wanted} className={styles.list} data-rows={rows} aria-busy={!found} onTouchMove={() => box.current!.blur()}>
             {found
-              ? found.map((one) => (
-                  <button
-                    key={one.id}
-                    type="button"
-                    aria-pressed={one.id === buddy?.id}
-                    onClick={() => {
-                      onBuddy(one);
-                      close();
-                    }}
-                  >
-                    <Picture source={source} creature={one} onMissing={() => setMissing((old) => new Set(old).add(one.id))} />
-                    <span>{one.name}</span>
-                  </button>
-                ))
+              ? found.map((one) =>
+                  rows ? (
+                    <Fragment key={one.id}>
+                      <div aria-hidden="true">
+                        <span>{one.name}</span>
+                      </div>
+                      {[one, { ...one, other: true }].map((color) => (
+                        <button key={keyOf(color)} type="button" aria-label={labelOf(color)} disabled={missing.has(keyOf(color))} {...pick(color)}>
+                          {missing.has(keyOf(color)) ? null : picture(color)}
+                        </button>
+                      ))}
+                    </Fragment>
+                  ) : (
+                    <button key={one.id} type="button" {...pick(one)}>
+                      {picture(one)}
+                      <span>{one.name}</span>
+                    </button>
+                  ),
+                )
               : Array.from({ length: 12 }, (_, i) => <div key={i} />)}
           </div>
         )}
