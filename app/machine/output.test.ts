@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { decode, encode } from "@/lib/png";
 import { photoBox, WHOLE } from "@/lib/scene";
 import type { Pixels } from "@/lib/sticker";
+import { SCREENS } from "../screens/states";
 import { Output } from "./output";
 import { pngPicture } from "./picture";
 
@@ -229,6 +230,26 @@ test.each([
   for (const name of ["png", "svg"]) expect([page.link(name).getAttribute("aria-disabled"), page.link(name).getAttribute("href")]).toEqual(["true", "#"]);
   arrive();
   expect(at(await page.png(), 0, 1349)).toEqual(ground);
+});
+
+test("on /screens, the finished screen whose pictures never arrive has its save and share keys off", async () => {
+  const share = vi.fn(async () => {});
+  Object.assign(navigator, { canShare: () => true, share });
+  vi.mocked(pngPicture).mockClear();
+  const screen = SCREENS.find((one) => one.id === "done-held")!;
+  if (!("page" in screen)) throw new Error("not a page");
+  const example = await sprite();
+  const body = document.body.appendChild(document.createElement("div"));
+  await act(async () => createRoot(body).render(screen.page({ pairs: [{ photo: "", sprite: example }], sprite: example, scaled: example, list: [], low: { photo: "blob:the-photo", person: { top: 0, bottom: 1, left: 0, right: 1 } } })));
+  for (let i = 0; i < 8; i++) await act(() => new Promise((done) => setTimeout(done, 60))); // long enough for files, if anything had loaded
+  expect(sent).not.toHaveBeenCalled(); // the sprite and the scenery aren't even asked for
+  expect(body.querySelector<HTMLInputElement>('[aria-label="Size of the photo"]')!.disabled).toBe(true); // nor is the photo there
+  expect(pngPicture).not.toHaveBeenCalled();
+  const links = [...body.querySelectorAll("a[download]")];
+  expect(links.map((link) => [link.getAttribute("aria-disabled"), link.getAttribute("href")])).toEqual([["true", "#"], ["true", "#"]]);
+  await act(async () => body.querySelector<HTMLButtonElement>('[aria-label="Share"]')!.click());
+  expect(share).not.toHaveBeenCalled();
+  expect(body.querySelector("[role=alert]")!.textContent).toBe("");
 });
 
 test("a photo or a meadow that doesn't load is no scene, and a sprite that doesn't load says so", async () => {
