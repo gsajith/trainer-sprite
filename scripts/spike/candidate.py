@@ -106,6 +106,8 @@ def start(out, who, photo, model, most):
             raise Stop(f"LIMIT: {limits['calls']} calls to the candidate")
         if who != "candidate" and spent(rows) + most > MOST_USD:
             raise Stop(f"LIMIT: ${spent(rows):.2f} spent, and this call could pass ${MOST_USD:.2f}")
+        if missing := [name for name in (("CANDIDATE_MODEL", "CANDIDATE_URL", "CANDIDATE_KEY") if who == "candidate" else ("AI_GATEWAY_TOKEN",)) if not os.environ.get(name)]:
+            raise Stop(f"NOT SET: {', '.join(missing)}")
         call = uuid.uuid4().hex  # the two models can be asked by two runs at once
         write_log(out, {"event": "start", "call": call, "who": who, "photo": photo, "model": model, "most": most})
         return call
@@ -301,7 +303,7 @@ def draw_one(out, who, one, halt):
     if halt.is_set() or not path.exists():
         return
     sent = json.loads(path.read_text())
-    model = CURRENT if who == "current" else os.environ["CANDIDATE_MODEL"]
+    model = CURRENT if who == "current" else os.environ.get("CANDIDATE_MODEL")  # start() stops without it
     most = g.most_for(CURRENT) if who == "current" else 0
     call = start(out, who, one["id"], model, most)
     if call is None:
@@ -353,9 +355,6 @@ def opened(data):
 def draw(out, who, only=None, free=False):
     listed = photos(out, only)
     if not free:
-        missing = [name for name in ("CANDIDATE_MODEL", "CANDIDATE_URL", "CANDIDATE_KEY") if who == "candidate" and not os.environ.get(name)]
-        if missing:
-            raise Stop(f"NOT SET: {', '.join(missing)}")
         halt = threading.Event()
         with ThreadPoolExecutor(AT_ONCE) as pool:
             calls = [pool.submit(draw_one, out, who, one, halt) for one in listed if not (who == "current" and "saved" in one)]
@@ -768,8 +767,10 @@ def calls_test():
         # Without a setting, no call is made or counted.
         (out / "calls.jsonl").unlink(missing_ok=True)
         with faked() as fake:
-            del os.environ["CANDIDATE_KEY"]
+            del os.environ["CANDIDATE_KEY"], os.environ["AI_GATEWAY_TOKEN"]
             stops(lambda: draw(out, "candidate"), "CANDIDATE_KEY")
+            stops(lambda: draw(out, "current"), "AI_GATEWAY_TOKEN")
+            stops(lambda: ask_traits(out, "new", None, 1), "AI_GATEWAY_TOKEN")
             assert not fake.sent and not log(out), "a call without a key"
         (out / "calls.jsonl").touch()
 
