@@ -235,7 +235,7 @@ def ask_candidate(body):
         text = without_keys(answer.content.decode("utf-8", "replace"))  # before anything is cut or taken out of it
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):  # no JSON, or nested too deeply to read
             data = {"error": text[:500]}
     except requests.RequestException as error:
         status, data = 0, {"error": type(error).__name__}
@@ -644,8 +644,8 @@ def folder_for(tmp, number):
     return out, store, json.dumps(traits)
 
 
-def lost(reply, error, *_, **__):
-    assert reply.exists(), "the picture is fetched before the paid reply is saved"
+def lost(reply, error, saved, *_, **__):
+    saved.append(reply.exists())
     raise error
 
 
@@ -731,10 +731,16 @@ def calls_test():
         for error in (requests.ConnectionError, UnicodeError):
             for path in (out / "calls.jsonl", *(out / "replies/candidate").iterdir()):
                 path.unlink()
+            saved = []  # looked at after the run, as download() takes any error for a failed one
             with faked():
-                requests.get = functools.partial(lost, out / "replies/candidate/p1.json", error)
+                requests.get = functools.partial(lost, out / "replies/candidate/p1.json", error, saved)
                 draw(out, "candidate", "p1")
+            assert saved == [True], "the picture is fetched before the paid reply is saved"
             assert [row.get("status") for row in log(out)] == [None, 200], log(out)
+        with faked():
+            requests.post = lambda *_, **__: Fake.answer(200, None, b"[" * 200_000)
+            assert ask_candidate({})[:2] == (200, {"error": "[" * 500}), "a reply that is nested too deeply is lost"
+
         # Against a real server: a login stored on this machine stays here, and a slow download ends.
         server, stored = ThreadingHTTPServer(("127.0.0.1", 0), Slow), os.environ.get("NETRC")
         threading.Thread(target=server.serve_forever, daemon=True).start()
