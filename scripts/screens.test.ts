@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { afterEach, expect, test } from "vitest";
 import { overlaps, type Seen, type Text } from "./screen-text";
-import { cleanCommit, difference, earlierPass, mayDiffer, notePass, reads, textFaults } from "./screens";
+import { cleanCommit, difference, earlierPass, mayDiffer, notePass, reads, SIZES, sizeName, textFaults } from "./screens";
 
 const picture = (width: number, spots: [number, number][] = []) => {
   const data = Buffer.alloc(width * 5 * 3, 200);
@@ -25,6 +25,10 @@ test("one pixel that is one shade off is found, and where", async () => {
 
 test("pictures of another size differ", async () => {
   expect(await difference(await picture(9), await picture(10))).toEqual({ pixels: Infinity, where: "9 x 5 before, 10 x 5 here" });
+});
+
+test("every size has a name of its own, or its pictures would replace another's", () => {
+  expect(new Set(SIZES.map(sizeName)).size).toBe(SIZES.length);
 });
 
 const states = ["empty", "done"];
