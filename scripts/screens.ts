@@ -202,14 +202,22 @@ async function show(page: Page, side: Side, view: string) {
 }
 
 const settled = (page: Page) =>
-  page.waitForFunction(
-    () =>
+  page.waitForFunction(() => {
+    /** A picture further down a list loads only once somebody scrolls there. */
+    const later = (image: HTMLImageElement) => {
+      if (image.loading !== "lazy") return false;
+      const { top } = image.getBoundingClientRect();
+      for (let around = image.parentElement; around; around = around.parentElement) if (getComputedStyle(around).overflowY !== "visible" && top >= around.getBoundingClientRect().bottom) return true;
+      return false;
+    };
+    return (
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
-      [...document.images].every((image) => image.complete) &&
+      [...document.images].every((image) => image.complete || later(image)) &&
       (document.querySelector("[data-held]") || // its files are never made
-        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")), // on a photo there is no vector
-  );
+        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")) // on a photo there is no vector
+    );
+  });
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
 const stylePictures = (page: Page) =>
