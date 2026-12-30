@@ -53,26 +53,24 @@
 .reset {
   position: relative;
   z-index: 1;
-  display: grid;
   grid-area: 1 / 1;
-  place-items: center;
   place-self: start;
-  width: 42px;
-  height: 36px;
-  margin: 4px;
-  padding: 0;
+  height: 30px;
+  padding: 0 6px;
+  font: 800 0.6875rem/1 var(--label-font);
   color: var(--m-ink);
+  text-transform: uppercase;
   background: var(--m-pill);
   border: 3px solid var(--m-rim);
   border-radius: 10px;
-  box-shadow: 0 4px 0 var(--m-rim);
+  box-shadow: 0 4px 0 var(--m-sign);
   cursor: pointer;
 }
 
 .reset::before {
   content: "";
   position: absolute;
-  inset: -7px; /* room for a finger */
+  inset: -8px -3px -10px; /* room for a finger */
 }
 
 .reset:active {

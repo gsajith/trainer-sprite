@@ -277,8 +277,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               onKeyDown={type}
             />
             {changed ? (
-              <button type="button" className={styles.reset} aria-label="Reset the picture" title="Reset the picture" onClick={reset}>
-                <Icon name="reset" className={styles.icon} />
+              <button type="button" className={styles.reset} aria-label="Reset the picture" onClick={reset}>
+                Reset
               </button>
             ) : null}
           </div>
