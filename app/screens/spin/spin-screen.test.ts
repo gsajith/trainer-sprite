@@ -69,6 +69,12 @@ test("a slot without its pair lands on a marked placeholder", async () => {
   expect(reels().map((reel) => reel.children[1].textContent)).toEqual(["", "Placeholder 2", "", ""]);
 });
 
+test("a changed control keeps the set in the address", async () => {
+  await open({ query: { set: "2" } });
+  await act(async () => [...body.querySelectorAll("button")].find((button) => button.textContent === "Hard stop")!.click());
+  expect(location.search).toBe("?state=spin&set=2&settle=clunk");
+});
+
 test("the R key plays it from the start", async () => {
   await open();
   await wait(STOPS[3] + 600);

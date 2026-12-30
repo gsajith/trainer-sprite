@@ -63,7 +63,7 @@ The seven examples on the home page's machine are public and lie in `public/exam
 PAIRS_FOLDER="<pairs folder>" npm run dev
 ```
 
-`/screens?state=spin` is the slot machine spin for the launch video. The coin goes in by itself, and `R` plays it again. The controls set the motion, and "Copy link for recording" gives the address with `&bare`, for a window of 1080 x 1350. Its pairs come from the folder `SPIN_FOLDER` names, which lies outside this repo too. `slot-1`, `slot-2`, `slot-3` and `yours` are what the reels stop on, from left to right, and folders named like `reel-coat` only pass by. Each holds a `photo.jpg` or `photo.png` and an 80 x 80 `sprite.png`. A slot without its pair shows a placeholder.
+`/screens?state=spin` is the slot machine spin for the launch video. The coin goes in by itself, and `R` plays it again. The controls set the motion, and "Copy link for recording" gives the address with `&bare`, for a window of 1080 x 1350. Its pairs come from the folder `SPIN_FOLDER` names, which lies outside this repo too. `slot-1`, `slot-2`, `slot-3` and `yours` are what the reels stop on, from left to right, and folders named like `reel-coat` only pass by. Each holds a `photo.jpg` or `photo.png` and an 80 x 80 `sprite.png`. A slot without its pair shows a placeholder. `&set=2` stops on the four slots in the folder `set-2` in there.
 
 To open it on a phone, share the server on a private network and put this computer's name there in `PHONE_HOST`.
 

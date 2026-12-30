@@ -31,6 +31,18 @@ test("the pairs come from their folders: slots in their order, and the others by
   expect(problems).toEqual([]);
 });
 
+test("another set has its own slots in its own folder, and the same pairs pass by", async () => {
+  fill("yours", "hat");
+  fill("set-2/yours", "coat");
+  fill("reel-kick", "bob");
+  const [first, second, odd] = [await spinPairs(), await spinPairs("2"), await spinPairs("../set-2")];
+  expect(second.landings.map(Boolean)).toEqual([false, false, false, true]);
+  expect(second.landings[3]).not.toEqual(first.landings[3]);
+  expect(second.passing).toEqual(first.passing);
+  expect(odd).toEqual(first);
+  expect((await spinPairs("3")).problems).toEqual(["set-3 isn't there"]);
+});
+
 test("a cropped photo.jpg goes before the whole photo.png beside it", async () => {
   fill("yours", "hat");
   const alone = (await spinPairs()).landings[3];

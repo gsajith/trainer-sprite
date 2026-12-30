@@ -154,11 +154,11 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   function change(next: Partial<Values>) {
     const all = { ...values, ...next };
     setValues(all);
-    history.replaceState(null, "", address(all, false));
+    history.replaceState(null, "", address(all, false, query.set));
     replay(1);
   }
   async function copy() {
-    await navigator.clipboard.writeText(new URL(address(values, true), location.href).href);
+    await navigator.clipboard.writeText(new URL(address(values, true, query.set), location.href).href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -337,8 +337,8 @@ function place(reel: HTMLElement, i: number, at: number, end: number, speed: num
   }
 }
 
-function address(values: Values, bare: boolean) {
-  const query = new URLSearchParams({ state: "spin" });
+function address(values: Values, bare: boolean, set: string | string[] | undefined) {
+  const query = new URLSearchParams({ state: "spin", ...(set && { set: String(set) }) });
   for (const [key, value] of Object.entries(values)) if (value !== START[key as keyof Values]) query.set(key, String(value));
   if (bare) query.set("bare", "");
   return `/screens?${query}`;

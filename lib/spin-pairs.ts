@@ -12,15 +12,17 @@ export type SpinPairs = { landings: (Pair | null)[]; passing: (Pair & { name: st
 /** Undefined in production. Like PAIRS_FOLDER it lies outside this repo, because its photos are private. */
 const folder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPIN_FOLDER || undefined);
 
-/** The pairs the reels stop on, and from the folders named `reel-…` those that only pass by. */
-export async function spinPairs(): Promise<SpinPairs> {
+/** The pairs the reels stop on, and from the folders named `reel-…` those that only pass by. `set` is the number of another set of slots, such as 2 for those in the folder `set-2`. */
+export async function spinPairs(set?: string): Promise<SpinPairs> {
   const root = folder();
   if (!root) return { landings: LANDINGS.map(() => null), passing: [], problems: ["SPIN_FOLDER isn't set"] };
   const problems: string[] = [];
-  const names = await readdir(root).catch(() => (problems.push(`${root} isn't there`), [] as string[]));
+  const slots = set && /^\d+$/.test(set) ? `set-${set}` : "";
+  const list = (at: string) => readdir(path.join(/* turbopackIgnore: true */ root, at)).catch(() => (problems.push(`${at || root} isn't there`), [] as string[]));
+  const [names, places] = await Promise.all([list(""), slots ? list(slots) : undefined]);
   const read = (name: string) => pair(path.join(/* turbopackIgnore: true */ root, name)).catch((error: Error) => (problems.push(`${name}: ${error.message}`), null));
   const [landings, passing] = await Promise.all([
-    Promise.all(LANDINGS.map((name) => (names.includes(name) ? read(name) : null))),
+    Promise.all(LANDINGS.map((name) => ((places ?? names).includes(name) ? read(path.join(slots, name)) : null))),
     Promise.all(
       names.filter((name) => name.startsWith("reel-")).sort().map(async (folder) => {
         const one = await read(folder);

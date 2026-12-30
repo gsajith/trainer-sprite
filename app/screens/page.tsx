@@ -27,7 +27,7 @@ async function group(shape: Shape): Promise<[Shape, Pair]> {
 export default async function ScreensPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   if (!screensOpen(await headers())) notFound();
   const query = (await searchParams) ?? {};
-  if (query.state === "spin") return <SpinScreen {...await spinPairs()} query={query} />;
+  if (query.state === "spin") return <SpinScreen {...await spinPairs(String(query.set))} query={query} />;
   const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square", "large-tall", "large-upright"];
   const [examples, low, ...groups] = await Promise.all([examplePairs(), fakeLowPhoto(), ...shapes.map(group)]);
   return <Tuner {...examples} low={{ ...low, photo: address(low.photo) }} groups={Object.fromEntries(groups)} fonts={FONTS} />;
