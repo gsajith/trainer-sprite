@@ -185,8 +185,7 @@
 }
 
 .line button:active,
-.line button[aria-pressed="true"],
-.colors [aria-pressed="true"] {
+.colors button:active {
   box-shadow: none;
   transform: translateY(4px);
 }
