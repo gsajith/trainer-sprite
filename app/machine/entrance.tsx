@@ -16,6 +16,8 @@ import { isStill } from "./reshape";
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
 export type Start = {
   sprite: Box;
+  /** The sprite with its outline and shadow, as the finished screen has it too. */
+  image?: HTMLCanvasElement;
   /** The box behind the sprite, which fades as it leaves. */
   tile?: Box;
   photo: HTMLImageElement;
@@ -53,7 +55,6 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
   const { look } = useLook();
   const canvas = useRef<HTMLCanvasElement>(null);
   const start = useRef(given);
-  const fall = useRef<Fall>(undefined);
 
   // The fall. The last thing it drew is where the travel starts.
   useEffect(() => {
@@ -63,7 +64,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     let gone = false;
     readPixels(sprite).then((read) => {
       if (gone || !read) return;
-      const made = (fall.current = scatter(sticker(read, 1, true), look));
+      const made = scatter(asSticker(read), look);
       const landed = document.createElement("canvas");
       Object.assign(landed, { width: made.image.width, height: made.image.height });
       const began = performance.now();
@@ -78,7 +79,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
         const { x, y, width, height } = inBox(box, made.figure, look);
         const one = width / made.figure.width;
         const { figure, image } = made;
-        start.current = { ...rest, tile: box, sprite: { x: x - figure.x * one, y: y - figure.y * one, width: image.width * one, height: image.height * one } };
+        start.current = { ...rest, tile: box, image, sprite: { x: x - figure.x * one, y: y - figure.y * one, width: image.width * one, height: image.height * one } };
         context.save();
         context.beginPath();
         context.rect(box.x, box.y, box.width, box.height);
@@ -118,7 +119,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;
-    let image = fall.current?.image;
+    let { image } = from;
     const well = getComputedStyle(picture).backgroundColor;
     let next = 0;
     const show = () => {
@@ -195,6 +196,9 @@ function all(made: Pixels, { place, size }: Picture): Box {
   const { x, y } = spriteBox(place, figure, size);
   return { x: x - figure.x * place.times, y: y - figure.y * place.times, width: made.width * place.times, height: made.height * place.times };
 }
+
+/** As the finished screen starts: with a thin outline and the shadow. */
+export const asSticker = (sprite: Pixels) => sticker(sprite, 1, true);
 
 /** When each pixel starts to fall: the lower rows first, and more or less mixed. */
 export function scatter(made: Pixels, { fall, pixelDrop, scatter: mixed }: Look): Fall {

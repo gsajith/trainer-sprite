@@ -3,17 +3,19 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { LOOK } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
-import type { SpinPairs } from "@/lib/spin-pairs";
+import type { SpinPairs, Whole } from "@/lib/spin-pairs";
 import { type Size, sized, spriteSize } from "@/lib/sprite-size";
 import { Edge } from "../../lineup/edge";
+import { load } from "../../lineup/figure";
 import { Tuning, useLook } from "../../lineup/lineup";
 import { Chosen } from "../../machine/chosen";
-import { boxOf, Entrance, photoAt, type Start } from "../../machine/entrance";
+import { asSticker, boxOf, Entrance, photoAt, type Start } from "../../machine/entrance";
 import { EXAMPLES } from "../../machine/input";
 import { Cabinet, Machine } from "../../machine/machine";
 import machine from "../../machine/machine.module.css";
 import { Output } from "../../machine/output";
-import type { Picture } from "../../machine/picture";
+import { paint } from "../../machine/paint";
+import { type Picture, readPixels } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
@@ -86,6 +88,10 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   const softened = useRef("");
 
   const pool = passersBy(passing);
+  const whole = landings[3]?.whole;
+  /** Read before the move, so that neither is missing as it starts. */
+  const wholePhoto = useRef<HTMLImageElement>(undefined);
+  const image = useRef<HTMLCanvasElement>(undefined);
   const last = landings.map((pair, i): Tile => (pair ? own(pair) : { ...pool[0], standIn: i + 1 }));
 
   const replay = useCallback((at = 0) => {
@@ -93,6 +99,14 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     setPart("empty");
     setRound((now) => now + 1);
   }, []);
+
+  useEffect(() => {
+    if (take && whole) load(whole.photo).then((picture) => (wholePhoto.current = picture ?? undefined));
+  }, [take, whole]);
+  const lead = landings[3]?.sprite;
+  useEffect(() => {
+    if (take && lead) readPixels(lead).then((read) => (image.current = read && paint(document.createElement("canvas"), asSticker(read))));
+  }, [take, lead]);
 
   useEffect(() => {
     const fit = () => {
@@ -145,7 +159,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       const leaves = stands + values.stand;
       if (take && time >= leaves + LEAVE) {
         drawn.current = undefined; // can still be the one of the round before
-        setStart(winner(reels.current[3]!));
+        setStart({ ...winner(reels.current[3]!, wholePhoto.current && whole && { ...whole, picture: wholePhoto.current }), image: image.current });
         enter("moved");
         return false;
       }
@@ -177,7 +191,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       gone = true;
       cancelAnimationFrame(frame);
     };
-  }, [round, values, view, take]);
+  }, [round, values, view, take, whole]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
   function change(next: Partial<Values>) {
@@ -213,7 +227,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined}>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={() => replay()} drawnRef={drawn} />
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={() => replay()} drawnRef={drawn} />
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />
                 </>
               ) : (
@@ -223,7 +237,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
                       {last.map((landing, i) => (
                         <div key={i} ref={(reel) => void (reels.current[i] = reel)} className={styles.reel}>
                           {i < 3 ? <Photo tile={pool[i + 1]} /> : <Yours photo={landing.pair.photo} shows={part !== "empty"} />}
-                          <Photo tile={landing} wins={i === 3 && part === "landed" || part === "leaves"} />
+                          <Photo tile={landing} wins={i === 3 && (part === "landed" || part === "leaves")} />
                           {pool.map((tile) => (
                             <Photo key={tile.pair.photo} tile={tile} />
                           ))}
@@ -303,12 +317,19 @@ function leave(reel: HTMLElement) {
 }
 
 /** Where the winner's sprite and photo stand. The finished screen's sticker has three of the sprite's pixels more on every side, for its outline and shadow. */
-function winner(reel: HTMLElement): Start {
+function winner(reel: HTMLElement, whole?: Whole & { picture: HTMLImageElement }): Start {
   const pictures = [...reel.children[1].querySelectorAll("img")];
   const [photo, sprite] = [pictures[0], pictures.at(-1)!]; // the outline is between them
   const { x, y, width, height } = boxOf(sprite);
   const room = (3 * width) / sprite.naturalWidth;
-  return { ...photoAt(photo), sprite: { x: x - room, y: y - room, width: width + 2 * room, height: height + 2 * room }, line: "rgb(255 255 255 / 0.24)" };
+  const seen = photoAt(photo);
+  if (whole) {
+    // The slot shows a close crop, and the whole photo lies under it so that the two match.
+    const wide = seen.whole.width / whole.width;
+    const high = (wide * whole.picture.naturalHeight) / whole.picture.naturalWidth;
+    Object.assign(seen, { photo: whole.picture, whole: { x: seen.whole.x - whole.left * wide, y: seen.whole.y - whole.top * high, width: wide, height: high } });
+  }
+  return { ...seen, sprite: { x: x - room, y: y - room, width: width + 2 * room, height: height + 2 * room }, line: "rgb(255 255 255 / 0.24)" };
 }
 
 /** Once every sticker has its white edge, which is drawn after the first render, and every picture can be shown. */

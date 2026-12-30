@@ -125,9 +125,10 @@ test("with reduced motion nothing spins: the pairs are just there after the coin
 
 test("with take the winner moves on to the finished screen, whose keys work from the keyboard, and R starts the take over", async () => {
   await open({ query: { bare: "", take: "", set: "2" } });
-  await wait(STOPS[3] + 430 + 1300);
+  await wait(STOPS[3] + 430 + 1400 + 130); // the others are on their way out
   expect(body.querySelector("[data-finished]")).toBeNull();
-  await wait(500);
+  expect(reels().map((reel) => !!reel.querySelector('[data-wins="true"]'))).toEqual([false, false, false, true]);
+  await wait(400);
   expect(body.querySelector("[data-finished]")!.textContent).toBe(`${landings[3].photo} ${landings[3].sprite}`);
   expect(entrance.mock.lastCall![0]).toMatchObject({ stage: "arrive", sprite: landings[3].sprite, from: { photo: expect.any(HTMLImageElement) } });
   const press = (key: string) => act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key })));

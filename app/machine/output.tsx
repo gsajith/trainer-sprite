@@ -140,9 +140,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [photo, holdsBack]);
 
   useEffect(() => {
-    const watch = new ResizeObserver(() => {
-      const { width, height } = canvas.current!.getBoundingClientRect(); // unlike the observer's own size, right where the video on /screens draws the page larger
-      setShown({ width: Math.round(width * devicePixelRatio), height: Math.round(height * devicePixelRatio) });
+    const watch = new ResizeObserver(([{ contentRect }]) => {
+      const times = devicePixelRatio * (canvas.current!.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
+      setShown({ width: Math.round(contentRect.width * times), height: Math.round(contentRect.height * times) });
     });
     watch.observe(canvas.current!);
     return () => watch.disconnect();

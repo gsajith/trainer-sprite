@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: still && query.includes("reduce"), addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal("ImageData", class {});
-  vi.stubGlobal("ResizeObserver", class { constructor(private heard: () => void) {} observe = () => this.heard(); disconnect = () => {}; });
+  vi.stubGlobal("ResizeObserver", class { constructor(private heard: (entries: object[]) => void) {} observe = () => this.heard([{ contentRect: { width: 300, height: 400 } }]); disconnect = () => {}; });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   // Notes what is drawn. It gives no pixels back, because some browsers change a sprite's colors when they do (lib/png.ts).
   const context = new Proxy({}, {
