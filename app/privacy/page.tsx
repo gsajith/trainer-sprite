@@ -72,7 +72,7 @@ export default function PrivacyPage() {
         <li>If you sign in with Google, Google knows that you signed in here.</li>
       </ul>
       <p>
-        When your finished sprite shows, your browser gets a small icon from an outside collection. If you add a Pokémon, it also gets the list and the pictures
+        When a finished sprite shows, your browser gets a small icon from an outside collection. If you add a Pokémon, it also gets the list and the pictures
         from there. The companies that host the collection receive your IP address and see that the request comes from our site. Your photo and your sprite
         aren&apos;t sent.
       </p>

@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 vi.mock(import("./picture"), async (load) => {
   // Everything that loads is one picture whose columns differ, so that a move shows.
   const pixels = (): Pixels => ({ width: 40, height: 40, data: Uint8ClampedArray.from({ length: 40 * 40 * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(i / 4) % 40)) });
-  return { ...(await load()), drawPicture: vi.fn(), pngPicture: async () => new Uint8Array(), readPixels: async () => pixels(), readPhoto: async () => Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }) };
+  return { ...(await load()), drawPicture: vi.fn(), pngPicture: async () => new Uint8Array(), readPixels: async () => pixels(), readCreature: async () => pixels(), readPhoto: async () => Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }) };
 });
 
 beforeEach(() => {

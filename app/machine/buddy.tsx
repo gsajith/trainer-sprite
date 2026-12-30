@@ -4,7 +4,7 @@ import { type CSSProperties, Fragment, type MouseEvent, useDeferredValue, useEff
 import { type Creature, type CreatureSource, listCreatures, pictureOf, search } from "@/lib/creatures";
 import { lay, type Pixels } from "@/lib/sticker";
 import { paint } from "./paint";
-import { bounds, plain, readPixels } from "./picture";
+import { bounds, plain, readCreature } from "./picture";
 import styles from "./buddy.module.css";
 
 const ADD = "Add a Pokémon";
@@ -23,7 +23,7 @@ export function useCreatures(source: CreatureSource | undefined, buddies: Added[
     for (const url of wanted.split("\n")) {
       if (!url || asked.current.has(url)) continue;
       asked.current.add(url);
-      readPixels(url).then((pixels) => {
+      readCreature(url).then((pixels) => {
         asked.current.delete(url);
         setReads((old) => ({ ...old, [url]: pixels ?? "failed" }));
       });

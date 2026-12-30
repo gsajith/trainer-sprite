@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Creature } from "@/lib/creatures";
 import type { Pixels } from "@/lib/sticker";
 import { BuddyScreen } from "../screens/buddy-screen";
-import { readPixels } from "./picture";
+import { readCreature } from "./picture";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
-vi.mock(import("./picture"), async (load) => ({ ...(await load()), readPixels: vi.fn() }));
+vi.mock(import("./picture"), async (load) => ({ ...(await load()), readCreature: vi.fn() }));
 
 const NAMES = ["mossy-pebble", "sunny-acorn", "tiny-noodle", "stormy-button", "sleepy-teacup"];
 const dot: Pixels = { width: 1, height: 1, data: Uint8ClampedArray.of(1, 2, 3, 255) };
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: still, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal("ImageData", class {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ putImageData: () => {} } as never);
-  vi.mocked(readPixels).mockReset().mockResolvedValue(dot);
+  vi.mocked(readCreature).mockReset().mockResolvedValue(dot);
   fetched.mockReset().mockImplementation(async () => Response.json({ results: NAMES.map((name, i) => ({ name, url: `/${i + 1}/` })) }));
   vi.stubGlobal("fetch", fetched);
 });
@@ -118,7 +118,7 @@ test("at six the search gives way to the limit and the list can't be pressed, un
 });
 
 test("an added one whose picture didn't load is asked for again by its own key, and any other key selects and closes", async () => {
-  vi.mocked(readPixels).mockResolvedValueOnce(undefined);
+  vi.mocked(readCreature).mockResolvedValueOnce(undefined);
   const page = await show(creatures(2));
   expect(page.added()).toEqual(["mossy pebble didn't load. Try again", "Select sunny acorn"]);
   await page.press(page.key("mossy pebble didn't load. Try again"));

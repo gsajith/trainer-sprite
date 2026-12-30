@@ -1,4 +1,4 @@
-import { decode, encode } from "@/lib/png";
+import { decode, encode, whole } from "@/lib/png";
 import { PALETTES } from "@/lib/palette";
 import { type Box, photoBox, type PhotoPlace, spriteBox, type SpritePlace } from "@/lib/scene";
 import type { Size } from "@/lib/sprite-size";
@@ -144,10 +144,17 @@ export function vectorPicture(picture: Picture): string | undefined {
   return vector(size, layers(picture), behind && "color" in behind ? behind.color : undefined);
 }
 
-/** The pixels of one of the site's own PNG files, of a sprite or of a creature. */
+/** The pixels of one of the site's own PNG files. */
 export const readPixels = async (url: string): Promise<Pixels | undefined> =>
-  fetch(url, { referrerPolicy: "no-referrer" })
+  fetch(url)
     .then(async (answer) => decode(new Uint8Array(await answer.arrayBuffer())))
+    .catch(() => undefined);
+
+/** The pixels of a creature, from the collection on another site. Its files are small, about 100 pixels wide, so one that is much larger or has nothing on it counts as not loaded, before it can hold up the page. */
+export const readCreature = async (url: string): Promise<Pixels | undefined> =>
+  fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000) })
+    .then(async (answer) => decode(await whole(answer.body!, 200_000), 256))
+    .then((pixels) => (bounds(pixels).width > 0 ? pixels : undefined))
     .catch(() => undefined);
 
 /** The longest side of any picture, so a photo this wide and high has the pixels for each shape. */

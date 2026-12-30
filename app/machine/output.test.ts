@@ -425,7 +425,7 @@ test("editing and saving send nothing: the only requests get the sprite and the 
   expect(sent).toHaveBeenCalled();
   for (const [how, url, more] of sent.mock.calls) {
     expect(how).toBe("fetch");
-    expect(more).toEqual({ referrerPolicy: "no-referrer" }); // no body, and nothing about the visitor
+    expect(more).toBeUndefined();
     expect(String(url ?? "")).toMatch(/^(data:image\/png|\/|$)/);
     expect(String(url)).not.toContain("blob:");
   }
