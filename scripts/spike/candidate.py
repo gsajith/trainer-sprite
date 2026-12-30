@@ -85,7 +85,7 @@ def log(out):
 
 def write_log(out, row):
     with (out / "calls.jsonl").open("a") as file:
-        file.write(json.dumps(row) + "\n")
+        file.write(without_keys(json.dumps(row)) + "\n")
 
 
 def spent(rows):
@@ -229,10 +229,11 @@ def ask_candidate(body):
         answer = requests.post(os.environ["CANDIDATE_URL"], json=body, timeout=TIMEOUT, allow_redirects=False,
                                headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
         status = answer.status_code
+        text = without_keys(answer.content.decode("utf-8", "replace"))  # before anything is cut or taken out of it
         try:
-            data = answer.json()
+            data = json.loads(text)
         except ValueError:
-            data = {"error": answer.text[:500]}
+            data = {"error": text[:500]}
         if status == 200 and (url := picture_url(data)):
             picture = download(url)  # at once, because the address stops working
     except requests.RequestException as error:
@@ -573,10 +574,12 @@ class Fake:
         if "messages" in json:
             return self.answer(200, {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": self.traits}, "finish_reason": "stop"}]})
         if "input" in json:
+            if self.status == 400:  # no JSON, and a key where a long text is cut
+                return self.answer(400, None, b"x" * 485 + headers["Authorization"].encode())
             if self.status != 200:
                 return self.answer(self.status, {"message": f"no: {headers['Authorization']}"})
             return self.answer(200, {"output": {"choices": [{"message": {"content": [{"image": "https://pictures.test/1"}]}}]},
-                                     "usage": {"input_image_count": 3, "output_image_count": 1}})
+                                     "usage": {"input_image_count": 3, "output_image_count": 1, "asked_with": headers["Authorization"]}})
         return self.answer(200, {"gateway": {"cost": "0.0741"}, "data": [{"b64_json": base64.b64encode(g.png_bytes(drawing(300))).decode()}]})
 
     def get(self, url, **more):
@@ -635,6 +638,11 @@ def folder_for(tmp, number):
     return out, store, json.dumps(traits)
 
 
+def no_key(out):
+    for path in out.rglob("*"):
+        assert not path.is_file() or KEY[:8].encode() not in path.read_bytes(), ("a key was written", path)
+
+
 def calls_test():
     with tempfile.TemporaryDirectory() as tmp:
         out, store, traits = folder_for(Path(tmp), 8)
@@ -665,6 +673,7 @@ def calls_test():
             draw(out, "candidate")
             draw(out, "current")
             assert not fake.sent, "a drawing was paid for twice"
+        no_key(out)
         rows = log(out)
         assert abs(spent(rows) - 7 * 0.0747) < 1e-9, spent(rows)
         assert abs(spent([row for row in rows if row["event"] == "start"]) - 7 * 0.105) < 1e-9, "a call without an end doesn't count at the most it could cost"
@@ -686,8 +695,7 @@ def calls_test():
                     draw(out, "candidate")
                     draw(out, "candidate")
                     assert len(fake.sent) == 8, "a refused photo was sent again"
-            for path in out.rglob("*"):
-                assert not path.is_file() or KEY.encode() not in path.read_bytes(), ("a key was written", path)
+            no_key(out)
 
 
 def checks_test():
