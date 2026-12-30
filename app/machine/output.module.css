@@ -1,0 +1,359 @@
+/* The machine with a finished sprite: the picture, and everything that changes it. The sizes here let all of it fit a phone's window at once. */
+.screen {
+  --high: 38px; /* one line of controls */
+  /* What is left of the window beside everything else. */
+  --tall: clamp(11rem, 100svh - 24.75rem, 30rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  color: var(--m-lit);
+}
+
+.view.view {
+  width: auto;
+  background: none;
+}
+
+.view .picture {
+  width: min(100%, var(--tall) * var(--shape));
+  height: auto;
+  aspect-ratio: var(--shape);
+  image-rendering: auto;
+  background: var(--m-well);
+  border-radius: 9px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--m-frame) 45%, transparent); /* for a background as dark as the screen */
+  touch-action: none; /* a finger moves the sprite, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+
+.view .picture:active {
+  cursor: grabbing;
+}
+
+.view .picture[data-clear="true"] {
+  background: repeating-conic-gradient(#c9cde0 0 25%, #fff 0 50%) 0 0 / 24px 24px;
+}
+
+/* A tab on the machine's upper edge, where it covers nothing. */
+.new.new.new {
+  top: -18px;
+  right: 26px;
+  left: auto;
+}
+
+.controls.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: var(--high);
+  font: 800 0.875rem/1 var(--label-font);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.line > span {
+  flex: none;
+  width: 4.25rem;
+}
+
+.line button,
+.colors > * {
+  box-sizing: border-box;
+  height: calc(var(--high) - 4px);
+  margin-bottom: 4px; /* its shadow */
+  padding: 0;
+  font: inherit;
+  color: var(--m-ink);
+  letter-spacing: inherit;
+  text-transform: inherit;
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--m-sign);
+  cursor: pointer;
+}
+
+.line button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 48px;
+}
+
+.line button:active,
+.line button[aria-pressed="true"],
+.colors [aria-pressed="true"] {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+.line button[aria-pressed="true"] {
+  background: var(--m-buy);
+}
+
+.line button:not(.arrow, .flip, .number) {
+  width: 5.25rem;
+}
+
+.line .arrow {
+  width: 56px;
+  background: var(--m-buy);
+}
+
+.line .number {
+  flex: 1;
+  min-width: 0;
+  font: 400 1.625rem/1 var(--count-font);
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+}
+
+.flip .icon {
+  width: 26px;
+  height: 18px;
+}
+
+/* One lamp for each background. */
+.lamps {
+  display: flex;
+  flex: 1;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  background: var(--m-sign);
+  border-radius: 10px;
+}
+
+.lamps span {
+  width: 7px;
+  height: 7px;
+  background: color-mix(in srgb, var(--m-signGlow) 40%, var(--m-sign));
+}
+
+.lamps span[data-lit="true"] {
+  background: var(--m-signText);
+  box-shadow: 0 0 8px 2px var(--m-signGlow);
+}
+
+.line input[type="range"] {
+  flex: 1;
+  appearance: none;
+  min-width: 0;
+  height: var(--high);
+  margin: 0;
+  background: linear-gradient(var(--m-sign) 0 0) 50% / 100% 10px no-repeat;
+  cursor: pointer;
+}
+
+.line input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 26px;
+  height: 30px;
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 9px;
+}
+
+.line input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 26px;
+  height: 30px;
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 9px;
+}
+
+.line input[type="range"]:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.colors {
+  display: flex;
+  gap: 5px;
+  height: var(--high);
+}
+
+.colors > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.colors [aria-pressed="true"] {
+  border-color: var(--m-lit);
+}
+
+/* The browser's own picker. */
+.colors input {
+  appearance: none;
+  background: conic-gradient(#e5484d, #f5d90a, #46a758, #3c8dff, #8e4ec6, #e5484d);
+}
+
+.colors input::-webkit-color-swatch-wrapper,
+.colors input::-webkit-color-swatch {
+  opacity: 0;
+}
+
+.colors input::-moz-color-swatch {
+  opacity: 0;
+}
+
+/* A photo has no drawing of rectangles. */
+.keys [data-blocked="true"] {
+  color: var(--m-onOff);
+  background: var(--m-off);
+  cursor: default;
+}
+
+@container (max-width: 47.99rem) {
+  /* The picture says what this is, and needs the sign's room. As the sprite comes, the sign fades where it was and the rest slides up. It takes no height meanwhile, because the machine measures itself then (machine.tsx). */
+  :global([data-machine]):has(> [data-finished]) > div:first-child {
+    position: absolute;
+    inset: 0.75rem calc(0.75rem + 14px) auto;
+    margin: 0;
+    visibility: hidden;
+  }
+
+  :global([data-machine][data-stage="arrive"]):has(> [data-finished]) > div:first-child {
+    animation: fade var(--half) ease-out;
+  }
+
+  :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
+    animation: rise var(--half) ease-out;
+  }
+
+  .keys.keys {
+    grid-template-columns: 1fr 1.12fr 50px;
+    gap: 7px;
+    margin-top: 8px;
+  }
+
+  .keys.keys > * {
+    grid-area: auto;
+    gap: 6px;
+    min-height: 52px;
+    font-size: 0.78rem;
+    border-radius: 13px;
+    box-shadow: 0 5px 0 var(--m-rim);
+  }
+
+  .keys.keys small {
+    margin-top: 4px;
+    font-size: 0.625rem;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .keys.keys svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@container (max-width: 23.4rem) {
+  .line {
+    font-size: 0.75rem;
+  }
+
+  .line > span {
+    width: 3.75rem;
+  }
+
+  .line button:not(.arrow, .flip, .number) {
+    width: 4.5rem;
+  }
+
+  .line .arrow,
+  .line .flip {
+    width: 44px;
+    min-width: 0;
+  }
+
+  .lamps {
+    gap: 4px;
+  }
+
+  .lamps span {
+    width: 5px;
+  }
+
+  .keys.keys svg {
+    display: none;
+  }
+
+  .keys.keys > :last-child svg {
+    display: block;
+  }
+}
+
+/* Beside each other. */
+@container (min-width: 48rem) {
+  .screen {
+    --high: 44px;
+    --tall: clamp(16rem, 100svh - 25.5rem, 34rem);
+    grid-template-columns: minmax(0, 1fr) 284px;
+    gap: 18px;
+    align-items: center;
+    padding: 18px;
+  }
+
+  .controls.controls {
+    gap: 16px;
+  }
+
+  .line .arrow {
+    width: 48px;
+  }
+
+  .lamps {
+    gap: 5px;
+  }
+
+  .view .picture {
+    max-width: 100%;
+  }
+
+  .new.new.new {
+    right: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
+    animation: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  to {
+    opacity: 0;
+    visibility: visible;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(calc(44px + 0.75rem));
+  }
+}

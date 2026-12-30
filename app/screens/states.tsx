@@ -28,7 +28,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For th
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; edits?: boolean; groups?: boolean; buying?: boolean; checkout?: Checkout }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean; buying?: boolean; checkout?: Checkout }
 );
 
 const EMAIL = "ada@example.com";
@@ -97,7 +97,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
       { id: "done-copies", name: "Done, the share key copies", state: done, account: guest, photo: true, copies: true },
-      { id: "editor", name: "Done, the editor", state: done, account: guest, photo: true, edits: true },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
     ],

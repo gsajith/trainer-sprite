@@ -94,7 +94,7 @@ function inside(photo: HTMLElement, screen: HTMLElement): Spot {
 }
 
 type CabinetProps = {
-  /** In place of the sign. */
+  /** A tab on the machine's upper edge. */
   head?: ReactNode;
   sign?: Sign;
   stage?: Stage;
@@ -113,9 +113,10 @@ export function Cabinet({ head, sign = "trainer", stage, buying, screen, keys, c
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        {head ?? <div className={styles.sign} data-asks={buying}>
+        <div className={styles.sign} data-asks={buying}>
           {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "turn"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
-        </div>}
+        </div>
+        {head}
         {screen}
         {keys}
       </div>

@@ -102,7 +102,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
-    name: "Editor",
+    name: "Finished sprite",
     rows: [{ key: "shape", name: "The picture is", options: { "tall, 1080 x 1350": "tall", "square, 1080 x 1080": "square", "wide, 1600 x 900": "wide", "the photo's own shape": "photo" } }],
   },
   {
@@ -240,7 +240,6 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
                   sign={screen.sign}
                   mainKey={mainKey}
                   copies={screen.copies}
-                  edits={screen.edits}
                   groups={screen.groups}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale
@@ -298,7 +297,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square", "large tall": "large-tall", "large upright": "large-upright" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
-                <details key={section.name} open={section.name === (screen.id === "editor" ? "Editor" : "Photo and sprite")}>
+                <details key={section.name} open={section.name === "Photo and sprite" || section.name === "Finished sprite"}>
                   <summary>{section.name}</summary>
                   {section.rows.map((row) => {
                     const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);

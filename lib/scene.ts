@@ -21,19 +21,23 @@ const within = (value: number, low: number, high: number) => Math.min(high, Math
 /** Where the sprite's figure has its middle, in parts of the picture, and how many of the picture's pixels one of its own takes. */
 export type SpritePlace = { x: number; y: number; times: number };
 
-/** Standing near the lower edge, as large as looks good. */
-export function firstPlace(figure: Size, picture: Size): SpritePlace {
-  const times = Math.max(1, Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * 0.7) / figure.height)));
-  return { x: 0.5, y: 0.92 - (figure.height * times) / picture.height / 2, times };
+/** The largest whole number of times at which the figure takes no more than this part of the picture's height, and fits its width. */
+const fit = (figure: Size, picture: Size, part: number) => Math.max(1, Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height)));
+export const mostTimes = (figure: Size, picture: Size) => fit(figure, picture, 0.7) * 3;
+
+/** Standing near the lower edge: in the middle, or beside the person whose middle in the photo is at `person`. A group takes the middle anyway. */
+export function firstPlace(figure: Size, picture: Size, person?: number): SpritePlace {
+  const beside = person !== undefined && figure.width < figure.height;
+  const times = fit(figure, picture, beside ? 0.48 : 0.7);
+  return { x: !beside ? 0.5 : person > 0.55 ? 0.24 : 0.76, y: 0.94 - (figure.height * times) / picture.height / 2, times };
 }
 
 /** Moved by so many of the picture's pixels, and always a whole number of times its size. Its middle stays on the picture. */
 export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }): SpritePlace {
-  const most = firstPlace(figure, picture).times * 3;
   return {
     x: within(place.x + (by.x ?? 0) / picture.width, 0, 1),
     y: within(place.y + (by.y ?? 0) / picture.height, 0, 1),
-    times: within(Math.round(by.times ?? place.times), 1, most),
+    times: within(Math.round(by.times ?? place.times), 1, mostTimes(figure, picture)),
   };
 }
 
@@ -46,7 +50,7 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
 export type PhotoPlace = { x: number; y: number; zoom: number };
 /** As much of it as fits, and rather its upper part, where faces are. */
 export const WHOLE: PhotoPlace = { x: 0.5, y: 0.35, zoom: 1 };
-const MOST_ZOOM = 8;
+export const MOST_ZOOM = 5;
 
 /** How many of the picture's pixels one of the photo's takes. */
 const scale = (zoom: number, photo: Size, picture: Size) => Math.max(picture.width / photo.width, picture.height / photo.height) * zoom;

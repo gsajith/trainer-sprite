@@ -53,8 +53,24 @@ export function enlarge({ width, height, data }: Pixels, times: number): Pixels 
   return { width: wide, height: high, data: new Uint8ClampedArray(to.buffer) };
 }
 
-/** The same picture as a drawing of rectangles, one for each run of equal pixels in a row. It has no size of its own. */
-export function vector({ width, height, data }: Pixels): string {
+/** The other way round, from left to right. */
+export function mirror({ width, height, data }: Pixels): Pixels {
+  const from = new Uint32Array(data.slice().buffer);
+  const to = Uint32Array.from(from, (_, i) => from[i - (i % width) + width - 1 - (i % width)]);
+  return { width, height, data: new Uint8ClampedArray(to.buffer) };
+}
+
+/** Pixels in a drawing: where their upper left corner is and how large one of them is. */
+export type Layer = { pixels: Pixels; x: number; y: number; times: number };
+
+/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. */
+export function vector({ width, height }: Size, layers: Layer[], color?: string): string {
+  const back = color ? `<rect width="${width}" height="${height}" fill="${color}"/>` : "";
+  const groups = layers.map(({ pixels, x, y, times }) => `<g transform="translate(${x} ${y}) scale(${times})">${rects(pixels)}</g>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${back}${groups.join("")}</svg>`;
+}
+
+function rects({ width, data }: Pixels): string {
   const pixels = new Uint32Array(data.buffer);
   const rects: string[] = [];
   for (let start = 0; start < pixels.length; ) {
@@ -64,5 +80,5 @@ export function vector({ width, height, data }: Pixels): string {
     if (a) rects.push(`<rect x="${start % width}" y="${Math.floor(start / width)}" width="${end - start}" height="1" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
     start = end;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join("")}</svg>`;
+  return rects.join("");
 }

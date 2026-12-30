@@ -71,7 +71,7 @@ test.each([...SETTINGS.map(([stroke, shadow]) => ["80 x 80", stroke, shadow, spr
   });
   expect(middles.findIndex((value, i) => value !== preview.data[i])).toBe(-1);
 
-  const { data } = await sharp(Buffer.from(vector(preview).replace("<svg ", `<svg width="${preview.width}" height="${preview.height}" `))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data } = await sharp(Buffer.from(vector(preview, [{ pixels: preview, x: 0, y: 0, times: 1 }]).replace("<svg ", `<svg width="${preview.width}" height="${preview.height}" `))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const most = preview.data.reduce((worst, value, i) => Math.max(worst, Math.abs(value - data[i])), 0);
   expect(most).toBeLessThanOrEqual(3); // the shadow's color is rounded through its half light
 });
@@ -79,7 +79,7 @@ test.each([...SETTINGS.map(([stroke, shadow]) => ["80 x 80", stroke, shadow, spr
 test("an 80 x 80 sprite saves as it did before sprites had other sizes", () => {
   const saved = SETTINGS.map(([stroke, shadow]) => {
     const made = sticker(sprite(), stroke, shadow);
-    return createHash("sha256").update(enlarge(made, SAVED).data).update(vector(made)).digest("hex").slice(0, 16);
+    return createHash("sha256").update(enlarge(made, SAVED).data).update(vector(made, [{ pixels: made, x: 0, y: 0, times: 1 }]).replace(/<\/?g[^>]*>/g, "")).digest("hex").slice(0, 16);
   });
   // Taken from the code of commit a15eddb.
   expect(saved).toEqual(["456595c2c074e25a", "75ee7ed2ec052e79", "5893525bbcbdd3fc", "dc3e138f6898d712", "54ddbf59d79a839b", "16b01e4c6e6c5ca0", "51480281780fb0e7", "f8131ebff40a44f1"]);
