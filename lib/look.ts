@@ -77,8 +77,8 @@ export const LOOK = {
   jiggleEvery: 5000,
   jiggles: 3,
   /** One of them: how long it takes, how high its first hop is in the sprite's own pixels, and how many hops it has. */
-  jiggleTime: 600,
-  jiggleHeight: 4,
+  jiggleTime: 725,
+  jiggleHeight: 10,
   jiggleHops: 2,
   /** With reduced motion, and on the way back: the box and the keys go and come in this time, and after a pause the rest fades in. */
   swap: 500,
