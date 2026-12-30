@@ -13,9 +13,10 @@ import { SpriteView } from "./sprite/[run]/sprite-view";
 import { SpriteScreen, type State } from "./sprite-screen";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
-// These two paint on a canvas, which the fake DOM doesn't have.
+// These need a canvas, which the fake DOM doesn't have.
 vi.mock("./lineup/edge", () => ({ Edge: () => null }));
 vi.mock("./machine/coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} }));
+vi.mock("./machine/name", () => ({ Name: () => null }));
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -24,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const READY: State = { step: "ready" };
@@ -160,13 +162,16 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   };
   const small = () => body.querySelector('a[download="sprite.png"]')!.textContent;
   // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
-  const large = `${(width + 6) * 10} × ${(height + 6) * 10}`;
+  const large = `viewBox="0 0 ${(width + 6) * 10} ${(height + 6) * 10}"`;
+  const files: Blob[] = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((file) => `blob:${files.push(file as Blob)}`);
   /** With nothing behind the sprite, the scene before the first. */
   const isSaved = async (size: string) => {
+    files.length = 0;
     await act(async () => body.querySelector<HTMLElement>('[aria-label="Scene before"]')!.click());
     await vi.waitFor(async () => {
       await act(async () => {}); // draws what came in meanwhile: the sprite is read first
-      expect(body.querySelector('a[download="spritebooth.png"] small')!.textContent).toBe(size);
+      expect(await files.findLast(({ type }) => type === "image/svg+xml")?.text()).toContain(size);
     });
   };
 

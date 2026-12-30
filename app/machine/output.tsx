@@ -19,7 +19,7 @@ import styles from "./output.module.css";
 import { type Behind, body, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
-import { SHARING_FAILED, useSaving } from "./saving";
+import { save } from "./saving";
 
 const WIDEST = 3; // the outline, in the sprite's own pixels
 /** Whether one pixel of a buddy always is as large as one of the sprite, so that a change of size is for all. */
@@ -59,8 +59,6 @@ type Props = {
   /** Where buddies come from. Without it there are none. */
   creatures?: CreatureSource;
   arranged?: Arranged;
-  /** For /screens: the share key copies, even where the device can share. */
-  copies?: boolean;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -68,7 +66,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, copies, held: holdsBack, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, children }: Props) {
   const { swap } = useLook().look;
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -89,7 +87,6 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
   const [files, setFiles] = useState<{ png: File; pngUrl: string; svgUrl?: string }>();
-  const { shared, save, share } = useSaving(copies);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<Figure | Back>(undefined); // what the fingers or a pinch have hold of
@@ -215,7 +212,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     };
   }, []);
 
-  // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one. They wait until the hand rests.
+  // The files are ready before a press, because a browser only opens its share sheet right after one. They wait until the hand rests.
   const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
   const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
@@ -476,16 +473,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               ) : null}
             </span>
           </a>
-          <button type="button" className={`${machine.key} ${machine.light} ${machine.share}`} aria-label="Share" title="Share" data-copied={shared === "copied"} onClick={() => files && share(files)}>
-            <Icon name="share" className={machine.icon} />
-          </button>
         </div>
       }
     >
       <div className={machine.unseen} aria-live="polite">
-        {shared === "copied" ? "Copied" : chosen ? NAMES[backdrop] : null}
+        {chosen ? NAMES[backdrop] : null}
       </div>
-      <div role="alert">{missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : shared === "failed" ? SHARING_FAILED : null}</div>
+      <div role="alert">{missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : null}</div>
       {saved ? <div>You made this one already.</div> : null}
       {children ?? (
         <Link href={`/sprite/${run}`} className={page.quiet}>

@@ -378,7 +378,7 @@
   }
 
   .keys.keys {
-    grid-template-columns: 1fr 1.12fr 50px;
+    grid-template-columns: 1fr 1fr;
     gap: 7px;
     margin-top: 8px;
   }
@@ -398,11 +398,6 @@
     letter-spacing: 0.06em;
     white-space: nowrap;
   }
-
-  .keys.keys svg {
-    width: 20px;
-    height: 20px;
-  }
 }
 
 @container (max-width: 23.4rem) {
@@ -421,14 +416,6 @@
 
   .shapes button {
     width: 23px;
-  }
-
-  .keys.keys svg {
-    display: none;
-  }
-
-  .keys.keys > :last-child svg {
-    display: block;
   }
 }
 

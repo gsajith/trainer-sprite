@@ -916,15 +916,6 @@ button.frame:active .plus {
   background: var(--m-pill);
 }
 
-.saves .share[data-copied="true"] {
-  background: var(--m-buy);
-}
-
-.icon {
-  width: 40px;
-  height: 40px;
-}
-
 /* The page's own ring is as dark as the screen by day. */
 .screen :focus-visible {
   outline-color: var(--m-lit);
@@ -1500,14 +1491,10 @@ button.frame:active .plus {
   }
 
   .saves {
-    grid-template-columns: 1fr 1fr 92px;
+    grid-template-columns: 1fr 1fr;
   }
 
   .saves .light {
     grid-area: 1 / 2;
-  }
-
-  .saves .share {
-    grid-area: 1 / 3;
   }
 }

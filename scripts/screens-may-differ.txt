@@ -5,7 +5,6 @@
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
 done # the picture editor has buddies and new controls (#290)
 done-before # the picture editor has buddies and new controls (#290)
-done-copies # the picture editor has buddies and new controls (#290)
 done-low # the picture editor has buddies and new controls (#290)
 done-reload # the picture editor has buddies and new controls (#290)
 guest-done # the picture editor has buddies and new controls (#290)

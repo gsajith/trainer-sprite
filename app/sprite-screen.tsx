@@ -116,14 +116,13 @@ type Props = {
   onNew: () => void;
   onMake: () => void;
   creatures?: CreatureSource;
-  /** For /screens: the kind of sprite on the sign, a buddy that is there already, and a share key that only copies. */
+  /** For /screens: the kind of sprite on the sign, and buddies that are there already. */
   arranged?: Arranged;
   sign?: Sign;
-  copies?: boolean;
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, copies }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -260,7 +259,6 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             }}
             creatures={creatures}
             arranged={arranged}
-            copies={copies}
           />
         ) : (
           <Input

@@ -249,9 +249,7 @@ test.each([
   expect(at(await page.png(), 0, 1349)).toEqual(ground);
 });
 
-test("on /screens, the finished screen whose pictures never arrive has its save and share keys off", async () => {
-  const share = vi.fn(async () => {});
-  Object.assign(navigator, { canShare: () => true, share });
+test("on /screens, the finished screen whose pictures never arrive has its save keys off", async () => {
   vi.mocked(pngPicture).mockClear();
   const screen = SCREENS.find((one) => one.id === "done-held")!;
   if (!("page" in screen)) throw new Error("not a page");
@@ -265,8 +263,6 @@ test("on /screens, the finished screen whose pictures never arrive has its save 
   expect(pngPicture).not.toHaveBeenCalled();
   const links = [...body.querySelectorAll("a[download]")];
   expect(links.map((link) => [link.getAttribute("aria-disabled"), link.getAttribute("href")])).toEqual([["true", "#"], ["true", "#"]]);
-  await act(async () => body.querySelector<HTMLButtonElement>('[aria-label="Share"]')!.click());
-  expect(share).not.toHaveBeenCalled();
   expect(body.querySelector("[role=alert]")!.textContent).toBe("");
 });
 
@@ -417,9 +413,7 @@ test("a finger or the mouse moves what it is on, and two fingers scale it", asyn
   expect(area(last, DOT)).toEqual(area(pinched, DOT));
 });
 
-test("editing, saving and sharing send nothing: the only requests get the sprite and the site's own pictures", async () => {
-  const share = vi.fn(async () => {});
-  Object.assign(navigator, { canShare: () => true, share });
+test("editing and saving send nothing: the only requests get the sprite and the site's own pictures", async () => {
   const page = await open();
   await page.slide("Scale sprite", 6);
   await page.onPhoto(() => page.slide("Scale photo", 2));
@@ -428,8 +422,6 @@ test("editing, saving and sharing send nothing: the only requests get the sprite
   await page.png();
   page.link("png").addEventListener("click", (event) => event.preventDefault());
   await act(async () => page.link("png").click());
-  await page.press("Share");
-  expect(share).toHaveBeenCalledTimes(1);
   expect(sent).toHaveBeenCalled();
   for (const [how, url, more] of sent.mock.calls) {
     expect(how).toBe("fetch");
@@ -480,4 +472,14 @@ test("a buddy whose picture doesn't load is left out, and the rest can be edited
 test("without the setting for a collection, the editor has no buddies", async () => {
   expect((await open()).body.textContent).not.toContain("Pokémon");
   expect((await open({ photo: "blob:the-photo", creatures })).body.textContent).toContain("+ Add a Pokémon");
+});
+
+test.each([["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 1], ["any other device", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", 0]])("on %s, saving the PNG opens the share sheet as often as it should", async (_, userAgent, times) => {
+  const share = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { userAgent, maxTouchPoints: 0, canShare: () => true, share });
+  const page = await open();
+  await page.png();
+  await act(async () => page.link("png").click());
+  expect(share).toHaveBeenCalledTimes(times);
+  if (times) expect(share).toHaveBeenCalledWith({ files: [expect.objectContaining({ name: "spritebooth.png", type: "image/png" })] });
 });

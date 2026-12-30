@@ -236,7 +236,6 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   left={screen.left}
                   sign={screen.sign}
                   mainKey={mainKey}
-                  copies={screen.copies}
                   groups={screen.groups}
                   creatures={creatures}
                   arranged={screen.arranged}
