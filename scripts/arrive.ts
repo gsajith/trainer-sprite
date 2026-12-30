@@ -3,7 +3,7 @@
 //
 // The screens comparison takes stills with reduced motion, so it sees neither. This one plays /screens?state=waiting&arrive in three windows and takes the
 // place of the picture, the save key, the site's name and the machine's sign in every frame. Then it leaves the finished screen by the site's name, a link
-// that takes the screen apart without loading the page anew: at rest, during the arrival and during a jiggle.
+// that takes the screen apart without loading the page anew: at rest, during the arrival and during a jiggle. An error on the page fails either part.
 //
 // A busy machine skips frames, and then a smooth way looks like a jump. So such a play counts for nothing and is played again, as is one that was left at
 // another moment than it should be. After TRIES of them it exits with 2, which says nothing about the page. When something is wrong it exits with 1.
@@ -56,21 +56,41 @@ export const jumps = (most: Step[]) => most.filter(({ step }) => step > MOST_STE
 
 const address = (url: string, query: Record<string, string>, look = {}) => `${url}/screens?${new URLSearchParams({ ...query, bare: "", look: JSON.stringify({ width: "full", ...look }) })}`;
 
-/** Every frame from the start of the travel until a moment after the last control is in. */
+/** What a new page gives, or undefined after printing its errors when it raised any. Then whatever else went wrong came from those. */
+async function visit<T>(browser: Browser, viewport: (typeof WINDOWS)[number], when: string, run: (page: Page) => Promise<T>): Promise<T | undefined> {
+  const page = await browser.newPage({ viewport });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    const [result] = await Promise.allSettled([run(page)]);
+    if (errors.length) return void errors.forEach((error) => console.log(`ERROR ${when}: ${error}`));
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  } finally {
+    await page.close();
+  }
+}
+
+/** How long an arrival may take from the opened page on, in milliseconds. It takes about 7 seconds. */
+const LIMIT = 30_000;
+
+/** Every frame from the start of the travel until a moment after the last control is in. Fails when something watched is gone, or when that never comes. */
 const record = (page: Page) =>
   page.evaluate(
-    () =>
-      new Promise<Frame[]>((done) => {
+    (limit) =>
+      new Promise<Frame[]>((done, fail) => {
+        setTimeout(() => fail(new Error("the finished screen never comes to rest")), limit);
         const frames: Frame[] = [];
         let [began, over] = [0, 0];
         const box = (selector: string, slides = false): Box => {
-          const element = document.querySelector(selector)!;
+          const element = document.querySelector(selector);
+          if (!element) throw new Error(`${selector} is gone during the arrival`);
           const { left, top, right, bottom } = element.getBoundingClientRect();
           // The save key slides in on purpose, also after the travel. Its place is the one without that.
           const { e, f } = slides ? new DOMMatrix(getComputedStyle(element).transform) : { e: 0, f: 0 };
           return { left: left - e, top: top - f, right: right - e, bottom: bottom - f };
         };
-        const look = (now: number) => {
+        const take = (now: number) => {
           const machine = document.querySelector("[data-machine]");
           const arrives = machine?.getAttribute("data-stage") === "arrive";
           if (arrives) began ||= now;
@@ -78,37 +98,44 @@ const record = (page: Page) =>
           if (began)
             frames.push({
               time: now - began,
-              travels: machine!.getAnimations().some((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition)),
+              travels: !!machine?.getAnimations().some((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition)),
               boxes: { "the picture": box("[data-finished] canvas"), "the save key": box("a[download]", true), "the site's name": box("h1"), "the machine's sign": box("[data-machine] > :first-child") },
             });
           if (over && now - over > 300) done(frames);
           else requestAnimationFrame(look);
         };
+        const look = (now: number) => {
+          try {
+            take(now);
+          } catch (error) {
+            fail(error); // or the promise would never end
+          }
+        };
         requestAnimationFrame(look);
       }),
+    LIMIT,
   );
 
 /** Plays the arrival in one window, until its frames are close enough to each other. */
 async function arrive(browser: Browser, url: string, viewport: (typeof WINDOWS)[number]): Promise<boolean> {
-  const page = await browser.newPage({ viewport });
-  try {
-    for (let i = 1; i <= TRIES; i++) {
+  const where = `${viewport.width} x ${viewport.height}`;
+  for (let i = 1; i <= TRIES; i++) {
+    const frames = await visit(browser, viewport, `during the arrival at ${where}`, async (page) => {
       await openTwice(() => page.goto(address(url, { state: "waiting", arrive: "" })));
-      const { most, gap } = steps(await record(page));
-      const where = `${viewport.width} x ${viewport.height}`;
-      if (gap > MOST_GAP) {
-        console.log(`${where}: doesn't count, ${Math.round(gap)} ms between two frames`);
-        continue;
-      }
-      const wrong = jumps(most);
-      for (const { name, step, time } of wrong) console.log(`JUMPS at ${where}: ${name} moves ${step.toFixed(1)} px in one frame, ${Math.round(time)} ms from the end of the travel`);
-      if (!wrong.length) console.log(`${where}: no step over ${MOST_STEP} px. The largest: ${most.map(({ name, step }) => `${name} ${step.toFixed(1)}`).join(", ")}`);
-      return !wrong.length;
+      return record(page);
+    });
+    if (!frames) return false;
+    const { most, gap } = steps(frames);
+    if (gap > MOST_GAP) {
+      console.log(`${where}: doesn't count, ${Math.round(gap)} ms between two frames`);
+      continue;
     }
-    throw new CouldNotRunError(`could not run: the frames were too far apart ${TRIES} times`);
-  } finally {
-    await page.close();
+    const wrong = jumps(most);
+    for (const { name, step, time } of wrong) console.log(`JUMPS at ${where}: ${name} moves ${step.toFixed(1)} px in one frame, ${Math.round(time)} ms from the end of the travel`);
+    if (!wrong.length) console.log(`${where}: no step over ${MOST_STEP} px. The largest: ${most.map(({ name, step }) => `${name} ${step.toFixed(1)}`).join(", ")}`);
+    return !wrong.length;
   }
+  throw new CouldNotRunError(`could not run: the frames were too far apart ${TRIES} times`);
 }
 
 /** What the finished screen did when it was last there. */
@@ -146,10 +173,7 @@ const LEAVES: { when: string; query: Record<string, string>; look: Record<string
 /** Leaves the finished screen at one of these moments, until it was gone at that moment. */
 async function leave(browser: Browser, url: string, { when, query, look, is }: (typeof LEAVES)[number]): Promise<boolean> {
   for (let i = 1; i <= TRIES; i++) {
-    const page = await browser.newPage({ viewport: WINDOWS[0] });
-    try {
-      const errors: string[] = [];
-      page.on("pageerror", (error) => errors.push(error.message));
+    const moment = await visit(browser, WINDOWS[0], `on leaving ${when}`, async (page) => {
       await page.addInitScript(watch);
       await openTwice(() => page.goto(address(url, query, look)));
       // Its files are made once all of it is there. An arrival makes them after its end.
@@ -157,15 +181,12 @@ async function leave(browser: Browser, url: string, { when, query, look, is }: (
       await page.waitForTimeout(when === "during a jiggle" ? 2000 : 500);
       await page.evaluate(() => document.querySelector<HTMLElement>("h1 a")!.click()); // a real press waits until the name holds still
       await page.waitForFunction(() => !document.querySelector("[data-finished]"));
-      const moment = await page.evaluate(() => window.left);
       await page.waitForTimeout(500); // for an error that comes a little later
-      for (const error of errors) console.log(`ERROR on leaving ${when}: ${error}`);
-      if (errors.length) return false;
-      if (moment && is(moment)) return console.log(`Left ${when}: no error`), true;
-      console.log(`Left ${when}: doesn't count, the page went at another moment`);
-    } finally {
-      await page.close();
-    }
+      return page.evaluate(() => window.left!);
+    });
+    if (!moment) return false;
+    if (is(moment)) return console.log(`Left ${when}: no error`), true;
+    console.log(`Left ${when}: doesn't count, the page went at another moment`);
   }
   throw new CouldNotRunError(`could not run: the page never went ${when}, ${TRIES} times`);
 }
