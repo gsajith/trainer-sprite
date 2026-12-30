@@ -63,6 +63,38 @@
   box-shadow: 5px 6px 0 var(--m-rim);
 }
 
+/* Over the finished sprite: flat, and only as large as --name says of its full 54px, or of its 73px on a wide screen. */
+.page[data-small="true"] {
+  --saved: calc(80px - 6px - var(--name) * 60px - var(--name-gap) - 9px); /* from the window's top to the machine, for the picture. The last number is how far the keys on the machine's edge stand out */
+
+  .header {
+    min-height: 3rem; /* its middle is the name's */
+  }
+
+  .stage {
+    padding-top: calc(6px + env(safe-area-inset-top));
+  }
+
+  .logo {
+    margin-bottom: calc(var(--name) * 6px + var(--name-gap) + 9px);
+    font-size: calc(var(--name) * 1.75rem);
+    rotate: none;
+  }
+
+  .logo a {
+    padding: calc(var(--name) * 8px) calc(var(--name) * 14px) calc(var(--name) * 10px);
+    border-width: calc(var(--name) * 4px);
+    border-radius: calc(var(--name) * 14px);
+    box-shadow: calc(var(--name) * 5px) calc(var(--name) * 6px) 0 var(--m-rim);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header.header {
+    transition: min-height var(--travel) ease-out;
+  }
+}
+
 .machine {
   position: relative;
   box-sizing: border-box;
@@ -1300,6 +1332,26 @@ button.frame:active .plus {
 
   .logo a {
     padding: 10px 20px 13px;
+  }
+
+  .page[data-small="true"] {
+    --saved: calc(109px - 12px - var(--name-wide) * 73px - var(--name-wide) * 6px - var(--name-gap) - 18px);
+
+    .stage {
+      padding-top: calc(0.75rem + env(safe-area-inset-top));
+    }
+
+    .logo {
+      margin-bottom: calc(var(--name-wide) * 6px + var(--name-gap) + 18px);
+      font-size: calc(var(--name-wide) * 2.5rem);
+    }
+
+    .logo a {
+      padding: calc(var(--name-wide) * 10px) calc(var(--name-wide) * 20px) calc(var(--name-wide) * 13px);
+      border-width: calc(var(--name-wide) * 5px);
+      border-radius: calc(var(--name-wide) * 14px);
+      box-shadow: calc(var(--name-wide) * 5px) calc(var(--name-wide) * 6px) 0 var(--m-rim);
+    }
   }
 
   .machine {

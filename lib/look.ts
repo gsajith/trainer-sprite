@@ -67,6 +67,11 @@ export const LOOK = {
   controlsAt: 575,
   stagger: 60,
   control: 420,
+  /** The site's name over the finished sprite's machine is small and flat: how tall, and how much room there is under it. `/screens` can show it on every screen of the machine. */
+  header: 36,
+  headerWide: 48,
+  headerGap: 6,
+  headerOn: "finished" as "finished" | "everywhere",
   /** Left alone for so long, the sprite on the finished screen jiggles, and again this long after the start of the one before. */
   jiggleAfter: 3000,
   jiggleEvery: 5000,

@@ -2,7 +2,7 @@
 .screen {
   --high: 38px; /* one line of controls */
   /* What is left of the window beside everything else. */
-  --tall: clamp(11rem, 100svh - 25.625rem, 30rem);
+  --tall: clamp(11rem, 100svh - 25.625rem + var(--saved), 30rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -423,7 +423,7 @@
 @container (min-width: 48rem) {
   .screen {
     --high: 44px;
-    --tall: clamp(16rem, 100svh - 25.5rem, 34rem);
+    --tall: clamp(16rem, 100svh - 25.5rem + var(--saved), 34rem);
     grid-template-columns: minmax(0, 1fr) 284px;
     gap: 18px;
     align-items: center;

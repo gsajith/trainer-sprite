@@ -21,7 +21,7 @@ type Key = keyof Values;
 
 /** The section that a link with `arrive` opens. */
 const ARRIVES = "Sprite arrives";
-const JIGGLES = "Sprite jiggles"; // and one with `jiggle`
+const [JIGGLES, HEADER] = ["Sprite jiggles", "Header"]; // and these for one with `jiggle`
 
 type Row = { key: Key; name: string } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
 const SECTIONS: { name: string; rows: Row[] }[] = [
@@ -105,6 +105,15 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "controlsAt", name: "First control after", min: 0, max: 3000, step: 25, unit: "ms" },
       { key: "stagger", name: "Next control after", min: 0, max: 400, step: 5, unit: "ms" },
       { key: "control", name: "One control comes in", min: 50, max: 2000, step: 10, unit: "ms" },
+    ],
+  },
+  {
+    name: HEADER,
+    rows: [
+      { key: "header", name: "Small header, phone", min: 24, max: 54, unit: "px" },
+      { key: "headerWide", name: "Small header, desktop", min: 24, max: 73, unit: "px" },
+      { key: "headerGap", name: "Space under it", min: 0, max: 24, unit: "px" },
+      { key: "headerOn", name: "Small on", options: { "finished screen": "finished", "every screen": "everywhere" } },
     ],
   },
   {
@@ -340,7 +349,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square", "large tall": "large-tall", "large upright": "large-upright" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
-                <details key={section.name} open={section.name === (arrives === "arrive" ? ARRIVES : arrives ? JIGGLES : "Photo and sprite")}>
+                <details key={section.name} open={(arrives === "arrive" ? [ARRIVES] : arrives ? [JIGGLES, HEADER] : ["Photo and sprite"]).includes(section.name)}>
                   <summary>{section.name}</summary>
                   {section.rows.map((row) => {
                     const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);
