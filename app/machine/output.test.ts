@@ -127,11 +127,13 @@ function area({ width, height, data }: Pixels, color: number[]) {
   const all = new Uint32Array(data.buffer);
   const [wanted] = new Uint32Array(Uint8Array.from(color).buffer);
   let [left, top, right, bottom] = [width, height, 0, 0];
-  all.forEach((one, i) => {
-    if (one !== wanted) return;
-    const [x, y] = [i % width, Math.floor(i / width)];
-    [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(bottom, y + 1)];
-  });
+  for (let i = all.indexOf(wanted); i >= 0; i = all.indexOf(wanted, i + 1)) {
+    const x = i % width;
+    if (x < left) left = x;
+    if (x >= right) right = x + 1;
+    top = Math.min(top, Math.floor(i / width));
+    bottom = Math.floor(i / width) + 1;
+  }
   return { left, top, right, bottom };
 }
 

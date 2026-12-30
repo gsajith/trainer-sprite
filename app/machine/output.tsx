@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, LEAST, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { firstPlace, least, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -50,7 +50,7 @@ type Props = {
   children?: ReactNode;
 };
 
-/** The machine with a finished sprite: a picture of it on a background, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
+/** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
   const { swap } = useLook().look;
   const [shape, setShape] = useState<PictureShape>("tall");
@@ -159,7 +159,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [picture, saves.width, saves.height]);
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
-  const turn = (what: "sprite" | "behind") => setTurned({ ...turned, [what]: !turned[what] });
+  const turn = (what: "sprite" | "behind") => setTurned((old) => ({ ...old, [what]: !old[what] }));
   function change(what: "sprite" | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (alone) return;
     if (what === "sprite") return setMoved((old = first) => placeSprite(old, figure, size, by));
@@ -299,7 +299,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             </div>
             <div className={styles.line}>
               <span aria-hidden="true">Sprite</span>
-              <input type="range" aria-label="Size of the sprite" disabled={alone} min={LEAST} max={mostTimes(figure, size)} step={0.1} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber / times })} />
+              <input type="range" aria-label="Size of the sprite" disabled={alone} min={least(figure, size)} max={mostTimes(figure, size)} step={0.1} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber / times })} />
               {flip("Flip the sprite", "sprite")}
             </div>
             {backdrop === "color" ? (

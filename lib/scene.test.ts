@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { CANVASES } from "./fake-sprite";
-import { firstPlace, LEAST, MOST_ZOOM, mostTimes, photoBox, type PictureShape, pictureSize, placePhoto, placeSprite, sizeOnPhoto, spriteBox, WHOLE } from "./scene";
+import { firstPlace, least, MOST_ZOOM, mostTimes, photoBox, type PictureShape, pictureSize, placePhoto, placeSprite, sizeOnPhoto, spriteBox, WHOLE } from "./scene";
 import type { Size } from "./sprite-size";
 
 const SHAPES: PictureShape[] = ["tall", "square", "wide", "photo"];
@@ -34,10 +34,25 @@ test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as con
     expect(x + width).toBeLessThanOrEqual(picture.width);
     expect(y + height).toBeLessThanOrEqual(picture.height);
     expect(place.times).toBeGreaterThanOrEqual(3);
-    expect(placeSprite(place, figure, picture, { times: 0.001 }).times).toBe(LEAST);
+    expect(placeSprite(place, figure, picture, { times: 0.001 }).times).toBe(3);
     expect(placeSprite(place, figure, picture, { times: 1000 }).times).toBe(mostTimes(figure, picture));
   }
-  expect(LEAST).toBe(3);
+});
+
+/** A phone's screenshot, 9 by 16, and a panorama. */
+const THIN: Size[] = [{ width: 738, height: 1600 }, { width: 900, height: 1600 }, { width: 1600, height: 533 }];
+
+test.each(FIGURES.flatMap(([name, figure]) => THIN.map((picture) => [name, picture.width, picture.height, figure] as const)))("the %s sprite starts whole in a picture of %i x %i, and its smallest size fits", (_name, width, height, figure) => {
+  const picture = { width, height };
+  for (const person of [undefined, 0.2, 0.8]) {
+    const box = spriteBox(firstPlace(figure, picture, person), figure, picture);
+    expect(Math.min(box.x, box.y)).toBeGreaterThan(-0.001);
+    expect(box.x + box.width).toBeLessThan(width + 0.001);
+    expect(box.y + box.height).toBeLessThan(height + 0.001);
+  }
+  const small = least(figure, picture);
+  const room = Math.min(width / figure.width, (height * 0.94) / figure.height);
+  expect(small).toBe(Math.min(3, room));
 });
 
 test("one person starts beside the person in the photo, and a group in the middle", () => {

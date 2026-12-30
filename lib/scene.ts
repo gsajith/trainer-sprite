@@ -28,27 +28,32 @@ const within = (value: number, low: number, high: number) => Math.min(high, Math
 /** Where the sprite's figure has its middle, in parts of the picture, and how many of the picture's pixels one of its own takes. */
 export type SpritePlace = { x: number; y: number; times: number };
 
-/** The smallest a sprite gets: this many of the picture's pixels for one of its own. */
-export const LEAST = 3;
+const LEAST = 3;
+/** Kept free below a sprite that stands on the picture. */
+const FLOOR = 0.06;
+
+/** The smallest a sprite gets, in the picture's pixels for one of its own. In a picture too long and thin for a large group at that, as large as still fits. */
+export const least = (figure: Size, picture: Size) => Math.min(LEAST, picture.width / figure.width, (picture.height * (1 - FLOOR)) / figure.height);
 
 /** The largest whole number of times at which the figure takes no more than this part of the picture's height, and fits its width. */
-const fit = (figure: Size, picture: Size, part: number) => Math.max(LEAST, Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height)));
+const fit = (figure: Size, picture: Size, part: number) => Math.max(least(figure, picture), Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height)));
 export const mostTimes = (figure: Size, picture: Size) => fit(figure, picture, 0.7) * 3;
 
 /** Standing near the lower edge: in the middle, or beside the person whose middle in the photo is at `person`. A group takes the middle anyway. */
 export function firstPlace(figure: Size, picture: Size, person?: number): SpritePlace {
   const beside = person !== undefined && figure.width < figure.height;
   const times = fit(figure, picture, beside ? 0.48 : 0.7);
-  return { x: !beside ? 0.5 : person > 0.55 ? 0.24 : 0.76, y: 0.94 - (figure.height * times) / picture.height / 2, times };
+  const half = (figure.width * times) / picture.width / 2; // beside somebody in a narrow picture, a group would stand half outside it
+  return { x: !beside ? 0.5 : within(person > 0.55 ? 0.24 : 0.76, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
 
 /** Moved by so many of the picture's pixels, and scaled around its middle, which stays on the picture. */
 export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }): SpritePlace {
-  const most = mostTimes(figure, picture);
+  const [low, most] = [least(figure, picture), mostTimes(figure, picture)];
   return {
     x: within(place.x + (by.x ?? 0) / picture.width, 0, 1),
     y: within(place.y + (by.y ?? 0) / picture.height, 0, 1),
-    times: within(within(place.times, LEAST, most) * (by.times ?? 1), LEAST, most),
+    times: within(within(place.times, low, most) * (by.times ?? 1), low, most),
   };
 }
 

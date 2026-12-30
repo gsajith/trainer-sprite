@@ -221,6 +221,16 @@ test("the examples on the machine have the size of their files", () => {
   for (const { name, width, height } of EXAMPLES) expect({ width, height }).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });
 
+test("while the last coin's sprite is made, the slot shows where a coin is missing, and with one left it doesn't", async () => {
+  for (const [left, missing] of [[0, 1], [1, 0]]) {
+    const body = document.createElement("div");
+    await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: { step: "drawing", chosen: true }, photo: "blob:photo", usesCredit: false, left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
+    expect(slot.querySelectorAll("svg")).toHaveLength(missing);
+    expect(slot.querySelector("canvas")!.hidden).toBe(!!missing);
+  }
+});
+
 test("with nothing left the make key opens the pack keys and sends nothing, and Back returns to it", async () => {
   Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {} }) });
   const onBuying = vi.fn();

@@ -46,7 +46,7 @@ export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: 
 export type Result = { state: string; sprite: string; width: number; scale: number; faults: string[] };
 
 /** The sprite of the state that is open, once it has come to rest. */
-async function measure(page: Page): Promise<Fit> {
+async function measure(page: Page, scale: number): Promise<Fit> {
   let last = "";
   for (let i = 0; i < 50; i++) {
     const fit = await page.evaluate((): Fit => {
@@ -78,7 +78,9 @@ async function measure(page: Page): Promise<Fit> {
       return { key: button && box(button), sprite, room, art, smooth: !canvas && getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size: `${columns} x ${rows}`, drawn: !!canvas };
     });
     const next = JSON.stringify(fit);
-    if (next === last) return fit;
+    // A finished picture is drawn anew a moment after the window has another size. One that never is counts as it stands.
+    const waits = fit.drawn && i < 40 && faults(fit, scale).length > 0;
+    if (next === last && !waits) return fit;
     last = next;
     await page.waitForTimeout(100);
   }
@@ -109,7 +111,7 @@ async function measureAll(url: string, scale: number): Promise<Result[]> {
           await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"));
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
-            const fit = await measure(page);
+            const fit = await measure(page, scale);
             if (!fit.drawn && fit.size !== size) throw new Error(`${state}/${sprite} at ${width} px, ${scale}x: the sprite is ${fit.size}, not ${size}`);
             results.push({ state, sprite, width, scale, faults: faults(fit, scale) });
           }

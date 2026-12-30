@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountView } from "@/app/account/account-view";
 import { Confirm } from "@/app/sign-in/link/confirm";
+import { drawPicture } from "@/app/machine/picture";
 import { newAttempt } from "@/app/report-stage";
 import { SpriteScreen } from "@/app/sprite-screen";
 import type { Box } from "./jev";
@@ -18,10 +19,19 @@ vi.mock("@/app/account/actions", () => ({ deleteAccount: () => {} }));
 vi.mock("@/app/actions", () => ({}));
 vi.mock("@/app/lineup/figure", async (original) => ({ ...(await original<object>()), load: async () => null })); // happy-dom has no canvas to draw the sprite on
 
+// Nor to read the photo and the sprite with, or to draw the finished picture on.
+vi.mock("@/app/machine/picture", async (original) => ({
+  ...(await original<object>()),
+  readPhoto: async () => ({ width: 750, height: 1000 }),
+  readPixels: async () => ({ width: 40, height: 96, data: new Uint8ClampedArray(40 * 96 * 4).fill(255) }), // upright, so it stands beside the person
+  drawPicture: vi.fn(),
+  pngPicture: async () => new Uint8Array(),
+}));
+
 const PHOTO = "blob:https://site.test/the-photo";
 const SPRITE = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 96, 0, 0, 0, 96]).toString("base64")}`;
 const EMAIL = "someone@example.com";
-/** Where the photo is cropped (app/machine/chosen.tsx), which comes from where the person is. */
+/** A style on a picture, which could say something about what is in it. */
 const CROP = "12.34% 56.78%";
 const RUN = "3f0c9d1e-5b7a-4c1e-9a53-0d6f1f1f2a11";
 const TOKEN = "a-sign-in-token";
@@ -91,42 +101,42 @@ test("a recording has a blank box for the photo spot and the sprite, and still t
   }
 });
 
-/** What a recording holds of the finished result screen with the person there, from the start and once the photo has loaded in another window size, and the crops the visitor saw. */
+/** What a recording holds of the finished result with the person there, and where the visitor saw the sprite and the photo. */
 async function recordedWith(person: Box) {
   vi.resetModules();
   document.body.innerHTML = ""; // the recorder leaves a frame of its own
   const { record } = await import("posthog-js/dist/rrweb");
-  /** happy-dom gives nothing a size, and the crop needs the sizes of the photo and its spot. */
-  const spot = (width: number, height: number) => {
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
-  };
-  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(750);
-  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(1000);
-  spot(300, 132);
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false, person } as const;
   await act(async () => root.render(createElement(SpriteScreen, { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
-  const picture = host.querySelector<HTMLImageElement>("img[alt='Your photo']")!;
-  const crops = [picture.style.objectPosition];
+  /** Until the files are there, which a recording shows: the keys are off without them. */
+  const ready = () => vi.waitFor(() => expect(host.querySelector("a[download]")!.getAttribute("aria-disabled")).toBe("false"), 10_000);
+  await ready();
   const events: object[] = [];
   stop = record({ ...recording, emit: (event: object) => events.push({ ...event, timestamp: 0 }) } as Parameters<typeof record>[0]);
   await settle();
-  spot(120, 400);
-  await act(async () => picture.dispatchEvent(new Event("load")));
-  crops.push(picture.style.objectPosition);
+  await act(async () => host.querySelector<HTMLElement>("[aria-label='Flip the sprite']")!.click()); // the screen is drawn anew while it is recorded
+  await ready();
   await settle();
   stop?.();
+  const [, { place, behind }] = vi.mocked(drawPicture).mock.lastCall!;
   await act(async () => root.unmount());
-  return { held: JSON.stringify(events), crops };
+  return { held: JSON.stringify(events), seen: { place, photo: behind && "place" in behind && behind.place } };
 }
 
 test("a recording of the finished result is the same wherever in the photo the person is", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // happy-dom gives nothing a size, and the picture is only drawn into one.
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private heard: (entries: object[]) => void) {}
+    observe = () => this.heard([{ contentRect: { width: 270, height: 338 } }]);
+    disconnect = nothing;
+  });
   const one = await recordedWith({ top: 0.1, bottom: 0.5, left: 0.1, right: 0.2 });
   const other = await recordedWith({ top: 0.6, bottom: 0.9, left: 0.7, right: 0.9 });
-  for (const i of [0, 1]) expect(one.crops[i]).not.toBe(other.crops[i]); // the visitor sees another part of the photo
+  expect(one.seen.photo).not.toEqual(other.seen.photo);
+  expect(one.seen.place).not.toEqual(other.seen.place);
   expect(one.held).toContain("Save PNG");
   expect(one.held).toBe(other.held);
 });
