@@ -171,6 +171,7 @@ test("with demo the sprite is scaled, dragged into place and saved by itself, an
   await pass(1500);
   expect(marks()).toBe("true"); // and dragged
   await pass(2200);
+  expect(marks()).toBe("false"); // and saved
   expect(body.querySelector("[data-finished]")!.getAttribute("data-new")).toBe("false");
   expect(body.querySelector("[data-finished]")!.getAttribute("data-times")).toBe("4");
   expect(pressed.mock.calls.flat().filter((one) => !one.startsWith("size"))).toEqual(["save"]);

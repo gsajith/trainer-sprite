@@ -49,7 +49,7 @@ export function byHand(name: string) {
   if (/^[0-3]$/.test(name)) slide(find("Outline"), Number(name));
 }
 
-/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, `drawn` is what the picture shows, and `mark` switches the marks around the sprite, which are there from the first edit on. */
+/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, `drawn` is what the picture shows, and `mark` switches the marks around the sprite, which are there from the first edit until the save. */
 export function playEdits(began: number, drawn: RefObject<Picture | undefined>, mark: (on: boolean) => void): () => void {
   const timers: ReturnType<typeof setTimeout>[] = [];
   let frame = 0;
@@ -111,6 +111,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>, 
     const { left, top, width, height } = key.getBoundingClientRect();
     note("save", left + width / 2, top + height / 2);
     press(key);
+    mark(false);
     key.dataset.saving = "true";
     key.style.setProperty("--saves", `${SAVES}ms`);
   }
