@@ -16,12 +16,6 @@
   contain: layout paint;
 }
 
-/* A dialog is laid out in the window and not in the frame, so it takes the phone's width by itself. */
-.frame[data-phone="true"] dialog {
-  width: min(100%, var(--width));
-  margin: auto auto 0;
-}
-
 .view {
   max-width: none; /* this and the next two undo globals.css */
   margin: 0;

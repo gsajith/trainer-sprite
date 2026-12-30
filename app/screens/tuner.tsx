@@ -219,7 +219,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
   const font = { "--pixel-font": fonts[values.pixelFont] } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
-      <div className={styles.frame} data-phone={["320", "390"].includes(values.width)} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties}>
+      <div className={styles.frame} style={{ "--width": values.width === "full" ? "none" : `${values.width}px` } as CSSProperties}>
         <div ref={view} className={styles.view} data-view hidden={!ready}>
           <div className={styles.screen} onClickCapture={(event) => (fills ? fill(event) : stay(event, "page" in screen && !screen.live))}>
             <Tuning value={{ look: values, night, style: font }}>

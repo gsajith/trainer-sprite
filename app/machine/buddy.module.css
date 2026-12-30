@@ -96,10 +96,10 @@
   transform: translateY(4px);
 }
 
-/* The list comes up from the bottom of a phone, and stands in the middle of a larger window. */
+/* The list comes up from the bottom, as wide as the window. */
 .picker {
   box-sizing: border-box;
-  width: min(100%, 30rem);
+  width: 100%;
   max-width: none;
   height: min(86dvh, 46rem);
   max-height: none;
@@ -108,8 +108,8 @@
   overflow: clip;
   color: var(--m-lit);
   background: var(--m-screen);
-  border: 5px solid var(--m-rim);
-  border-bottom: 0;
+  border: 0 solid var(--m-rim);
+  border-top-width: 5px;
   border-radius: 22px 22px 0 0;
   animation: up 0.22s ease-out;
 }
@@ -275,10 +275,14 @@
 }
 
 @media (min-width: 48rem) {
-  .picker {
-    margin: auto;
-    border-bottom: 5px solid var(--m-rim);
-    border-radius: 22px;
+  .list[data-rows="true"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr)); /* two creatures beside each other */
+  }
+}
+
+@media (min-width: 72rem) {
+  .list[data-rows="true"] {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
   }
 }
 
