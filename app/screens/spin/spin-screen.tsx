@@ -18,8 +18,8 @@ import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
 
-/** Everything on a control. Times are in milliseconds. */
-const START = { speed: 14, run: 1500, gap: 450, last: 500, apart: 70, faces: 10, depth: 100, shade: 75, space: 6, settle: "bounce" as Settle, settleTime: 340, settleSize: 14, blur: 7, hold: 1200, night: false };
+/** Everything on a control, with the values Gautham chose for the video. Times are in milliseconds. */
+const START = { speed: 8, run: 1350, gap: 300, last: 700, apart: 70, faces: 6, depth: 50, shade: 60, space: 16, settle: "bounce" as Settle, settleTime: 430, settleSize: 20, blur: 6, hold: 3900, night: false };
 type Values = typeof START;
 type Row = { key: { [K in keyof Values]: Values[K] extends number ? K : never }[keyof Values]; name: string; min: number; max: number; step: number; unit: string };
 
