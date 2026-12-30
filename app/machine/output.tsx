@@ -374,8 +374,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }
 
   const chosenOne = backPicked ? back : picked;
-  const creature = backPicked ? undefined : added.find(({ key }) => key === picked)?.name;
-  const name = backPicked ? back : (creature ?? "sprite");
+  const name = backPicked ? back : (added.find(({ key }) => key === picked)?.name ?? "sprite");
   const { times } = stand(picked);
   const slider = backPicked
     ? slide[back]
@@ -445,8 +444,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           <div data-controls className={`${machine.options} ${styles.controls}`}>
             {creatures ? <Buddies source={creatures} buddies={added} reads={reads} front={order.findLast((one) => one !== SPRITE)} onChoose={({ key }) => toFront(key)} onAdd={add} onRemove={remove} /> : null}
             <div className={styles.line}>
-              {creature ? <Name key={creature}>{creature}</Name> : <span aria-hidden="true">{name}</span>}
-              <input type="range" aria-label={`Size of the ${name}`} min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={(event) => change(chosenOne, { times: event.target.valueAsNumber / slider.now })} />
+              <Name key={name}>{name}</Name>
+              <input type="range" aria-label={`Scale ${name}`} min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={(event) => change(chosenOne, { times: event.target.valueAsNumber / slider.now })} />
               <button type="button" className={styles.flip} aria-label={`Flip the ${name}`} title={`Flip the ${name}`} aria-pressed={!!turned[chosenOne]} onClick={() => setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }))}>
                 <Icon name="flip" className={styles.icon} />
               </button>
