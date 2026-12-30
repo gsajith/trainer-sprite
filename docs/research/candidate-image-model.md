@@ -2,7 +2,7 @@
 
 A test for issue #295: can a cheaper image model draw our sprites as well as the one the site uses? Nothing in the product changes here.
 
-The candidate fails the rule in both rounds, the second time by one photo. With the site's own prompt and pictures it had 1 usable sprite of 30. With a prompt written for it and only the photo going in, it had 9 usable of 10, but it was equal or better on 5 of 10 photos and needed 6. Nothing is decided until the owner has judged the sheet.
+The candidate fails the rule in both rounds, the second time by one photo. With the site's own prompt and pictures it had 1 usable sprite of 30. With a prompt written for it and only the photo going in, it had 9 usable of 10, but it was equal or better on 5 of 10 photos and needed 6. The owner then judged the round 2 sheet with the names hidden and picked the candidate's sprite as the worse one in all 10 pairs. His decision is to drop the candidate, and there is no third round.
 
 ## The rule, written before round 1
 
@@ -106,11 +106,15 @@ The usable half of the rule passes. The other half fails by one photo: equal or 
 
 The round took 45 calls, 35 for tuning and 10 for scoring, with no refusals. It used 1,304.96 credits, read from the plan's page before and after, which is 29.0 a call. That covers 45 pictures coming out and 55 going in, because 10 tuning calls sent a second picture. The scored way sends one photo. At 16.44 credits for the picture coming out and 10.3 for the photo, that is 26.7 a sprite. The same two prices give 1,305 for the whole round, so they fit what was charged.
 
+### The owner's verdict, 2026-12-30
+
+The owner looked at the same 10 pairs with the names hidden and picked the worse sprite in each. All 10 picks were the candidate's. That is stricter than the table above, where the agent called 4 pairs equal and 1 better for the candidate. By his eye the candidate misses the 6 of 10 by six photos, not one. The site stays on the current model.
+
 ## Limits of this test
 
 - One drawing per photo and model.
-- One agent judged the traits and the better sprite. The names were hidden, but in round 1 the two models drew so differently that they could be told apart. In round 2 the agent had already seen the current model's sprites in round 1.
-- In round 2 one photo decides the outcome, and 10 photos are few. Another drawing of the same photos could turn it either way.
+- One agent judged the traits and the better sprite in the tables. The owner judged the better sprite in round 2 only. The names were hidden, but in round 1 the two models drew so differently that they could be told apart. In round 2 the agent had already seen the current model's sprites in round 1.
+- In round 2 one photo decides the outcome by the agent's verdicts, and 10 photos are few. Another drawing of the same photos could turn that count either way. The owner's verdict isn't that close.
 - The round 2 prompt was fixed before the 10 photos were drawn, but it was committed after they were judged.
 - In round 1 the candidate got a prompt and an example sheet tuned on the current model. In round 2 its own prompt had 35 drawings of tuning.
 - The current model's seconds are for the drawing call alone. The candidate's include fetching the finished picture.
