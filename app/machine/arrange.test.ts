@@ -161,13 +161,8 @@ const MOVED = [
   { who: "a buddy", moved: 1, buddies: 1 },
   { who: "one of two buddies", moved: 1, buddies: 2 },
 ];
-/** Faults of the editor that are still there (#307). The fix takes them out of here. */
-const KNOWN: Record<string, string[]> = {
-  "the sprite, Tall picture": ["Wide picture: the feet of 0 are outside"],
-  "the sprite, Square picture": ["Wide picture: 2 stands on another, and there is room"],
-};
 
-test.each(SHAPES.flatMap((shape) => MOVED.map((row) => ({ shape, ...row }))))("everybody stands as they should with $who moved in the $shape, there and in every other shape", async ({ shape, who, moved, buddies }) => {
+test.each(SHAPES.flatMap((shape) => MOVED.map((row) => ({ shape, ...row }))))("everybody stands as they should with $who moved in the $shape, there and in every other shape", async ({ shape, moved, buddies }) => {
   Object.assign(sizes, { sprite: [40, 72], creature: [56, 48] }); // only the wide picture has room for three of them
   const place = await open(0, undefined, ["mossy pebble", "sunny acorn"].slice(0, buddies));
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
@@ -206,7 +201,24 @@ test.each(SHAPES.flatMap((shape) => MOVED.map((row) => ({ shape, ...row }))))("e
     await press(next);
     found.push(...faults().map((fault) => `${next}: ${fault}`));
   }
-  expect(found).toEqual(KNOWN[`${who}, ${shape}`] ?? []);
+  expect(found).toEqual([]);
+});
+
+test("in its own shape a moved sprite is where it was put, also over the lower edge, however often the shape changes", async () => {
+  Object.assign(sizes, { sprite: [40, 72] });
+  const place = await open(0, undefined, []);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const key = (key: string) => act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  const now = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[0].place;
+  const start = now();
+  for (const [way, presses] of [["ArrowUp", 1], ["ArrowDown", 12]] as const) {
+    for (let i = 0; i < presses; i++) await key(way);
+    const put = now();
+    expect(put.y).not.toBeCloseTo(start.y, 2);
+    for (const shape of ["Wide picture", "Square picture", "Wide picture", "Tall picture"]) await press(shape);
+    expect(now().x).toBe(put.x);
+    expect(now().y).toBeCloseTo(put.y, 9);
+  }
 });
 
 test("a creature at the largest size gets smaller at once in a larger shape", async () => {
