@@ -52,8 +52,14 @@ export function Buddy({ source, buddy, read, onChoose, onBuddy, open }: Props) {
           Didn&apos;t load. Try again
         </button>
       ) : (
-        <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy?.other ? labelOf(buddy) : undefined} onClick={() => setPicking(true)}>
-          <span>{buddy?.name ?? ADD}</span>
+        <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy ? labelOf(buddy) : ADD} onClick={() => setPicking(true)}>
+          <span>{buddy?.name ?? `+ ${ADD}`}</span>
+          {!buddy && source.icon ? (
+            <span className={styles.icon}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- from the collection, and without it the words are enough */}
+              <img src={source.icon} alt="" crossOrigin="anonymous" referrerPolicy="no-referrer" />
+            </span>
+          ) : null}
         </button>
       )}
       {buddy ? (

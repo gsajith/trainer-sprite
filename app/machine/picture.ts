@@ -2,7 +2,7 @@ import { decode, encode } from "@/lib/png";
 import { PALETTES } from "@/lib/palette";
 import { type Box, photoBox, type PhotoPlace, spriteBox, type SpritePlace } from "@/lib/scene";
 import type { Size } from "@/lib/sprite-size";
-import { lay, type Layer, mirror, type pieces, type Pixels, vector } from "@/lib/sticker";
+import { lay, type Layer, type pieces, type Pixels, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { paint } from "./paint";
 
@@ -11,11 +11,11 @@ export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace } | { pixels:
 /** A sticker on the picture, in one piece and in its pieces. */
 export type Placed = { whole: Pixels; pieces: ReturnType<typeof pieces>; place: SpritePlace };
 /** Everything on it is placed as on a picture of this size. What is drawn from it can be smaller. */
-export type Picture = { size: Size; behind: Behind; /** Whether what is behind is the other way round. */ turned: boolean; /** From the back to the front. */ stickers: Placed[] };
+export type Picture = { size: Size; behind: Behind; /** From the back to the front. */ stickers: Placed[] };
 
 /** What is made of large pixels, from the back to the front. Layers in a list are shadows, which are laid as one. */
-function layers({ size, behind, turned, stickers }: Picture): (Layer | Layer[])[] {
-  const scenery = behind && "pixels" in behind ? [{ pixels: turned ? mirror(behind.pixels) : behind.pixels, x: turned ? size.width - behind.pixels.width * behind.unit : 0, y: 0, times: behind.unit }] : [];
+function layers({ size, behind, stickers }: Picture): (Layer | Layer[])[] {
+  const scenery = behind && "pixels" in behind ? [{ pixels: behind.pixels, x: 0, y: 0, times: behind.unit }] : [];
   const all = stickers.map(({ whole, pieces, place }) => {
     const figure = bounds(whole); // without the clear part around it
     const { x, y } = spriteBox(place, figure, size);
@@ -50,12 +50,11 @@ function laid(picture: Picture, shown: Size, onto = plain(shown, picture.behind 
 }
 
 /** Clears the canvas and draws the photo on it, if there is one behind the sprite. */
-function drawPhoto(canvas: HTMLCanvasElement, { size, behind, turned }: Picture, shown: Size) {
+function drawPhoto(canvas: HTMLCanvasElement, { size, behind }: Picture, shown: Size) {
   Object.assign(canvas, { width: shown.width, height: shown.height });
   const context = canvas.getContext("2d")!;
   if (!behind || !("photo" in behind)) return context;
   context.scale(shown.width / size.width, shown.height / size.height);
-  if (turned) context.transform(-1, 0, 0, 1, size.width, 0);
   const box = photoBox(behind.place, behind.photo, size);
   context.imageSmoothingQuality = "high";
   context.drawImage(behind.photo, box.x, box.y, box.width, box.height);

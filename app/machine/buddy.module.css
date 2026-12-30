@@ -47,6 +47,17 @@
   white-space: nowrap;
 }
 
+/* The clear part around it is wider than the key is high. */
+.add .icon {
+  flex: none;
+  margin: -8px -4px;
+  line-height: 0;
+}
+
+.icon img {
+  image-rendering: pixelated;
+}
+
 .thumb {
   display: grid;
   flex: none;
