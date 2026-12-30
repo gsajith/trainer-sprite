@@ -91,10 +91,14 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       const scale = Math.min(width / FRAME.width, height / FRAME.height);
       setView({ scale, dot: 1 / (scale * devicePixelRatio) });
     };
+    const again = () => {
+      fit();
+      replay(); // the blurred copies are drawn anew, so the round starts over
+    };
     fit();
-    addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
-  }, [bare]);
+    addEventListener("resize", again);
+    return () => removeEventListener("resize", again);
+  }, [bare, replay]);
 
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
@@ -111,7 +115,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     const still = isStill();
     let frame = 0;
     let gone = false;
-    let now: Part | undefined; // none yet, so that a round which starts over after a resize also clears the last one's
+    let now: Part = "empty";
     const enter = (next: Part) => {
       if (next === now) return;
       now = next;

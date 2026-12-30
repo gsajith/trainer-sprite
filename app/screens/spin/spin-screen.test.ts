@@ -72,10 +72,13 @@ test("the photo takes the visitor's place before the coin, and a resize starts t
   expect(place().textContent).not.toContain("Yours");
   expect(key()).toBe("Make my spriteCosts 1 coin");
   await wait(STOPS[3] + 600);
+  const spent = body.querySelector("[data-spending]");
   await act(async () => void dispatchEvent(new Event("resize")));
   await wait(100);
   expect(place().textContent).toBe("+Yours");
   expect(key()).toBe("Choose a photo");
+  // Another slot, because the old one would let its coin roll back out.
+  expect(body.querySelector("[data-spending]")).not.toBe(spent);
   expect(body.querySelector("[data-spending]")!.getAttribute("data-spending")).toBe("false");
 });
 
