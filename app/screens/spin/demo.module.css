@@ -1,4 +1,4 @@
-/* The finished screen with only what the demo take shows. Everything the demo hides or changes in the editor is here, and demo.ts plays the edits. */
+/* The finished screen with only what the demo take shows. Everything the demo hides or changes in the editor is here and in scene-row.tsx, and demo.ts plays the edits. */
 .demo {
   :global([aria-label="Shape of the picture"]),
   :global([aria-label^="Flip "]),
@@ -34,6 +34,35 @@
     background: #fff;
     animation: fills var(--saves) linear both;
   }
+}
+
+/* The line for the scenes (scene-row.tsx). */
+.demo .arrow {
+  width: 48px;
+  background: var(--m-buy);
+}
+
+.lamps {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  background: var(--m-sign);
+  border-radius: 10px;
+}
+
+.lamps span {
+  width: 7px;
+  height: 7px;
+  background: color-mix(in srgb, var(--m-signGlow) 40%, var(--m-sign));
+}
+
+.lamps span[data-lit="true"] {
+  background: var(--m-signText);
+  box-shadow: 0 0 8px 2px var(--m-signGlow);
 }
 
 @keyframes fills {

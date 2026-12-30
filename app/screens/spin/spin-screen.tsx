@@ -23,6 +23,7 @@ import tools from "../tuner.module.css";
 import simple from "./demo.module.css";
 import { BUDDY, byHand, LANDS, playEdits } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
+import { SceneRow } from "./scene-row";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
 
@@ -251,7 +252,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined} roomy>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={demo ? marks : undefined} drawnRef={drawn}>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={demo ? marks : undefined} sceneRow={demo ? SceneRow : undefined} drawnRef={drawn}>
                     {bare ? <></> : undefined /* no link to the sprite's page in the video */}
                   </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />

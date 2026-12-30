@@ -7,6 +7,7 @@ import { encode } from "@/lib/png";
 import { photoBox, WHOLE } from "@/lib/scene";
 import type { Pixels } from "@/lib/sticker";
 import { SCREENS } from "../screens/states";
+import { SceneRow } from "../screens/spin/scene-row";
 import { Output } from "./output";
 import { drawPicture, pngPicture } from "./picture";
 
@@ -471,6 +472,18 @@ test("the buddies are in both files with their exact colors, on every scene, and
     }
   }
   expect(readBack).toBe(1); // the photo's, on the first scene
+});
+
+test("the demo take's line for the scenes takes the place of the arrows on the picture, and its lamp follows them", async () => {
+  const page = await open({ photo: "blob:the-photo", sceneRow: SceneRow });
+  const lit = () => [...page.body.querySelectorAll("[data-lit]")].map((lamp) => lamp.getAttribute("data-lit")).indexOf("true");
+  expect(page.body.querySelectorAll('[aria-label="Next scene"]')).toHaveLength(1);
+  expect(lit()).toBe(0);
+  await page.press("Next scene");
+  expect(lit()).toBe(1);
+  await page.press("Scene before");
+  await page.press("Scene before");
+  expect(lit()).toBe(4);
 });
 
 test.each([[false, BUDDIES.at(-1)!.name], [true, "sprite"]])("with leads=%s the size slider starts on the %s", async (leads, name) => {

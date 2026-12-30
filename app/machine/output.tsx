@@ -63,6 +63,8 @@ type Props = {
   held?: boolean;
   /** For the video on /screens: whether the selected one has its corner marks. Without it, only one that isn't alone does. */
   marks?: boolean;
+  /** For the video on /screens: a line among the controls that changes the scene, in place of the arrows on the picture. */
+  sceneRow?: (scenes: { count: number; at: number; step: (by: number) => void }) => ReactNode;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -70,7 +72,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -459,12 +461,16 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 Reset
               </button>
             ) : null}
-            <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
-              <Icon name="left" className={styles.icon} />
-            </button>
-            <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
-              <Icon name="right" className={styles.icon} />
-            </button>
+            {sceneRow ? null : (
+              <>
+                <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
+                  <Icon name="left" className={styles.icon} />
+                </button>
+                <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
+                  <Icon name="right" className={styles.icon} />
+                </button>
+              </>
+            )}
             {backdrop === "color" ? (
               <div className={styles.colors} role="group" aria-label="Color">
                 {COLORS.map((one, i) => (
@@ -475,6 +481,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : null}
           </div>
           <div data-controls className={`${machine.options} ${styles.controls}`}>
+            {sceneRow?.({ count: stops.length, at: stops.indexOf(backdrop), step })}
             {creatures ? <Buddies source={creatures} buddies={added} reads={reads} front={order.findLast((one) => one !== SPRITE)} onChoose={({ key }) => toFront(key)} onAdd={add} onRemove={remove} /> : null}
             <div className={styles.line}>
               <Name key={name}>{name}</Name>
