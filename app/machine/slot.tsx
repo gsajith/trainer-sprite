@@ -3,7 +3,7 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
 import { inCredits } from "../account";
-import { COIN, drawCoin, REST } from "./coin";
+import { COIN, drawCoin, MISSING, REST } from "./coin";
 import styles from "./machine.module.css";
 import { isStill } from "./reshape";
 
@@ -101,6 +101,12 @@ export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
       <span className={styles.arrow} />
       <span className={styles.lane}>
         <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" onMouseEnter={turn} />
+        {count === 0 ? (
+          <svg viewBox={`0 0 ${COIN} ${COIN}`} shapeRendering="crispEdges" fill="currentColor" className={styles.missing} aria-hidden="true">
+            <path d={MISSING.face} fillOpacity="0.3" />
+            <path d={MISSING.lines} />
+          </svg>
+        ) : null}
         {count === undefined ? null : <Count count={count} />}
       </span>
     </>

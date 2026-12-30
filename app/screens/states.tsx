@@ -14,7 +14,8 @@ import { signInProblem } from "../sign-in/problem";
 import { SignInView } from "../sign-in/sign-in-view";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
-import type { Sign } from "../machine/machine";
+import { Machine, type Sign } from "../machine/machine";
+import { Output } from "../machine/output";
 import { isStill } from "../machine/reshape";
 import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
@@ -104,6 +105,18 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "done-copies", name: "Done, the share key copies", state: done, account: guest, photo: true, copies: true },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
+      // `data-held` tells scripts/screens.ts not to wait for the files. The sprite is an example's, so that it doesn't count as the visitor's.
+      {
+        id: "done-held",
+        name: "Done, its pictures never arrive",
+        page: ({ pairs, low }) => (
+          <div data-held style={{ display: "contents" }}>
+            <Machine face="output" account={guest}>
+              <Output sprite={pairs[0]?.sprite ?? ""} photo={low.photo} run={RUN} onNew={() => {}} held />
+            </Machine>
+          </div>
+        ),
+      },
     ],
   },
   {
