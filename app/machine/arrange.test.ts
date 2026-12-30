@@ -94,20 +94,37 @@ test("a mouse that passes by between two steps of a scroll doesn't end the scrol
   expect(await zoomed(true)).toBe(still);
 });
 
-test("the sprite and a new creature have pixels of one size in every shape, and once one was moved both keep theirs", async () => {
+test("the sprite starts anew in every shape until it is moved, and a creature keeps pixels as large as the sprite's", async () => {
   const place = await open(0);
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
-  const sizes = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place.times);
-  const tall = sizes()[0];
-  for (const shape of ["Square picture", "Wide picture", "Tall picture"]) {
+  const key = (key: string) => act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  /** The sprite's place and the creature's size. The last one touched is in front. */
+  const now = (sprite = 0) => {
+    const { stickers } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+    return { sprite: stickers[sprite].place, creature: stickers[1 - sprite].place.times };
+  };
+  const shapes = ["Square picture", "Wide picture", "Tall picture"];
+  const starts = [];
+  for (const shape of shapes) {
     await press(shape);
-    const [sprite, creature] = sizes();
-    expect(creature).toBe(sprite);
-    if (shape !== "Tall picture") expect(sprite).toBeLessThan(tall);
+    starts.push(now().sprite);
+    expect(now().creature).toBe(now().sprite.times);
   }
-  await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))); // the creature, which is in front
-  await press("Square picture");
-  expect(sizes()).toEqual([tall, tall]);
+  expect(new Set(starts.map(({ times }) => times)).size).toBeGreaterThan(1);
+
+  await key("ArrowUp"); // the creature, which is in front
+  for (const [i, shape] of shapes.entries()) {
+    await press(shape);
+    expect(now()).toEqual({ sprite: starts[i], creature: starts[i].times });
+  }
+
+  await key("Enter");
+  await key("ArrowUp"); // the sprite
+  const { times } = now(1).sprite;
+  for (const shape of shapes) {
+    await press(shape);
+    expect([now(1).sprite.times, now(1).creature]).toEqual([times, times]);
+  }
 });
 
 /** The edges of all that the sprite and the creature have themselves, without outline and shadow, in the saved PNG and in the vector. */

@@ -127,7 +127,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
   const low = Math.min(TIMES.least, ...[SPRITE, ...there].map((one) => least(figureOf(one), whole))); // the same for all, so that they can be made equal
   const below = TIMES.least - TIMES.step; // where the slider has the size of a group that is too large at the first step
-  const firstSprite = firstPlace(figureOf(SPRITE), whole, hasPhoto ? across : undefined);
+  const beside = hasPhoto ? across : undefined;
+  const firstSprite = firstPlace(figureOf(SPRITE), whole, beside);
   /** A buddy stands on the ground until it is moved, in a picture of any shape. */
   const first = (one: Figure): SpritePlace => {
     const at = one === SPRITE ? firstSprite : began[one];
@@ -269,8 +270,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
-    // From the first change on the sprite keeps its own size in any shape too, because the buddies do.
-    if (typeof what === "number") return setMoved((old) => ({ ...old, [SPRITE]: old[SPRITE] ?? firstSprite, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
+    if (typeof what === "number") return setMoved((old) => ({ ...old, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
     const { x = 0, times, around } = by;
     const moving = { x: x * way, y: by.y, times, around: around && { x: around.x * way, y: around.y } };
@@ -278,10 +278,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     else if (behindPhoto) setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, whole, moving));
   }
 
-  /** While nothing was moved, the buddies come anew in another shape, where the sprite has another size. */
+  /** Until the sprite is moved it starts anew in each shape, with another size. The buddies then come anew too, and those that were moved stay as large beside it. */
   function reshape(to: PictureShape) {
     setShape(to);
-    if (!Object.keys(moved).length) setBegan({});
+    if (moved[SPRITE]) return;
+    const larger = firstPlace(figureOf(SPRITE), pictureSize(to, taken), beside).times / firstSprite.times;
+    setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger }]] : []))));
+    setBegan({});
   }
 
   const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
