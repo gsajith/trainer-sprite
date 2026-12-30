@@ -38,9 +38,13 @@ The candidate fails both parts of the rule.
 | All traits kept, by eye | 30 | 16 |
 | Judged better, names hidden | 27 | 0 |
 | Seconds per sprite, median (slowest) | 18.8 (26.2) | 18.1 (34.0) |
-| Cost per sprite | $0.0734 | COST |
+| Cost per sprite | $0.0734 | 47.27 credits, $0.007 to $0.019 |
 
 Three photos were judged equal, so the candidate was equal or better on 10%. It needed 60%.
+
+The run used 1,323.47 credits of the candidate's plan, read from its page before and after, for 28 drawings. The plan is $3 for 20,000 credits with a discount and $8 without. That makes a sprite about a tenth of today's price with the discount, and about a quarter without.
+
+A picture going in costs about 10.3 credits. A test call with words alone cost 16.44, and each sprite sends three pictures: the photo, the example sheet and the grey figure. So the pictures going in are 31 of the 47 credits. This assumes the two refused calls cost nothing.
 
 What went wrong:
 
