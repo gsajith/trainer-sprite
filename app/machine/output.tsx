@@ -43,8 +43,8 @@ type Figure = number;
 const SPRITE: Figure = 0;
 /** What can be moved behind them. By day and at night it is the same meadow. */
 type Back = "photo" | "meadow";
-/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. The last buddy is in front, or with `leads` the sprite. */
-export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>>; leads?: boolean };
+/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. The last buddy is in front, or with `leads` the sprite. They are placed in the tall picture, which then gets the shape `to`, as after a press. */
+export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>>; leads?: boolean; to?: PictureShape };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -79,6 +79,7 @@ type Props = {
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
+  const [next, setNext] = useState(arranged?.to); // a shape that /screens asks for, until everything is loaded
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
   const [turned, setTurned] = useState<Partial<Record<Figure | Back, boolean>>>({});
@@ -301,6 +302,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger, feet: old[one].feet ?? feetOf(stand(one), figureOf(one), whole) }]] : []))));
     const sprite = stand(SPRITE).times;
     setBegan((old) => (moved[SPRITE] ? Object.fromEntries(order.flatMap((one) => (old[one] && old[one].times !== sprite ? [[one, { times: old[one].times }]] : []))) : {}));
+  }
+
+  if (next && pixels && (taken || !hasPhoto) && !buddyComes) {
+    setNext(undefined);
+    reshape(next);
   }
 
   const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
