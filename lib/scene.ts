@@ -33,8 +33,11 @@ export const TIMES = { least: 4, most: 32, step: 2 };
 /** Kept free below a sprite that stands on the picture. */
 const FLOOR = 0.06;
 
+/** Kept free around a figure for the widest outline, 3 of its own pixels on each side, whichever outline it has. */
+const withOutline = ({ width, height }: Size): Size => ({ width: width + 6, height: height + 6 });
+
 /** The smallest size it gets. A group too large for the picture at the first step gets one more below it, the largest at which it is whole. */
-export const least = (figure: Size, picture: Size) => Math.min(TIMES.least, picture.width / figure.width, (picture.height * (1 - FLOOR)) / figure.height);
+export const least = (figure: Size, picture: Size) => Math.min(TIMES.least, picture.width / withOutline(figure).width, (picture.height * (1 - FLOOR)) / withOutline(figure).height);
 /** The step that is closest, where `low` is the smallest size. */
 export const nearest = (times: number, low: number) => (times < (low + TIMES.least) / 2 ? low : Math.round(times / TIMES.step) * TIMES.step);
 
@@ -46,7 +49,7 @@ const fit = (figure: Size, picture: Size, part: number) =>
 export function firstPlace(figure: Size, picture: Size, person?: number): SpritePlace {
   const beside = person !== undefined && figure.width < figure.height;
   const times = fit(figure, picture, beside ? 0.48 : 0.7);
-  const half = (figure.width * times) / picture.width / 2; // beside somebody in a narrow picture, a group would stand half outside it
+  const half = Math.min(0.5, (withOutline(figure).width * times) / picture.width / 2); // beside somebody in a narrow picture, a group would stand half outside it
   return { x: !beside ? 0.5 : within(person > 0.55 ? 0.24 : 0.76, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
 
@@ -69,7 +72,7 @@ export const onGround = (place: SpritePlace, figure: Size, picture: Size): Sprit
 
 /** On the same ground as the others, in the middle of the widest free part, with pixels this large. Where none is wide enough it covers as little of them as it can, and least of all the first one, the visitor's own sprite. */
 export function placeBeside(others: { place: SpritePlace; figure: Size }[], figure: Size, picture: Size, times: number): SpritePlace {
-  const half = Math.min(0.5, (figure.width * times) / picture.width / 2);
+  const half = Math.min(0.5, (withOutline(figure).width * times) / picture.width / 2);
   const boxes = others.map(({ place, figure }) => ({ x: place.x, half: (figure.width * place.times) / picture.width / 2 }));
   const free = (x: number, box: { x: number; half: number }) => Math.abs(x - box.x) - box.half - half;
   const room = (x: number) => Math.min(x - half, 1 - half - x, ...boxes.map((box, i) => free(x, box) * (i || free(x, box) > 0 ? 1 : 2)));

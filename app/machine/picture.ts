@@ -163,8 +163,8 @@ export async function readPhoto(url: string): Promise<HTMLCanvasElement | undefi
   return canvas;
 }
 
-/** The part of a sticker that its place is the middle of. It leaves the shadow out, which comes and goes without moving the rest. */
-export const body = ({ pieces: { edge, figure } }: Pick<Placed, "pieces">) => bounds(bounds(edge).width > 0 ? edge : figure);
+/** The part of a sticker that its place is the middle of: the figure itself, so that the outline and the shadow come and go around it. */
+export const body = ({ pieces }: Pick<Placed, "pieces">) => bounds(pieces.figure);
 
 const found = new WeakMap<Pixels, Size & { x: number; y: number }>();
 /** The part of the sticker that isn't clear. A person takes about half of their canvas. */

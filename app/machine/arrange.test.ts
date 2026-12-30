@@ -103,3 +103,17 @@ test.each([["where they start", undefined], ["moved", places]])("the shadow come
   const after = await art();
   expect([after.png === before.png, after.svg === before.svg]).toEqual([true, true]); // a list of them all would take a minute to print
 });
+
+test.each([["where they start", undefined], ["moved", places]])("the outline grows around the sprite and a creature, which keep their size and place: %s", async (_, moved) => {
+  const place = await open(3, moved);
+  const before = await art();
+  const slider = place.querySelector<HTMLInputElement>("input[aria-label='Outline']")!;
+  for (const outline of [0, 2, 3]) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(outline));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const after = await art();
+    expect([outline, after.png === before.png, after.svg === before.svg]).toEqual([outline, true, true]);
+  }
+});
