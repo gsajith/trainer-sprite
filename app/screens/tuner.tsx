@@ -282,7 +282,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={`${night} ${round}`}
+                  key={`${night} ${round} ${screen.arranged ? screen.id : ""}`} // an arrangement is read only as the editor opens
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}
