@@ -10,13 +10,13 @@ const APART = 250; // milliseconds without a turn of the wheel, after which the 
  * A pinch on a trackpad, over an element, which keeps the page itself from zooming there. `begin` hears where each one
  * starts, `pinch` how many times larger every step makes it. Chrome and Firefox send it as a wheel with the control key.
  */
-export function usePinch(element: RefObject<HTMLElement | null>, { begin, pinch }: { begin: (at: Point) => void; pinch: (times: number, at: Point) => void }) {
+export function usePinch(element: RefObject<HTMLElement | null>, { begin, pinch, scrolls }: { begin: (at: Point) => void; pinch: (times: number, at: Point) => void; /** Whether a plain scroll there counts as a pinch. */ scrolls: (at: Point, larger: boolean) => boolean }) {
   const last = useRef({ turned: -Infinity, scale: 1 });
 
   const wheel = useEffectEvent((event: WheelEvent) => {
-    if (!event.ctrlKey) return;
-    event.preventDefault();
     const at = { x: event.clientX, y: event.clientY };
+    if (!event.ctrlKey && !(event.deltaY && scrolls(at, event.deltaY < 0))) return;
+    event.preventDefault();
     if (event.timeStamp - last.current.turned > APART) begin(at);
     last.current.turned = event.timeStamp;
     const by = event.deltaMode === event.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;

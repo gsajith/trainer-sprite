@@ -14,13 +14,16 @@ vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), 
 vi.mock(import("../../machine/output"), () => ({
   Output: ({ photo, sprite, drawnRef, onNew, starts }) => {
     if (drawnRef) drawnRef.current = drawn;
-    return createElement("div", { "data-machine": true, "data-finished": true, "data-new": !!onNew, "data-times": starts?.times }, `${photo} ${sprite}`, ...["Outline 0", "Outline 1", "Outline 2", "Outline 3", "Shadow"].map((name) => createElement("button", { key: name, "aria-label": name, onClick: () => pressed(name) })), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("input", { key: "size", type: "range", "aria-label": "Size of the sprite", min: 3, max: 20, step: "any", defaultValue: 5, onChange: (event) => pressed(`size ${event.target.value}`) }), createElement("canvas", { key: "picture", ref: (canvas: HTMLElement | null) => void (canvas && Object.assign(canvas, { getBoundingClientRect: () => new DOMRect(100, 200, 400, 500) })), onPointerDown: at("down"), onPointerMove: at("move"), onPointerUp: at("up") }), createElement("div", { key: "screen", "data-screen": true }));
+    return createElement("div", { "data-machine": true, "data-finished": true, "data-new": !!onNew, "data-times": starts?.times }, `${photo} ${sprite}`, createElement("input", { key: "outline", type: "range", "aria-label": "Outline", min: 0, max: 3, defaultValue: 1, onChange: (event) => pressed(`Outline ${event.target.value}`) }), createElement("button", { key: "shadow", "aria-label": "Shadow", onClick: () => pressed("Shadow") }), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("input", { key: "size", type: "range", "aria-label": "Scale sprite", min: 3, max: 20, step: "any", defaultValue: 5, onChange: (event) => pressed(`size ${event.target.value}`) }), createElement("canvas", { key: "picture", ref: (canvas: HTMLElement | null) => void (canvas && Object.assign(canvas, { getBoundingClientRect: () => new DOMRect(100, 200, 400, 500) })), onPointerDown: at("down"), onPointerMove: at("move"), onPointerUp: at("up") }), createElement("div", { key: "screen", "data-screen": true }));
   },
 }));
 const pressed = vi.fn();
 const pointer: [string, number, number][] = [];
-const at = (what: string) => (event: { clientX: number; clientY: number }) => void pointer.push([what, Math.round(event.clientX), Math.round(event.clientY)]);
-const drawn: Picture = { size: { width: 100, height: 100 }, behind: undefined, turned: false, sticker: { width: 10, height: 10, data: new Uint8ClampedArray(400).fill(255) }, place: { x: 0.75, y: 0.7, times: 5 } };
+const at = (what: string) => (event: { clientX: number; clientY: number; buttons: number }) => {
+  if (event.buttons === (what === "up" ? 0 : 1)) pointer.push([what, Math.round(event.clientX), Math.round(event.clientY)]); // the editor takes a move without a button for a release
+};
+const SOLID = { width: 10, height: 10, data: new Uint8ClampedArray(400).fill(255) };
+const drawn: Picture = { size: { width: 100, height: 100 }, behind: undefined, stickers: [{ whole: SOLID, pieces: { figure: SOLID, edge: SOLID, shade: SOLID }, place: { x: 0.75, y: 0.7, times: 5 } }] };
 vi.mock("./soft", () => ({ soften: () => {} }));
 
 const pair = (name: string) => ({ photo: `/${name}.jpg`, sprite: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQ" });
@@ -159,7 +162,7 @@ test("with demo the sprite is scaled, dragged into place and saved by itself, an
     for (let now = 0; now < time; now += 20) await wait(20); // the page changes only between two waits
   };
   await wait(moves - 100);
-  await pass(100 + 1535 + 800 - 60);
+  await pass(100 + 1475 + 800 - 60);
   expect(pressed).not.toHaveBeenCalled();
   await pass(4000);
   expect(body.querySelector("[data-finished]")!.getAttribute("data-new")).toBe("false");
@@ -167,12 +170,13 @@ test("with demo the sprite is scaled, dragged into place and saved by itself, an
   expect(pressed.mock.calls.flat().filter((one) => !one.startsWith("size"))).toEqual(["save"]);
   expect(Number(pressed.mock.calls.flat().filter((one) => one.startsWith("size")).at(-1).slice(5))).toBeCloseTo(8);
   expect([pointer[0], pointer.at(-1)]).toEqual([["down", 400, 550], ["up", 348, 530]]); // to 62% and 66% of the photo
+  expect(pointer.some(([what]) => what === "move")).toBe(true);
   expect(window.__take![0]).toMatchObject({ what: "photo", x: 100, y: 200, width: 400, height: 500 });
   const edits = window.__take!.slice(1);
   expect(edits.map(({ what }) => what)).toEqual(["sprite size, from", "sprite size, to", "sprite, from", "sprite, to", "save"]);
   expect(edits.slice(2, 4)).toMatchObject([{ x: 400, y: 550 }, { x: 348, y: 530 }]);
   const first = edits[0].t;
-  expect(Math.abs(first - (moves + 1535 + 800))).toBeLessThan(60);
+  expect(Math.abs(first - (moves + 1475 + 800))).toBeLessThan(60);
   edits.map(({ t }) => t - first).forEach((t, i) => expect(Math.abs(t - [0, 700, 1400, 2100, 2800][i])).toBeLessThan(30));
   await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "r" })));
   await wait(6000);

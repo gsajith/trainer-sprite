@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import sharp from "sharp";
 import { lookAt, overlaps, type Seen } from "./screen-text.ts";
 
@@ -205,14 +205,22 @@ async function show(page: Page, side: Side, view: string) {
 }
 
 const settled = (page: Page) =>
-  page.waitForFunction(
-    () =>
+  page.waitForFunction(() => {
+    /** A picture further down a list loads only once somebody scrolls there. */
+    const later = (image: HTMLImageElement) => {
+      if (image.loading !== "lazy") return false;
+      const { top } = image.getBoundingClientRect();
+      for (let around = image.parentElement; around; around = around.parentElement) if (getComputedStyle(around).overflowY !== "visible" && top >= around.getBoundingClientRect().bottom) return true;
+      return false;
+    };
+    return (
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
-      [...document.images].every((image) => image.complete) &&
+      [...document.images].every((image) => image.complete || later(image)) &&
       (document.querySelector("[data-held]") || // its files are never made
-        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")), // on a photo there is no vector
-  );
+        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")) // on a photo there is no vector
+    );
+  });
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
 const stylePictures = (page: Page) =>
@@ -263,18 +271,18 @@ async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buf
   const files = new Map<string, Buffer>();
   const links = page.locator("a[download]");
   await show(page, side, "done");
-  /** Presses a key that changes the picture. The files from before it stay for a moment, so this waits for others. */
-  const press = async (key: Locator) => {
+  /** The files from before a change stay for a moment, so this waits for others. */
+  const change = async (make: () => Promise<void>) => {
     const before = await links.first().getAttribute("href");
-    await key.click();
+    await make();
     await page.waitForFunction((before) => [...document.querySelectorAll("a[download]")].every((link) => !["#", before].includes(link.getAttribute("href")!)), before);
   };
-  await press(page.getByRole("button", { name: "Next scene" }));
+  await change(() => page.getByRole("button", { name: "Next scene" }).click());
   for (const outline of ["0", "1", "2", "3"])
     for (const shadow of ["false", "true"]) {
-      const [width, dark] = [page.getByRole("button", { name: `Outline ${outline}` }), page.getByRole("button", { name: "Shadow" })];
-      if ((await width.getAttribute("aria-pressed")) !== "true") await press(width);
-      if ((await dark.getAttribute("aria-pressed")) !== shadow) await press(dark);
+      const [width, dark] = [page.getByRole("slider", { name: "Outline" }), page.getByRole("button", { name: "Shadow" })];
+      if ((await width.inputValue()) !== outline) await change(() => width.fill(outline));
+      if ((await dark.getAttribute("aria-pressed")) !== shadow) await change(() => dark.click());
       const saved = await links.evaluateAll((links) =>
         Promise.all(links.map(async (link) => ({ name: (link as HTMLAnchorElement).download, bytes: [...new Uint8Array(await (await fetch((link as HTMLAnchorElement).href)).arrayBuffer())] }))),
       );

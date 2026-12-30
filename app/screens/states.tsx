@@ -6,6 +6,7 @@ import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
 import type { Attempt, Count } from "@/lib/attempts";
 import type { Box } from "@/lib/jev";
+import type { CreatureSource } from "@/lib/creatures";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
@@ -14,22 +15,23 @@ import { SignInView } from "../sign-in/sign-in-view";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import { Machine, type Sign } from "../machine/machine";
-import { Output } from "../machine/output";
+import { type Arranged, Output } from "../machine/output";
 import { isStill } from "../machine/reshape";
 import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
+import { BuddyScreen } from "./buddy-screen";
 import { ChestScreen } from "./chest-screen";
 
 /** A photo with people low in it. */
 export type Low = { photo: string; person: Box };
 
 /** What the made-up states are made of. */
-export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the account's list, the newest first. */ list: string[]; low: Low };
+export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the account's list, the newest first. */ list: string[]; low: Low; creatures: CreatureSource };
 
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean; buying?: boolean; checkout?: Checkout }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; checkout?: Checkout; arranged?: Arranged }
 );
 
 const EMAIL = "ada@example.com";
@@ -78,6 +80,11 @@ const ATTEMPTS: Attempt[] = [
   { began: "2026-12-28 22:05", steps: [step("start", "coins page", 0), step("pack", "", 0, { pack: 100, guest: false }), step("checkout", "opened", 1), step("back", "cancelled", 1210)] },
 ];
 
+const BUDDY = { id: "1", name: "mossy pebble" };
+const SIX = [BUDDY, { id: "4", name: "sunny acorn" }, { id: "7", name: "tiny noodle" }, { id: "25", name: "stormy button" }, { id: "143", name: "sleepy teacup" }, { id: "6", name: "mossy biscuit", other: true }];
+/** Answers with nothing, at once. */
+const UNREACHABLE: CreatureSource = { list: "data:,", pictures: "" };
+
 export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Home",
@@ -97,7 +104,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
-      { id: "done-copies", name: "Done, the share key copies", state: done, account: guest, photo: true, copies: true },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
       // `data-held` tells scripts/screens.ts not to wait for the files. The sprite is an example's, so that it doesn't count as the visitor's.
@@ -112,6 +118,25 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
           </div>
         ),
       },
+    ],
+  },
+  {
+    name: "Buddy",
+    screens: [
+      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.38, y: 0.62, times: 10 }, 1: { x: 0.56, y: 0.73, times: 10 } } } },
+      { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.35, y: 0.62, times: 8 }, 1: { x: 0.6, y: 0.68, times: 14 } } } },
+      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.25, y: 0.66, times: 8 }, 1: { x: 0.76, y: 0.75, times: 8 } } } },
+      { id: "done-buddies-three", name: "Done, with three buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX.slice(0, 3) } },
+      { id: "done-buddies-six", name: "Done, with six buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX } },
+      { id: "buddy", name: "No buddy yet", page: ({ creatures }) => <BuddyScreen key="none" source={creatures} />, live: true },
+      { id: "buddy-list", name: "The list", page: ({ creatures }) => <BuddyScreen key="list" source={creatures} open="" />, live: true },
+      { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },
+      { id: "buddy-no-match", name: "The list, no match", page: ({ creatures }) => <BuddyScreen key="no-match" source={creatures} open="zzz" />, live: true },
+      { id: "buddy-unreachable", name: "The list, the collection can't be reached", page: () => <BuddyScreen key="unreachable" source={UNREACHABLE} open="" />, live: true },
+      { id: "buddy-three", name: "Three buddies", page: ({ creatures }) => <BuddyScreen key="three" source={creatures} first={SIX.slice(0, 3)} />, live: true },
+      { id: "buddy-six", name: "Six buddies", page: ({ creatures }) => <BuddyScreen key="six" source={creatures} first={SIX} />, live: true },
+      { id: "buddy-sheet", name: "The list, with three buddies", page: ({ creatures }) => <BuddyScreen key="sheet" source={creatures} first={SIX.slice(0, 3)} open="" />, live: true },
+      { id: "buddy-full", name: "The list, with six buddies", page: ({ creatures }) => <BuddyScreen key="full" source={creatures} first={SIX} open="" />, live: true },
     ],
   },
   {
@@ -203,7 +228,7 @@ export const SCREENS = GROUPS.flatMap((group) => group.screens);
 export function showsSprite(screen: Screen): boolean {
   let shows = false;
   const used = <T,>(value: T) => ((shows = true), value);
-  const sample: Sample = { pairs: [], get sprite() { return used(""); }, get scaled() { return used(""); }, get list() { return used([]); }, low: { photo: "", person: { top: 0, bottom: 1, left: 0, right: 1 } } };
+  const sample: Sample = { pairs: [], get sprite() { return used(""); }, get scaled() { return used(""); }, get list() { return used([]); }, low: { photo: "", person: { top: 0, bottom: 1, left: 0, right: 1 } }, creatures: UNREACHABLE };
   if ("page" in screen) screen.page(sample);
   else screen.state(sample);
   return shows;

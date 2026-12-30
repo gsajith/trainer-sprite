@@ -14,6 +14,7 @@ import type { Account } from "./account";
 import { buyPack } from "./actions";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
+import type { CreatureSource } from "@/lib/creatures";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 import { useLooks } from "./use-looks";
 
@@ -42,10 +43,10 @@ const buyer = (account?: Account) => (typeof account === "object" ? account.emai
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
-type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean };
+type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
 
 /** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale, groups }: Props) {
+export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale, groups, creatures }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   /** The visitor has seen the warning about the chosen photo and went on. */
@@ -292,6 +293,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       left={left}
       cameBack={!!returned}
       forSale={forSale}
+      creatures={creatures}
       buying={buying}
       checkout={checkout}
       onBuying={showKeys}

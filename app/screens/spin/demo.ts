@@ -24,21 +24,27 @@ const SAVES = 800;
 export const LANDS: SpritePlace = { x: 0.76, y: 0.74, times: 4 };
 const END: SpritePlace = { x: 0.62, y: 0.66, times: 8 };
 
-const find = (name: string) => document.querySelector<HTMLElement>(`[data-finished] [aria-label="${name}"]`)!;
+const find = (name: string) => document.querySelector<HTMLInputElement>(`[data-finished] [aria-label="${name}"]`)!;
 const saveKey = () => document.querySelector<HTMLElement>('a[download="spritebooth.png"]')!;
 
+/** Sets a slider of the finished screen. React hears of a value only through the browser's own setter. */
+function slide(slider: HTMLInputElement, value: number) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(value));
+  slider.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** Presses a key of the finished screen, and shows it. */
-export function press(key: HTMLElement) {
+function press(key: HTMLElement) {
   const down = { transform: "translateY(5px)", boxShadow: "0 0 0 transparent" };
   if (!isStill()) key.animate([{}, { ...down, offset: 0.25 }, { ...down, offset: 0.7 }, {}], 260);
   key.click();
 }
 
 /** The keys for a recording by hand: 0 to 3 for the outline, S for the shadow, P to save the picture. */
-export function keyFor(name: string): HTMLElement | null {
-  if (name === "s") return find("Shadow");
-  if (name === "p") return saveKey();
-  return /^[0-3]$/.test(name) ? find(`Outline ${name}`) : null;
+export function byHand(name: string) {
+  if (name === "s") press(find("Shadow"));
+  if (name === "p") press(saveKey());
+  if (/^[0-3]$/.test(name)) slide(find("Outline"), Number(name));
 }
 
 /** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, and `drawn` is what the picture shows. */
@@ -65,9 +71,8 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
   }
 
   function scale() {
-    const slider = find("Size of the sprite") as HTMLInputElement;
+    const slider = find("Scale sprite");
     const [from, least, most] = [slider.valueAsNumber, Number(slider.min), Number(slider.max)];
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; // React hears of a value only through the browser's own setter
     const thumb = (what: string) => {
       const { left, top, width, height } = slider.getBoundingClientRect();
       const half = (13 * width) / slider.offsetWidth; // of the thumb, which stays within the slider
@@ -75,20 +80,17 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
     };
     thumb("sprite size, from");
     glide(
-      (at) => {
-        set.call(slider, String(from + (END.times - from) * at));
-        slider.dispatchEvent(new Event("input", { bubbles: true }));
-      },
+      (at) => slide(slider, from + (END.times - from) * at),
       () => thumb("sprite size, to"),
     );
   }
 
   function drag() {
     const canvas = photo();
-    const { place } = drawn.current!;
+    const { place } = drawn.current!.stickers[0];
     const { left, top, width, height } = canvas.getBoundingClientRect();
     const at = (part: number) => ({ clientX: left + (place.x + (END.x - place.x) * part) * width, clientY: top + (place.y + (END.y - place.y) * part) * height });
-    const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, bubbles: true }));
+    const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, buttons: type === "pointerup" ? 0 : 1, bubbles: true }));
     canvas.setPointerCapture = () => {}; // the browser has no such pointer to capture
     note("sprite, from", at(0).clientX, at(0).clientY);
     send("pointerdown", 0);

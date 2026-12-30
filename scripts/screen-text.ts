@@ -10,13 +10,14 @@ export type Seen = { texts: Text[]; buttons: Button[] };
 export function lookAt(): Seen {
   const view = document.querySelector("[data-view]")!;
   view.scrollTo({ top: 0, behavior: "instant" });
+  const open = view.querySelector("dialog:modal") ?? view; // a dialog is meant to lie over the rest, and nothing around it cuts it off
   const words = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 40);
   const shown = (element: Element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   /** In a closed <details> only the summary shows, but the element around the rest says that it is visible. */
   const folded = (element: Element) => !element.closest("summary") && !!element.closest("details:not([open])");
   /** What of a box is left inside the elements around it that cut off what sticks out. The page itself scrolls, so it cuts nothing. */
   const cut = ({ left, top, right, bottom }: Box, element: Element): Box | undefined => {
-    for (let around: Element | null = element; around && around !== view; around = around.parentElement) {
+    for (let around: Element | null = element; around && around !== open; around = around.parentElement) {
       const { overflowX, overflowY, clipPath } = getComputedStyle(around);
       const edge = around.getBoundingClientRect();
       if (clipPath !== "none" && edge.width <= 1) return undefined; // for screen readers only
@@ -26,7 +27,7 @@ export function lookAt(): Seen {
     return right - left > 1 && bottom - top > 1 ? { left, top, right, bottom } : undefined;
   };
 
-  const keys = [...view.querySelectorAll("button, a, [role=button], select, input:not([type=file])")].filter(shown);
+  const keys = [...open.querySelectorAll("button, a, [role=button], select, input:not([type=file])")].filter(shown);
   const buttons = keys.flatMap((key) => {
     const box = cut(key.getBoundingClientRect(), key);
     return box ? [{ key, words: words(key.textContent || key.ariaLabel || ""), box }] : [];
@@ -35,7 +36,7 @@ export function lookAt(): Seen {
 
   const blocks: Element[] = [];
   const texts: Text[] = [];
-  const walk = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(open, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const element = node.parentElement!;
     if (!words(node.textContent!) || !shown(element) || folded(element)) continue;

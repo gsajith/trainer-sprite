@@ -8,6 +8,7 @@ import { Output } from "./output";
 import { drawPicture, type Picture, pngPicture } from "./picture";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock("./name", () => ({ Name: () => null }));
 vi.mock(import("./backdrops"), async (load) => ({ ...(await load()), loadScenery: async () => ({}) as never }));
 vi.mock(import("./picture"), async (load) => ({
   ...(await load()),
@@ -43,7 +44,7 @@ beforeEach(() => {
   URL.createObjectURL = () => "blob:file";
   URL.revokeObjectURL = () => {};
   vi.mocked(pngPicture).mockClear();
-  vi.mocked(drawPicture).mockReset().mockImplementation((canvas, { place, size }: Picture) => {
+  vi.mocked(drawPicture).mockReset().mockImplementation((canvas, { stickers: [{ place }], size }: Picture) => {
     void canvas.width; // as the real one, it needs its canvas
     if (Number.isNaN(rest)) rest = place.y;
     const up = ((rest - place.y) * size.height) / place.times;
@@ -78,9 +79,9 @@ test("left alone, the sprite jumps three times and lands where it stood, and its
   const highest = Math.max(...ups.map(({ up }) => up));
   expect(highest).toBeGreaterThan(jiggleHeight / 2);
   expect(highest).toBeLessThanOrEqual(jiggleHeight);
-  expect(vi.mocked(drawPicture).mock.lastCall![1].place.y).toBe(rest);
+  expect(vi.mocked(drawPicture).mock.lastCall![1].stickers[0].place.y).toBe(rest);
   expect(pngPicture).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(pngPicture).mock.lastCall![0].place.y).toBe(rest);
+  expect(vi.mocked(pngPicture).mock.lastCall![0].stickers[0].place.y).toBe(rest);
 });
 
 test("after the arrival it counts from the last control, and during it there is none", async () => {
@@ -118,36 +119,36 @@ test("with reduced motion there is none", async () => {
 
 const point = (type: string, x: number, y: number) => body.querySelector("canvas[tabindex]")!.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x, clientY: y, bubbles: true }));
 const press = (label: string) => body.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
-const slide = () => {
-  const input = body.querySelector<HTMLInputElement>('[aria-label="Size of the sprite"]')!;
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "5");
+const slide = (label: string, value: number) => {
+  const input = body.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(value));
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };
 /** The sprite's middle: 6 percent of the picture stay free below it. */
 const middle = () => {
-  const { place } = vi.mocked(drawPicture).mock.lastCall![1];
+  const { place } = vi.mocked(drawPicture).mock.lastCall![1].stickers[0];
   return [place.x * 400, place.y * 500] as const;
 };
 
 test.each<[string, () => void]>([
   ["a finger on the sprite, even without moving it", () => (point("pointerdown", ...middle()), point("pointerup", ...middle()))],
-  ["its size", slide],
-  ["its flip", () => press("Flip the sprite")],
-  ["its outline, and back again", () => press("Outline 3")],
+  ["its size", () => slide("Scale sprite", 8)],
+  ["its flip", () => press("Flip sprite")],
+  ["its outline, and back again", () => slide("Outline", 3)],
   ["its shadow", () => press("Shadow")],
 ])("%s ends it for good", async (what, touch) => {
   await show();
   await wait(jiggleAfter + jiggleTime + 500);
   expect(starts(0)).toHaveLength(1);
   await act(async () => touch());
-  if (what.includes("back again")) await act(async () => press("Outline 1"));
+  if (what.includes("back again")) await act(async () => slide("Outline", 1));
   ups = [];
-  rest = vi.mocked(drawPicture).mock.lastCall![1].place.y;
+  rest = vi.mocked(drawPicture).mock.lastCall![1].stickers[0].place.y;
   await wait(ALL);
   expect(ups).toEqual([]);
 });
 
-test("moving only the photo doesn't end it", async () => {
+test("moving only the photo doesn't end it, and the frame around the photo stays during a jump", async () => {
   await show();
   await wait(500);
   await act(async () => {
@@ -155,6 +156,8 @@ test("moving only the photo doesn't end it", async () => {
     point("pointermove", 30, 30);
     point("pointerup", 30, 30);
   });
+  vi.mocked(drawPicture).mockClear();
   await wait(ALL);
   expect(starts(0)).toHaveLength(jiggles);
+  expect(new Set(vi.mocked(drawPicture).mock.calls.map(([, , , selected]) => selected))).toEqual(new Set(["behind"]));
 });

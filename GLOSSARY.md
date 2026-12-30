@@ -81,12 +81,16 @@ The sprite enlarged by a whole number with hard pixel edges.
 _Avoid_: HD version, upscale
 
 **Finished picture**:
-What a visitor saves or shares: their sprite on a scene, in a shape they choose. It has no words and no site address on it.
+What a visitor saves or shares: their sprite on a scene, with or without buddies, in a shape they choose. It has no words and no site address on it.
 _Avoid_: Share card, social image, poster
 
 **Scene**:
-What stands behind the sprite on a finished picture: the visitor's photo, the meadow by day or at night, a plain color, or nothing. With nothing, the picture is the sprite alone, cut close.
+What stands behind the sprite on a finished picture: the visitor's photo, the meadow by day or at night, a plain color, or nothing. With nothing, the picture is the sprite and its buddies alone, cut close.
 _Avoid_: Wallpaper
+
+**Buddy**:
+A creature that a visitor puts beside their sprite on a finished picture, up to six of them. Its picture comes from an open collection on another site and goes straight to the visitor's browser. It isn't a sprite of ours.
+_Avoid_: Companion, pet, party, team
 
 **Free sprite**:
 The one sprite a visitor gets without paying or signing in. Visitors are told apart by network address and by browser here, so people who share an address share it, and a new address doesn't bring another in the same browser.

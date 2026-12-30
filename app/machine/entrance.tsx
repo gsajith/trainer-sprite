@@ -3,14 +3,14 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Look } from "@/lib/look";
-import { type Box, photoBox, spriteBox } from "@/lib/scene";
+import { type Box, photoBox } from "@/lib/scene";
 import { type Pixels, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
 import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import output from "./output.module.css";
 import { paint } from "./paint";
-import { bounds, type Picture, readPixels } from "./picture";
+import { bounds, corner, type Picture, readPixels } from "./picture";
 import { isStill } from "./reshape";
 
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
@@ -114,7 +114,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     if (stage !== "arrive" || isStill() || !from) return;
     const page = document.querySelector("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
-    const parts = [...page.querySelectorAll<HTMLElement>(`.${machine.new}, .${output.shapes}, .${output.controls} > *, .${machine.keys} > *`)];
+    const parts = [...page.querySelectorAll<HTMLElement>(`.${machine.new}, .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
     const controls = parts.map((part, i) => part.animate(slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control, easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
@@ -128,9 +128,9 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     };
     const go = () => {
       const to = drawnRef.current;
-      if (to?.sticker && began === undefined) {
+      if (to && began === undefined) {
         began = performance.now();
-        image = paint(document.createElement("canvas"), to.sticker);
+        image = paint(document.createElement("canvas"), to.stickers[0].whole);
         controls.forEach((control) => control.play());
       }
       const time = began === undefined ? 0 : Math.min((performance.now() - began) / look.travel, 1);
@@ -169,7 +169,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.globalAlpha = 1;
 
       if (image) {
-        const { x, y, width, height } = to?.sticker ? between(from.sprite, placed(all(to.sticker, to)), at) : from.sprite;
+        const { x, y, width, height } = to ? between(from.sprite, placed(all(to)), at) : from.sprite;
         context.imageSmoothingEnabled = false;
         context.drawImage(image, x, y - look.lift * zoom * 4 * time * (1 - time), width, height);
       }
@@ -190,11 +190,10 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
 /** How a control comes in: by turns from the right and from the left. */
 const slide = (i: number): Keyframe[] => [{ transform: `translateX(${i % 2 ? -60 : 60}%)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }];
 
-/** The whole sticker's place on the picture, which knows only that of its figure. */
-function all(made: Pixels, { place, size }: Picture): Box {
-  const figure = bounds(made);
-  const { x, y } = spriteBox(place, figure, size);
-  return { x: x - figure.x * place.times, y: y - figure.y * place.times, width: made.width * place.times, height: made.height * place.times };
+/** The sprite's place on the picture, with the room for its outline and shadow. Nobody else is on it yet. */
+function all({ stickers: [made], size }: Picture): Box {
+  const { x, y, times } = corner(made, size);
+  return { x, y, width: made.whole.width * times, height: made.whole.height * times };
 }
 
 /** As the finished screen starts: with a thin outline and the shadow. */

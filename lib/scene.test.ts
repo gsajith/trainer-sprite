@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { CANVASES } from "./fake-sprite";
-import { firstPlace, least, MOST_ZOOM, mostTimes, photoBox, type PictureShape, pictureSize, placePhoto, placeSprite, sizeOnPhoto, spriteBox, WHOLE } from "./scene";
+import { cutClose, firstMeadow, firstPlace, least, leastUnit, MEADOW, meadowBox, MOST_UNIT, MOST_ZOOM, nearest, photoBox, type PictureShape, pictureSize, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, TIMES, WHOLE } from "./scene";
 import type { Size } from "./sprite-size";
 
 const SHAPES: PictureShape[] = ["tall", "square", "wide", "photo"];
@@ -22,27 +22,28 @@ test("a photo with more pixels than the picture is saved at the picture's size, 
   expect(sizeOnPhoto("photo", { width: 300, height: 400 })).toEqual({ width: 300, height: 400 });
 });
 
-/** The figures of every canvas, as large as they can be: with the widest outline and the shadow. */
-const FIGURES = Object.entries(CANVASES).map(([name, { width, height }]) => [name, { width: width + 8, height: height + 8 }] as const);
+/** The figures of every canvas, as large as they can be. */
+const FIGURES = Object.entries(CANVASES);
 
-test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as const).map((shape) => [name, shape, figure] as const)))("the %s sprite starts inside a %s picture, at three times its own size or more, and can get smaller or larger", (_name, shape, figure) => {
+test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as const).map((shape) => [name, shape, figure] as const)))("the %s sprite starts inside a %s picture, and can get smaller or larger", (_name, shape, figure) => {
   const picture = pictureSize(shape);
+  const low = least(figure, picture);
   for (const person of [undefined, 0.2, 0.8]) {
     const place = firstPlace(figure, picture, person);
     const { x, y, width, height } = spriteBox(place, figure, picture);
     expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
     expect(x + width).toBeLessThanOrEqual(picture.width);
     expect(y + height).toBeLessThanOrEqual(picture.height);
-    expect(place.times).toBeGreaterThanOrEqual(3);
-    expect(placeSprite(place, figure, picture, { times: 0.001 }).times).toBe(3);
-    expect(placeSprite(place, figure, picture, { times: 1000 }).times).toBe(mostTimes(figure, picture));
+    expect(place.times).toBe(nearest(place.times, low));
+    expect(placeSprite(place, picture, { times: 0.001 }, low).times).toBe(low);
+    expect(placeSprite(place, picture, { times: 1000 }, low).times).toBe(TIMES.most);
   }
 });
 
 /** A phone's screenshot, 9 by 16, and a panorama. */
 const THIN: Size[] = [{ width: 738, height: 1600 }, { width: 900, height: 1600 }, { width: 1600, height: 533 }];
 
-test.each(FIGURES.flatMap(([name, figure]) => THIN.map((picture) => [name, picture.width, picture.height, figure] as const)))("the %s sprite starts whole in a picture of %i x %i, and its smallest size fits", (_name, width, height, figure) => {
+test.each(FIGURES.flatMap(([name, figure]) => THIN.map((picture) => [name, picture.width, picture.height, figure] as const)))("the %s sprite starts whole in a picture of %i x %i, and its smallest size fits with the widest outline", (_name, width, height, figure) => {
   const picture = { width, height };
   for (const person of [undefined, 0.2, 0.8]) {
     const box = spriteBox(firstPlace(figure, picture, person), figure, picture);
@@ -51,8 +52,14 @@ test.each(FIGURES.flatMap(([name, figure]) => THIN.map((picture) => [name, pictu
     expect(box.y + box.height).toBeLessThan(height + 0.001);
   }
   const small = least(figure, picture);
-  const room = Math.min(width / figure.width, (height * 0.94) / figure.height);
-  expect(small).toBe(Math.min(3, room));
+  expect(small).toBeLessThanOrEqual(TIMES.least);
+  expect((figure.width + 6) * small).toBeLessThan(width + 0.001);
+  expect((figure.height + 6) * small).toBeLessThan(height + 0.001);
+});
+
+test("sizes go in steps of 2 from 4, and a group too large at 4 gets one smaller step", () => {
+  expect([3, 4, 4.9, 5.1, 7, 31.2].map((times) => nearest(times, 4))).toEqual([4, 4, 4, 6, 8, 32]);
+  expect([2.5, 3.2, 3.3, 4.9, 5.1].map((times) => nearest(times, 2.5))).toEqual([2.5, 2.5, 4, 4, 6]);
 });
 
 test("one person starts beside the person in the photo, and a group in the middle", () => {
@@ -64,11 +71,11 @@ test("one person starts beside the person in the photo, and a group in the middl
 });
 
 test("a sprite scales around its middle, and its middle stays on the picture", () => {
-  const [figure, picture] = [{ width: 40, height: 80 }, pictureSize("tall")];
+  const picture = pictureSize("tall");
   const place = { x: 0.3, y: 0.6, times: 4 };
-  expect(placeSprite(place, figure, picture, { times: 1.37 })).toEqual({ x: 0.3, y: 0.6, times: 4 * 1.37 });
-  expect(placeSprite(place, figure, picture, { x: 108, y: -135 })).toEqual({ x: 0.4, y: 0.5, times: 4 });
-  expect(placeSprite(place, figure, picture, { x: -9999, y: 9999 })).toMatchObject({ x: 0, y: 1 });
+  expect(placeSprite(place, picture, { times: 1.37 })).toEqual({ x: 0.3, y: 0.6, times: 4 * 1.37 });
+  expect(placeSprite(place, picture, { x: 108, y: -135 })).toEqual({ x: 0.4, y: 0.5, times: 4 });
+  expect(placeSprite(place, picture, { x: -9999, y: 9999 })).toMatchObject({ x: 0, y: 1 });
 });
 
 test("a photo fills the picture wherever it is moved and however it is scaled", () => {
@@ -97,4 +104,69 @@ test("what is under the pointer stays there while the photo is scaled", () => {
   const before = placePhoto(WHOLE, photo, picture, { times: 2 });
   const after = placePhoto(before, photo, picture, { times: 1.5, around });
   under(after).forEach((at, i) => expect(at).toBeCloseTo(under(before)[i], 6));
+});
+
+const TWO = { width: 50, height: 60 };
+test("a buddy starts on the sprite's ground, beside it where there is room", () => {
+  for (const shape of ["tall", "square", "wide"] as const)
+    for (const person of [undefined, 0.2, 0.8]) {
+      const picture = pictureSize(shape);
+      const first = { place: { ...firstPlace(TWO, picture, person), times: 6 }, figure: TWO };
+      const [one, other] = [spriteBox(first.place, TWO, picture), spriteBox(placeBeside([first], TWO, picture, 6), TWO, picture)];
+      expect(other.x >= one.x + one.width || other.x + other.width <= one.x).toBe(true);
+      expect(other.y + other.height).toBeCloseTo(picture.height * 0.94, 6);
+    }
+});
+
+test("six buddies stay on the picture, each in a place of its own", () => {
+  const picture = pictureSize("tall");
+  const all = [{ place: { ...firstPlace(TWO, picture), times: 6 }, figure: TWO }];
+  for (let i = 0; i < 6; i++) {
+    const place = placeBeside(all, TWO, picture, 6);
+    const { x, width } = spriteBox(place, TWO, picture);
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(picture.width);
+    expect(all.map((one) => one.place.x)).not.toContain(place.x);
+    all.push({ place, figure: TWO });
+  }
+});
+
+test("a picture cut close touches what stands on it on every side, and keeps them as they stood to each other", () => {
+  const picture = pictureSize("tall");
+  const figure = { x: 3, y: 3, width: 40, height: 60 };
+  const whole = { x: 0, y: 0, width: 47, height: 67 };
+  const cut = (places: SpritePlace[], times: number) => cutClose(places.map((place) => ({ place, figure, whole })), picture, times);
+  const places = [{ x: 0.3, y: 0.7, times: 4 }, { x: 0.8, y: 0.6, times: 8 }];
+  const { size, places: after } = cut(places, 6);
+  expect(after.map(({ times }) => times)).toEqual([6, 12]);
+  expect((after[1].x - after[0].x) * size.width).toBeCloseTo(0.5 * picture.width * 1.5, 0);
+  const boxes = after.map((place) => {
+    const { x, y } = spriteBox(place, figure, size);
+    return { left: x - 3 * place.times, top: y - 3 * place.times, right: x + 44 * place.times, bottom: y + 64 * place.times };
+  });
+  expect(Math.min(...boxes.map(({ left }) => left))).toBeCloseTo(0, 0);
+  expect(Math.min(...boxes.map(({ top }) => top))).toBeCloseTo(0, 0);
+  expect(Math.max(...boxes.map(({ right }) => right))).toBeCloseTo(size.width, 0);
+  expect(Math.max(...boxes.map(({ bottom }) => bottom))).toBeCloseTo(size.height, 0);
+  expect(Math.max(...Object.values(cut(places, 32).size))).toBe(1600); // no longer than any other picture
+});
+
+test("the meadow fills the picture with square pixels wherever it is moved and however it is scaled", () => {
+  for (const shape of ["tall", "square", "wide"] as const) {
+    const picture = pictureSize(shape);
+    let place = firstMeadow(picture);
+    expect(meadowBox(place, picture).unit).toBe(6);
+    for (const by of [{ x: 9999 }, { times: 3 }, { x: -9999, y: 9999 }, { times: 0.4, around: { x: 300, y: -200 } }, { times: 99 }, { y: -9999 }, { times: 0.001 }]) {
+      place = placeMeadow(place, picture, by);
+      const { x, y, width, height, unit } = meadowBox(place, picture);
+      expect([x, y, unit].every(Number.isInteger)).toBe(true);
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(MEADOW.width);
+      expect(y + height).toBeLessThanOrEqual(MEADOW.height);
+      expect(width * unit).toBeGreaterThanOrEqual(picture.width);
+      expect(height * unit).toBeGreaterThanOrEqual(picture.height);
+      expect(unit).toBeGreaterThanOrEqual(leastUnit(picture));
+      expect(unit).toBeLessThanOrEqual(MOST_UNIT);
+    }
+  }
 });

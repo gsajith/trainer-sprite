@@ -20,7 +20,7 @@ import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
 import simple from "./demo.module.css";
-import { keyFor, LANDS, playEdits, press as pressKey } from "./demo";
+import { byHand, LANDS, playEdits } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
@@ -132,8 +132,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       if (event.metaKey || event.ctrlKey || event.repeat) return;
       const name = event.key.toLowerCase();
       if (name === "r") return replay();
-      const key = document.querySelector("[data-finished]") && keyFor(name);
-      if (key) pressKey(key);
+      if (document.querySelector("[data-finished]")) byHand(name);
     };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);

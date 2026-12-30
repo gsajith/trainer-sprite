@@ -2,13 +2,18 @@
 .screen {
   --high: 38px; /* one line of controls */
   /* What is left of the window beside everything else. */
-  --tall: clamp(11rem, 100svh - 25.625rem + var(--saved), 30rem);
+  --tall: clamp(11rem, 100svh - 19.875rem - var(--more, 0px) + var(--saved), 30rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   box-sizing: border-box; /* the move from the other screen animates its whole height */
   padding: 8px;
   color: var(--m-lit);
+}
+
+/* The buddy's line and the gap above it. */
+.screen[data-buddies="true"] {
+  --more: 46px;
 }
 
 .view.view {
@@ -77,6 +82,48 @@
 .reset:active {
   box-shadow: none;
   transform: translateY(4px);
+}
+
+/* Over the picture's left and right edge, down by the controls. They stay there for every shape, and no file has them. */
+.arrow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  place-self: end start;
+  width: 36px;
+  height: 44px;
+  margin: 0 -5px 12px;
+  padding: 0;
+  color: var(--m-ink);
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--m-sign);
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+
+.arrow + .arrow {
+  place-self: end end;
+}
+
+.arrow::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px; /* room for a finger */
+}
+
+.arrow:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+/* Out of the way while something is dragged below them. The wait keeps a tap from blinking them. */
+.picture:active ~ :is(.arrow, .colors) {
+  opacity: 0;
+  transition-delay: 0.12s;
 }
 
 /* A tab on the machine's upper edge, where it covers nothing. */
@@ -153,7 +200,13 @@
 
 .line > span {
   flex: none;
-  width: 4.25rem;
+  width: 5.25rem;
+}
+
+.name span {
+  display: block;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 
 .line button,
@@ -181,8 +234,7 @@
 }
 
 .line button:active,
-.line button[aria-pressed="true"],
-.colors [aria-pressed="true"] {
+.colors button:active {
   box-shadow: none;
   transform: translateY(4px);
 }
@@ -197,22 +249,6 @@
   cursor: default;
 }
 
-/* Apart from the outline's numbers, so that they don't read as the shadow's. */
-.line .shadow {
-  margin-left: 18px;
-}
-
-.line .arrow {
-  width: 56px;
-  background: var(--m-buy);
-}
-
-.line .number {
-  flex: 1;
-  min-width: 0;
-  font: 400 1.625rem/1 var(--count-font);
-}
-
 .icon {
   width: 20px;
   height: 20px;
@@ -221,30 +257,6 @@
 .flip .icon {
   width: 30px;
   height: 22px;
-}
-
-/* One lamp for each background. */
-.lamps {
-  display: flex;
-  flex: 1;
-  gap: 7px;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  height: 100%;
-  background: var(--m-sign);
-  border-radius: 10px;
-}
-
-.lamps span {
-  width: 7px;
-  height: 7px;
-  background: color-mix(in srgb, var(--m-signGlow) 40%, var(--m-sign));
-}
-
-.lamps span[data-lit="true"] {
-  background: var(--m-signText);
-  box-shadow: 0 0 8px 2px var(--m-signGlow);
 }
 
 .line input[type="range"] {
@@ -281,10 +293,18 @@
   cursor: default;
 }
 
+/* Between the scene's arrows, and as high. */
 .colors {
+  --high: 48px;
+  position: relative;
+  z-index: 1;
   display: flex;
-  gap: 5px;
-  height: var(--high);
+  grid-area: 1 / 1;
+  gap: 3px;
+  place-self: end center;
+  width: calc(100cqi - 72px);
+  margin-bottom: 8px;
+  transition: opacity 0.12s;
 }
 
 .colors > * {
@@ -324,6 +344,11 @@
   color: var(--m-wrong);
 }
 
+.keys.keys > a {
+  justify-content: center;
+  text-align: center;
+}
+
 .keys.keys .none {
   display: inline-block;
   width: 9px;
@@ -354,7 +379,7 @@
   }
 
   .keys.keys {
-    grid-template-columns: 1fr 1.12fr 50px;
+    grid-template-columns: 1fr 1fr;
     gap: 7px;
     margin-top: 8px;
   }
@@ -374,11 +399,6 @@
     letter-spacing: 0.06em;
     white-space: nowrap;
   }
-
-  .keys.keys svg {
-    width: 20px;
-    height: 20px;
-  }
 }
 
 @container (max-width: 23.4rem) {
@@ -390,33 +410,13 @@
     width: 3.75rem;
   }
 
-  .line :is(.arrow, .flip, .shadow) {
+  .line :is(.flip, .shadow) {
     width: 44px;
     min-width: 0;
   }
 
-  .line .arrow {
-    width: 40px;
-  }
-
   .shapes button {
     width: 23px;
-  }
-
-  .lamps {
-    gap: 3px;
-  }
-
-  .lamps span {
-    width: 5px;
-  }
-
-  .keys.keys svg {
-    display: none;
-  }
-
-  .keys.keys > :last-child svg {
-    display: block;
   }
 }
 
@@ -433,14 +433,6 @@
 
   .controls.controls {
     gap: 16px;
-  }
-
-  .line .arrow {
-    width: 48px;
-  }
-
-  .lamps {
-    gap: 4px;
   }
 
   .view .picture {

@@ -2,10 +2,23 @@
 import type { Pixels } from "./sticker";
 
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
-const through = async (bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+const through = (bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream) => new Blob([bytes]).stream().pipeThrough(stream);
 
-/** The pixels of a PNG in RGB or RGBA with 8 bits for each value, or with a palette, which the cleanup gives a sprite of few colors. The site makes no other kind, so anything else is an error. */
-export async function decode(file: Uint8Array): Promise<Pixels> {
+/** All that comes from a stream. More than `most` bytes are an error, as soon as they come. */
+export async function whole(stream: ReadableStream<Uint8Array>, most = Infinity) {
+  const [reader, parts] = [stream.getReader(), [] as Uint8Array[]];
+  for (let size = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) return joined(parts);
+    parts.push(value);
+    if ((size += value.length) <= most) continue;
+    reader.cancel().catch(() => {});
+    throw new Error("more than there should be");
+  }
+}
+
+/** The pixels of a PNG in RGB or RGBA with 8 bits for each value, or with a palette, which the cleanup gives a sprite of few colors. The site makes no other kind, so anything else is an error, and so is one with a side longer than `longest`. */
+export async function decode(file: Uint8Array, longest = Infinity): Promise<Pixels> {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (SIGNATURE.some((byte, i) => file[i] !== byte)) throw new Error("not a PNG");
   const [width, height] = [view.getUint32(16), view.getUint32(20)];
@@ -13,13 +26,15 @@ export async function decode(file: Uint8Array): Promise<Pixels> {
   const values = { 2: 3, 3: 1, 6: 4 }[kind];
   if (!values || bits > 8 || (bits < 8 && kind !== 3) || file[28]) throw new Error("a kind of PNG that the site doesn't make");
 
+  if (Math.max(width, height) > longest) throw new Error("too large");
+  const long = Math.ceil((width * values * bits) / 8);
+
   const chunks = { PLTE: [], tRNS: [], IDAT: [] } as Record<string, Uint8Array[]>;
-  for (let at = 8; at < file.length; at += 12 + view.getUint32(at)) chunks[String.fromCharCode(...file.subarray(at + 4, at + 8))]?.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
+  for (let at = 8; at + 12 <= file.length; at += 12 + view.getUint32(at)) chunks[String.fromCharCode(...file.subarray(at + 4, at + 8))]?.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
   const [palette, clear] = [joined(chunks.PLTE), joined(chunks.tRNS)];
-  const raw = await through(joined(chunks.IDAT), new DecompressionStream("deflate"));
+  const raw = await whole(through(joined(chunks.IDAT), new DecompressionStream("deflate")), height * (long + 1));
 
   const data = new Uint8ClampedArray(width * height * 4).fill(255);
-  const long = Math.ceil((width * values * bits) / 8);
   let above = new Uint8Array(long);
   for (let y = 0; y < height; y++) {
     const start = y * (long + 1);
@@ -60,7 +75,7 @@ export async function encode({ width, height, data }: Pixels): Promise<Uint8Arra
   new DataView(head.buffer).setUint32(0, width);
   new DataView(head.buffer).setUint32(4, height);
   head.set([8, 6], 8);
-  return joined([Uint8Array.from(SIGNATURE), chunk("IHDR", head), chunk("IDAT", await through(raw, new CompressionStream("deflate"))), chunk("IEND", new Uint8Array())]);
+  return joined([Uint8Array.from(SIGNATURE), chunk("IHDR", head), chunk("IDAT", await whole(through(raw, new CompressionStream("deflate")))), chunk("IEND", new Uint8Array())]);
 }
 
 function chunk(name: string, content: Uint8Array) {
