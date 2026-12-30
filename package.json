@@ -17,6 +17,7 @@
     "sprite-fit": "node scripts/sprite-fit.ts",
     "exit-size": "node scripts/exit-size.ts",
     "photo-clip": "node scripts/photo-clip-check.ts",
+    "name-fit": "node scripts/name-fit.ts",
     "migrate": "node scripts/migrate.mjs",
     "buy-pack": "node scripts/buy-pack.ts"
   },

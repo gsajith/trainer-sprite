@@ -92,7 +92,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples holds={busy || buying || !!stage} />
           {buying ? <OutOfCoins wide={!photo} back={backKey} onBack={() => onBuying?.(false)} /> : null}
-          {stage === "waiting" ? (
+          {stage === "waiting" || stage === "fall" ? (
             <div className={styles.wait}>
               <span>
                 Takes <span className={styles.whole}>20-30</span> seconds...

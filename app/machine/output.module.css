@@ -2,10 +2,11 @@
 .screen {
   --high: 38px; /* one line of controls */
   /* What is left of the window beside everything else. */
-  --tall: clamp(11rem, 100svh - 25.625rem, 30rem);
+  --tall: clamp(11rem, 100svh - 25.625rem + var(--saved), 30rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  box-sizing: border-box; /* the move from the other screen animates its whole height */
   padding: 8px;
   color: var(--m-lit);
 }
@@ -340,11 +341,11 @@
   }
 
   :global([data-machine][data-stage="arrive"]):has(> [data-finished]) > div:first-child {
-    animation: fade var(--half) ease-out;
+    animation: fade var(--travel) ease-out;
   }
 
   :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
-    animation: rise var(--half) ease-out;
+    animation: rise var(--travel) ease-out;
   }
 
   /* Clear of the machine's two screws. */
@@ -423,7 +424,7 @@
 @container (min-width: 48rem) {
   .screen {
     --high: 44px;
-    --tall: clamp(16rem, 100svh - 25.5rem, 34rem);
+    --tall: clamp(16rem, 100svh - 25.5rem + var(--saved), 34rem);
     grid-template-columns: minmax(0, 1fr) 284px;
     gap: 18px;
     align-items: center;
