@@ -254,7 +254,7 @@ On GitHub the run also fails when one test file takes over 60 seconds, even with
 
 The same run reads the texts of every state in this folder. It exits 1 when one lies over a button or another text, or when a state shows no text beside the site's name and the headline. What is so on purpose is listed in `scripts/screens.ts`, as `ON_PURPOSE` and `WORDLESS`.
 
-A pass is noted in the git folder. The next `npm run screens` relies on it, and prints its commit, when nothing that a run reads has changed since, here or on main. `-- --always` runs it anyway.
+It is skipped when the branch changes no file that a run reads, such as only documents, tests or Python. A pass is noted in the git folder. The next `npm run screens` relies on it, and prints its commit, when nothing that a run reads has changed since, here or on main. `-- --always` runs it anyway.
 
 The white outline around the examples on the home page's machine has to be one art pixel wide on every side. A comparison with main can't tell when main is wrong, so this measures it in headless browsers at 1x, 1.5x, 2x and 3x, on the dev server that `.dev-url` names or on one of its own. `.github/local-checks` lists it too. It takes a few seconds and is skipped when the branch changes no CSS or outline file. `-- --always` runs it anyway:
 
