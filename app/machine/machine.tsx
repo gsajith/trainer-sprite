@@ -46,7 +46,7 @@ export function Machine({ account, counted, news, face, stage, onDrop, children 
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
-    const how = { duration: look.swap / 2, easing: "ease-out" };
+    const how = { duration: stage === "arrive" ? look.travel : look.swap / 2, easing: "ease-out" };
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
     screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
@@ -94,7 +94,7 @@ export function Cabinet({ head, sign = "trainer", stage, buying, screen, keys, c
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
         <div className={styles.sign} data-asks={buying}>
-          {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "turn"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
+          {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "fall"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
         </div>
         {head}
         {screen}
@@ -128,8 +128,8 @@ function Bar({ full }: { full: boolean }) {
 }
 
 /** For the styles, which do the flips and the fades. */
-const times = ({ flip, flipGap, swap, optionsAt, options, back }: Look) =>
-  ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--back": back / 100 }) as CSSProperties;
+const times = ({ flip, flipGap, swap, optionsAt, options, back, fall, rest, travel }: Look) =>
+  ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--fall": `${fall + rest}ms`, "--travel": `${travel}ms`, "--back": back / 100 }) as CSSProperties;
 
 const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "sign", "signText", "signGlow", "buy", "warn", "off", "onOff", "blocked", "wrong", "coral", "leaf", "gold", "link"] satisfies (keyof Palette)[];
 const COLORS = Object.fromEntries(NAMES.map((name) => [`--m-${name}`, both(name)]));

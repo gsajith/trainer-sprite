@@ -48,13 +48,15 @@ type Props = {
   copies?: boolean;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
+  /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
+  drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, children }: Props) {
-  const { swap } = useLook().look;
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, drawnRef, children }: Props) {
+  const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -73,7 +75,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
-  const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
+  const busy = useRef(stage === "arrive" ? Math.max(look.travel, look.controlsAt + 9 * look.stagger + look.control) : 0); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));
@@ -149,6 +151,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     if (picture && shown?.width) drawPicture(canvas.current!, picture, shown);
   }, [picture, shown]);
+  useEffect(() => {
+    if (drawnRef && behind !== "waiting") drawnRef.current = picture;
+  }, [drawnRef, picture, behind]);
   useEffect(() => {
     if (!picture || behind === "waiting") return;
     let gone = false;

@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { Look } from "@/lib/look";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
+import { isStill } from "./reshape";
 
 /** The way from the key's press to the finished sprite, and back. At rest there is no stage. */
 export type Stage =
@@ -10,26 +11,27 @@ export type Stage =
   | "blank" // the sign shows the bar, and the examples flip over to blank tiles
   | "opening" // the machine grows, and the tiles become the sprite's one box
   | "waiting" // until the answer comes
-  | "turn" // the box and the keys flip away
-  | "arrive" // and come round with the sprite and its keys
+  | "fall" // the sprite falls into the box, and the keys flip away
+  | "arrive" // it travels to its place on the finished screen, whose controls come in (entrance.tsx)
   // After "New photo", and the last one after a failed drawing too:
   | "unturn"
   | "unarrive"
   | "closing";
 
-export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "turn"].includes(stage!);
+export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
 /** Whether the machine with the sprite is on screen, the one it grows into. */
 export const isOutput = (stage?: Stage) => stage === "arrive" || stage === "unturn";
 /** Whether the machine that takes the photo has grown to show the photo beside one box. The finished sprite's machine is taller still, for the options. */
-export const isOpen = (stage?: Stage) => ["opening", "waiting", "turn", "unarrive"].includes(stage!);
+export const isOpen = (stage?: Stage) => ["opening", "waiting", "fall", "unarrive"].includes(stage!);
 
 /** How long a stage lasts. Waiting has no end of its own. */
 const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   pressed: (look) => look.signAt,
   blank: (look) => look.growAt - look.signAt,
   opening: (look) => look.grow,
-  turn: (look) => look.swap / 2,
-  arrive: (look) => look.swap / 2 + look.optionsAt + look.options,
+  fall: (look) => (isStill() ? look.swap / 2 : look.fall + look.rest),
+  // Long enough for the last control, and for a picture that takes a moment to load.
+  arrive: (look) => (isStill() ? look.swap / 2 + look.optionsAt + look.options : Math.max(look.travel, look.controlsAt + 12 * look.stagger + look.control) + 500),
   unturn: (look) => look.swap / 2,
   unarrive: (look) => look.swap / 2,
   closing: (look) => (look.grow * look.back) / 100,
@@ -49,8 +51,8 @@ export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
     case "opening":
       return "waiting";
     case "waiting":
-      return !answer ? "waiting" : answer === "failed" ? "closing" : "turn";
-    case "turn":
+      return !answer ? "waiting" : answer === "failed" ? "closing" : "fall";
+    case "fall":
       return "arrive";
     case "unturn":
       return "unarrive";
@@ -99,7 +101,7 @@ export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
   useEffect(() => {
     if (stage !== "waiting" || !known) return;
     let gone = false;
-    // The picture is there before the box turns round to show it.
+    // The picture is there before it falls into the box.
     (sprite ? load(sprite) : Promise.resolve()).then(() => gone || go());
     return () => {
       gone = true;

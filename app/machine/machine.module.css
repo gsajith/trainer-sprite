@@ -825,23 +825,39 @@ button.frame:active .plus {
   transform: rotateY(180deg);
 }
 
-.machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="unarrive"], [data-stage="closing"]) .card {
+.machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"], [data-stage="unarrive"], [data-stage="closing"]) .card {
   transform: rotateY(180deg);
   transition: transform var(--flip) var(--smooth) calc(var(--flip-gap) * var(--i));
 }
 
-/* The first half of the box's and the keys' last flip is this machine's, and the second half the other one's. */
-.machine[data-stage="turn"] .card {
-  transform: rotateY(270deg);
-  transition: transform var(--half) var(--away);
+/* Over the page, where entrance.tsx draws the sprite's way. */
+.entrance {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
+.machine[data-stage="fall"] .wait {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* Just before the sprite leaves. */
+.machine[data-stage="fall"] .keys > * {
+  transform: rotateX(90deg);
+  transition: transform var(--half) var(--away) calc(var(--fall) - var(--half));
+}
+
+/* The way back. The first half of the box's and the keys' flip is the one machine's, and the second half the other one's. */
 .machine[data-stage="unturn"] .well {
   transform: rotateY(90deg);
   transition: transform var(--half) var(--away);
 }
 
-.machine:is([data-stage="turn"], [data-stage="unturn"]) .keys > * {
+.machine[data-stage="unturn"] .keys > * {
   transform: rotateX(90deg);
   transition: transform var(--half) var(--away);
 }
@@ -850,16 +866,8 @@ button.frame:active .plus {
   animation: card-round var(--half) var(--round);
 }
 
-.machine[data-stage="arrive"] .well {
-  animation: well-round var(--half) var(--round);
-}
-
-.machine:is([data-stage="arrive"], [data-stage="unarrive"]) .keys > * {
+.machine[data-stage="unarrive"] .keys > * {
   animation: key-round var(--half) var(--round);
-}
-
-.machine[data-stage="arrive"] :is(.options, .new) {
-  animation: appear var(--options) var(--options-at) ease-out backwards;
 }
 
 .machine[data-stage="unturn"] :is(.options, .new) {
@@ -1078,7 +1086,7 @@ button.frame:active .plus {
     transition: opacity 0.3s;
   }
 
-  .page .machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="turn"], [data-stage="unarrive"], [data-stage="closing"]) .blank {
+  .page .machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"], [data-stage="unarrive"], [data-stage="closing"]) .blank {
     opacity: 1;
   }
 
@@ -1091,7 +1099,7 @@ button.frame:active .plus {
     opacity: 1;
   }
 
-  .page .machine[data-stage="turn"] :is(.card, .keys > *),
+  .page .machine[data-stage="fall"] :is(.card, .keys > *),
   .page .machine[data-stage="unturn"] :is(.well, .keys > *) {
     opacity: 0;
   }
@@ -1099,17 +1107,15 @@ button.frame:active .plus {
   .page .machine:is([data-stage="arrive"], [data-stage="unarrive"]) :is(.card, .well, .keys > *) {
     animation: appear var(--half) ease-out;
   }
+
+  .machine[data-stage="arrive"] :is(.options, .new) {
+    animation: appear var(--options) var(--options-at) ease-out backwards;
+  }
 }
 
 @keyframes card-round {
   from {
     transform: rotateY(270deg);
-  }
-}
-
-@keyframes well-round {
-  from {
-    transform: rotateY(-90deg);
   }
 }
 

@@ -340,11 +340,11 @@
   }
 
   :global([data-machine][data-stage="arrive"]):has(> [data-finished]) > div:first-child {
-    animation: fade var(--half) ease-out;
+    animation: fade var(--travel) ease-out;
   }
 
   :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
-    animation: rise var(--half) ease-out;
+    animation: rise var(--travel) ease-out;
   }
 
   /* Clear of the machine's two screws. */
