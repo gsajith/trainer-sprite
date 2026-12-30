@@ -4,7 +4,6 @@ import { type Box, photoBox, type PhotoPlace, spriteBox, type SpritePlace } from
 import type { Size } from "@/lib/sprite-size";
 import { lay, type Layer, opaque, type pieces, type Pixels, SHADE, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
-import { paint } from "./paint";
 
 /** What lies behind the sprite. Without any of them the picture is clear there. */
 export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace; /** The other way round, from left to right. */ turned?: boolean } | { pixels: Pixels; unit: number } | { color: string } | undefined;
@@ -13,16 +12,16 @@ export type Placed = { whole: Pixels; pieces: ReturnType<typeof pieces>; place: 
 /** Everything on it is placed as on a picture of this size. What is drawn from it can be smaller. */
 export type Picture = { size: Size; behind: Behind; /** From the back to the front. */ stickers: Placed[] };
 
-/** What is made of large pixels, from the back to the front. Layers in a list are shadows, which are laid as one. */
-function layers({ size, behind, stickers }: Picture): (Layer | Layer[])[] {
+/** What is made of large pixels, from the back to the front, with a single sticker in one piece unless they are to be `apart`. Layers in a list are shadows, which are laid as one. */
+function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1): (Layer | Layer[])[] {
   const scenery = behind && "pixels" in behind ? [{ pixels: behind.pixels, x: 0, y: 0, times: behind.unit }] : [];
   const all = stickers.map(({ whole, pieces, place }) => {
-    const figure = bounds(whole); // without the clear part around it
+    const figure = body({ pieces }); // without the clear part around it
     const { x, y } = spriteBox(place, figure, size);
     const at = { x: x - figure.x * place.times, y: y - figure.y * place.times, times: place.times };
     return { whole: { pixels: whole, ...at }, shade: { pixels: pieces.shade, ...at }, edge: { pixels: pieces.edge, ...at }, figure: { pixels: pieces.figure, ...at } };
   });
-  if (all.length < 2) return [...scenery, ...all.map((one) => one.whole)];
+  if (!apart) return [...scenery, ...all.map((one) => one.whole)];
   // Both outlines lie under both figures, so where two stickers meet, one line goes around them.
   return [...scenery, all.map((one) => one.shade), ...all.map((one) => one.edge), ...all.map((one) => one.figure)];
 }
@@ -64,9 +63,13 @@ function drawPhoto(canvas: HTMLCanvasElement, { size, behind }: Picture, shown: 
 }
 
 const canvases = new WeakMap<Pixels, HTMLCanvasElement>();
-/** These pixels as a canvas, made once, which the browser draws many times faster than we lay them. */
+/** The part of these pixels that isn't clear as a canvas, made once, which the browser draws many times faster than we lay them. */
 function drawn(pixels: Pixels, solid = false) {
-  const canvas = canvases.get(pixels) ?? paint(document.createElement("canvas"), solid ? opaque(pixels) : pixels);
+  const known = canvases.get(pixels);
+  if (known) return known;
+  const { x, y, width, height } = bounds(pixels);
+  const canvas = Object.assign(document.createElement("canvas"), { width, height });
+  canvas.getContext("2d")!.putImageData(new ImageData((solid ? opaque(pixels) : pixels).data, pixels.width, pixels.height), -x, -y);
   canvases.set(pixels, canvas);
   return canvas;
 }
@@ -79,23 +82,26 @@ export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: 
     context.fillRect(0, 0, shown.width, shown.height);
   }
   const [across, down] = [shown.width / picture.size.width, shown.height / picture.size.height];
-  const draw = (onto: CanvasRenderingContext2D, { pixels, x, y, times }: Layer, source = drawn(pixels)) => {
-    const [left, top] = [Math.round(x * across), Math.round(y * down)];
+  const draw = (onto: CanvasRenderingContext2D, { pixels, x, y, times }: Layer, source = () => drawn(pixels)) => {
+    const part = bounds(pixels); // alone, so that the room for a shadow changes nothing in how the browser scales it
+    if (part.width <= 0) return;
+    const [left, right] = [part.x, part.x + part.width].map((at) => Math.round((x + at * times) * across));
+    const [top, bottom] = [part.y, part.y + part.height].map((at) => Math.round((y + at * times) * down));
     onto.imageSmoothingEnabled = false;
-    onto.drawImage(source, left, top, Math.round((x + pixels.width * times) * across) - left, Math.round((y + pixels.height * times) * down) - top);
+    onto.drawImage(source(), left, top, right - left, bottom - top);
   };
-  for (const layer of layers(picture)) {
+  for (const layer of layers(picture, true)) {
     if (!Array.isArray(layer)) draw(context, layer);
     else {
       const shades = Object.assign(document.createElement("canvas"), { width: shown.width, height: shown.height });
-      for (const shade of layer) draw(shades.getContext("2d")!, shade, drawn(shade.pixels, true));
+      for (const shade of layer) draw(shades.getContext("2d")!, shade, () => drawn(shade.pixels, true));
       context.globalAlpha = SHADE;
       context.drawImage(shades, 0, 0);
       context.globalAlpha = 1;
     }
   }
   if (marked === "behind") frame(context, shown);
-  else if (marked) mark(context, spriteBox(marked.place, bounds(marked.whole), picture.size), shown, shown.width / picture.size.width);
+  else if (marked) mark(context, spriteBox(marked.place, body(marked), picture.size), shown, shown.width / picture.size.width);
 }
 
 /** A line along the picture's edge, in the colors of the corners. */
@@ -156,6 +162,9 @@ export async function readPhoto(url: string): Promise<HTMLCanvasElement | undefi
   context.drawImage(picture, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
+
+/** The part of a sticker that its place is the middle of. It leaves the shadow out, which comes and goes without moving the rest. */
+export const body = ({ pieces: { edge, figure } }: Pick<Placed, "pieces">) => bounds(bounds(edge).width > 0 ? edge : figure);
 
 const found = new WeakMap<Pixels, Size & { x: number; y: number }>();
 /** The part of the sticker that isn't clear. A person takes about half of their canvas. */

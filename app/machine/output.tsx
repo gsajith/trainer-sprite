@@ -16,7 +16,7 @@ import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import styles from "./output.module.css";
-import { type Behind, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
+import { type Behind, body, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
 import { SHARING_FAILED, useSaving } from "./saving";
@@ -114,7 +114,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const several = there.length > 1;
   const picked = there.at(-1) ?? SPRITE;
   const backPicked = !!back && marked === back; // the keys are the photo's or the meadow's
-  const figureOf = (one: Figure): Size => (made[one] ? bounds(made[one].whole) : spriteSize(sprite));
+  const figureOf = (one: Figure): Size => (made[one] ? body(made[one]) : spriteSize(sprite));
   // Everything is placed as on a picture of this size, so that nothing moves from one scene to the next.
   const whole = pictureSize(shape, taken);
   const middle = person && { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2 };
@@ -145,7 +145,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const size = useMemo(() => ({ width, height }), [width, height]);
   // With nothing behind them, the file is the stickers alone, cut close. Its size follows the sprite's, wherever that is in the order.
   const cast = [SPRITE, ...there.filter((one) => one !== SPRITE)];
-  const cut = !alone || !made[SPRITE] ? undefined : several ? cutClose(cast.map((one) => ({ place: stand(one), figure: figureOf(one) })), whole, SAVED) : onlySticker(made[SPRITE].whole);
+  const cut = !alone || !made[SPRITE] ? undefined : several ? cutClose(cast.map((one) => ({ place: stand(one), figure: body(made[one]!), whole: bounds(made[one]!.whole) })), whole, SAVED) : onlySticker(made[SPRITE]);
   const meadow = useMemo(() => drawing?.(size), [drawing, size]);
   const meadowPlace = meadowMoved ?? firstMeadow(whole);
   const seen = meadowBox(meadowPlace, whole);
@@ -344,6 +344,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   });
 
   function move(event: PointerEvent) {
+    if (event.buttons === 0) return lift(event); // released where the browser didn't say so, such as outside its window
     if (held.current === undefined || !fingers.current.has(event.pointerId)) return;
     if (again.current && Math.hypot(event.clientX - again.current.x, event.clientY - again.current.y) > 6) again.current = undefined;
     const before = grip([...fingers.current.values()]);
@@ -530,8 +531,8 @@ function arrive(others: { place: SpritePlace; figure: Size }[], comes: { one: Fi
 }
 
 /** The whole sticker fills the picture. */
-function onlySticker(made: Pixels): ReturnType<typeof cutClose> {
-  const figure = bounds(made);
+function onlySticker(sticker: Made): ReturnType<typeof cutClose> {
+  const [made, figure] = [sticker.whole, body(sticker)];
   const place = { x: (figure.x + figure.width / 2) / made.width, y: (figure.y + figure.height / 2) / made.height, times: SAVED };
   return { size: { width: made.width * SAVED, height: made.height * SAVED }, places: [place] };
 }

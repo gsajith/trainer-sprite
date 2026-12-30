@@ -77,14 +77,17 @@ export function placeBeside(others: { place: SpritePlace; figure: Size }[], figu
   return onGround({ x: spots.reduce((best, x) => (room(x) > room(best) ? x : best)), y: 0, times }, figure, picture);
 }
 
-/** A picture cut close around what stands on this one, with the first one's pixels this large unless the picture gets longer than any other. */
-export function cutClose(all: { place: SpritePlace; figure: Size }[], picture: Size, times: number): { size: Size; places: SpritePlace[] } {
-  const boxes = all.map(({ place, figure }) => spriteBox(place, figure, picture));
+/** A picture cut close around what stands on this one, with the first one's pixels this large unless the picture gets longer than any other. `whole` is the figure with its shadow, in the same pixels. */
+export function cutClose(all: { place: SpritePlace; figure: Box; whole: Box }[], picture: Size, times: number): { size: Size; places: SpritePlace[] } {
+  const boxes = all.map(({ place, figure, whole }) => {
+    const { x, y } = spriteBox(place, figure, picture);
+    return { x: x + (whole.x - figure.x) * place.times, y: y + (whole.y - figure.y) * place.times, width: whole.width * place.times, height: whole.height * place.times };
+  });
   const [left, top] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
   const [width, height] = [Math.max(...boxes.map((box) => box.x + box.width)) - left, Math.max(...boxes.map((box) => box.y + box.height)) - top];
   const scale = Math.min(times / all[0].place.times, LONGEST / Math.max(width, height));
   const size = { width: Math.round(width * scale), height: Math.round(height * scale) };
-  return { size, places: boxes.map((box, i) => ({ x: (box.x + box.width / 2 - left) / width, y: (box.y + box.height / 2 - top) / height, times: all[i].place.times * scale })) };
+  return { size, places: all.map(({ place }) => ({ x: (place.x * picture.width - left) / width, y: (place.y * picture.height - top) / height, times: place.times * scale })) };
 }
 
 /** Which point of the photo is in the middle of the picture, in parts of the photo, and how much larger it is than it has to be to fill the picture. */
