@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import { cutClose, firstMeadow, firstPlace, least, leastUnit, meadowBox, type MeadowPlace, MOST_UNIT, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
+import { cutClose, feetOf, firstMeadow, firstPlace, keepFeet, least, leastUnit, meadowBox, type MeadowPlace, MOST_UNIT, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -34,6 +34,10 @@ const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow",
 const SHAPES: Record<PictureShape, string> = { tall: "Tall picture", square: "Square picture", wide: "Wide picture", photo: "Picture in the photo's shape" };
 
 type Point = { x: number; y: number };
+/** Where somebody was moved to and, once the picture got another shape, how far down it their feet were before. */
+type Moved = SpritePlace & { feet?: number };
+/** Where a buddy stood as it came. Without a place it is about to get one, in this size. */
+type Began = { times: number; place?: SpritePlace };
 /** What stands on the picture and can be moved: the sprite, or the key of a buddy. */
 type Figure = number;
 const SPRITE: Figure = 0;
@@ -84,8 +88,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [meadowMoved, setMeadowMoved] = useState<MeadowPlace>();
-  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
-  const [began, setBegan] = useState<Partial<Record<Figure, SpritePlace>>>({}); // where each buddy stood as it came
+  const [moved, setMoved] = useState<Partial<Record<Figure, Moved>>>(arranged?.moved ?? {});
+  const [began, setBegan] = useState<Partial<Record<Figure, Began>>>({});
   const [marked, setMarked] = useState<"front" | Back | undefined>("front"); // what a press has selected, until one beside everything or a second one on what is behind
   const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
   const [order, setOrder] = useState<Figure[]>(() => {
@@ -136,11 +140,16 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const firstSprite = firstPlace(figureOf(SPRITE), whole, beside);
   /** A buddy stands on the ground until it is moved, in a picture of any shape. */
   const first = (one: Figure): SpritePlace => {
-    const at = one === SPRITE ? firstSprite : began[one];
+    const at = one === SPRITE ? firstSprite : began[one]?.place;
     return !at ? firstSprite : one === SPRITE ? at : onGround(at, figureOf(one), whole);
   };
   /** Where it is, within what this shape allows. */
-  const own = (one: Figure, all = moved) => placeSprite(all[one] ?? first(one), whole, {}, low);
+  const own = (one: Figure, all = moved): SpritePlace => {
+    const at = all[one];
+    const place = placeSprite(at ?? first(one), whole, {}, low);
+    if (at?.feet === undefined) return place;
+    return { ...keepFeet({ ...place, times: nearest(place.times, low) }, at.feet, figureOf(one), whole), times: place.times };
+  };
   /** Sizes go in steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
     if (!moved[one]) return first(one);
@@ -148,8 +157,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     return { ...at, times: nearest(at.times, low) };
   };
   // A buddy gets its first place once it is loaded, because the place depends on how wide it is.
-  const comes = there.filter((one) => one !== SPRITE && !began[one] && !moved[one]);
-  if (comes.length) setBegan({ ...began, ...arrive([SPRITE, ...there.filter((one) => one !== SPRITE && !comes.includes(one))].map((one) => ({ place: stand(one), figure: figureOf(one) })), comes.map((one) => ({ one, figure: figureOf(one) })), whole) });
+  const comes = there.filter((one) => one !== SPRITE && !began[one]?.place && !moved[one]);
+  if (comes.length) setBegan({ ...began, ...arrive([SPRITE, ...there.filter((one) => one !== SPRITE && !comes.includes(one))].map((one) => ({ place: stand(one), figure: figureOf(one) })), comes.map((one) => ({ one, figure: figureOf(one), times: began[one]?.times })), whole) });
   const { width, height } = whole;
   const size = useMemo(() => ({ width, height }), [width, height]);
   // With nothing behind them, the file is the stickers alone, cut close. Its size follows the sprite's, wherever that is in the order.
@@ -284,13 +293,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     else if (behindPhoto) setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, whole, moving));
   }
 
-  /** Until the sprite is moved it starts anew in each shape, with another size. The buddies then come anew too, and those that were moved stay as large beside it. */
+  /** Until the sprite is moved it starts anew in each shape, with another size, and buddies that were moved stay as large beside it. The other buddies always come anew, because another shape has other free places. Beside a sprite that was moved they keep their size when it isn't the sprite's. */
   function reshape(to: PictureShape) {
     setShape(to);
-    if (to === shape || moved[SPRITE]) return;
-    const larger = firstPlace(figureOf(SPRITE), pictureSize(to, taken), beside).times / firstSprite.times;
-    setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger }]] : []))));
-    setBegan({});
+    if (to === shape) return;
+    const larger = moved[SPRITE] ? 1 : firstPlace(figureOf(SPRITE), pictureSize(to, taken), beside).times / firstSprite.times;
+    setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger, feet: old[one].feet ?? feetOf(stand(one), figureOf(one), whole) }]] : []))));
+    const sprite = stand(SPRITE).times;
+    setBegan((old) => (moved[SPRITE] ? Object.fromEntries(order.flatMap((one) => (old[one] && old[one].times !== sprite ? [[one, { times: old[one].times }]] : []))) : {}));
   }
 
   const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
@@ -554,14 +564,14 @@ function useSame(all: Placed[]): Placed[] {
   return same ? kept : all;
 }
 
-/** Where those that come stand, one after the other in the order they were added. The first of the others is the sprite, whose pixels theirs are as large as. */
-function arrive(others: { place: SpritePlace; figure: Size }[], comes: { one: Figure; figure: Size }[], picture: Size): Record<Figure, SpritePlace> {
+/** Where those that come stand, one after the other in the order they were added. The first of the others is the sprite, whose pixels theirs are as large as, unless they have a size already. */
+function arrive(others: { place: SpritePlace; figure: Size }[], comes: { one: Figure; figure: Size; times?: number }[], picture: Size): Record<Figure, Began> {
   const all = [...others];
   return Object.fromEntries(
-    [...comes].sort((a, b) => a.one - b.one).map(({ one, figure }) => {
-      const place = placeBeside(all, figure, picture, others[0].place.times);
+    [...comes].sort((a, b) => a.one - b.one).map(({ one, figure, times = others[0].place.times }) => {
+      const place = placeBeside(all, figure, picture, times);
       all.push({ place, figure });
-      return [one, place];
+      return [one, { times, place }];
     }),
   );
 }
