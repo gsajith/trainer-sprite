@@ -17,6 +17,7 @@ const VIEW = { pixelFont: "Pixelify", theme: "auto" as "auto" | "light" | "dark"
 const START = { ...LOOK, ...VIEW };
 /** For scripts/screens.ts and scripts/sprite-fit.ts, which read it from the list of states. */
 const WITH_SPRITE = new Set(SCREENS.filter(showsSprite));
+const ARRANGED = new Set(SCREENS.flatMap((one) => ("arranged" in one ? [one.id] : [])));
 type Values = typeof START;
 type Key = keyof Values;
 
@@ -246,6 +247,11 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     setBuying(!!opens(next));
     setPlaying(undefined);
   }
+  /** From the list. The editor reads an arrangement only as it opens, so it opens anew for one, and after one. */
+  function choose(next: string) {
+    if (ARRANGED.has(id) || ARRANGED.has(next)) setRound((now) => now + 1);
+    show(next);
+  }
   /** With `fill` in the address, a press on the empty spot puts the made-up photo in and a press on the photo takes it out, without the file picker. */
   function fill(event: MouseEvent) {
     if (!(event.target as Element).closest("[data-part]:not([data-example])")) return;
@@ -282,7 +288,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={`${night} ${round} ${screen.arranged ? screen.id : ""}`} // an arrangement is read only as the editor opens
+                  key={`${night} ${round}`}
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}
@@ -315,7 +321,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
       {bare ? null : (
         <aside className={styles.tools} aria-label="Controls">
           <div className={styles.bar}>
-            <select aria-label="State" value={screen.id} onChange={(event) => show(event.target.value)}>
+            <select aria-label="State" value={screen.id} onChange={(event) => choose(event.target.value)}>
               {GROUPS.map((group) => (
                 <optgroup key={group.name} label={group.name}>
                   {group.screens.map((one) => (
