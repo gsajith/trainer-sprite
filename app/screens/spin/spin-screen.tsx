@@ -318,7 +318,7 @@ function place(reel: HTMLElement, i: number, at: number, end: number, speed: num
   const [start, landing, ...pool] = reel.children as unknown as HTMLElement[];
   const step = 360 / faces;
   const radius = (PHOTO + space) / 2 / Math.tan(Math.PI / faces);
-  const first = Math.max(Math.floor(at) - 1, 0);
+  const first = Math.floor(at) - 1;
   const shown = new Map<HTMLElement, number>();
   for (let n = first; n <= first + 3; n++) shown.set(n === 0 ? start : n === end ? landing : pool[(n + 3 + 2 * i) % pool.length], n);
   for (const tile of [start, landing, ...pool]) {
