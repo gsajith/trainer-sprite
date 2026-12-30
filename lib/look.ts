@@ -54,7 +54,32 @@ export const LOOK = {
   grow: 600,
   /** The usual wait for a sprite, in seconds. The bar on the sign fills in this time. */
   usual: 22,
-  /** The sprite is there: the box and the keys flip round, and after a pause the rest fades in. */
+  /** The sprite is there: its pixels fall into the box, all of them in `fall` and one of them in `pixelDrop`, the lower rows first unless they are mixed, in percent. The sprite takes `fallSize` percent of the box and stands there for `rest`. */
+  fall: 1700,
+  pixelDrop: 225,
+  scatter: 30,
+  fallSize: 94,
+  rest: 150,
+  /** Then it travels to its place on the picture, on a way that rises by `lift` pixels in its middle. */
+  travel: 700,
+  lift: 24,
+  /** The controls slide in one after the other, the first one so much after the travel starts. */
+  controlsAt: 575,
+  stagger: 60,
+  control: 420,
+  /** The site's name over the finished sprite's machine is small and flat: how tall, and how much room there is under it. Only in a window too short for the full one (machine.module.css). */
+  header: 36,
+  headerWide: 48,
+  headerGap: 6,
+  /** Left alone for so long, the sprite on the finished screen jiggles, and again this long after the start of the one before. */
+  jiggleAfter: 3000,
+  jiggleEvery: 5000,
+  jiggles: 3,
+  /** One of them: how long it takes, how high its first hop is in the sprite's own pixels, and how many hops it has. */
+  jiggleTime: 725,
+  jiggleHeight: 10,
+  jiggleHops: 2,
+  /** With reduced motion, and on the way back: the box and the keys go and come in this time, and after a pause the rest fades in. */
   swap: 500,
   optionsAt: 300,
   options: 400,

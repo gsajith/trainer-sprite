@@ -1,0 +1,47 @@
+/* The finished screen with only what the demo take shows. Everything the demo hides or changes in the editor is here, and demo.ts plays the edits. */
+.demo {
+  :global([aria-label="Shape of the picture"]),
+  :global([aria-label^="Flip the"]),
+  :global([aria-label="Share"]),
+  :global([aria-label="Reset the picture"]),
+  :global(a[download$=".svg"]),
+  :global(a[download$=".png"] small) {
+    display: none;
+  }
+
+  /* The one key, across the row. */
+  :global(a[download$=".png"]) {
+    position: relative;
+    grid-column: 1 / -1;
+    min-height: 112px;
+    font-size: 1.875rem;
+  }
+
+  /* The bar that fills once it is pressed. */
+  :global(a[download$=".png"][data-saving])::before,
+  :global(a[download$=".png"][data-saving])::after {
+    content: "";
+    position: absolute;
+    right: 22px;
+    bottom: 14px;
+    left: 22px;
+    height: 4px;
+    background: rgb(255 255 255 / 0.3);
+    border-radius: 2px;
+  }
+
+  :global(a[download$=".png"][data-saving])::after {
+    background: #fff;
+    animation: fills var(--saves) linear both;
+  }
+}
+
+@keyframes fills {
+  from {
+    clip-path: inset(0 100% 0 0 round 2px);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0 round 2px);
+  }
+}

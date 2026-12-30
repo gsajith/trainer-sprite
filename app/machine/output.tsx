@@ -10,12 +10,14 @@ import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
 import { Icon } from "./icons";
+import { useJiggle } from "./jiggle";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
-import type { Stage } from "./move";
+import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
 import { type Behind, bounds, drawPicture, type Picture, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { usePinch } from "./pinch";
+import { isStill } from "./reshape";
 import { SHARING_FAILED, useSaving } from "./saving";
 
 const STROKES = [0, 1, 2, 3];
@@ -48,13 +50,17 @@ type Props = {
   copies?: boolean;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
+  /** For the video on /screens: where the sprite lands, in place of its usual place. */
+  starts?: SpritePlace;
+  /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
+  drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, children }: Props) {
-  const { swap } = useLook().look;
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, starts, drawnRef, children }: Props) {
+  const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -64,7 +70,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [missing, setMissing] = useState<(Backdrop | "sprite")[]>([]); // what didn't load
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
-  const [moved, setMoved] = useState<SpritePlace>();
+  const [moved, setMoved] = useState(starts);
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
@@ -73,7 +79,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
-  const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
+  const [grabbed, setGrabbed] = useState(false);
+  const busy = useRef(stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));
@@ -138,8 +145,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [photo, holdsBack]);
 
   useEffect(() => {
-    const watch = new ResizeObserver(([{ contentRect }]) => setShown({ width: Math.round(contentRect.width * devicePixelRatio), height: Math.round(contentRect.height * devicePixelRatio) }));
-    watch.observe(canvas.current!);
+    const frame = canvas.current!;
+    const watch = new ResizeObserver(([{ contentRect }]) => {
+      const times = devicePixelRatio * (frame.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
+      setShown({ width: Math.round(contentRect.width * times), height: Math.round(contentRect.height * times) });
+    });
+    watch.observe(frame);
     return () => watch.disconnect();
   }, []);
 
@@ -149,6 +160,17 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     if (picture && shown?.width) drawPicture(canvas.current!, picture, shown);
   }, [picture, shown]);
+  useEffect(() => {
+    if (drawnRef && behind !== "waiting") drawnRef.current = picture;
+  }, [drawnRef, picture, behind]);
+  useJiggle({
+    canvas,
+    picture,
+    shown,
+    stage,
+    ready: !alone && !!picture && behind !== "waiting",
+    touched: grabbed || !!moved || turned.sprite || stroke !== 1 || !shadow,
+  });
   useEffect(() => {
     if (!picture || behind === "waiting") return;
     let gone = false;
@@ -205,6 +227,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     const [px, py] = [at.x + width / 2, at.y + height / 2];
     const onSprite = px > box.x - room && px < box.x + box.width + room && py > box.y - room && py < box.y + box.height + room;
     held.current = behindPhoto && !onSprite ? "photo" : "sprite";
+    if (onSprite) setGrabbed(true);
   }
 
   function press(event: PointerEvent) {
