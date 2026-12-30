@@ -20,7 +20,7 @@ import { type Behind, bounds, drawPicture, type Picture, type Placed, pngPicture
 import { usePinch } from "./pinch";
 import { SHARING_FAILED, useSaving } from "./saving";
 
-const STROKES = [0, 1, 2, 3];
+const WIDEST = 3; // the outline, in the sprite's own pixels
 /** Whether one pixel of the buddy always is as large as one of the sprite, so that a change of size is for both. */
 const SAME_PIXELS = false;
 
@@ -400,11 +400,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
               <span aria-hidden="true">Outline</span>
-              {STROKES.map((one) => (
-                <button key={one} type="button" className={styles.number} aria-label={`Outline ${one}`} aria-pressed={one === stroke} onClick={() => setStroke(one)}>
-                  {one}
-                </button>
-              ))}
+              <input type="range" aria-label="Outline" min={0} max={WIDEST} step={1} value={stroke} onChange={(event) => setStroke(event.target.valueAsNumber)} />
               <button type="button" className={styles.shadow} aria-label="Shadow" title="Shadow" aria-pressed={shadow} onClick={() => setShadow(!shadow)}>
                 <Icon name="shadow" className={styles.icon} />
               </button>

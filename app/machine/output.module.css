@@ -200,20 +200,9 @@
   cursor: default;
 }
 
-/* Apart from the outline's numbers, so that they don't read as the shadow's. */
-.line .shadow {
-  margin-left: 18px;
-}
-
 .line .arrow {
   width: 56px;
   background: var(--m-buy);
-}
-
-.line .number {
-  flex: 1;
-  min-width: 0;
-  font: 400 1.625rem/1 var(--count-font);
 }
 
 .icon {
