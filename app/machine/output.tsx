@@ -4,24 +4,25 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import { cutClose, firstPlace, least, MOST_ZOOM, nearest, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
+import { cutClose, firstPlace, least, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
-import { Buddies, useCreatures } from "./buddy";
+import { type Added, Buddies, useCreatures } from "./buddy";
 import { Icon } from "./icons";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import styles from "./output.module.css";
 import { type Behind, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
+import { Name } from "./name";
 import { usePinch } from "./pinch";
 import { SHARING_FAILED, useSaving } from "./saving";
 
 const WIDEST = 3; // the outline, in the sprite's own pixels
-/** Whether one pixel of the buddy always is as large as one of the sprite, so that a change of size is for both. */
+/** Whether one pixel of a buddy always is as large as one of the sprite, so that a change of size is for all. */
 const SAME_PIXELS = false;
 
 type Backdrop = "photo" | Scenery | "color" | "clear";
@@ -33,10 +34,11 @@ const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow",
 const SHAPES: Record<PictureShape, string> = { tall: "Tall picture", square: "Square picture", wide: "Wide picture", photo: "Picture in the photo's shape" };
 
 type Point = { x: number; y: number };
-/** What stands on the picture and can be moved. */
-type Figure = "sprite" | "buddy";
-/** For /screens: a buddy that is there from the start, and where the two stand. */
-export type Arranged = { buddy: Creature; moved: Partial<Record<Figure, SpritePlace>> };
+/** What stands on the picture and can be moved: the sprite, or the key of a buddy. */
+type Figure = number;
+const SPRITE: Figure = 0;
+/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. */
+export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>> };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -69,17 +71,17 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
-  const [turned, setTurned] = useState({ sprite: false, buddy: false });
+  const [turned, setTurned] = useState<Partial<Record<Figure | "photo", boolean>>>({});
   const [chosen, setBackdrop] = useState<Backdrop>();
   const [color, setColor] = useState(COLORS[0]);
   const [missing, setMissing] = useState<(Backdrop | "sprite")[]>([]); // what didn't load
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
-  const [matched, setMatched] = useState<number>(); // the sprite's size when a buddy was picked, which the buddy starts with
-  const [marked, setMarked] = useState(true); // whether the one in front has corners around it, until a press beside both
-  const [buddy, setBuddy] = useState<Creature | undefined>(arranged?.buddy);
-  const [front, setFront] = useState<Figure>(arranged ? "buddy" : "sprite"); // the last one touched is in front, and is the one that the keys change
+  const [began, setBegan] = useState<Partial<Record<Figure, SpritePlace>>>({}); // where each buddy stood as it came
+  const [marked, setMarked] = useState<"front" | "photo" | undefined>("front"); // what a press has selected, until one beside everything or a second one on the photo
+  const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
+  const [order, setOrder] = useState<Figure[]>([SPRITE, ...added.map(({ key }) => key)]); // from the back to the front: the last one touched is in front, and is the one that the keys change
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
@@ -88,6 +90,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<Figure | "photo">(undefined); // what the fingers or a pinch have hold of
+  const again = useRef<Point>(undefined); // where a finger came down on the photo that was selected already, until it moves
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
@@ -95,15 +98,18 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const backdrop = chosen && stops.includes(chosen) ? chosen : stops[0];
   const [onPhoto, alone] = [backdrop === "photo", backdrop === "clear"];
   const behindPhoto = onPhoto ? taken : undefined;
-  const added = buddy ? [{ ...buddy, key: 0 }] : [];
   const reads = useCreatures(creatures, added);
-  const read = added[0] && reads.of(added[0]);
-  const creature = { pixels: read === "failed" ? undefined : read, failed: read === "failed" };
-  const made = useSticker(pixels, turned.sprite, stroke, shadow);
-  const madeBuddy = useSticker(buddy && creature.pixels, turned.buddy, stroke, shadow);
-  const both = !!made && !!madeBuddy;
-  const picked: Figure = both ? front : "sprite";
-  const figures = { sprite: made ? bounds(made.whole) : spriteSize(sprite), buddy: madeBuddy ? bounds(madeBuddy.whole) : { width: 1, height: 1 } };
+  const read = (key: Figure) => {
+    if (key === SPRITE) return pixels;
+    const found = reads.of(added.find((one) => one.key === key)!);
+    return found === "failed" ? undefined : found;
+  };
+  const made: Partial<Record<Figure, Made>> = !pixels ? {} : Object.fromEntries(order.flatMap((key) => (read(key) ? [[key, makeSticker(read(key)!, !!turned[key], stroke, shadow)]] : [])));
+  const there = order.filter((one) => made[one]); // what is loaded, from the back to the front
+  const several = there.length > 1;
+  const picked = there.at(-1) ?? SPRITE;
+  const photoPicked = marked === "photo" && !!behindPhoto; // the keys are the photo's
+  const figureOf = (one: Figure): Size => (made[one] ? bounds(made[one].whole) : spriteSize(sprite));
   // Everything is placed as on a picture of this size, so that nothing moves from one scene to the next.
   const whole = pictureSize(shape, taken);
   const middle = person && { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2 };
@@ -112,32 +118,41 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   const placed = taken && photoBox(firstPhoto, taken, whole);
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
-  const firstSprite = firstPlace(figures.sprite, whole, hasPhoto ? across : undefined);
-  const low = Math.min(least(figures.sprite, whole), both ? least(figures.buddy, whole) : TIMES.least); // the same for both, so that they can be made equal
+  const low = Math.min(TIMES.least, ...[SPRITE, ...there].map((one) => least(figureOf(one), whole))); // the same for all, so that they can be made equal
   const below = TIMES.least - TIMES.step; // where the slider has the size of a group that is too large at the first step
-  const first = { sprite: firstSprite, buddy: placeBeside({ ...firstSprite, times: matched ?? firstSprite.times }, figures.buddy, whole) };
+  const firstSprite = firstPlace(figureOf(SPRITE), whole, hasPhoto ? across : undefined);
+  /** A buddy stands on the ground until it is moved, in a picture of any shape. */
+  const first = (one: Figure): SpritePlace => {
+    const at = one === SPRITE ? firstSprite : began[one];
+    return !at ? firstSprite : one === SPRITE ? at : onGround(at, figureOf(one), whole);
+  };
   /** Sizes go in steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
-    if (!moved[one]) return first[one];
-    const at = placeSprite(moved[one], whole, {}, low);
+    const own = moved[one];
+    if (!own) return first(one);
+    const at = placeSprite(own, whole, {}, low);
     return { ...at, times: nearest(at.times, low) };
   };
+  // A buddy gets its place once it is loaded, because the place depends on how wide it is.
+  const comes = there.filter((one) => one !== SPRITE && !began[one]);
+  if (comes.length) setBegan({ ...began, ...arrive([SPRITE, ...there.filter((one) => one !== SPRITE && !comes.includes(one))].map((one) => ({ place: stand(one), figure: figureOf(one) })), comes.map((one) => ({ one, figure: figureOf(one) })), whole) });
   const { width, height } = whole;
   const size = useMemo(() => ({ width, height }), [width, height]);
-  const places = { sprite: stand("sprite"), buddy: stand("buddy") };
-  // With nothing behind them, the file is the stickers alone, cut close.
-  const cut = !alone || !made ? undefined : both ? cutClose([{ place: places.sprite, figure: figures.sprite }, { place: places.buddy, figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
+  // With nothing behind them, the file is the stickers alone, cut close. Its size follows the sprite's, wherever that is in the order.
+  const cast = [SPRITE, ...there.filter((one) => one !== SPRITE)];
+  const cut = !alone || !made[SPRITE] ? undefined : several ? cutClose(cast.map((one) => ({ place: stand(one), figure: figureOf(one) })), whole, SAVED) : onlySticker(made[SPRITE].whole);
   const saves = cut?.size ?? (behindPhoto ? sizeOnPhoto(shape, behindPhoto) : size); // what the file has, which a small photo keeps smaller
+  const [fileWidth, fileHeight] = [saves.width, saves.height].map(Math.round);
 
   /** What is chosen but not loaded yet is "waiting". Nothing at all is the transparent scene alone, or a file made too early would be clear. */
   const behind = useMemo<Behind | "waiting">(() => {
     if (backdrop === "clear") return;
     if (backdrop === "color") return { color };
-    if (backdrop === "photo") return behindPhoto ? { photo: behindPhoto, place: photoPlace } : "waiting";
+    if (backdrop === "photo") return behindPhoto ? { photo: behindPhoto, place: photoPlace, turned: turned.photo } : "waiting";
     const drawn = scenery?.[backdrop];
     return drawn ? { pixels: sceneryPixels(drawn, size), unit: drawn.unit } : "waiting";
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the place by its values, because it can be a new one each time
-  }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, scenery, size]);
+  }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, turned.photo, scenery, size]);
 
   useEffect(() => {
     if (holdsBack) return;
@@ -177,29 +192,24 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, []);
 
   // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one. They wait until the hand rests.
-  const own = usePlaced(made, places.sprite);
-  const others = usePlaced(madeBuddy, places.buddy);
-  const picture = useMemo<Picture | undefined>(
-    () => own && { size, behind: behind === "waiting" ? undefined : behind, stickers: !others ? [own] : picked === "buddy" ? [own, others] : [others, own] },
-    [own, others, picked, size, behind],
-  );
-  const cutOwn = usePlaced(made, cut?.places[0] ?? places.sprite);
-  const cutOthers = usePlaced(madeBuddy, cut?.places[1] ?? places.buddy);
+  const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
+  const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
+  const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
   const filed = useMemo<Picture | undefined>(
-    () => (!alone ? picture : cutOwn && { size: { width: saves.width, height: saves.height }, behind: undefined, stickers: !cutOthers ? [cutOwn] : picked === "buddy" ? [cutOwn, cutOthers] : [cutOthers, cutOwn] }),
-    [alone, picture, cutOwn, cutOthers, picked, saves.width, saves.height],
+    () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
+    [alone, picture, cutStickers, fileWidth, fileHeight],
   );
   useEffect(() => {
-    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, both && marked ? picture.stickers[1] : undefined);
-  }, [picture, shown, both, marked]);
-  const buddyComes = !!buddy && !madeBuddy && !creature.failed;
+    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, photoPicked ? "photo" : several && marked === "front" ? picture.stickers.at(-1) : undefined);
+  }, [picture, shown, several, marked, photoPicked]);
+  const buddyComes = added.some((one) => !reads.of(one));
   useEffect(() => {
     if (!filed || behind === "waiting" || buddyComes) return;
     let gone = false;
     const urls: string[] = [];
     const address = (blob: Blob) => (urls.push(URL.createObjectURL(blob)), urls.at(-1)!);
     const timer = setTimeout(async () => {
-      const file = await pngPicture(filed, { width: saves.width, height: saves.height });
+      const file = await pngPicture(filed, { width: fileWidth, height: fileHeight });
       if (gone) return;
       const png = new File([file], "spritebooth.png", { type: "image/png" });
       const drawing = vectorPicture(filed);
@@ -212,44 +222,50 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       setFiles(undefined);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [filed, behind, buddyComes, saves.width, saves.height]);
+  }, [filed, behind, buddyComes, fileWidth, fileHeight]);
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
-  const turn = (what: Figure) => setTurned((old) => ({ ...old, [what]: !old[what] }));
   function change(what: Figure | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (what !== "photo")
       return setMoved((old) => {
-        const now = placeSprite(old[what] ?? first[what], whole, by, low);
-        const other = what === "sprite" ? "buddy" : "sprite";
-        return { ...old, [what]: now, ...(SAME_PIXELS && by.times && both ? { [other]: { ...(old[other] ?? first[other]), times: now.times } } : {}) };
+        const now = placeSprite(old[what] ?? first(what), whole, by, low);
+        const others = SAME_PIXELS && by.times ? there.map((one) => [one, { ...(old[one] ?? first(one)), times: now.times }]) : [];
+        return { ...old, ...Object.fromEntries(others), [what]: now };
       });
     if (!behindPhoto) return;
-    setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, whole, by));
+    const way = turned.photo ? -1 : 1; // the place is that of the photo as it was taken
+    const { x = 0, times, around } = by;
+    setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, whole, { x: x * way, y: by.y, times, around: around && { x: around.x * way, y: around.y } }));
   }
 
-  const changed = !!moved.sprite || !!moved.buddy || !!photoMoved || turned.sprite || turned.buddy || backdrop !== stops[0];
+  const changed = Object.keys(moved).length > 0 || !!photoMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
   function reset() {
     setMoved({});
-    setMatched(undefined);
+    setBegan({});
     setPhotoMoved(undefined);
-    setTurned({ sprite: false, buddy: false });
+    setTurned({});
     setBackdrop(stops[0]);
     canvas.current!.focus({ preventScroll: true }); // the key goes away
   }
 
   function toFront(one: Figure) {
-    setFront(one);
-    setMarked(true);
+    setOrder((old) => [...old.filter((other) => other !== one), one]);
+    setMarked("front");
   }
 
-  function choose(next: Creature | undefined) {
-    setBuddy(next);
-    toFront(next ? "buddy" : "sprite");
-    const { times } = stand("sprite");
-    setMatched(times);
-    if (next) return setMoved((old) => ({ ...old, buddy: old.buddy && { ...old.buddy, times } })); // another one takes the place of the one before
-    setMoved((old) => ({ sprite: old.sprite }));
-    setTurned((old) => ({ ...old, buddy: false }));
+  function add(creature: Creature) {
+    const key = Math.max(SPRITE, ...order) + 1;
+    setAdded((old) => [...old, { ...creature, key }]);
+    toFront(key);
+  }
+
+  function remove({ key }: Added) {
+    const without = <T,>(all: Partial<Record<Figure, T>>) => Object.fromEntries(Object.entries(all).filter(([one]) => +one !== key));
+    setAdded((old) => old.filter((one) => one.key !== key));
+    setOrder((old) => old.filter((one) => one !== key));
+    setMoved(without);
+    setBegan(without);
+    setTurned(without);
   }
 
   /** From the window's pixels to the picture's, measured from the picture's middle. */
@@ -259,41 +275,45 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     return { x: (at.x - frame.left - frame.width / 2) * scale, y: (at.y - frame.top - frame.height / 2) * scale, scale };
   }
 
-  /** The sprite or the buddy if one is there, the one in front first. */
+  /** The sprite or a buddy if one is there, the one in front first. */
   function under(point: Point) {
     const at = inPicture(point);
     const room = 12 * at.scale; // for a finger, beside a small sprite
     const [px, py] = [at.x + width / 2, at.y + height / 2];
     const touches = (one: Figure, room: number) => {
-      const box = spriteBox(places[one], figures[one], size);
+      const box = spriteBox(stand(one), figureOf(one), size);
       return px > box.x - room && px < box.x + box.width + room && py > box.y - room && py < box.y + box.height + room;
     };
-    const order: Figure[] = !both ? ["sprite"] : front === "buddy" ? ["buddy", "sprite"] : ["sprite", "buddy"];
-    return order.find((one) => touches(one, 0)) ?? order.find((one) => touches(one, room)); // the room around one doesn't cover the other
+    const all = [...there].reverse();
+    return all.find((one) => touches(one, 0)) ?? all.find((one) => touches(one, room)); // the room around one doesn't cover the other
   }
 
   /** Takes hold of what is there, and else of the photo. */
   function hold(point: Point) {
     const found = under(point);
-    if (found) toFront(found);
-    else setMarked(false);
-    held.current = found ?? (behindPhoto ? "photo" : both ? undefined : "sprite");
+    if (found === undefined) setMarked(behindPhoto && "photo");
+    else toFront(found);
+    held.current = found ?? (behindPhoto ? "photo" : several ? undefined : SPRITE);
   }
 
   function press(event: PointerEvent) {
     canvas.current!.setPointerCapture(event.pointerId);
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (fingers.current.size === 1) hold({ x: event.clientX, y: event.clientY });
+    again.current = undefined;
+    if (fingers.current.size > 1) return;
+    hold({ x: event.clientX, y: event.clientY });
+    if (photoPicked && held.current === "photo") again.current = { x: event.clientX, y: event.clientY };
   }
 
   usePinch(canvas, {
     begin: (at) => fingers.current.size || hold(at),
-    pinch: (times, at) => fingers.current.size || (held.current && change(held.current, { times, around: inPicture(at) })), // fingers on the screen do it themselves
-    scrolls: (at, larger) => !!behindPhoto && !under(at) && (larger ? photoPlace.zoom < MOST_ZOOM : photoPlace.zoom > 1), // else the page scrolls
+    pinch: (times, at) => fingers.current.size || (held.current !== undefined && change(held.current, { times, around: inPicture(at) })), // fingers on the screen do it themselves
+    scrolls: (at, larger) => !!behindPhoto && under(at) === undefined && (larger ? photoPlace.zoom < MOST_ZOOM : photoPlace.zoom > 1), // else the page scrolls
   });
 
   function move(event: PointerEvent) {
-    if (!held.current || !fingers.current.has(event.pointerId)) return;
+    if (held.current === undefined || !fingers.current.has(event.pointerId)) return;
+    if (again.current && Math.hypot(event.clientX - again.current.x, event.clientY - again.current.y) > 6) again.current = undefined;
     const before = grip([...fingers.current.values()]);
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const now = grip([...fingers.current.values()]);
@@ -304,24 +324,29 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   function lift(event: PointerEvent) {
     fingers.current.delete(event.pointerId);
+    if (again.current && event.type === "pointerup") setMarked(undefined); // the size keys are the last sprite's again
+    again.current = undefined;
     if (!fingers.current.size) held.current = undefined;
   }
 
-  /** The arrow keys move the one in front, and with Shift the photo, which plus and minus resize. Enter brings the other one to the front. */
+  /** The arrow keys move what is selected, and with Shift the photo, which plus and minus resize and Shift and Enter selects. Enter brings the one at the back to the front, so that it goes through all of them. */
   function type(event: KeyboardEvent) {
-    if (event.key === "Enter" && both) return toFront(front === "buddy" ? "sprite" : "buddy");
+    if (event.key === "Enter" && event.shiftKey) return setMarked(photoPicked ? undefined : behindPhoto && "photo");
+    if (event.key === "Enter" && several) return toFront(there[0]);
     if ("+=-_".includes(event.key) && !event.ctrlKey && !event.metaKey) return change("photo", { times: "+=".includes(event.key) ? 1.1 : 1 / 1.1 });
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (!way) return;
     event.preventDefault();
-    change(event.shiftKey ? "photo" : picked, { x: way[0] * (width / 50), y: way[1] * (width / 50) });
+    change(event.shiftKey || photoPicked ? "photo" : picked, { x: way[0] * (width / 50), y: way[1] * (width / 50) });
   }
 
-  const flip = (label: string, what: Figure) => (
-    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} onClick={() => turn(what)}>
-      <Icon name="flip" className={styles.icon} />
-    </button>
-  );
+  const chosenOne = photoPicked ? "photo" : picked;
+  const creature = photoPicked ? undefined : added.find(({ key }) => key === picked)?.name;
+  const name = photoPicked ? "photo" : (creature ?? "sprite");
+  const { times } = stand(picked);
+  const slider = photoPicked
+    ? { min: 1, max: MOST_ZOOM, step: 0.1, value: photoPlace.zoom, now: photoPlace.zoom }
+    : { min: low < TIMES.least ? below : TIMES.least, max: TIMES.most, step: TIMES.step, value: times < TIMES.least ? below : times, now: (moved[picked] ?? first(picked)).times };
 
   return (
     <Cabinet
@@ -355,7 +380,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               ref={canvas}
               tabIndex={0}
               role="img"
-              aria-label={`${both ? "Trainer sprite and buddy. The arrow keys move the one in front. Enter changes which is in front." : "Trainer sprite. The arrow keys move it."}${onPhoto ? " With Shift they move the photo, and plus and minus resize it." : ""}`}
+              aria-label={`${several ? `Trainer sprite and ${there.length > 2 ? `${there.length - 1} buddies` : "buddy"}. The arrow keys move the one in front. Enter changes which is in front.` : "Trainer sprite. The arrow keys move it."}${onPhoto ? " With Shift they move the photo. Shift and Enter selects it, and plus and minus resize it." : ""}`}
               className={styles.picture}
               data-clear={alone}
               onPointerDown={press}
@@ -385,11 +410,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : null}
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
-            {creatures ? <Buddies source={creatures} buddies={added} reads={reads} onChoose={() => toFront("buddy")} onAdd={choose} onRemove={() => choose(undefined)} /> : null}
+            {creatures ? <Buddies source={creatures} buddies={added} reads={reads} front={order.findLast((one) => one !== SPRITE)} onChoose={({ key }) => toFront(key)} onAdd={add} onRemove={remove} /> : null}
             <div className={styles.line}>
-              <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              <input type="range" aria-label={`Size of the ${picked}`} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />
-              {flip(`Flip the ${picked}`, picked)}
+              {creature ? <Name key={creature}>{creature}</Name> : <span aria-hidden="true">{name}</span>}
+              <input type="range" aria-label={`Size of the ${name}`} min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={(event) => change(chosenOne, { times: event.target.valueAsNumber / slider.now })} />
+              <button type="button" className={styles.flip} aria-label={`Flip the ${name}`} title={`Flip the ${name}`} aria-pressed={!!turned[chosenOne]} onClick={() => setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }))}>
+                <Icon name="flip" className={styles.icon} />
+              </button>
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
               <span aria-hidden="true">Outline</span>
@@ -438,17 +465,36 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
 type Made = Omit<Placed, "place">;
 
-function useSticker(pixels: Pixels | undefined, turned: boolean, stroke: number, shadow: boolean): Made | undefined {
-  return useMemo(() => {
-    if (!pixels) return;
-    const own = turned ? mirror(pixels) : pixels;
-    return { whole: sticker(own, stroke, shadow), pieces: pieces(own, stroke, shadow) };
-  }, [pixels, turned, stroke, shadow]);
+const stickers = new WeakMap<Pixels, Map<string, Made>>();
+/** Made once for each way the editor can show it, so that a drag, which draws the picture again and again, makes none. */
+function makeSticker(pixels: Pixels, turned: boolean, stroke: number, shadow: boolean): Made {
+  const known = stickers.get(pixels) ?? new Map<string, Made>();
+  stickers.set(pixels, known);
+  const way = [turned, stroke, shadow].join();
+  const own = turned ? mirror(pixels) : pixels;
+  const made = known.get(way) ?? { whole: sticker(own, stroke, shadow), pieces: pieces(own, stroke, shadow) };
+  known.set(way, made);
+  return made;
 }
 
-/** Stays the same while the place's values do, because the place can be a new one each time. */
-function usePlaced(made: Made | undefined, { x, y, times }: SpritePlace): Placed | undefined {
-  return useMemo(() => made && { ...made, place: { x, y, times } }, [made, x, y, times]);
+/** The same list as before while the stickers and their places are, because both can be new objects each time. */
+function useSame(all: Placed[]): Placed[] {
+  const [kept, keep] = useState(all);
+  const same = kept.length === all.length && all.every(({ whole, place: { x, y, times } }, i) => whole === kept[i].whole && x === kept[i].place.x && y === kept[i].place.y && times === kept[i].place.times);
+  if (!same) keep(all);
+  return same ? kept : all;
+}
+
+/** Where those that come stand, one after the other in the order they were added. The first of the others is the sprite, whose pixels theirs are as large as. */
+function arrive(others: { place: SpritePlace; figure: Size }[], comes: { one: Figure; figure: Size }[], picture: Size): Record<Figure, SpritePlace> {
+  const all = [...others];
+  return Object.fromEntries(
+    [...comes].sort((a, b) => a.one - b.one).map(({ one, figure }) => {
+      const place = placeBeside(all, figure, picture, others[0].place.times);
+      all.push({ place, figure });
+      return [one, place];
+    }),
+  );
 }
 
 /** The whole sticker fills the picture. */

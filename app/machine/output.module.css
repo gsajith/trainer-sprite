@@ -202,6 +202,12 @@
   width: 4.25rem;
 }
 
+.name span {
+  display: block;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
 .line button,
 .colors > * {
   box-sizing: border-box;

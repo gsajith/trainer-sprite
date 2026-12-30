@@ -19,6 +19,8 @@ export type Pixels = Size & { data: Uint8ClampedArray<ArrayBuffer> };
 /** How much larger than its own grid a saved sticker is. */
 export const SAVED = 10;
 const SHADOW = { by: 2, color: [11, 15, 36, 115] };
+/** How dark the shadow is, from 0 to 1. */
+export const SHADE = SHADOW.color[3] / 255;
 
 /**
  * The sprite as a sticker, on a grid of its own pixels: a white stroke this many pixels wide, and a hard shadow two pixels
@@ -93,12 +95,14 @@ function blocks(count: number, start: number, times: number, scale: number, leng
   return found;
 }
 
+/** The same without its transparency. Shadows are laid like this and made transparent together, so that where they meet they are no darker. */
+export const opaque = (pixels: Pixels): Pixels => ({ ...pixels, data: pixels.data.map((value, i) => (i % 4 === 3 && value ? 255 : value)) });
+
 /** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. Layers in a list are shadows, and where they meet they are no darker. */
 export function vector({ width, height }: Size, layers: (Layer | Layer[])[], color?: string): string {
   const back = color ? `<rect width="${width}" height="${height}" fill="${color}"/>` : "";
   const group = ({ pixels, x, y, times }: Layer) => `<g transform="translate(${short(x)} ${short(y)}) scale(${short(times)})">${rects(pixels)}</g>`;
-  const full = ({ pixels, ...at }: Layer) => ({ ...at, pixels: { ...pixels, data: pixels.data.map((value, i) => (i % 4 === 3 && value ? 255 : value)) } });
-  const groups = layers.map((one) => (Array.isArray(one) ? `<g opacity="${(SHADOW.color[3] / 255).toFixed(3)}">${one.map(full).map(group).join("")}</g>` : group(one)));
+  const groups = layers.map((one) => (Array.isArray(one) ? `<g opacity="${SHADE.toFixed(3)}">${one.map((shade) => group({ ...shade, pixels: opaque(shade.pixels) })).join("")}</g>` : group(one)));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${back}${groups.join("")}</svg>`;
 }
 

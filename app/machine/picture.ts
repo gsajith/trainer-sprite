@@ -2,12 +2,12 @@ import { decode, encode } from "@/lib/png";
 import { PALETTES } from "@/lib/palette";
 import { type Box, photoBox, type PhotoPlace, spriteBox, type SpritePlace } from "@/lib/scene";
 import type { Size } from "@/lib/sprite-size";
-import { lay, type Layer, type pieces, type Pixels, vector } from "@/lib/sticker";
+import { lay, type Layer, opaque, type pieces, type Pixels, SHADE, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { paint } from "./paint";
 
 /** What lies behind the sprite. Without any of them the picture is clear there. */
-export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace } | { pixels: Pixels; unit: number } | { color: string } | undefined;
+export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace; /** The other way round, from left to right. */ turned?: boolean } | { pixels: Pixels; unit: number } | { color: string } | undefined;
 /** A sticker on the picture, in one piece and in its pieces. */
 export type Placed = { whole: Pixels; pieces: ReturnType<typeof pieces>; place: SpritePlace };
 /** Everything on it is placed as on a picture of this size. What is drawn from it can be smaller. */
@@ -55,6 +55,7 @@ function drawPhoto(canvas: HTMLCanvasElement, { size, behind }: Picture, shown: 
   const context = canvas.getContext("2d")!;
   if (!behind || !("photo" in behind)) return context;
   context.scale(shown.width / size.width, shown.height / size.height);
+  if (behind.turned) context.transform(-1, 0, 0, 1, size.width, 0);
   const box = photoBox(behind.place, behind.photo, size);
   context.imageSmoothingQuality = "high";
   context.drawImage(behind.photo, box.x, box.y, box.width, box.height);
@@ -62,11 +63,49 @@ function drawPhoto(canvas: HTMLCanvasElement, { size, behind }: Picture, shown: 
   return context;
 }
 
-/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. `marked` is the sticker that gets corners around it, which no file has. */
-export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed) {
+const canvases = new WeakMap<Pixels, HTMLCanvasElement>();
+/** These pixels as a canvas, made once, which the browser draws many times faster than we lay them. */
+function drawn(pixels: Pixels, solid = false) {
+  const canvas = canvases.get(pixels) ?? paint(document.createElement("canvas"), solid ? opaque(pixels) : pixels);
+  canvases.set(pixels, canvas);
+  return canvas;
+}
+
+/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or the photo, which gets a frame. No file has either. */
+export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "photo") {
   const context = drawPhoto(canvas, picture, shown);
-  context.drawImage(paint(document.createElement("canvas"), laid(picture, shown)), 0, 0);
-  if (marked) mark(context, spriteBox(marked.place, bounds(marked.whole), picture.size), shown, shown.width / picture.size.width);
+  if (picture.behind && "color" in picture.behind) {
+    context.fillStyle = picture.behind.color;
+    context.fillRect(0, 0, shown.width, shown.height);
+  }
+  const [across, down] = [shown.width / picture.size.width, shown.height / picture.size.height];
+  const draw = (onto: CanvasRenderingContext2D, { pixels, x, y, times }: Layer, source = drawn(pixels)) => {
+    const [left, top] = [Math.round(x * across), Math.round(y * down)];
+    onto.imageSmoothingEnabled = false;
+    onto.drawImage(source, left, top, Math.round((x + pixels.width * times) * across) - left, Math.round((y + pixels.height * times) * down) - top);
+  };
+  for (const layer of layers(picture)) {
+    if (!Array.isArray(layer)) draw(context, layer);
+    else {
+      const shades = Object.assign(document.createElement("canvas"), { width: shown.width, height: shown.height });
+      for (const shade of layer) draw(shades.getContext("2d")!, shade, drawn(shade.pixels, true));
+      context.globalAlpha = SHADE;
+      context.drawImage(shades, 0, 0);
+      context.globalAlpha = 1;
+    }
+  }
+  if (marked === "photo") frame(context, shown);
+  else if (marked) mark(context, spriteBox(marked.place, bounds(marked.whole), picture.size), shown, shown.width / picture.size.width);
+}
+
+/** A line along the picture's edge, in the colors of the corners. */
+function frame(context: CanvasRenderingContext2D, { width, height }: Size) {
+  const line = Math.max(2, Math.round(width / 120));
+  for (const [color, wide] of [[PALETTES.day.rim, 2 * line], [PALETTES.day.buy, line]] as const) {
+    context.strokeStyle = color;
+    context.lineWidth = wide;
+    context.strokeRect(wide / 2, wide / 2, width - wide, height - wide);
+  }
 }
 
 /** Four corners around a box, as far as it is on the picture, in the yellow of a chosen key with a dark edge. */

@@ -64,11 +64,17 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
   return { x: x * picture.width - width / 2, y: y * picture.height - height / 2, width, height };
 };
 
-/** Beside a sprite that stands at `other`, on the side with more room and on the same ground, with pixels as large as the sprite's. */
-export function placeBeside(other: SpritePlace, figure: Size, picture: Size): SpritePlace {
-  const { times } = other;
+/** The same place, but standing near the lower edge. */
+export const onGround = (place: SpritePlace, figure: Size, picture: Size): SpritePlace => ({ ...place, y: 1 - FLOOR - (figure.height * place.times) / picture.height / 2 });
+
+/** On the same ground as the others, in the middle of the widest free part, with pixels this large. Where none is wide enough it covers as little of them as it can, and least of all the first one, the visitor's own sprite. */
+export function placeBeside(others: { place: SpritePlace; figure: Size }[], figure: Size, picture: Size, times: number): SpritePlace {
   const half = Math.min(0.5, (figure.width * times) / picture.width / 2);
-  return { x: within(other.x > 0.5 ? 0.2 : 0.8, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
+  const boxes = others.map(({ place, figure }) => ({ x: place.x, half: (figure.width * place.times) / picture.width / 2 }));
+  const free = (x: number, box: { x: number; half: number }) => Math.abs(x - box.x) - box.half - half;
+  const room = (x: number) => Math.min(x - half, 1 - half - x, ...boxes.map((box, i) => free(x, box) * (i || free(x, box) > 0 ? 1 : 2)));
+  const spots = Array.from({ length: 101 }, (_, i) => half + (i / 100) * (1 - 2 * half));
+  return onGround({ x: spots.reduce((best, x) => (room(x) > room(best) ? x : best)), y: 0, times }, figure, picture);
 }
 
 /** A picture cut close around what stands on this one, with the first one's pixels this large unless the picture gets longer than any other. */

@@ -124,9 +124,11 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Buddy",
     screens: [
-      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.38, y: 0.62, times: 10 }, buddy: { x: 0.56, y: 0.73, times: 10 } } } },
-      { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.35, y: 0.62, times: 8 }, buddy: { x: 0.6, y: 0.68, times: 14 } } } },
-      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.25, y: 0.66, times: 8 }, buddy: { x: 0.76, y: 0.75, times: 8 } } } },
+      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.38, y: 0.62, times: 10 }, 1: { x: 0.56, y: 0.73, times: 10 } } } },
+      { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.35, y: 0.62, times: 8 }, 1: { x: 0.6, y: 0.68, times: 14 } } } },
+      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.25, y: 0.66, times: 8 }, 1: { x: 0.76, y: 0.75, times: 8 } } } },
+      { id: "done-buddies-three", name: "Done, with three buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX.slice(0, 3) } },
+      { id: "done-buddies-six", name: "Done, with six buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX } },
       { id: "buddy", name: "No buddy yet", page: ({ creatures }) => <BuddyScreen key="none" source={creatures} />, live: true },
       { id: "buddy-list", name: "The list", page: ({ creatures }) => <BuddyScreen key="list" source={creatures} open="" />, live: true },
       { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },

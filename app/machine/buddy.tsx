@@ -1,13 +1,13 @@
 "use client";
 
-import { Fragment, type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type MouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Creature, type CreatureSource, listCreatures, pictureOf, search } from "@/lib/creatures";
 import { lay, type Pixels } from "@/lib/sticker";
 import { paint } from "./paint";
 import { bounds, plain, readPixels } from "./picture";
 import styles from "./buddy.module.css";
 
-const ADD = "Add a pokemon";
+const ADD = "Add a Pokémon";
 
 /** How many a picture gets. */
 export const MOST = 6;
@@ -40,6 +40,8 @@ type Props = {
   /** In the order they were added. */
   buddies: Added[];
   reads: ReturnType<typeof useCreatures>;
+  /** The key of the one that was selected last. */
+  front?: number;
   onAdd: (creature: Creature) => void;
   onRemove: (buddy: Added) => void;
   onChoose: (buddy: Added) => void;
@@ -49,18 +51,14 @@ type Props = {
 
 /** The editor's line for the buddies: one key with a picture of each, which opens the sheet that adds and removes them. */
 export function Buddies(props: Props) {
-  const { source, buddies, reads, open } = props;
+  const { source, buddies, reads, front, open } = props;
   const [picking, setPicking] = useState(open !== undefined);
   return (
     <div className={styles.line}>
       <button type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddies.length ? `${ADD}. Added: ${buddies.map(labelOf).join(", ")}` : ADD} onClick={() => setPicking(true)}>
         <span>+</span>
         {buddies.length ? (
-          <span className={styles.stack}>
-            {buddies.map((one) => (
-              <Thumb key={one.key} read={reads.of(one)} />
-            ))}
-          </span>
+          <Carousel buddies={buddies} reads={reads} front={front} />
         ) : source.icon ? (
           <span className={styles.icon}>
             {/* eslint-disable-next-line @next/next/no-img-element -- from the collection, and without it the words are enough */}
@@ -71,6 +69,56 @@ export function Buddies(props: Props) {
       </button>
       {picking ? <Sheet {...props} onClose={() => setPicking(false)} /> : null}
     </div>
+  );
+}
+
+/** How far from the middle the pictures are, and how large: the front one, its neighbors, and so on to the back. */
+const SEATS = [
+  { x: 0, size: 1.1 },
+  { x: 16, size: 0.88 },
+  { x: 28, size: 0.76 },
+  { x: 38, size: 0.66 },
+];
+const WIDE = 30;
+
+/** Where a picture is that comes so many places after the front one, in a ring of so many. */
+function seat(after: number, count: number) {
+  const place = ((after % count) + count) % count;
+  const side = place > count / 2 ? place - count : place;
+  const { x, size } = SEATS[Math.abs(side)];
+  return { transform: `translateX(${Math.sign(side) * x}px) scale(${size})`, zIndex: -Math.abs(side) };
+}
+
+/** The pictures as a ring seen from the front, with the selected one in the middle. Another one gets there by the shortest way round, one place after the other. */
+function Carousel({ buddies, reads, front }: Pick<Props, "buddies" | "reads" | "front">) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const before = useRef(front);
+  const count = buddies.length;
+  const at = Math.max(0, buddies.findIndex(({ key }) => key === front));
+  const from = useRef(at);
+  useLayoutEffect(() => {
+    const [turned, old] = [before.current !== front, from.current];
+    [before.current, from.current] = [front, at];
+    if (!turned || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const ahead = (((at - old) % count) + count) % count;
+    const steps = ahead > count / 2 ? ahead - count : ahead;
+    [...ring.current!.children].forEach((one, i) =>
+      one.animate(
+        Array.from({ length: Math.abs(steps) + 1 }, (_, step) => seat(i - old - step * Math.sign(steps), count)),
+        { duration: 260, easing: "ease-out" },
+      ),
+    );
+  }, [front, at, count]);
+  const [left, right] = [SEATS[Math.floor((count - 1) / 2)], SEATS[Math.floor(count / 2)]];
+  const [start, end] = [left, right].map(({ x, size }) => x + (WIDE * size) / 2);
+  return (
+    <span ref={ring} className={styles.stack} style={{ width: start + end, "--middle": `${start}px` } as CSSProperties}>
+      {buddies.map((one, i) => (
+        <span key={one.key} style={seat(i - at, count)}>
+          <Thumb read={reads.of(one)} />
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -173,7 +221,7 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
           </ul>
         ) : null}
         <div className={styles.top}>
-          {full ? <p>Six at most</p> : <input ref={box} type="search" placeholder="Search" aria-label="Search" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => event.key === "Enter" && box.current!.blur()} />}
+          {full ? <p>Maximum {MOST} Pokémon</p> : <input ref={box} type="search" placeholder="Search" aria-label="Search" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => event.key === "Enter" && box.current!.blur()} />}
           <button type="button" className={styles.cross} aria-label="Close" onClick={close}>
             <Cross />
           </button>
