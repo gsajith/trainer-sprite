@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 // They paint on a canvas, which the fake DOM doesn't have.
 vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("i") }));
 vi.mock("../../machine/slot", () => ({ Slot: () => createElement("i") }));
-vi.mock(import("../../machine/entrance"), async (load) => ({ ...(await load()), Entrance: () => null }));
+vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), Entrance: () => null }));
 vi.mock("./soft", () => ({ soften: () => {} }));
 vi.mock(import("../../machine/picture"), async (load) => {
   const pixels = (): Pixels => ({ width: 40, height: 60, data: new Uint8ClampedArray(40 * 60 * 4).fill(255) });

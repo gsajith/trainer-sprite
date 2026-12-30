@@ -313,7 +313,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `CREATURE_SOURCE` | The buddies in the picture editor. Up to four addresses with a space between them, in this order: the list of creatures, their pictures, their pictures in the other color, and the icon on the key that adds one. The pictures have `{id}` in place of a creature's number. The last two can be left out. The addresses go to every visitor's browser. Without it there are no buddies. |
 | `OWNER_EMAIL` | `/counts`: the address that the site's owner signs in with. Private, so mark it sensitive in Vercel. Without it the page answers to nobody. |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and the stages of buying a pack. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
-| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip`, `npm run name-fit`, `npm run arrive` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
+| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip`, `npm run name-fit`, `npm run arrive`, `npm run vector` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |
