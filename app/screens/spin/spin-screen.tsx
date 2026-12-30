@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { LOOK } from "@/lib/look";
+import { type Creature, type CreatureSource, listCreatures, pictureOf } from "@/lib/creatures";
 import type { Pair } from "@/lib/pairs";
 import type { SpinPairs, Whole } from "@/lib/spin-pairs";
 import { type Size, sized, spriteSize } from "@/lib/sprite-size";
@@ -15,13 +16,14 @@ import { Cabinet, Machine } from "../../machine/machine";
 import machine from "../../machine/machine.module.css";
 import { Output } from "../../machine/output";
 import { paint } from "../../machine/paint";
-import { type Picture, readPixels } from "../../machine/picture";
+import { type Picture, readCreature, readPixels } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
 import simple from "./demo.module.css";
-import { byHand, LANDS, playEdits } from "./demo";
+import { BUDDY, byHand, LANDS, playEdits } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
+import { SceneRow } from "./scene-row";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
 
@@ -72,13 +74,16 @@ const passersBy = (passing: SpinPairs["passing"]): Tile[] => [
 const own = (pair: Pair): Tile => ({ pair, size: spriteSize(pair.sprite) });
 
 /** The input screen with the visitor's place on the far right. The coin sets all four slots spinning, for the launch video. With `take` in the address the winning sprite then moves on to the finished screen, all in one take. */
-export function SpinScreen({ landings, passing, problems, query }: SpinPairs & { query: Record<string, string | string[] | undefined> }) {
+export function SpinScreen({ landings, passing, problems, creatures, query }: SpinPairs & { creatures?: CreatureSource; query: Record<string, string | string[] | undefined> }) {
   const [values, setValues] = useState(() => read(query));
   const [round, setRound] = useState(0);
   const [part, setPart] = useState<Part>("empty");
   const [view, setView] = useState<{ scale: number; dot: number }>();
   const [copied, setCopied] = useState(false);
   const [start, setStart] = useState<Start>();
+  const [buddy, setBuddy] = useState<Creature>();
+  const [lost, setLost] = useState<string>();
+  const [marks, setMarks] = useState(false);
   const drawn = useRef<Picture>(undefined);
   const bare = "bare" in query;
   const take = "take" in query;
@@ -111,6 +116,19 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   useEffect(() => {
     if (take && lead) readPixels(lead).then((read) => (image.current = read && paint(document.createElement("canvas"), asSticker(read))));
   }, [take, lead]);
+  const named = take && query.creature ? String(query.creature) : undefined;
+  useEffect(() => {
+    if (!named || !creatures) return;
+    listCreatures(creatures).then(
+      (all) => {
+        const found = all.find(({ name }) => name === named.replaceAll("-", " ")); // as the list has it
+        if (!found) return setLost(`There is no creature named ${named}`);
+        setBuddy(found);
+        readCreature(pictureOf(creatures, found)); // so that the browser has its picture by the time of the move
+      },
+      () => setLost("The creatures didn't load"),
+    );
+  }, [named, creatures]);
 
   useEffect(() => {
     const fit = () => {
@@ -195,7 +213,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
 
   const moved = part === "moved";
   useEffect(() => {
-    if (moved && demo) return playEdits(began.current, drawn);
+    if (moved && demo) return playEdits(began.current, drawn, setMarks);
   }, [moved, demo]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
@@ -223,6 +241,8 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     </label>
   );
   const drawing = part === "coin";
+  const noBuddy = named && (creatures ? lost : "CREATURE_SOURCE isn't set");
+  const wrong = noBuddy ? [...problems, noBuddy] : problems;
   return (
     <div className={styles.page} data-bare={bare} style={{ colorScheme: values.night ? "dark" : "light" }}>
       {bare ? <style>{"nextjs-portal { display: none }"}</style> : null}
@@ -232,7 +252,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined} roomy>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} starts={demo ? LANDS : undefined} drawnRef={drawn}>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={demo ? marks : undefined} sceneRow={demo ? SceneRow : undefined} drawnRef={drawn}>
                     {bare ? <></> : undefined /* no link to the sprite's page in the video */}
                   </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />
@@ -303,9 +323,9 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             Night
             <input type="checkbox" checked={values.night} onChange={(event) => change({ night: event.target.checked })} />
           </label>
-          {problems.length ? (
+          {wrong.length ? (
             <ul className={styles.problems}>
-              {problems.map((problem) => (
+              {wrong.map((problem) => (
                 <li key={problem}>{problem}</li>
               ))}
             </ul>
@@ -418,11 +438,12 @@ function place(reel: HTMLElement, i: number, at: number, end: number, speed: num
   }
 }
 
-function address(values: Values, bare: boolean, { set, take, demo }: Record<string, string | string[] | undefined>) {
+function address(values: Values, bare: boolean, { set, take, demo, creature }: Record<string, string | string[] | undefined>) {
   const query = new URLSearchParams({ state: "spin", ...(set && { set: String(set) }) });
   for (const [key, value] of Object.entries(values)) if (value !== START[key as keyof Values]) query.set(key, String(value));
   if (take !== undefined) query.set("take", "");
   if (demo !== undefined) query.set("demo", "");
+  if (creature) query.set("creature", String(creature));
   if (bare) query.set("bare", "");
   return `/screens?${query}`;
 }

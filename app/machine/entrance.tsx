@@ -120,6 +120,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     picture.style.visibility = "hidden";
     let began: number | undefined;
     let { image } = from;
+    const buddies = new Map<Pixels, HTMLCanvasElement>();
     const well = getComputedStyle(picture).backgroundColor;
     let next = 0;
     const show = () => {
@@ -130,7 +131,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       const to = drawnRef.current;
       if (to && began === undefined) {
         began = performance.now();
-        image = paint(document.createElement("canvas"), to.stickers[0].whole);
+        image = paint(document.createElement("canvas"), to.stickers.at(-1)!.whole);
         controls.forEach((control) => control.play());
       }
       const time = began === undefined ? 0 : Math.min((performance.now() - began) / look.travel, 1);
@@ -160,6 +161,14 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.clip();
       context.imageSmoothingQuality = "high";
       context.drawImage(photo.image, photo.at.x, photo.at.y, photo.at.width, photo.at.height);
+      // The buddies of the video on /screens come with the photo.
+      context.globalAlpha = at;
+      to?.stickers.slice(0, -1).forEach(({ whole }, i) => {
+        if (!buddies.has(whole)) buddies.set(whole, paint(document.createElement("canvas"), whole));
+        const { x, y, width, height } = placed(boxIn(to, i));
+        context.drawImage(buddies.get(whole)!, x, y, width, height);
+      });
+      context.globalAlpha = 1;
       context.restore();
       context.strokeStyle = from.line;
       context.globalAlpha = mix(1, 0.45, at); // the picture's own line is as faint
@@ -169,7 +178,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.globalAlpha = 1;
 
       if (image) {
-        const { x, y, width, height } = to ? between(from.sprite, placed(all(to)), at) : from.sprite;
+        const { x, y, width, height } = to ? between(from.sprite, placed(boxIn(to, -1)), at) : from.sprite;
         context.imageSmoothingEnabled = false;
         context.drawImage(image, x, y - look.lift * zoom * 4 * time * (1 - time), width, height);
       }
@@ -190,8 +199,9 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
 /** How a control comes in: by turns from the right and from the left. */
 const slide = (i: number): Keyframe[] => [{ transform: `translateX(${i % 2 ? -60 : 60}%)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }];
 
-/** The sprite's place on the picture, with the room for its outline and shadow. Nobody else is on it yet. */
-function all({ stickers: [made], size }: Picture): Box {
+/** The place of one sticker on the picture, with the room for its outline and shadow. The last one is the sprite's, which is in front as it comes. */
+function boxIn({ stickers, size }: Picture, i: number): Box {
+  const made = stickers.at(i)!;
   const { x, y, times } = corner(made, size);
   return { x, y, width: made.whole.width * times, height: made.whole.height * times };
 }
