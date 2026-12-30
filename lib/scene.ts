@@ -64,10 +64,10 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
   return { x: x * picture.width - width / 2, y: y * picture.height - height / 2, width, height };
 };
 
-/** Beside a sprite that stands at `other`, on the side with more room and on the same ground, with pixels as large as the sprite's where that fits. */
+/** Beside a sprite that stands at `other`, on the side with more room and on the same ground, with pixels as large as the sprite's. */
 export function placeBeside(other: SpritePlace, figure: Size, picture: Size): SpritePlace {
-  const times = Math.max(least(figure, picture), Math.min(other.times, Math.floor(picture.width / figure.width)));
-  const half = (figure.width * times) / picture.width / 2;
+  const { times } = other;
+  const half = Math.min(0.5, (figure.width * times) / picture.width / 2);
   return { x: within(other.x > 0.5 ? 0.2 : 0.8, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
 

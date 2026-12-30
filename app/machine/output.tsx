@@ -76,6 +76,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
+  const [matched, setMatched] = useState<number>(); // the sprite's size when a buddy was picked, which the buddy starts with
   const [marked, setMarked] = useState(true); // whether the one in front has corners around it, until a press beside both
   const [buddy, setBuddy] = useState<Creature | undefined>(arranged?.buddy);
   const [front, setFront] = useState<Figure>(arranged ? "buddy" : "sprite"); // the last one touched is in front, and is the one that the keys change
@@ -109,8 +110,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const placed = taken && photoBox(firstPhoto, taken, whole);
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
   const firstSprite = firstPlace(figures.sprite, whole, hasPhoto ? (turned.behind ? 1 - across : across) : undefined);
-  const first = { sprite: firstSprite, buddy: placeBeside(firstSprite, figures.buddy, whole) };
   const sizes = limits(both ? [figures.sprite, figures.buddy] : [figures.sprite], whole);
+  const first = { sprite: firstSprite, buddy: placeBeside({ ...firstSprite, times: Math.min(matched ?? firstSprite.times, sizes.most) }, figures.buddy, whole) };
   /** Sizes go in whole steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
     if (!moved[one]) return first[one];
@@ -222,6 +223,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const changed = !!moved.sprite || !!moved.buddy || !!photoMoved || turned.sprite || turned.buddy || turned.behind || backdrop !== stops[0];
   function reset() {
     setMoved({});
+    setMatched(undefined);
     setPhotoMoved(undefined);
     setTurned({ sprite: false, buddy: false, behind: false });
     setBackdrop(stops[0]);
@@ -236,7 +238,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   function choose(next: Creature | undefined) {
     setBuddy(next);
     toFront(next ? "buddy" : "sprite");
-    if (next) return;
+    const { times } = stand("sprite");
+    setMatched(times);
+    if (next) return setMoved((old) => ({ ...old, buddy: old.buddy && { ...old.buddy, times } })); // another one takes the place of the one before
     setMoved((old) => ({ sprite: old.sprite }));
     setTurned((old) => ({ ...old, buddy: false }));
   }
