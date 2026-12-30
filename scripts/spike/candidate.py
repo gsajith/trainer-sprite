@@ -213,6 +213,8 @@ def ask_traits(out, photo_id, photo, people):
 def keep(out, who, photo, data):
     path = out / "replies" / who / f"{photo}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
+    if who != "candidate" and isinstance(data, dict) and len(str(data.get("error"))) == 500:
+        data = {"error": "a long text that isn't JSON"}  # generate.py cut it there, maybe in the middle of a key
     path.write_text(without_keys(json.dumps(data)))
 
 
@@ -573,9 +575,9 @@ class Fake:
             self.running -= 1
         if "messages" in json:
             return self.answer(200, {"gateway": {"cost": "0.0006"}, "choices": [{"message": {"content": self.traits}, "finish_reason": "stop"}]})
+        if self.status == 400:  # no JSON, and a key where a long text is cut
+            return self.answer(400, None, b"x" * 485 + headers["Authorization"].encode())
         if "input" in json:
-            if self.status == 400:  # no JSON, and a key where a long text is cut
-                return self.answer(400, None, b"x" * 485 + headers["Authorization"].encode())
             if self.status != 200:
                 return self.answer(self.status, {"message": f"no: {headers['Authorization']}"})
             return self.answer(200, {"output": {"choices": [{"message": {"content": [{"image": "https://pictures.test/1"}]}}]},
@@ -640,7 +642,7 @@ def folder_for(tmp, number):
 
 def no_key(out):
     for path in out.rglob("*"):
-        assert not path.is_file() or KEY[:8].encode() not in path.read_bytes(), ("a key was written", path)
+        assert not path.is_file() or not any(start in path.read_bytes() for start in (KEY[:8].encode(), b"another-")), ("a key was written", path)
 
 
 def calls_test():
@@ -696,6 +698,10 @@ def calls_test():
                     draw(out, "candidate")
                     assert len(fake.sent) == 8, "a refused photo was sent again"
             no_key(out)
+        with faked(status=400):
+            draw(out, "current")
+        no_key(out)
+        assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
 
 
 def checks_test():
