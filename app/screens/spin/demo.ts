@@ -115,8 +115,11 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
     [DRAG + APART, drag],
     [2 * (DRAG + APART), save],
   ];
-  // The key is as wide as the machine here, and from the side it would come from outside of it.
-  for (const { effect } of saveKey().getAnimations()) (effect as KeyframeEffect).setKeyframes([{ transform: "translateY(20%) scale(0.92)", opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }]);
+  // The key is as wide as the machine here, and from the side it would come from outside of it. A moment later, because in development the entrance (entrance.tsx) starts twice.
+  const rise = () => {
+    for (const { effect } of saveKey().getAnimations()) (effect as KeyframeEffect).setKeyframes([{ transform: "translateY(20%) scale(0.92)", opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }]);
+  };
+  timers.push(setTimeout(rise));
   const landed = controlsIn(LOOK);
   const picture = () => {
     const { left, top, width, height } = photo().getBoundingClientRect();
