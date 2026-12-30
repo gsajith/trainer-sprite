@@ -229,13 +229,24 @@ class TooLarge(requests.RequestException):
     pass
 
 
-def read_all(most, send, url, **more):
+class Plain(requests.Session):
+    """Goes to the address it is given and nowhere else, and takes no login of this machine along."""
+
+    def __init__(self):
+        super().__init__()
+        self.trust_env = False  # no ~/.netrc
+
+    def get_redirect_target(self, _):
+        """Without this, requests reads the whole body of a redirect before a limit counts it, even when it may not follow it."""
+
+
+def read_all(most, method, url, **more):
     """The status and the bytes of an answer. Raises when that takes more seconds in all than this, or more than MOST_BYTES."""
     done = []
 
     def work():
         try:
-            with send(url, stream=True, timeout=most, allow_redirects=False, **more) as answer:
+            with Plain() as session, session.request(method, url, stream=True, timeout=most, allow_redirects=False, **more) as answer:
                 data = b""
                 for part in answer.iter_content(1 << 16):
                     data += part
@@ -258,13 +269,13 @@ def ask_candidate(body, most=TIMEOUT):
     """The reply's status, its JSON and the seconds it took."""
     began = time.time()
     try:
-        status, answer = read_all(most, requests.post, os.environ["CANDIDATE_URL"], json=body, headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
+        status, answer = read_all(most, "post", os.environ["CANDIDATE_URL"], json=body, headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
         text = without_keys(answer.decode("utf-8", "replace"))  # before anything is cut or taken out of it
         try:
             data = json.loads(text)
         except (ValueError, RecursionError):  # no JSON, or nested too deeply to read
             data = {"error": text[:500]}
-    except requests.RequestException as error:
+    except Exception as error:  # whatever it is, the call may be paid for, so it gets its end in the log
         status, data = 0, {"error": type(error).__name__}
     return status, data, round(time.time() - began, 1)
 
@@ -280,8 +291,7 @@ def picture_url(data):
 def download(url, most=TIMEOUT):
     """The picture's bytes, or None when it can't be had. The reply names the address, so any error is possible."""
     with contextlib.suppress(Exception):
-        # With an auth of its own, requests doesn't look for a login in ~/.netrc
-        status, data = read_all(most, requests.get, url, auth=lambda request: request)
+        status, data = read_all(most, "get", url)
         return data if status == 200 else None
 
 
@@ -622,15 +632,16 @@ class Fake:
 
 @contextlib.contextmanager
 def faked(**how):
-    fake, real, env = Fake(**how), (requests.post, requests.get), dict(os.environ)
+    fake, real, env = Fake(**how), (requests.post, requests.get, Plain.request), dict(os.environ)
     requests.post, requests.get = fake.post, fake.get
+    Plain.request = lambda _, method, url, **more: getattr(requests, method)(url, **more)
     os.environ |= {"CANDIDATE_KEY": KEY, "CANDIDATE_URL": "https://candidate.test/draw", "CANDIDATE_MODEL": "the-candidate", "AI_GATEWAY_TOKEN": "another-" + KEY}
     said = io.StringIO()
     try:
         with contextlib.redirect_stdout(said):
             yield fake
     finally:
-        requests.post, requests.get = real
+        requests.post, requests.get, Plain.request = real
         os.environ.clear()
         os.environ |= env
     assert KEY not in said.getvalue(), "a key was printed"
@@ -670,16 +681,18 @@ def lost(reply, error, saved, *_, **__):
 
 
 class Bad(BaseHTTPRequestHandler):
-    """Never ends: /slow sends its headers a byte at a time, for five seconds, and any other path sends a body without end."""
-    asked = {}
+    """/slow sends its headers a byte at a time, for five seconds. Any other path sends 100 MB, /moved and /odd with an address to go to."""
+    asked, sent = {}, 0
 
     def do_GET(self):
         Bad.asked = dict(self.headers)
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         with contextlib.suppress(OSError):
-            self.wfile.write(b"HTTP/1.0 200 OK\r\n" + (b"X: " if self.path == "/slow" else b"\r\n"))
-            for _ in range(100):
+            self.wfile.write({"/slow": b"HTTP/1.0 200 OK\r\nX: ", "/moved": b"HTTP/1.0 302 Found\r\nLocation: /large\r\n\r\n",
+                              "/odd": b"HTTP/1.0 302 Found\r\nLocation: http://[\r\n\r\n"}.get(self.path, b"HTTP/1.0 200 OK\r\n\r\n"))
+            for sent in range(1, 101):
                 self.wfile.write(b"x" if self.path == "/slow" else b"x" * 1_000_000)
+                Bad.sent = max(Bad.sent, sent if self.path != "/slow" else 0)  # of the longest answer, as two can run at once
                 time.sleep(0.05 if self.path == "/slow" else 0)
 
     do_POST = do_GET
@@ -768,13 +781,14 @@ def calls_test():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         (Path(tmp) / "netrc").write_text("default login somebody password something\n")
         os.environ |= {"NETRC": str(Path(tmp) / "netrc"), "CANDIDATE_KEY": KEY}
-        for path, most, error in (("slow", 0.3, "Timeout"), ("large", 20, "TooLarge")):
+        for path, most, error in (("slow", 0.3, "Timeout"), ("large", 20, "TooLarge"), ("moved", 20, "TooLarge"), ("odd", 20, "TooLarge")):
             os.environ["CANDIDATE_URL"] = url = f"http://127.0.0.1:{server.server_port}/{path}"
             began = time.time()
             assert download(url, most) is None and time.time() - began < 3, f"the download has no end: {path}"
             assert Bad.asked and "Authorization" not in Bad.asked, "a stored login went to the host of the picture"
             began = time.time()
             assert ask_candidate({}, most)[:2] == (0, {"error": error}) and time.time() - began < 3, f"the call has no end: {path}"
+            assert Bad.sent < 60, f"{Bad.sent} MB were read: {path}"
         server.shutdown()
         os.environ.clear()
         os.environ |= stored
