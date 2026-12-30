@@ -45,14 +45,6 @@ export function sticker(sprite: Pixels, stroke: number, shadow: boolean): Pixels
   return { width, height, data };
 }
 
-/** The same picture with every pixel this many wide and high. */
-export function enlarge({ width, height, data }: Pixels, times: number): Pixels {
-  const [wide, high] = [width * times, height * times];
-  const from = new Uint32Array(data.buffer);
-  const to = Uint32Array.from({ length: wide * high }, (_, i) => from[Math.floor(i / wide / times) * width + Math.floor((i % wide) / times)]);
-  return { width: wide, height: high, data: new Uint8ClampedArray(to.buffer) };
-}
-
 /** The other way round, from left to right. */
 export function mirror({ width, height, data }: Pixels): Pixels {
   const from = new Uint32Array(data.slice().buffer);

@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
-import { act, type ComponentProps, createElement, useState } from "react";
+import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import sharp from "sharp";
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
-import { LOOK } from "@/lib/look";
 import { spriteSize } from "@/lib/sprite-size";
 import { AccountView } from "./account/account-view";
 import { dashes } from "./machine/chosen";
@@ -162,17 +161,24 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   const small = () => body.querySelector('a[download="sprite.png"]')!.textContent;
   // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
   const large = `${(width + 6) * 10} × ${(height + 6) * 10}`;
-  const saved = () => body.querySelector('a[download="spritebooth.png"] small')!.textContent;
+  /** With nothing behind the sprite, the scene before the first. */
+  const isSaved = async (size: string) => {
+    await act(async () => body.querySelector<HTMLElement>('[aria-label="Scene before"]')!.click());
+    await vi.waitFor(async () => {
+      await act(async () => {}); // draws what came in meanwhile: the sprite is read first
+      expect(body.querySelector('a[download="spritebooth.png"] small')!.textContent).toBe(size);
+    });
+  };
 
   await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));
-  expect(saved()).toBe(large);
+  await isSaved(large);
 
   const screen = (chosen: boolean) => createElement(SpriteScreen, { key: String(chosen), pairs: [], state: { ...EARLIER_DONE, sprite, chosen }, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
   await act(async () => root.render(screen(false)));
   expect(small()).toBe(`${width} x ${height}`);
 
   await act(async () => root.render(screen(true)));
-  expect(saved()).toBe(large);
+  await isSaved(large);
 
   await act(async () => root.render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true, sprites: [{ run: "1", sprite, made: "December 27" }] })));
   expect(style("li img")).toEqual([String(width), String(height)]);
@@ -191,59 +197,6 @@ test("a member's coins are in the header of a sprite's own page, which has no sl
   const account = { email: "ada@example.com", credits: 7, canBuy: true };
   act(() => createRoot(body).render(createElement(SpriteView, { run: "1", sprite: "data:,", until: "January 26, 2027", mine: true, account })));
   expect(body.querySelector("header button")!.textContent).toBe("7 coins");
-});
-
-test.each<[Shape, string | undefined, string | undefined]>([
-  ["person", undefined, undefined],
-  ["wide", "under", "under"],
-  ["square", "beside", "under"],
-  ["tall", "beside", "under"],
-  ["large-wide", "under", "under"],
-  ["large-square", "beside", "under"],
-  ["large-tall", "beside", "under"],
-  ["large-upright", "beside", "under"],
-])("the %s sprite's place by the photo is %s, and %s without a photo", async (shape, withPhoto, without) => {
-  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
-  const sprite = address((await fakeSprite(shape)).sprite);
-  const body = document.createElement("div");
-  const root = createRoot(body);
-  const place = async (photo?: string) => {
-    await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: { ...EARLIER_DONE, sprite, chosen: true }, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
-    return body.querySelector<HTMLElement>("[data-screen]")!.dataset.place;
-  };
-  expect(await place("blob:photo")).toBe(withPhoto);
-  expect(await place()).toBe(without);
-});
-
-test("after New photo, a group's photo moves back on the picture that stays", async () => {
-  vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
-  const moved: Element[] = [];
-  // The fake DOM lays nothing out and moves nothing, so the photo's frame gets a width from the machine it is on.
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
-    return this.closest("[data-place]") ? 300 : 147;
-  });
-  HTMLElement.prototype.animate = function () {
-    moved.push(this);
-    return { finished: new Promise(() => {}), finish: () => {}, cancel: () => {} } as unknown as Animation;
-  };
-  const sprite = address((await fakeSprite("wide")).sprite);
-  const Page = () => {
-    const [photo, setPhoto] = useState<string | undefined>("blob:photo");
-    const state: State = photo ? { ...EARLIER_DONE, sprite, chosen: true } : READY;
-    return createElement(SpriteScreen, { pairs: [], state, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => setPhoto(undefined), onMake: () => {} });
-  };
-  const body = document.body.appendChild(document.createElement("div"));
-  onTestFinished(() => {
-    vi.restoreAllMocks();
-    Reflect.deleteProperty(HTMLElement.prototype, "animate");
-    body.remove();
-  });
-  await act(async () => createRoot(body).render(createElement(Page)));
-  await act(async () => [...body.querySelectorAll("button")].find((one) => one.textContent!.includes("New photo"))!.click());
-  await act(() => vi.advanceTimersByTimeAsync(LOOK.swap / 2));
-  const photos = moved.filter((one) => one.matches("[data-photo]"));
-  expect(photos).toHaveLength(1);
-  expect(photos[0].isConnected).toBe(true);
 });
 
 test("a chosen photo has the line that the spot's dashes grow into, and an empty spot keeps its own", async () => {

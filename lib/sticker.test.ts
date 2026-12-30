@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { expect, test } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "./fake-sprite";
 import type { Size } from "./sprite-size";
-import { enlarge, grow, type Pixels, SAVED, sticker, vector } from "./sticker";
+import { grow, lay, type Pixels, SAVED, sticker, vector } from "./sticker";
 
 const drawn = (size: Size, width: number, ...dots: [number, number][]) => {
   const grown = grow((x, y) => dots.some((dot) => dot[0] === x && dot[1] === y), size, width);
@@ -31,6 +31,13 @@ const sprite = (): Pixels => {
       if (on && !(x === 40 && y === 40)) data.set([x * 3, y * 3, (x * y) % 256, 255], (y * 80 + x) * 4);
     }
   return { width: 80, height: 80, data };
+};
+/** The sticker as its PNG has it. */
+const enlarge = (made: Pixels, times: number): Pixels => {
+  const [width, height] = [made.width * times, made.height * times];
+  const large = { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  lay(large, { pixels: made, x: 0, y: 0, times });
+  return large;
 };
 const SETTINGS = [0, 1, 2, 3].flatMap((stroke) => [true, false].map((shadow) => [stroke, shadow] as const));
 

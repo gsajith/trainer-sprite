@@ -1,9 +1,10 @@
-// The `sprite-fit` line of .github/local-checks: fails when a large group's sprite doesn't fit where it is shown, and
+// The `sprite-fit` line of .github/local-checks: fails when a large group's sprite, or the finished picture it is on, doesn't fit where it is shown, and
 // says so when the branch changes no file that sizes it.
 //
 // The screens comparison compares with main, so it can't tell that main is wrong. This one measures every state of
-// /screens that shows a sprite, at eight widths and three scales. Each sprite has to be inside its box, with square
-// pixels that are whole pixels of the screen or smoothed. The New photo key may not lie on it, and the page may not scroll sideways.
+// /screens that shows a sprite, at eight widths and three scales. Each one has to be inside its box, with square
+// pixels that are whole pixels of the screen or smoothed. The New photo key may not lie on it, and the page may not scroll
+// sideways. Whether a sprite fits its picture is held by lib/scene.test.ts.
 //
 // It exits with 1 when a sprite doesn't fit, and with 2 when a page didn't open, twice: that says nothing about the sprites.
 //
@@ -12,7 +13,7 @@ import { chromium, type Page } from "playwright-core";
 import { applies, devServer } from "./outline-check.ts";
 import { exitCode, openTwice } from "./preflight.ts";
 
-const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/account\/account-view\.tsx$/, /^scripts\/(sprite-fit|preflight)\.ts$/];
+const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^lib\/scene\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/account\/account-view\.tsx$/, /^scripts\/(sprite-fit|preflight)\.ts$/];
 
 /** Whether a change to this file can move or resize a sprite. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
@@ -22,16 +23,9 @@ const SHAPES = { "large-wide": "256 x 128", "large-square": "192 x 192", "large-
 const WIDTHS = [320, 360, 390, 414, 480, 768, 1280, 1920];
 const SCALES = [1, 2, 3];
 const AT_ONCE = 6;
-type Known = { sprite: keyof typeof SHAPES; width: number; scale: number; fault: string };
-/** Faults that main has in every state that shows the sprite beside a photo. They don't fail the check. Take a line out with the change that fixes it: the check fails until then. */
-export const KNOWN: Known[] = [
-  // Beside the photo, 160 columns are just too many for whole pixels, and only a sprite wider than 160 is smoothed there.
-  { sprite: "large-upright", width: 320, scale: 1, fault: "one of its pixels is 0.92 of the screen's, without smoothing" },
-];
-
 type Box = { left: number; right: number; top: number; bottom: number };
-/** In CSS pixels. `art` is the width and height of one of the sprite's pixels. */
-export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** Whether it stands beside a photo. */ beside: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels. */ size: string };
+/** In CSS pixels. `sprite` is the sprite or the finished picture, and `art` the width and height of one of its pixels. */
+export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** Whether it is a finished picture, which is drawn anew for each window. */ drawn: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels, or in the screen's for a finished picture. */ size: string };
 
 /** What is wrong with a sprite on a screen of this scale. */
 export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: number): string[] {
@@ -49,19 +43,7 @@ export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: 
 }
 
 /** A sprite that was measured, and what is wrong with it. */
-export type Result = { state: string; sprite: string; width: number; scale: number; beside: boolean; faults: string[] };
-
-/** The results with a fault that isn't known, those with known ones only, and the known faults that some sprite they are about doesn't have, or that are about none. */
-export function sorted(results: Result[]) {
-  const about = (known: Known, { sprite, width, scale, beside }: Result) => beside && sprite === known.sprite && width === known.width && scale === known.scale;
-  const bad = results.filter(({ faults }) => faults.length);
-  const isKnown = (result: Result) => result.faults.every((fault) => KNOWN.some((known) => about(known, result) && fault === known.fault));
-  const gone = KNOWN.filter((known) => {
-    const theirs = results.filter((result) => about(known, result));
-    return !theirs.length || theirs.some(({ faults }) => !faults.includes(known.fault));
-  });
-  return { fresh: bad.filter((result) => !isKnown(result)), known: bad.filter(isKnown), gone };
-}
+export type Result = { state: string; sprite: string; width: number; scale: number; faults: string[] };
 
 /** The sprite of the state that is open, once it has come to rest. */
 async function measure(page: Page): Promise<Fit> {
@@ -73,14 +55,13 @@ async function measure(page: Page): Promise<Fit> {
         const { left, right, top, bottom } = element.getBoundingClientRect();
         return { left, right, top, bottom };
       };
-      const canvas = document.querySelector<HTMLCanvasElement>("[data-screen] canvas[aria-label='Trainer sprite']");
+      const canvas = document.querySelector<HTMLCanvasElement>("[data-screen] canvas[aria-label^='Trainer sprite']");
       const listed = document.querySelector<HTMLImageElement>("li img");
       const shown = canvas ?? listed ?? document.querySelector<HTMLImageElement>("img[alt='Trainer sprite']")!;
       const sprite = box(shown);
       const [columns, rows] = canvas ? [canvas.width, canvas.height] : [(shown as HTMLImageElement).naturalWidth, (shown as HTMLImageElement).naturalHeight];
       const art = { width: (sprite.right - sprite.left) / columns, height: (sprite.bottom - sprite.top) / rows };
       let room: Box;
-      let size = `${columns} x ${rows}`;
       if (canvas) {
         room = box(canvas.parentElement!);
         // Its box can grow with it, so nothing around that may be narrower either, up to the window.
@@ -88,19 +69,13 @@ async function measure(page: Page): Promise<Fit> {
           const { left, right } = box(around.parentElement!);
           room = { ...room, left: Math.max(room.left, left), right: Math.min(room.right, right) };
         }
-        const { style } = canvas.closest<HTMLElement>("[data-screen]")!; // the canvas has the outline and the shadow too
-        size = `${style.getPropertyValue("--columns")} x ${style.getPropertyValue("--rows")}`;
-        // The shadow falls to the right and down. The canvas keeps as much room for it on the other two sides, which stays clear.
-        sprite.left += 2 * art.width;
-        sprite.top += 2 * art.height;
       } else if (listed) {
         // The account's list gives each sprite 160 by 160, in line with the bottom of the others.
         const list = box(listed.closest("ul")!);
         room = { left: Math.max(list.left, sprite.right - 160), right: Math.min(list.right, sprite.left + 160), top: sprite.bottom - 160, bottom: list.bottom };
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
-      const button = [...document.querySelectorAll("[data-screen] button")].find((one) => one.textContent?.includes("New photo"));
-      const beside = canvas?.closest<HTMLElement>("[data-screen]")!.dataset.place === "beside";
-      return { key: button && box(button), beside, sprite, room, art, smooth: getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size };
+      const button = [...document.querySelectorAll("[data-machine] button")].find((one) => one.textContent?.includes("New photo"));
+      return { key: button && box(button), sprite, room, art, smooth: !canvas && getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size: `${columns} x ${rows}`, drawn: !!canvas };
     });
     const next = JSON.stringify(fit);
     if (next === last) return fit;
@@ -131,12 +106,12 @@ async function measureAll(url: string, scale: number): Promise<Result[]> {
         for (let job = jobs.shift(); job; job = jobs.shift()) {
           const { sprite, size, state } = job;
           await openTwice(() => page.goto(`${url}/screens?${new URLSearchParams({ state, look: JSON.stringify({ width: "full", sprite }), bare: "" })}`));
-          await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]"));
+          await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"));
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
             const fit = await measure(page);
-            if (fit.size !== size) throw new Error(`${state}/${sprite} at ${width} px, ${scale}x: the sprite is ${fit.size}, not ${size}`);
-            results.push({ state, sprite, width, scale, beside: fit.beside, faults: faults(fit, scale) });
+            if (!fit.drawn && fit.size !== size) throw new Error(`${state}/${sprite} at ${width} px, ${scale}x: the sprite is ${fit.size}, not ${size}`);
+            results.push({ state, sprite, width, scale, faults: faults(fit, scale) });
           }
         }
       }),
@@ -153,13 +128,10 @@ async function main() {
   const { url, child } = await devServer();
   try {
     const results = (await Promise.all(SCALES.map((scale) => measureAll(url, scale)))).flat();
-    const { fresh, known, gone } = sorted(results);
-    const line = ({ state, sprite, width, scale, faults }: Result) => `${state}/${sprite} at ${width} px, ${scale}x: ${faults.join(", ")}`;
-    for (const result of known) console.log(`Known on main: ${line(result)}`);
-    for (const result of fresh) console.log(`DOESN'T FIT ${line(result)}`);
-    for (const { sprite, width, scale, fault } of gone) console.log(`Not seen in every state beside a photo any more, so KNOWN in scripts/sprite-fit.ts has to change: ${sprite} at ${width} px, ${scale}x: ${fault}`);
-    console.log(`${results.length} sprites measured, ${fresh.length} don't fit, ${known.length} more are known`);
-    if (fresh.length || gone.length) process.exitCode = 1;
+    const bad = results.filter(({ faults }) => faults.length);
+    for (const { state, sprite, width, scale, faults } of bad) console.log(`DOESN'T FIT ${state}/${sprite} at ${width} px, ${scale}x: ${faults.join(", ")}`);
+    console.log(`${results.length} sprites measured, ${bad.length} don't fit`);
+    if (bad.length) process.exitCode = 1;
   } finally {
     child?.kill();
   }
