@@ -3,6 +3,7 @@
   :global([aria-label="Shape of the picture"]),
   :global([aria-label^="Flip "]),
   :global([aria-label="Reset the picture"]),
+  :global([data-controls] > :has(> [aria-haspopup="dialog"])),
   :global(a[download$=".svg"]),
   :global(a[download$=".png"] small) {
     display: none;

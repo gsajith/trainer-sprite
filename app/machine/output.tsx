@@ -39,8 +39,8 @@ type Figure = number;
 const SPRITE: Figure = 0;
 /** What can be moved behind them. By day and at night it is the same meadow. */
 type Back = "photo" | "meadow";
-/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. */
-export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>> };
+/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. The last buddy is in front, or with `leads` the sprite. */
+export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>>; leads?: boolean };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -61,8 +61,6 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
-  /** For the video on /screens: where the sprite lands, in place of its usual place. */
-  starts?: SpritePlace;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -70,7 +68,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, starts, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -82,11 +80,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [meadowMoved, setMeadowMoved] = useState<MeadowPlace>();
-  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(starts ? { [SPRITE]: starts } : (arranged?.moved ?? {}));
+  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
   const [began, setBegan] = useState<Partial<Record<Figure, SpritePlace>>>({}); // where each buddy stood as it came
   const [marked, setMarked] = useState<"front" | Back | undefined>("front"); // what a press has selected, until one beside everything or a second one on what is behind
   const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
-  const [order, setOrder] = useState<Figure[]>([SPRITE, ...added.map(({ key }) => key)]); // from the back to the front: the last one touched is in front, and is the one that the keys change
+  const [order, setOrder] = useState<Figure[]>(() => {
+    const buddies = added.map(({ key }) => key);
+    return arranged?.leads ? [...buddies, SPRITE] : [SPRITE, ...buddies];
+  }); // from the back to the front: the last one touched is in front, and is the one that the keys change
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes

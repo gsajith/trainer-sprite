@@ -19,6 +19,7 @@
     "photo-clip": "node scripts/photo-clip-check.ts",
     "name-fit": "node scripts/name-fit.ts",
     "arrive": "node scripts/arrive.ts",
+    "take-steps": "node scripts/take-steps.ts",
     "migrate": "node scripts/migrate.mjs",
     "buy-pack": "node scripts/buy-pack.ts"
   },

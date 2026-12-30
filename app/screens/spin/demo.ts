@@ -20,6 +20,8 @@ const APART = 700;
 /** How long the slider and the way over the photo take, and the bar on the key (demo.module.css). */
 const DRAG = 700;
 const SAVES = 800;
+/** Where the buddy stands that `creature` in the address names. */
+export const BUDDY: SpritePlace = { x: 0.24, y: 0.76, times: 6 };
 /** Where the sprite lands, a quarter as high as the photo, and where it ends, at half. It lands so high that its feet stay on the photo while it grows. */
 export const LANDS: SpritePlace = { x: 0.76, y: 0.74, times: 4 };
 const END: SpritePlace = { x: 0.62, y: 0.66, times: 8 };
@@ -87,7 +89,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
 
   function drag() {
     const canvas = photo();
-    const { place } = drawn.current!.stickers[0];
+    const { place } = drawn.current!.stickers.at(-1)!;
     const { left, top, width, height } = canvas.getBoundingClientRect();
     const at = (part: number) => ({ clientX: left + (place.x + (END.x - place.x) * part) * width, clientY: top + (place.y + (END.y - place.y) * part) * height });
     const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, buttons: type === "pointerup" ? 0 : 1, bubbles: true }));

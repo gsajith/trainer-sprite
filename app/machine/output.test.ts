@@ -473,6 +473,11 @@ test("the buddies are in both files with their exact colors, on every scene, and
   expect(readBack).toBe(1); // the photo's, on the first scene
 });
 
+test.each([[false, BUDDIES.at(-1)!.name], [true, "sprite"]])("with leads=%s the size slider starts on the %s", async (leads, name) => {
+  const { body } = await open({ creatures, arranged: { buddies: BUDDIES, leads } });
+  expect(body.querySelector(`[aria-label="Scale ${name}"]`)).not.toBeNull();
+});
+
 test("a buddy whose picture doesn't load is left out, and the rest can be edited and saved", async () => {
   const page = await open({ creatures, arranged: { buddies: [{ id: "0", name: "tiny noodle" }, BUDDIES[0]] } });
   await page.press("Next scene");
