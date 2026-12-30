@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import { cutClose, firstPlace, MOST_ZOOM, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
+import { cutClose, firstPlace, least, MOST_ZOOM, nearest, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -111,12 +111,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const placed = taken && photoBox(firstPhoto, taken, whole);
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
   const firstSprite = firstPlace(figures.sprite, whole, hasPhoto ? (turned.behind ? 1 - across : across) : undefined);
+  const low = Math.min(least(figures.sprite, whole), both ? least(figures.buddy, whole) : TIMES.least); // the same for both, so that they can be made equal
+  const below = TIMES.least - TIMES.step; // where the slider has the size of a group that is too large at the first step
   const first = { sprite: firstSprite, buddy: placeBeside({ ...firstSprite, times: matched ?? firstSprite.times }, figures.buddy, whole) };
   /** Sizes go in steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
     if (!moved[one]) return first[one];
-    const at = placeSprite(moved[one], whole, {});
-    return { ...at, times: Math.round(at.times / TIMES.step) * TIMES.step };
+    const at = placeSprite(moved[one], whole, {}, low);
+    return { ...at, times: nearest(at.times, low) };
   };
   // With nothing behind them, the picture is the stickers alone, cut close.
   const cut = !alone || !made ? undefined : both ? cutClose([{ place: stand("sprite"), figure: figures.sprite }, { place: stand("buddy"), figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
@@ -210,7 +212,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     if (alone) return;
     if (what !== "photo")
       return setMoved((old) => {
-        const now = placeSprite(old[what] ?? first[what], whole, by);
+        const now = placeSprite(old[what] ?? first[what], whole, by, low);
         const other = what === "sprite" ? "buddy" : "sprite";
         return { ...old, [what]: now, ...(SAME_PIXELS && by.times && both ? { [other]: { ...(old[other] ?? first[other]), times: now.times } } : {}) };
       });
@@ -388,7 +390,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={marked && picked === "buddy"} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              {lean && alone ? <i /> : <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />}
+              {lean && alone ? <i /> : <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />}
               {flip(`Flip the ${picked}`, picked)}
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
