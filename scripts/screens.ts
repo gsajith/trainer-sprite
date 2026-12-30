@@ -47,12 +47,15 @@ const PASSED_ON = /^(PATH|HOME|USER|LANG|LC_\w+|TMPDIR|SSL_CERT_\w+|NODE_EXTRA_C
 /** How much later than the first the second picture of a new state is taken, longer than what starts by itself waits. */
 const LATER = 1500;
 /** Phones show two device pixels or more for one of the page's. Group sprites are taken at two of the sizes only, for the time it takes. */
-const SIZES = [
+export const SIZES = [
   { width: 320, height: 568, scale: 2 },
   { width: 390, height: 844, scale: 2, groups: true },
+  { width: 390, height: 664, scale: 2 }, // the same phone with the browser's bars, where the site's name over a finished sprite is small
   { width: 844, height: 390, scale: 2 }, // a phone on its side
   { width: 1280, height: 800, scale: 1, groups: true },
 ] as { width: number; height: number; scale: number; groups?: boolean }[];
+/** How a picture's name says its size: by the width, and with the height when a size before it is as wide. */
+export const sizeName = (size: Size) => (SIZES.find(({ width }) => width === size.width) === size ? `${size.width}` : `${size.width}x${size.height}`);
 const SCHEMES = ["light", "dark"] as const;
 /** States that have no text of their own on purpose. */
 const WORDLESS = ["chest", "chest-half", "chest-empty", "unavailable"]; // the chest is only a picture, and the last one says all in its headline
@@ -347,7 +350,7 @@ async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => 
             );
           const shots = await take();
           const seen = await both.at(-1)!.evaluate(lookAt);
-          await each({ view, name: `${view.replace("/", "-")}-${size.width}-${scheme}`, shots, seen, again: take });
+          await each({ view, name: `${view.replace("/", "-")}-${sizeName(size)}-${scheme}`, shots, seen, again: take });
           count++;
         }
       }),
