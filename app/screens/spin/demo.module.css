@@ -22,26 +22,26 @@
   :global(a[download$=".png"][data-saving])::after {
     content: "";
     position: absolute;
-    right: 18px;
-    bottom: 10px;
-    left: 18px;
-    height: 12px;
-    background: var(--m-rim);
-    border-radius: 6px;
+    right: 22px;
+    bottom: 14px;
+    left: 22px;
+    height: 4px;
+    background: rgb(255 255 255 / 0.3);
+    border-radius: 2px;
   }
 
   :global(a[download$=".png"][data-saving])::after {
-    background: var(--m-buy);
+    background: #fff;
     animation: fills var(--saves) linear both;
   }
 }
 
 @keyframes fills {
   from {
-    clip-path: inset(0 100% 0 0 round 6px);
+    clip-path: inset(0 100% 0 0 round 2px);
   }
 
   to {
-    clip-path: inset(0 0 0 0 round 6px);
+    clip-path: inset(0 0 0 0 round 2px);
   }
 }

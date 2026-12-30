@@ -144,6 +144,8 @@ test("with take the winner moves on to the finished screen, whose keys work from
   const press = (key: string) => act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key })));
   for (const key of ["3", "0", "s", "p", "x"]) await press(key);
   expect(pressed.mock.calls.flat()).toEqual(["Outline 3", "Outline 0", "Shadow", "save"]);
+  await wait(6000); // only the demo edits by itself
+  expect(pressed).toHaveBeenCalledTimes(4);
   await press("r");
   await wait(100);
   expect(body.querySelector("[data-finished]")).toBeNull();
