@@ -19,6 +19,7 @@ import { type Picture, readPixels } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
+import { keyFor, playEdits, press as pressKey } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
@@ -80,6 +81,8 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   const drawn = useRef<Picture>(undefined);
   const bare = "bare" in query;
   const take = "take" in query;
+  const demo = take && "demo" in query;
+  const began = useRef(0);
   const reels = useRef<(HTMLDivElement | null)[]>([]);
   const key = useRef<HTMLButtonElement>(null);
   /** Where the next round starts: with the coin after a change to a value, so that nobody waits for the photo each time. */
@@ -128,11 +131,8 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       if (event.metaKey || event.ctrlKey || event.repeat) return;
       const name = event.key.toLowerCase();
       if (name === "r") return replay();
-      // On the finished screen, for the recording: 0 to 3 for the outline, S for the shadow, P to save the picture.
-      const key = document.querySelector<HTMLElement>(name === "s" ? '[data-finished] [aria-label="Shadow"]' : name === "p" ? 'a[download="spritebooth.png"]' : /^[0-3]$/.test(name) ? `[data-finished] [aria-label="Outline ${name}"]` : "none");
-      if (!key) return;
-      if (!isStill()) key.animate({ transform: ["none", "translateY(4px)", "none"] }, 180);
-      key.click();
+      const key = document.querySelector("[data-finished]") && keyFor(name);
+      if (key) pressKey(key);
     };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
@@ -181,9 +181,9 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       const look = `${values.blur} ${view?.dot}`;
       if (values.blur && softened.current !== look) soften(tiles, values.blur);
       softened.current = look;
-      const began = performance.now() - (from.current ? press : 0);
+      began.current = performance.now() - (from.current ? press : 0);
       const go = () => {
-        if (draw(performance.now() - began)) frame = requestAnimationFrame(go);
+        if (draw(performance.now() - began.current)) frame = requestAnimationFrame(go);
       };
       go();
     });
@@ -192,6 +192,11 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       cancelAnimationFrame(frame);
     };
   }, [round, values, view, take, whole]);
+
+  const moved = part === "moved";
+  useEffect(() => {
+    if (moved && demo) return playEdits(began.current);
+  }, [moved, demo]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
   function change(next: Partial<Values>) {
@@ -227,7 +232,9 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined}>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={() => replay()} drawnRef={drawn} />
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={() => replay()} drawnRef={drawn}>
+                    {bare ? <></> : undefined /* no link to the sprite's page in the video */}
+                  </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />
                 </>
               ) : (
@@ -411,10 +418,11 @@ function place(reel: HTMLElement, i: number, at: number, end: number, speed: num
   }
 }
 
-function address(values: Values, bare: boolean, { set, take }: Record<string, string | string[] | undefined>) {
+function address(values: Values, bare: boolean, { set, take, demo }: Record<string, string | string[] | undefined>) {
   const query = new URLSearchParams({ state: "spin", ...(set && { set: String(set) }) });
   for (const [key, value] of Object.entries(values)) if (value !== START[key as keyof Values]) query.set(key, String(value));
   if (take !== undefined) query.set("take", "");
+  if (demo !== undefined) query.set("demo", "");
   if (bare) query.set("bare", "");
   return `/screens?${query}`;
 }

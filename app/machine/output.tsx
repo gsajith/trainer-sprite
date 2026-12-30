@@ -12,7 +12,7 @@ import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
 import { Icon } from "./icons";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
-import type { Stage } from "./move";
+import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
 import { type Behind, bounds, drawPicture, type Picture, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { usePinch } from "./pinch";
@@ -75,7 +75,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
-  const busy = useRef(stage === "arrive" ? Math.max(look.travel, look.controlsAt + 9 * look.stagger + look.control) : 0); // making the files would make the way onto the screen stutter
+  const busy = useRef(stage === "arrive" ? controlsIn(look) : 0); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));

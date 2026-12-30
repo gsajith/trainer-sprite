@@ -12,7 +12,7 @@ const entrance = vi.hoisted(() => vi.fn());
 vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), Entrance: (props: object) => (entrance(props), null) }));
 vi.mock(import("../../machine/output"), () => ({
   Output: ({ photo, sprite }) =>
-    createElement("div", { "data-machine": true, "data-finished": true }, `${photo} ${sprite}`, ...["Outline 0", "Outline 1", "Outline 2", "Outline 3", "Shadow"].map((name) => createElement("button", { key: name, "aria-label": name, onClick: () => pressed(name) })), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("div", { key: "screen", "data-screen": true })),
+    createElement("div", { "data-machine": true, "data-finished": true }, `${photo} ${sprite}`, ...["Outline 0", "Outline 1", "Outline 2", "Outline 3", "Shadow"].map((name) => createElement("button", { key: name, "aria-label": name, onClick: () => pressed(name) })), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("input", { key: "size", type: "range", "aria-label": "Size of the sprite", min: 3, max: 20, step: 0.1, defaultValue: 5, onChange: (event) => pressed(`size ${event.target.value}`) }), createElement("div", { key: "screen", "data-screen": true })),
 }));
 const pressed = vi.fn();
 vi.mock("./soft", () => ({ soften: () => {} }));
@@ -27,6 +27,7 @@ const STOPS = [1350, 1650, 1950, 2950].map((stop) => SPIN + stop);
 let root: Root;
 let body: HTMLElement;
 beforeEach(() => {
+  pressed.mockClear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   Object.assign(HTMLElement.prototype, { animate: () => ({}) });
@@ -138,6 +139,27 @@ test("with take the winner moves on to the finished screen, whose keys work from
   await wait(100);
   expect(body.querySelector("[data-finished]")).toBeNull();
   expect(reels()[3].firstElementChild!.textContent).toBe("+Yours");
+});
+
+test("with demo the edits come by themselves, in their order, and window.__take says when and where", async () => {
+  await open({ query: { bare: "", take: "", demo: "" } });
+  const moves = STOPS[3] + 430 + 1400 + 260;
+  const pass = async (time: number) => {
+    for (let now = 0; now < time; now += 20) await wait(20); // the page changes only between two waits
+  };
+  await wait(moves - 100);
+  await pass(100 + 1535 + 800 - 60);
+  expect(pressed).not.toHaveBeenCalled();
+  await pass(4000);
+  expect(pressed.mock.calls.flat().filter((one) => !one.startsWith("size"))).toEqual(["Outline 3", "Shadow", "Shadow", "save"]);
+  expect(pressed.mock.calls.flat().filter((one) => one.startsWith("size")).at(-1)).toBe("size 6");
+  expect(window.__take!.map(({ what }) => what)).toEqual(["outline 3", "shadow off", "shadow on", "sprite size, from", "sprite size, to", "save"]);
+  const first = window.__take![0].t;
+  expect(Math.abs(first - (moves + 1535 + 800))).toBeLessThan(60);
+  window.__take!.map(({ t }) => t - first).forEach((t, i) => expect(Math.abs(t - [0, 700, 1400, 2100, 2700, 3400][i])).toBeLessThan(30));
+  await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "r" })));
+  await wait(6000);
+  expect(pressed.mock.calls.flat().filter((one) => one === "save")).toHaveLength(1);
 });
 
 test("without take the spin ends on the winner", async () => {
