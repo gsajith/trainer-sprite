@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, MOST_ZOOM, mostTimes, photoBox, pictureSize, placePhoto, type PictureShape, placeSprite, type PhotoPlace, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, PICTURE, placePhoto, placeSprite, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { load } from "../lineup/figure";
@@ -21,10 +21,9 @@ import { SHARING_FAILED, useSaving } from "./saving";
 const STROKES = [0, 1, 2, 3];
 
 type Backdrop = "photo" | Scenery | "color" | "clear";
-const ORDER: Backdrop[] = ["photo", "meadow", "night", "color", "grid", "clear"];
+const ORDER: Backdrop[] = ["photo", "meadow", "night", "color", "clear"];
 /** For a screen reader. The eye sees the picture. */
-const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow", night: "Meadow at night", color: "Plain color", grid: "Grid", clear: "Transparent" };
-const SHAPES: Record<PictureShape, string> = { tall: "Tall", square: "Square", wide: "Wide", photo: "Photo" };
+const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow", night: "Meadow at night", color: "Plain color", clear: "Transparent" };
 
 type Point = { x: number; y: number };
 type Props = {
@@ -51,7 +50,6 @@ type Props = {
 /** The machine with a finished sprite: a picture of it on a background, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
   const { swap } = useLook().look;
-  const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
   const [turned, setTurned] = useState({ sprite: false, behind: false });
@@ -76,7 +74,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
   const figure = made ? bounds(made) : spriteSize(sprite);
   // With nothing behind it, the picture is the sticker alone, cut close.
-  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : pictureSize(shape, taken);
+  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : PICTURE;
   const size = useMemo(() => ({ width, height }), [width, height]);
   const photoPlace = photoMoved ?? (person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE);
 
@@ -206,7 +204,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }
 
   const flip = (label: string, what: "sprite" | "behind") => (
-    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} disabled={what === "behind" && (alone || backdrop === "grid")} onClick={() => turn(what)}>
+    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} disabled={what === "behind" && alone} onClick={() => turn(what)}>
       <Icon name="flip" className={styles.icon} />
     </button>
   );
@@ -246,6 +244,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
             <div className={styles.line} role="group" aria-label="Background">
+              <span aria-hidden="true" className={styles.long}>
+                Background
+              </span>
               <button type="button" className={styles.arrow} aria-label="Background before" onClick={() => step(-1)}>
                 <Icon name="left" className={styles.icon} />
               </button>
@@ -257,20 +258,6 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               <button type="button" className={styles.arrow} aria-label="Next background" onClick={() => step(1)}>
                 <Icon name="right" className={styles.icon} />
               </button>
-              {/* The browser's own menu, over a key that says what is chosen. */}
-              <label className={styles.shape} data-off={alone}>
-                <span aria-hidden="true">{SHAPES[shape]}</span>
-                <Icon name="down" className={styles.down} />
-                <select aria-label="Shape of the picture" value={shape} disabled={alone} onChange={(event) => setShape(event.target.value as PictureShape)}>
-                  {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
-                    one === "photo" && !photo ? null : (
-                      <option key={one} value={one}>
-                        {SHAPES[one]}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
             </div>
             <div className={styles.line}>
               <span aria-hidden="true">Sprite</span>

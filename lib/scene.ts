@@ -1,19 +1,7 @@
 // Where things lie on the picture that the editor makes. In its own pixels, without a canvas.
 import type { Size } from "./sprite-size";
 
-/** The shapes a picture can have. "photo" is the shape of the photo behind the sprite. */
-export type PictureShape = "wide" | "tall" | "square" | "photo";
-
-const SIZES = { wide: { width: 1600, height: 900 }, tall: { width: 1080, height: 1350 }, square: { width: 1080, height: 1080 } };
-const LONGEST = 1600;
-
-/** The picture's size. Without a photo, "photo" is the tall one. */
-export function pictureSize(shape: PictureShape, photo?: Size): Size {
-  if (shape !== "photo") return SIZES[shape];
-  if (!photo) return SIZES.tall;
-  const times = LONGEST / Math.max(photo.width, photo.height);
-  return { width: Math.round(photo.width * times), height: Math.round(photo.height * times) };
-}
+export const PICTURE: Size = { width: 1080, height: 1350 };
 
 export type Box = { x: number; y: number; width: number; height: number };
 const within = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -67,7 +55,7 @@ export function placePhoto(place: PhotoPlace, photo: Size, picture: Size, { x = 
 }
 
 export function photoBox(place: PhotoPlace, photo: Size, picture: Size): Box {
-  const { x, y, zoom } = placePhoto(place, photo, picture, {}); // the picture can have got another shape since
+  const { x, y, zoom } = placePhoto(place, photo, picture, {}); // a place that nobody moved yet can leave a gap at the edge
   const times = scale(zoom, photo, picture);
   return { x: picture.width / 2 - x * photo.width * times, y: picture.height / 2 - y * photo.height * times, width: photo.width * times, height: photo.height * times };
 }

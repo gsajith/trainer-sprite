@@ -14,7 +14,7 @@ import stripNight from "../lineup/meadow/meadow-night.png";
 import stars from "../lineup/meadow/stars-night.png";
 
 const c = PALETTES.day;
-export type Scenery = "meadow" | "night" | "grid";
+export type Scenery = "meadow" | "night";
 /** Draws on a canvas where one pixel is `unit` of the picture's, and is told that canvas's size. */
 type Backdrop = { unit: number; draw: (context: CanvasRenderingContext2D, size: Size) => void };
 
@@ -49,21 +49,9 @@ async function meadow(time: "day" | "night"): Promise<Backdrop> {
   return { unit: 6, draw };
 }
 
-/** The machine's own screen. */
-const grid: Backdrop = {
-  unit: 5,
-  draw(context, { width, height }) {
-    context.fillStyle = c.screen;
-    context.fillRect(0, 0, width, height);
-    context.fillStyle = "#2b3153";
-    for (let x = 9; x < width; x += 18) context.fillRect(x, 0, 1, height);
-    for (let y = 9; y < height; y += 18) context.fillRect(0, y, width, 1);
-  },
-};
-
 export const loadScenery = async (): Promise<Record<Scenery, Backdrop>> => {
   const [day, night] = await Promise.all([meadow("day"), meadow("night")]);
-  return { meadow: day, night, grid };
+  return { meadow: day, night };
 };
 
 /** The backdrop in its own large pixels, enough of them to fill the picture. */

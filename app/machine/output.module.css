@@ -17,7 +17,7 @@
   background: none;
 }
 
-/* As high as the tall picture, so that no other shape moves the controls. */
+/* As high as the tall picture, so that the sticker alone moves no controls. */
 .view::before {
   content: "";
   grid-area: 1 / 1;
@@ -76,8 +76,11 @@
   width: 4.25rem;
 }
 
+.line > .long {
+  width: auto;
+}
+
 .line button,
-.shape,
 .colors > * {
   box-sizing: border-box;
   height: calc(var(--high) - 4px);
@@ -94,8 +97,7 @@
   cursor: pointer;
 }
 
-.line button,
-.shape {
+.line button {
   display: grid;
   flex: none;
   place-items: center;
@@ -113,8 +115,7 @@
   background: var(--m-buy);
 }
 
-.line button:disabled,
-.shape[data-off="true"] {
+.line button:disabled {
   color: var(--m-onOff);
   background: var(--m-off);
   cursor: default;
@@ -122,33 +123,6 @@
 
 .line button:not(.arrow, .flip, .number) {
   width: 5.25rem;
-}
-
-.shape {
-  position: relative;
-  grid-auto-flow: column;
-  gap: 4px;
-  place-content: center;
-  width: 5.75rem;
-}
-
-.down {
-  width: 10px;
-  height: 6px;
-}
-
-.shape:focus-within:has(:focus-visible) {
-  outline: 3px solid var(--m-lit);
-  outline-offset: 2px;
-}
-
-.shape select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  font-size: 1rem; /* any smaller and an iPhone zooms in on it */
-  cursor: inherit;
-  opacity: 0;
 }
 
 .line .arrow {
@@ -176,7 +150,7 @@
 .lamps {
   display: flex;
   flex: 1;
-  gap: 5px;
+  gap: 7px;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -335,13 +309,8 @@
     width: 3.75rem;
   }
 
-  .line button:not(.arrow, .flip, .number),
-  .shape {
+  .line button:not(.arrow, .flip, .number) {
     width: 4.5rem;
-  }
-
-  .shape {
-    gap: 2px;
   }
 
   .line .arrow,
@@ -350,8 +319,12 @@
     min-width: 0;
   }
 
+  .line .arrow {
+    width: 40px;
+  }
+
   .lamps {
-    gap: 4px;
+    gap: 3px;
   }
 
   .lamps span {
@@ -384,6 +357,10 @@
 
   .line .arrow {
     width: 48px;
+  }
+
+  .lamps {
+    gap: 4px;
   }
 
   .view .picture {
