@@ -1,9 +1,11 @@
+import type { RefObject } from "react";
 import { LOOK } from "@/lib/look";
 import { controlsIn } from "../../machine/move";
+import { bounds, type Picture } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 
-/** One thing that the edit pass does: when, in milliseconds since the take began, and the middle of what it presses or drags, in the window. */
-export type Step = { t: number; x: number; y: number; what: string };
+/** One thing that the edit pass does: when, in milliseconds since the take began, and the middle of what it presses or drags, in the window. The first one is the photo, with its left upper corner and its size. */
+export type Step = { t: number; x: number; y: number; width?: number; height?: number; what: string };
 declare global {
   interface Window {
     /** For whoever draws a pointer over the recording. */
@@ -14,9 +16,11 @@ declare global {
 /** The finished screen rests for so long once its controls are in, and then between two steps. */
 const HOLD = 800;
 const APART = 700;
-/** How long the slider takes, and how much larger the sprite gets. Any larger and its feet leave the picture. */
-const DRAG = 600;
-const LARGER = 1.2;
+/** How long the slider and the way over the photo take, and the bar on the key (demo.module.css). */
+const DRAG = 700;
+const SAVES = 800;
+/** Where the sprite ends: its middle, and its height with the outline and the shadow, in parts of the photo. */
+const END = { x: 0.61, y: 0.63, height: 0.44 };
 
 const find = (name: string) => document.querySelector<HTMLElement>(`[data-finished] [aria-label="${name}"]`)!;
 const saveKey = () => document.querySelector<HTMLElement>('a[download="spritebooth.png"]')!;
@@ -35,22 +39,34 @@ export function keyFor(name: string): HTMLElement | null {
   return /^[0-3]$/.test(name) ? find(`Outline ${name}`) : null;
 }
 
-/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did. */
-export function playEdits(began: number): () => void {
+/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, and `drawn` is what the picture shows. */
+export function playEdits(began: number, drawn: RefObject<Picture | undefined>): () => void {
   const timers: ReturnType<typeof setTimeout>[] = [];
   let frame = 0;
   const steps = (window.__take = [] as Step[]);
-  const note = (what: string, x: number, y: number) => steps.push({ t: Math.round(performance.now() - began), x: Math.round(x), y: Math.round(y), what });
-  const pressed = (what: string, key: HTMLElement) => {
-    const { left, top, width, height } = key.getBoundingClientRect();
-    note(what, left + width / 2, top + height / 2);
-    press(key);
+  const note = (what: string, x: number, y: number, size?: { width: number; height: number }) => {
+    const [t, left, top, width, height] = [performance.now() - began, x, y, size?.width, size?.height].map((one) => one && Math.round(one));
+    steps.push({ t: t!, x: left!, y: top!, ...(size && { width, height }), what });
   };
+  const photo = () => document.querySelector<HTMLCanvasElement>("[data-finished] canvas")!;
 
-  function drag() {
+  /** Calls `step` in every frame with how far along it is, slow at both ends. */
+  function glide(step: (at: number) => void, end: () => void) {
+    const start = performance.now();
+    const go = () => {
+      const at = Math.min((performance.now() - start) / DRAG, 1);
+      step((1 - Math.cos(Math.PI * at)) / 2);
+      if (at < 1) frame = requestAnimationFrame(go);
+      else end();
+    };
+    go();
+  }
+
+  function scale() {
+    const { sticker, size } = drawn.current!;
     const slider = find("Size of the sprite") as HTMLInputElement;
     const [from, least, most] = [slider.valueAsNumber, Number(slider.min), Number(slider.max)];
-    const to = Math.min(from * LARGER, most);
+    const to = Math.min((END.height * size.height) / bounds(sticker!).height, most);
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; // React hears of a value only through the browser's own setter
     const thumb = (what: string) => {
       const { left, top, width, height } = slider.getBoundingClientRect();
@@ -58,25 +74,56 @@ export function playEdits(began: number): () => void {
       note(what, left + half + ((slider.valueAsNumber - least) / (most - least)) * (width - 2 * half), top + height / 2);
     };
     thumb("sprite size, from");
-    const start = performance.now();
-    const go = () => {
-      const at = Math.min((performance.now() - start) / DRAG, 1);
-      set.call(slider, String(from + (to - from) * (1 - Math.cos(Math.PI * at)) * 0.5));
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
-      if (at < 1) frame = requestAnimationFrame(go);
-      else thumb("sprite size, to");
-    };
-    go();
+    glide(
+      (at) => {
+        set.call(slider, String(from + (to - from) * at));
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      () => thumb("sprite size, to"),
+    );
+  }
+
+  function drag() {
+    const canvas = photo();
+    const { place } = drawn.current!;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const at = (part: number) => ({ clientX: left + (place.x + (END.x - place.x) * part) * width, clientY: top + (place.y + (END.y - place.y) * part) * height });
+    const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, bubbles: true }));
+    canvas.setPointerCapture = () => {}; // the browser has no such pointer to capture
+    note("sprite, from", at(0).clientX, at(0).clientY);
+    send("pointerdown", 0);
+    glide(
+      (part) => send("pointermove", part),
+      () => {
+        send("pointerup", 1);
+        note("sprite, to", at(1).clientX, at(1).clientY);
+      },
+    );
+  }
+
+  function save() {
+    const key = saveKey();
+    const { left, top, width, height } = key.getBoundingClientRect();
+    note("save", left + width / 2, top + height / 2);
+    press(key);
+    key.dataset.saving = "true";
+    key.style.setProperty("--saves", `${SAVES}ms`);
   }
 
   const edits: [number, () => void][] = [
-    [0, () => pressed("outline 3", find("Outline 3"))],
-    [APART, () => pressed("shadow off", find("Shadow"))], // it starts on
-    [2 * APART, () => pressed("shadow on", find("Shadow"))],
-    [3 * APART, drag],
-    [4 * APART + DRAG, () => pressed("save", saveKey())],
+    [0, scale],
+    [DRAG + APART, drag],
+    [2 * (DRAG + APART), save],
   ];
-  for (const [at, edit] of edits) timers.push(setTimeout(edit, controlsIn(LOOK) + HOLD + at));
+  // The key is as wide as the machine here, and from the side it would come from outside of it.
+  for (const { effect } of saveKey().getAnimations()) (effect as KeyframeEffect).setKeyframes([{ transform: "translateY(20%) scale(0.92)", opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }]);
+  const landed = controlsIn(LOOK);
+  const picture = () => {
+    const { left, top, width, height } = photo().getBoundingClientRect();
+    note("photo", left, top, { width, height });
+  };
+  timers.push(setTimeout(picture, landed));
+  for (const [at, edit] of edits) timers.push(setTimeout(edit, landed + HOLD + at));
   return () => {
     timers.forEach(clearTimeout);
     cancelAnimationFrame(frame);

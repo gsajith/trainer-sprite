@@ -19,6 +19,7 @@ import { type Picture, readPixels } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
+import simple from "./demo.module.css";
 import { keyFor, playEdits, press as pressKey } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import { soften } from "./soft";
@@ -195,7 +196,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
 
   const moved = part === "moved";
   useEffect(() => {
-    if (moved && demo) return playEdits(began.current);
+    if (moved && demo) return playEdits(began.current, drawn);
   }, [moved, demo]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
@@ -227,12 +228,12 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     <div className={styles.page} data-bare={bare} style={{ colorScheme: values.night ? "dark" : "light" }}>
       {bare ? <style>{"nextjs-portal { display: none }"}</style> : null}
       <div className={styles.window}>
-        <div className={styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--dot": `${view.dot}px` } as CSSProperties)}>
+        <div className={demo ? `${styles.frame} ${simple.demo}` : styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--dot": `${view.dot}px` } as CSSProperties)}>
           <Tuning value={{ look: LOOK, night: values.night }}>
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined}>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={() => replay()} drawnRef={drawn}>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} drawnRef={drawn}>
                     {bare ? <></> : undefined /* no link to the sprite's page in the video */}
                   </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />
