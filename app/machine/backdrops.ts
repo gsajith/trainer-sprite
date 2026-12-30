@@ -14,7 +14,7 @@ import stripNight from "../lineup/meadow/meadow-night.png";
 import stars from "../lineup/meadow/stars-night.png";
 
 const c = PALETTES.day;
-export type Scenery = "meadow" | "night" | "grid" | "curtain" | "dots";
+export type Scenery = "meadow" | "night" | "grid";
 /** Draws on a canvas where one pixel is `unit` of the picture's, and is told that canvas's size. */
 type Backdrop = { unit: number; draw: (context: CanvasRenderingContext2D, size: Size) => void };
 
@@ -61,35 +61,9 @@ const grid: Backdrop = {
   },
 };
 
-/** A photo booth's curtain, in folds. */
-const curtain: Backdrop = {
-  unit: 20,
-  draw(context, { width, height }) {
-    const fold = [c.coralDark, "#a82e40", c.coral, "#d2495b", c.coral, "#a82e40"];
-    for (let x = 0; x < width; x++) {
-      context.fillStyle = fold[x % fold.length];
-      context.fillRect(x, 0, 1, height);
-    }
-  },
-};
-
-const dots: Backdrop = {
-  unit: 12,
-  draw(context, { width, height }) {
-    context.fillStyle = c.buy;
-    context.fillRect(0, 0, width, height);
-    context.fillStyle = c.warn;
-    for (let row = 0; row * 10 < height + 2; row++)
-      for (let x = (row % 2) * 10; x < width + 2; x += 20) {
-        context.fillRect(x - 2, row * 10 - 1, 4, 2);
-        context.fillRect(x - 1, row * 10 - 2, 2, 4);
-      }
-  },
-};
-
 export const loadScenery = async (): Promise<Record<Scenery, Backdrop>> => {
   const [day, night] = await Promise.all([meadow("day"), meadow("night")]);
-  return { meadow: day, night, grid, curtain, dots };
+  return { meadow: day, night, grid };
 };
 
 /** The backdrop in its own large pixels, enough of them to fill the picture. */

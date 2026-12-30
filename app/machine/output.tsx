@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { type ChangeEvent, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, MOST_ZOOM, mostTimes, photoBox, pictureSize, placePhoto, placeSprite, type PhotoPlace, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
-import { NOT_A_PHOTO } from "@/lib/shrink";
+import { firstPlace, MOST_ZOOM, mostTimes, photoBox, pictureSize, placePhoto, type PictureShape, placeSprite, type PhotoPlace, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { spriteSize } from "@/lib/sprite-size";
-import { mirror, type Pixels, sticker } from "@/lib/sticker";
+import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
@@ -21,11 +20,11 @@ import { SHARING_FAILED, useSaving } from "./saving";
 
 const STROKES = [0, 1, 2, 3];
 
-type PhotoName = "own" | "upload";
-type Backdrop = PhotoName | Scenery | "color" | "clear";
-const ORDER: Backdrop[] = ["own", "upload", "meadow", "night", "color", "grid", "curtain", "dots", "clear"];
+type Backdrop = "photo" | Scenery | "color" | "clear";
+const ORDER: Backdrop[] = ["photo", "meadow", "night", "color", "grid", "clear"];
 /** For a screen reader. The eye sees the picture. */
-const NAMES: Record<Backdrop, string> = { own: "Your photo", upload: "Uploaded photo", meadow: "Meadow", night: "Meadow at night", color: "Plain color", grid: "Grid", curtain: "Curtain", dots: "Dots", clear: "Transparent" };
+const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow", night: "Meadow at night", color: "Plain color", grid: "Grid", clear: "Transparent" };
+const SHAPES: Record<PictureShape, string> = { tall: "Tall", square: "Square", wide: "Wide", photo: "Photo" };
 
 type Point = { x: number; y: number };
 type Props = {
@@ -51,47 +50,47 @@ type Props = {
 
 /** The machine with a finished sprite: a picture of it on a background, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
-  const { swap, shape } = useLook().look;
+  const { swap } = useLook().look;
+  const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
   const [turned, setTurned] = useState({ sprite: false, behind: false });
   const [chosen, setBackdrop] = useState<Backdrop>();
   const [color, setColor] = useState(COLORS[0]);
-  const [photos, setPhotos] = useState<Partial<Record<PhotoName, HTMLCanvasElement>>>({});
-  const [places, setPlaces] = useState<Partial<Record<PhotoName, PhotoPlace>>>({});
+  const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
+  const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [moved, setMoved] = useState<SpritePlace>(); // until then it stands where it looks good on each background
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [files, setFiles] = useState<{ png: File; pngUrl: string; svgUrl?: string }>();
-  const [unread, setUnread] = useState(false);
   const { shared, save, share } = useSaving(copies);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<{ what: "sprite" | "photo"; times: number }>(undefined);
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
 
-  const stops = ORDER.filter((one) => (one === "own" ? !!photo : one !== "upload" || !!photos.upload));
+  const stops = ORDER.filter((one) => one !== "photo" || !!photo);
   const backdrop = chosen ?? stops[0];
-  const name = backdrop === "own" || backdrop === "upload" ? backdrop : undefined;
-  const behindPhoto = name && photos[name];
-  const { width, height } = pictureSize(shape, behindPhoto);
-  const size = useMemo(() => ({ width, height }), [width, height]);
+  const [onPhoto, alone] = [backdrop === "photo", backdrop === "clear"];
+  const behindPhoto = onPhoto ? taken : undefined;
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
   const figure = made ? bounds(made) : spriteSize(sprite);
-  const photoPlace = name && (places[name] ?? (name === "own" && person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE));
+  // With nothing behind it, the picture is the sticker alone, cut close.
+  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : pictureSize(shape, taken);
+  const size = useMemo(() => ({ width, height }), [width, height]);
+  const photoPlace = photoMoved ?? (person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE);
 
-  const placed = behindPhoto && photoPlace && photoBox(photoPlace, behindPhoto, size);
-  const across = placed && name === "own" && person ? (placed.x + ((person.left + person.right) / 2) * placed.width) / width : 0.5;
-  const place = moved ?? firstPlace(figure, size, name && (turned.behind ? 1 - across : across));
+  const placed = behindPhoto && photoBox(photoPlace, behindPhoto, size);
+  const across = placed && person ? (placed.x + ((person.left + person.right) / 2) * placed.width) / width : 0.5;
+  const place = alone && made ? onlySticker(made) : (moved ?? firstPlace(figure, size, onPhoto ? (turned.behind ? 1 - across : across) : undefined));
 
   const behind = useMemo<Behind>(() => {
     if (backdrop === "clear") return;
     if (backdrop === "color") return { color };
-    if (backdrop === "own" || backdrop === "upload") return behindPhoto && photoPlace && { photo: behindPhoto, place: photoPlace };
+    if (backdrop === "photo") return behindPhoto && { photo: behindPhoto, place: photoPlace };
     return scenery && { pixels: sceneryPixels(scenery[backdrop], size), unit: scenery[backdrop].unit };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the place by its values, because it can be a new one each time
-  }, [backdrop, color, behindPhoto, photoPlace?.x, photoPlace?.y, photoPlace?.zoom, scenery, size]);
+  }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, scenery, size]);
 
   useEffect(() => {
     let gone = false;
@@ -118,7 +117,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     if (!photo) return;
     let gone = false;
-    readPhoto(photo).then((own) => gone || setPhotos((now) => ({ ...now, own })));
+    readPhoto(photo).then((read) => gone || setTaken(read));
     return () => {
       gone = true;
     };
@@ -153,11 +152,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   const turn = (what: "sprite" | "behind") => setTurned({ ...turned, [what]: !turned[what] });
   function change(what: "sprite" | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
+    if (alone) return;
     if (what === "sprite") return setMoved(placeSprite(place, figure, size, by));
-    if (!name || !behindPhoto || !photoPlace) return;
+    if (!behindPhoto) return;
     const way = turned.behind ? -1 : 1; // a photo the other way round moves the other way in its own terms
     const around = by.around && { x: by.around.x * way, y: by.around.y };
-    setPlaces({ ...places, [name]: placePhoto(photoPlace, behindPhoto, size, { ...by, x: (by.x ?? 0) * way, around }) });
+    setPhotoMoved(placePhoto(photoPlace, behindPhoto, size, { ...by, x: (by.x ?? 0) * way, around }));
   }
 
   /** From the window's pixels to the picture's, measured from the picture's middle. */
@@ -205,22 +205,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     change(event.shiftKey ? "photo" : "sprite", { x: way[0] * (width / 50), y: way[1] * (width / 50) });
   }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = ""; // so picking the same file again still counts as a change
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const picture = await readPhoto(url);
-    URL.revokeObjectURL(url);
-    setUnread(!picture);
-    if (!picture) return;
-    setPhotos((now) => ({ ...now, upload: picture }));
-    setPlaces((now) => ({ ...now, upload: undefined }));
-    setBackdrop("upload");
-  }
-
   const flip = (label: string, what: "sprite" | "behind") => (
-    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} onClick={() => turn(what)}>
+    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} disabled={what === "behind" && (alone || backdrop === "grid")} onClick={() => turn(what)}>
       <Icon name="flip" className={styles.icon} />
     </button>
   );
@@ -250,7 +236,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               role="img"
               aria-label="Trainer sprite. The arrow keys move it, and with Shift the photo behind it."
               className={styles.picture}
-              data-clear={backdrop === "clear"}
+              data-clear={alone}
               onPointerDown={press}
               onPointerMove={move}
               onPointerUp={lift}
@@ -271,11 +257,24 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               <button type="button" className={styles.arrow} aria-label="Next background" onClick={() => step(1)}>
                 <Icon name="right" className={styles.icon} />
               </button>
-              {flip("Flip the background", "behind")}
+              {/* The browser's own menu, over a key that says what is chosen. */}
+              <label className={styles.shape} data-off={alone}>
+                <span aria-hidden="true">{SHAPES[shape]}</span>
+                <Icon name="down" className={styles.down} />
+                <select aria-label="Shape of the picture" value={shape} disabled={alone} onChange={(event) => setShape(event.target.value as PictureShape)}>
+                  {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
+                    one === "photo" && !photo ? null : (
+                      <option key={one} value={one}>
+                        {SHAPES[one]}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
             </div>
             <div className={styles.line}>
               <span aria-hidden="true">Sprite</span>
-              <input type="range" aria-label="Size of the sprite" min={1} max={mostTimes(figure, size)} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber })} />
+              <input type="range" aria-label="Size of the sprite" disabled={alone} min={1} max={mostTimes(figure, size)} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber })} />
               {flip("Flip the sprite", "sprite")}
             </div>
             {backdrop === "color" ? (
@@ -288,10 +287,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : (
               <div className={styles.line}>
                 <span aria-hidden="true">Photo</span>
-                <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={(behindPhoto && photoPlace?.zoom) || 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace!.zoom })} />
-                <button type="button" onClick={() => picker.current?.click()}>
-                  Upload
-                </button>
+                <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />
+                {flip("Flip the background", "behind")}
               </div>
             )}
             <div className={styles.line} role="group" aria-label="Outline and shadow">
@@ -306,7 +303,6 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </button>
             </div>
           </div>
-          <input ref={picker} type="file" accept="image/*" hidden aria-label="Upload a photo" onChange={upload} />
         </div>
       }
       keys={
@@ -320,11 +316,19 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </small>
             </span>
           </a>
-          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={!!name} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
+          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
             <Icon name="save" className={machine.icon} />
             <span>
               Save vector
-              <small>Scalable</small>
+              <small>
+                {onPhoto ? (
+                  <>
+                    <Icon name="none" className={styles.none} /> Photo bg
+                  </>
+                ) : (
+                  "Scalable"
+                )}
+              </small>
             </span>
           </a>
           <button type="button" className={`${machine.key} ${machine.light} ${machine.share}`} aria-label="Share" title="Share" data-copied={shared === "copied"} onClick={() => files && share(files)}>
@@ -336,7 +340,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       <div className={machine.unseen} aria-live="polite">
         {shared === "copied" ? "Copied" : chosen ? NAMES[chosen] : null}
       </div>
-      <div role="alert">{shared === "failed" ? SHARING_FAILED : unread ? NOT_A_PHOTO : null}</div>
+      <div role="alert">{shared === "failed" ? SHARING_FAILED : null}</div>
       {saved ? <div>You made this one already.</div> : null}
       {children ?? (
         <Link href={`/sprite/${run}`} className={page.quiet}>
@@ -345,6 +349,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       )}
     </Cabinet>
   );
+}
+
+/** The whole sticker fills the picture. */
+function onlySticker(made: Pixels): SpritePlace {
+  const figure = bounds(made);
+  return { x: (figure.x + figure.width / 2) / made.width, y: (figure.y + figure.height / 2) / made.height, times: SAVED };
 }
 
 /** Between the fingers, and how far apart they are. 0 for a single one. */
