@@ -1,8 +1,11 @@
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { expect, test } from "vitest";
 import { decode, encode } from "./png";
 import { lay, type Pixels, sticker } from "./sticker";
 
+const EXAMPLES = readdirSync("public/examples", { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name);
 const COLORS = [[197, 115, 82], [123, 65, 49], [246, 189, 164], [16, 16, 24]];
 /** A made-up sprite of a few flat colors, clear around the edge. */
 const sprite = (): Pixels => {
@@ -23,9 +26,27 @@ test.each([3, 4] as const)("a PNG of %i values a pixel is read exactly, whatever
   }
 });
 
+test.each([2, 4, 16, 200])("a PNG with a palette of %i colors is read exactly, clear parts too", async (colours) => {
+  const raw = Buffer.from(Array.from({ length: 61 * 40 }, (_, i) => ((i * 7) % colours ? [((i * 7) % colours) + 20, 90, 160 - ((i * 7) % colours) / 2, 255] : [0, 0, 0, 0])).flat());
+  const file = await sharp(raw, { raw: { width: 61, height: 40, channels: 4 } }).png({ palette: true, colours, dither: 0 }).toBuffer();
+  expect(file[25]).toBe(3);
+  expect(Buffer.from((await decode(file)).data).equals(await sharp(file).ensureAlpha().raw().toBuffer())).toBe(true);
+});
+
+test("every example sprite is read exactly", async () => {
+  const kinds = await Promise.all(
+    EXAMPLES.map(async (name) => {
+      const file = await readFile(`public/examples/${name}/sprite.png`);
+      expect(Buffer.from((await decode(file)).data).equals(await sharp(file).ensureAlpha().raw().toBuffer()), name).toBe(true);
+      return file[25];
+    }),
+  );
+  expect(new Set(kinds)).toEqual(new Set([3, 6])); // both kinds that the cleanup makes
+});
+
 test("another kind of PNG is an error", async () => {
   const raw = { raw: { width: 2, height: 2, channels: 3 } } as const;
-  await expect(decode(await sharp(Buffer.alloc(12), raw).png({ palette: true }).toBuffer())).rejects.toThrow("a kind of PNG");
+  await expect(decode(await sharp(Buffer.alloc(12), raw).toColourspace("b-w").png().toBuffer())).rejects.toThrow("a kind of PNG");
   await expect(decode(await sharp(Buffer.alloc(12), raw).jpeg().toBuffer())).rejects.toThrow("not a PNG");
 });
 

@@ -4,20 +4,22 @@ import type { Pixels } from "./sticker";
 const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 const through = async (bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
-/** The pixels of a PNG with 8 bits for each value, in RGB or RGBA and not interlaced, which is what the site's own files are. Anything else is an error. */
+/** The pixels of a PNG in RGB or RGBA with 8 bits for each value, or with a palette, which the cleanup gives a sprite of few colors. The site makes no other kind, so anything else is an error. */
 export async function decode(file: Uint8Array): Promise<Pixels> {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   if (SIGNATURE.some((byte, i) => file[i] !== byte)) throw new Error("not a PNG");
   const [width, height] = [view.getUint32(16), view.getUint32(20)];
-  const values = { 2: 3, 6: 4 }[file[25]];
-  if (file[24] !== 8 || !values || file[28]) throw new Error("a kind of PNG that the site doesn't make");
+  const [bits, kind] = [file[24], file[25]];
+  const values = { 2: 3, 3: 1, 6: 4 }[kind];
+  if (!values || bits > 8 || (bits < 8 && kind !== 3) || file[28]) throw new Error("a kind of PNG that the site doesn't make");
 
-  const parts: Uint8Array[] = [];
-  for (let at = 8; at < file.length; at += 12 + view.getUint32(at)) if (String.fromCharCode(...file.subarray(at + 4, at + 8)) === "IDAT") parts.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
-  const raw = await through(joined(parts), new DecompressionStream("deflate"));
+  const chunks = { PLTE: [], tRNS: [], IDAT: [] } as Record<string, Uint8Array[]>;
+  for (let at = 8; at < file.length; at += 12 + view.getUint32(at)) chunks[String.fromCharCode(...file.subarray(at + 4, at + 8))]?.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
+  const [palette, clear] = [joined(chunks.PLTE), joined(chunks.tRNS)];
+  const raw = await through(joined(chunks.IDAT), new DecompressionStream("deflate"));
 
   const data = new Uint8ClampedArray(width * height * 4).fill(255);
-  const long = width * values;
+  const long = Math.ceil((width * values * bits) / 8);
   let above = new Uint8Array(long);
   for (let y = 0; y < height; y++) {
     const start = y * (long + 1);
@@ -26,7 +28,16 @@ export async function decode(file: Uint8Array): Promise<Pixels> {
       const [left, up, corner] = [row[i - values] ?? 0, above[i], above[i - values] ?? 0];
       row[i] += [0, left, up, (left + up) >> 1, nearest(left, up, corner)][raw[start]];
     }
-    for (let x = 0; x < width; x++) data.set(row.subarray(x * values, (x + 1) * values), (y * width + x) * 4);
+    for (let x = 0; x < width; x++) {
+      const to = (y * width + x) * 4;
+      if (kind !== 3) {
+        data.set(row.subarray(x * values, (x + 1) * values), to);
+        continue;
+      }
+      const color = (row[(x * bits) >> 3] >> (8 - bits - ((x * bits) & 7))) & ((1 << bits) - 1);
+      data.set(palette.subarray(color * 3, color * 3 + 3), to);
+      data[to + 3] = clear[color] ?? 255;
+    }
     above = row;
   }
   return { width, height, data };
