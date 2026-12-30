@@ -12,9 +12,9 @@ vi.mock("../../machine/slot", () => ({ Slot: ({ spending }: { spending: boolean 
 const entrance = vi.hoisted(() => vi.fn());
 vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), Entrance: (props: object) => (entrance(props), null) }));
 vi.mock(import("../../machine/output"), () => ({
-  Output: ({ photo, sprite, drawnRef, onNew, creatures, arranged }) => {
+  Output: ({ photo, sprite, drawnRef, onNew, creatures, arranged, marks }) => {
     if (drawnRef) drawnRef.current = drawn;
-    return createElement("div", { "data-machine": true, "data-finished": true, "data-new": !!onNew, "data-times": arranged?.moved?.[0]?.times, "data-buddies": creatures && arranged?.buddies.map(({ id }) => id).join() }, `${photo} ${sprite}`, createElement("input", { key: "outline", type: "range", "aria-label": "Outline", min: 0, max: 3, defaultValue: 1, onChange: (event) => pressed(`Outline ${event.target.value}`) }), createElement("button", { key: "shadow", "aria-label": "Shadow", onClick: () => pressed("Shadow") }), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("input", { key: "size", type: "range", "aria-label": "Scale sprite", min: 3, max: 20, step: "any", defaultValue: 5, onChange: (event) => pressed(`size ${event.target.value}`) }), createElement("canvas", { key: "picture", ref: (canvas: HTMLElement | null) => void (canvas && Object.assign(canvas, { getBoundingClientRect: () => new DOMRect(100, 200, 400, 500) })), onPointerDown: at("down"), onPointerMove: at("move"), onPointerUp: at("up") }), createElement("div", { key: "screen", "data-screen": true }));
+    return createElement("div", { "data-machine": true, "data-finished": true, "data-new": !!onNew, "data-marks": marks, "data-times": arranged?.moved?.[0]?.times, "data-buddies": creatures && arranged?.buddies.map(({ id }) => id).join() }, `${photo} ${sprite}`, createElement("input", { key: "outline", type: "range", "aria-label": "Outline", min: 0, max: 3, defaultValue: 1, onChange: (event) => pressed(`Outline ${event.target.value}`) }), createElement("button", { key: "shadow", "aria-label": "Shadow", onClick: () => pressed("Shadow") }), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("input", { key: "size", type: "range", "aria-label": "Scale sprite", min: 3, max: 20, step: "any", defaultValue: 5, onChange: (event) => pressed(`size ${event.target.value}`) }), createElement("canvas", { key: "picture", ref: (canvas: HTMLElement | null) => void (canvas && Object.assign(canvas, { getBoundingClientRect: () => new DOMRect(100, 200, 400, 500) })), onPointerDown: at("down"), onPointerMove: at("move"), onPointerUp: at("up") }), createElement("div", { key: "screen", "data-screen": true }));
   },
 }));
 const pressed = vi.fn();
@@ -164,7 +164,13 @@ test("with demo the sprite is scaled, dragged into place and saved by itself, an
   await wait(moves - 100);
   await pass(100 + 1475 + 800 - 60);
   expect(pressed).not.toHaveBeenCalled();
-  await pass(4000);
+  const marks = () => body.querySelector("[data-finished]")!.getAttribute("data-marks");
+  expect(marks()).toBe("false");
+  await pass(300);
+  expect(marks()).toBe("true"); // while it is scaled
+  await pass(1500);
+  expect(marks()).toBe("true"); // and dragged
+  await pass(2200);
   expect(body.querySelector("[data-finished]")!.getAttribute("data-new")).toBe("false");
   expect(body.querySelector("[data-finished]")!.getAttribute("data-times")).toBe("4");
   expect(pressed.mock.calls.flat().filter((one) => !one.startsWith("size"))).toEqual(["save"]);

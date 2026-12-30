@@ -82,6 +82,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
   const [start, setStart] = useState<Start>();
   const [buddy, setBuddy] = useState<Creature>();
   const [lost, setLost] = useState<string>();
+  const [marks, setMarks] = useState(false);
   const drawn = useRef<Picture>(undefined);
   const bare = "bare" in query;
   const take = "take" in query;
@@ -211,7 +212,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
 
   const moved = part === "moved";
   useEffect(() => {
-    if (moved && demo) return playEdits(began.current, drawn);
+    if (moved && demo) return playEdits(began.current, drawn, setMarks);
   }, [moved, demo]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
@@ -250,7 +251,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined} roomy>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} drawnRef={drawn}>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={marks} drawnRef={drawn}>
                     {bare ? <></> : undefined /* no link to the sprite's page in the video */}
                   </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />

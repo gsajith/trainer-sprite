@@ -49,8 +49,8 @@ export function byHand(name: string) {
   if (/^[0-3]$/.test(name)) slide(find("Outline"), Number(name));
 }
 
-/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, and `drawn` is what the picture shows. */
-export function playEdits(began: number, drawn: RefObject<Picture | undefined>): () => void {
+/** Edits the picture by itself and saves it, at the same moments in every recording. `began` is when the take did, `drawn` is what the picture shows, and `mark` switches the marks around the sprite, which are there from the first edit on. */
+export function playEdits(began: number, drawn: RefObject<Picture | undefined>, mark: (on: boolean) => void): () => void {
   const timers: ReturnType<typeof setTimeout>[] = [];
   let frame = 0;
   const steps = (window.__take = [] as Step[]);
@@ -81,6 +81,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
       note(what, left + half + ((slider.valueAsNumber - least) / (most - least)) * (width - 2 * half), top + height / 2);
     };
     thumb("sprite size, from");
+    mark(true);
     glide(
       (at) => slide(slider, from + (END.times - from) * at),
       () => thumb("sprite size, to"),
@@ -133,6 +134,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
   for (const [at, edit] of edits) timers.push(setTimeout(edit, landed + HOLD + at));
   return () => {
     timers.forEach(clearTimeout);
+    mark(false);
     cancelAnimationFrame(frame);
   };
 }

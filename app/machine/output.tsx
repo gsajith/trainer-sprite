@@ -61,6 +61,8 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
+  /** For the video on /screens: the corner marks of the selected one, also around a sprite that stands alone. */
+  marks?: boolean;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -68,7 +70,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -227,7 +229,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   // The files are ready before a press, because a browser only opens its share sheet right after one. They wait until the hand rests.
   const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
-  const selected = backPicked ? "behind" : several && marked === "front" ? picture?.stickers.at(-1) : undefined;
+  const selected = backPicked ? "behind" : (several || marks) && marked === "front" ? picture?.stickers.at(-1) : undefined;
   const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
   const filed = useMemo<Picture | undefined>(
     () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
