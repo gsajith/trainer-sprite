@@ -252,14 +252,18 @@ def picture_url(data):
 
 
 def download(url):
-    with requests.get(url, timeout=TIMEOUT, stream=True, allow_redirects=False) as answer:
-        data = b""
-        if answer.status_code != 200:
-            return None
-        for part in answer.iter_content(1 << 16):
-            data += part
-            if len(data) > MOST_BYTES:
+    """The picture's bytes, or None. The reply that named it is paid for and is kept either way."""
+    data = b""
+    try:
+        with requests.get(url, timeout=TIMEOUT, stream=True, allow_redirects=False) as answer:
+            if answer.status_code != 200:
                 return None
+            for part in answer.iter_content(1 << 16):
+                data += part
+                if len(data) > MOST_BYTES:
+                    return None
+    except requests.RequestException:
+        return None
     return data
 
 
@@ -640,6 +644,10 @@ def folder_for(tmp, number):
     return out, store, json.dumps(traits)
 
 
+def lost(*_, **__):
+    raise requests.ConnectionError
+
+
 def no_key(out):
     for path in out.rglob("*"):
         assert not path.is_file() or not any(start in path.read_bytes() for start in (KEY[:8].encode(), b"another-")), ("a key was written", path)
@@ -701,6 +709,9 @@ def calls_test():
         with faked(status=400):
             draw(out, "current")
         no_key(out)
+        with faked():
+            requests.get = lost
+            assert ask_candidate({"input": {}})[:3:2] == (200, None), "a paid reply is lost with its picture"
         assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
 
 
