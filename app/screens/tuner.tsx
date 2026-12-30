@@ -113,7 +113,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "header", name: "Small header, phone", min: 24, max: 54, unit: "px" },
       { key: "headerWide", name: "Small header, desktop", min: 24, max: 73, unit: "px" },
       { key: "headerGap", name: "Space under it", min: 0, max: 24, unit: "px" },
-      { key: "headerOn", name: "Small on", options: { "finished screen": "finished", "every screen": "everywhere" } },
     ],
   },
   {

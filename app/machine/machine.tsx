@@ -27,13 +27,15 @@ type Props = {
   face: "input" | "output";
   /** Set while the one becomes the other. */
   stage?: Stage;
+  /** For the video on /screens, whose frame has room for the full name whatever the window has. */
+  roomy?: boolean;
   /** Takes a file dropped on the page, where there is a use for one. */
   onDrop?: (file: File | undefined) => void;
   children: ReactNode;
 };
 
 /** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
-export function Machine({ account, counted, news, face, stage, onDrop, children }: Props) {
+export function Machine({ account, counted, news, face, stage, roomy, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
   const was = useRef<{ face: string; top: number; height: number; screen: number; logo: { x: number; y: number; wide: number; tilt: string } }>(null);
@@ -53,7 +55,7 @@ export function Machine({ account, counted, news, face, stage, onDrop, children 
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const { top: moved, width } = machine.getBoundingClientRect();
     const [top, scale] = [moved + scrollY, width / machine.offsetWidth]; // the video on /screens draws the page larger
-    // The site's name has another size on each of the two, and its place is measured from the machine, which starts where it was.
+    // The site's name can have another size on each of the two, and its place is measured from the machine, which starts where it was.
     logo.animate({ translate: [`${before.logo.x - now.logo.x}px ${before.logo.y - now.logo.y}px`, "none"], scale: [before.logo.wide / now.logo.wide, 1], rotate: [before.logo.tilt, now.logo.tilt] }, how);
     place.current!.animate({ transform: [`translateY(${(before.top - top) / scale}px)`, "none"] }, how);
   });
@@ -61,7 +63,7 @@ export function Machine({ account, counted, news, face, stage, onDrop, children 
   return (
     <>
       <Scene night={night} />
-      <main className={`${page.page} ${styles.page}`} data-small={face === "output" || look.headerOn === "everywhere"} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
+      <main className={`${page.page} ${styles.page}`} data-small={face === "output" && !roomy} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
         <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted={counted} /> : null}</header>
         <div ref={place} className={styles.stage}>
           <h1 className={styles.logo}>

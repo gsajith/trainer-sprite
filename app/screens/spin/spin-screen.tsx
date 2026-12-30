@@ -230,7 +230,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       <div className={styles.window}>
         <div className={demo ? `${styles.frame} ${simple.demo}` : styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--dot": `${view.dot}px` } as CSSProperties)}>
           <Tuning value={{ look: LOOK, night: values.night }}>
-            <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined}>
+            <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined} roomy>
               {part === "moved" ? (
                 <>
                   <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} starts={demo ? LANDS : undefined} drawnRef={drawn}>

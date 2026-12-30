@@ -263,6 +263,8 @@ npm run outline
 
 A chosen photo has to stay inside the line round it. `npm run photo-clip` shows a red and a cyan photo on `/screens` in headless Chromium and WebKit, both from Playwright's cache, at 1280 px 1x and 2x and 390 px 2x. It exits 1 when some of the photo shows outside the line. `.github/local-checks` lists it too, and it is skipped when the branch changes no CSS or photo file. `-- --always` runs it anyway.
 
+The site's name over a finished sprite is small only in a window where the full one would make the picture smaller. `npm run name-fit` finds that height at nine widths, in headless Chromium and WebKit, and exits 1 when the name changes at another one. `.github/local-checks` names it.
+
 A large group's sprite has to fit where it is shown. `npm run sprite-fit` opens every state of `/screens` with a sprite, in four large shapes, at eight widths and at 1x, 2x and 3x. It exits 1 when a sprite leaves its box, its pixels aren't square or are a fraction of a screen pixel without smoothing, the New photo key lies on it, or the page scrolls sideways, and 2 when a page didn't open, twice. What main already gets wrong is listed in the script as `KNOWN`. It takes about half a minute, is in `.github/local-checks` and is skipped when the branch changes no file that sizes a sprite. `-- --always` runs it anyway.
 
 `npm test` also fails when a style sheet sets `--art`, the size of a sprite's pixel, to a fraction without `round()` or a rule for the screen's resolution. The one exception is listed in `app/lineup/art-size.test.ts`.
@@ -307,7 +309,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `OWNER_EMAIL` | `/counts`: the address that the site's owner signs in with. Private, so mark it sensitive in Vercel. Without it the page answers to nobody. |
 | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and the stages of buying a pack. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
-| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
+| `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip`, `npm run name-fit` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |
 | `RESEND_WEBHOOK_SECRET` | `app/api/support-mail`: the webhook's signing secret, which starts with `whsec_`. |

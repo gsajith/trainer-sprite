@@ -138,6 +138,7 @@ test("with take the winner moves on to the finished screen, whose keys work from
   expect(reels().map((reel) => !!reel.querySelector('[data-wins="true"]'))).toEqual([false, false, false, true]);
   await wait(400);
   expect(body.querySelector("[data-finished]")!.textContent).toBe(`${landings[3].photo} ${landings[3].sprite}`);
+  expect(body.querySelector("main")!.getAttribute("data-small")).toBe("false"); // the frame has room for the full name in any window
   expect(body.querySelector("[data-finished]")!.hasAttribute("data-times")).toBe(false); // only the demo lands it small
   expect(entrance.mock.lastCall![0]).toMatchObject({ stage: "arrive", sprite: landings[3].sprite, from: { photo: expect.any(HTMLImageElement) } });
   const press = (key: string) => act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key })));
