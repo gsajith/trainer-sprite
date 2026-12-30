@@ -12,8 +12,10 @@
 //   npm run screens -- --since <commit>
 //                                      with that commit in place of main, and without skipping anything: what changed
 //                                      since then, in a pull request whose list names the states it changes
-//   npm run screens -- --always        without relying on an earlier pass
+//   npm run screens -- --always        even when the branch changes nothing a run reads, or an earlier pass still counts
 //   npm run screens -- --shots <dir>   no comparison: this folder's picture of every state, for .github/look-shots
+//
+// A run of every state exits at once with 0, and says so, when this folder has no change to main in a file that it would read.
 //
 // A pass is noted in the git folder with its commit. The next run of every state relies on it, and names it, when nothing
 // that it would read has changed since then, here or on main.
@@ -464,6 +466,7 @@ async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ options: { shots: { type: "string" }, since: { type: "string" }, always: { type: "boolean" } }, allowPositionals: true });
   const whole = values.shots === undefined && values.since === undefined && !positionals.length;
   const main = git("merge-base", "HEAD", "origin/main").trim();
+  if (whole && !values.always && !changedSince(main).length) return console.log("Skipped: the branch changes no file that a run reads, so no picture can differ from main. -- --always runs it anyway."), 0;
   const relied = whole && !values.always && earlierPass(main);
   if (relied) return console.log(`Passed already: this relies on the run at commit ${relied.slice(0, 7)}. Nothing that a run reads has changed since. -- --always runs it anyway.`), 0;
   const root = mkdtempSync(path.join(tmpdir(), "screens-"));

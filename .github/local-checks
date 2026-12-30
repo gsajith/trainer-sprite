@@ -1,8 +1,10 @@
 # Checks that stay off GitHub Actions. work-issue's local-check.sh runs them on the commit.
 # Needs .env.local with the dev database.
+# The next line names the checks that local-check.sh --quick, the run beside a review, leaves for the last run.
+# late: screens
 at-once: npm run at-once
 # Compares every state of /screens with main (scripts/screens.ts). A look that changes on purpose is named in
-# scripts/screens-may-differ.txt.
+# scripts/screens-may-differ.txt. Skips itself when the branch changes no file that a run reads.
 screens: npm run screens
 # Skips itself when the branch changes no file of payments, sign-in or cookies. Stripe's sandbox only.
 buy-pack: node scripts/buy-pack-check.ts
