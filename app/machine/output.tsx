@@ -323,8 +323,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                   {one}
                 </button>
               ))}
-              <button type="button" className={styles.shadow} aria-pressed={shadow} onClick={() => setShadow(!shadow)}>
-                Shadow
+              <button type="button" className={styles.shadow} aria-label="Shadow" title="Shadow" aria-pressed={shadow} onClick={() => setShadow(!shadow)}>
+                <Icon name="shadow" className={styles.icon} />
               </button>
             </div>
           </div>

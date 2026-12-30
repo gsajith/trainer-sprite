@@ -198,8 +198,9 @@
   cursor: default;
 }
 
-.line button:not(.arrow, .flip, .number) {
-  width: 5.25rem;
+/* Apart from the outline's numbers, so that they don't read as the shadow's. */
+.line .shadow {
+  margin-left: 18px;
 }
 
 .line .arrow {
@@ -390,12 +391,7 @@
     width: 3.75rem;
   }
 
-  .line button:not(.arrow, .flip, .number) {
-    width: 4.5rem;
-  }
-
-  .line .arrow,
-  .line .flip {
+  .line :is(.arrow, .flip, .shadow) {
     width: 44px;
     min-width: 0;
   }
