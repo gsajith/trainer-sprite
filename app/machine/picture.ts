@@ -1,29 +1,30 @@
 import { decode, encode } from "@/lib/png";
-import { photoBox, type PhotoPlace, spriteBox, type SpritePlace } from "@/lib/scene";
+import { PALETTES } from "@/lib/palette";
+import { type Box, photoBox, type PhotoPlace, spriteBox, type SpritePlace } from "@/lib/scene";
 import type { Size } from "@/lib/sprite-size";
-import { lay, type Layer, mirror, type Pixels, vector } from "@/lib/sticker";
+import { lay, type Layer, mirror, type pieces, type Pixels, vector } from "@/lib/sticker";
 import { load } from "../lineup/figure";
 import { paint } from "./paint";
 
 /** What lies behind the sprite. Without any of them the picture is clear there. */
 export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace } | { pixels: Pixels; unit: number } | { color: string } | undefined;
+/** A sticker on the picture, in one piece and in its pieces. */
+export type Placed = { whole: Pixels; pieces: ReturnType<typeof pieces>; place: SpritePlace };
 /** Everything on it is placed as on a picture of this size. What is drawn from it can be smaller. */
-export type Picture = { size: Size; behind: Behind; /** Whether what is behind is the other way round. */ turned: boolean; sticker?: Pixels; place: SpritePlace };
+export type Picture = { size: Size; behind: Behind; /** Whether what is behind is the other way round. */ turned: boolean; /** From the back to the front. */ stickers: Placed[] };
 
-/** The sticker's figure, without the clear part around it. */
-function cut({ sticker, place, size }: Picture): Layer | undefined {
-  if (!sticker) return;
-  const figure = bounds(sticker);
-  const { x, y } = spriteBox(place, figure, size);
-  return { pixels: sticker, x: x - figure.x * place.times, y: y - figure.y * place.times, times: place.times };
-}
-
-/** What is made of large pixels, from the back to the front. */
-function layers(picture: Picture): Layer[] {
-  const { size, behind, turned } = picture;
-  const sprite = cut(picture);
+/** What is made of large pixels, from the back to the front. Layers in a list are shadows, which are laid as one. */
+function layers({ size, behind, turned, stickers }: Picture): (Layer | Layer[])[] {
   const scenery = behind && "pixels" in behind ? [{ pixels: turned ? mirror(behind.pixels) : behind.pixels, x: turned ? size.width - behind.pixels.width * behind.unit : 0, y: 0, times: behind.unit }] : [];
-  return sprite ? [...scenery, sprite] : scenery;
+  const all = stickers.map(({ whole, pieces, place }) => {
+    const figure = bounds(whole); // without the clear part around it
+    const { x, y } = spriteBox(place, figure, size);
+    const at = { x: x - figure.x * place.times, y: y - figure.y * place.times, times: place.times };
+    return { whole: { pixels: whole, ...at }, shade: { pixels: pieces.shade, ...at }, edge: { pixels: pieces.edge, ...at }, figure: { pixels: pieces.figure, ...at } };
+  });
+  if (all.length < 2) return [...scenery, ...all.map((one) => one.whole)];
+  // Both outlines lie under both figures, so where two stickers meet, one line goes around them.
+  return [...scenery, all.map((one) => one.shade), ...all.map((one) => one.edge), ...all.map((one) => one.figure)];
 }
 
 /** A clear picture, or one of a color like #a1b2c3. */
@@ -36,7 +37,15 @@ export function plain({ width, height }: Size, color = "#00000000"): Pixels {
 
 /** The large pixels, laid on `onto` or on the plain color. */
 function laid(picture: Picture, shown: Size, onto = plain(shown, picture.behind && "color" in picture.behind ? picture.behind.color : undefined)) {
-  for (const layer of layers(picture)) lay(onto, layer, shown.width / picture.size.width, shown.height / picture.size.height);
+  const [across, down] = [shown.width / picture.size.width, shown.height / picture.size.height];
+  for (const layer of layers(picture)) {
+    if (!Array.isArray(layer)) lay(onto, layer, across, down);
+    else {
+      const shades = plain(shown);
+      for (const shade of layer) lay(shades, shade, across, down);
+      lay(onto, { pixels: shades, x: 0, y: 0, times: 1 });
+    }
+  }
   return onto;
 }
 
@@ -54,9 +63,27 @@ function drawPhoto(canvas: HTMLCanvasElement, { size, behind, turned }: Picture,
   return context;
 }
 
-/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. */
-export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size) {
-  drawPhoto(canvas, picture, shown).drawImage(paint(document.createElement("canvas"), laid(picture, shown)), 0, 0);
+/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. `marked` is the sticker that gets corners around it, which no file has. */
+export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed) {
+  const context = drawPhoto(canvas, picture, shown);
+  context.drawImage(paint(document.createElement("canvas"), laid(picture, shown)), 0, 0);
+  if (marked) mark(context, spriteBox(marked.place, bounds(marked.whole), picture.size), shown, shown.width / picture.size.width);
+}
+
+/** Four corners around a box, as far as it is on the picture, in the yellow of a chosen key with a dark edge. */
+function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: number) {
+  const line = Math.max(2, Math.round(shown.width / 120));
+  const long = line * 6;
+  const [left, top] = [Math.max(line, Math.round(box.x * scale) - line * 2), Math.max(line, Math.round(box.y * scale) - line * 2)];
+  const [right, bottom] = [Math.min(shown.width - line, Math.round((box.x + box.width) * scale) + line * 2), Math.min(shown.height - line, Math.round((box.y + box.height) * scale) + line * 2)];
+  for (const [color, edge] of [[PALETTES.day.rim, line], [PALETTES.day.buy, 0]] as const) {
+    context.fillStyle = color;
+    for (const x of [left, right - line])
+      for (const y of [top, bottom - line]) {
+        context.fillRect((x === left ? left : right - long) - edge, y - edge, long + 2 * edge, line + 2 * edge);
+        context.fillRect(x - edge, (y === top ? top : bottom - long) - edge, line + 2 * edge, long + 2 * edge);
+      }
+  }
 }
 
 /** The picture as a PNG file of this size. Only a photo comes from a canvas (lib/png.ts says why). */
@@ -72,9 +99,9 @@ export function vectorPicture(picture: Picture): string | undefined {
   return vector(size, layers(picture), behind && "color" in behind ? behind.color : undefined);
 }
 
-/** The pixels of one of the site's own PNG files, or of a sprite. */
+/** The pixels of one of the site's own PNG files, of a sprite or of a creature. */
 export const readPixels = async (url: string): Promise<Pixels | undefined> =>
-  fetch(url)
+  fetch(url, { referrerPolicy: "no-referrer" })
     .then(async (answer) => decode(new Uint8Array(await answer.arrayBuffer())))
     .catch(() => undefined);
 

@@ -14,7 +14,7 @@ export async function decode(file: Uint8Array): Promise<Pixels> {
   if (!values || bits > 8 || (bits < 8 && kind !== 3) || file[28]) throw new Error("a kind of PNG that the site doesn't make");
 
   const chunks = { PLTE: [], tRNS: [], IDAT: [] } as Record<string, Uint8Array[]>;
-  for (let at = 8; at < file.length; at += 12 + view.getUint32(at)) chunks[String.fromCharCode(...file.subarray(at + 4, at + 8))]?.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
+  for (let at = 8; at + 12 <= file.length; at += 12 + view.getUint32(at)) chunks[String.fromCharCode(...file.subarray(at + 4, at + 8))]?.push(file.subarray(at + 8, at + 8 + view.getUint32(at)));
   const [palette, clear] = [joined(chunks.PLTE), joined(chunks.tRNS)];
   const raw = await through(joined(chunks.IDAT), new DecompressionStream("deflate"));
 

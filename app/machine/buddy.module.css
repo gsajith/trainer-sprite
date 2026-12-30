@@ -7,6 +7,7 @@
 }
 
 .add,
+.thumb,
 .cross,
 .again {
   box-sizing: border-box;
@@ -23,6 +24,7 @@
 }
 
 .add,
+.thumb,
 .cross {
   position: relative;
   height: calc(100% - 4px);
@@ -45,13 +47,24 @@
   white-space: nowrap;
 }
 
-/* Its middle at its own size, so that its pixels stay even. */
-.add img {
+.thumb {
+  display: grid;
   flex: none;
-  width: 56px;
-  height: 100%;
-  object-fit: none;
-  image-rendering: pixelated;
+  place-items: center;
+  width: 64px;
+}
+
+.thumb[aria-pressed="true"] {
+  background: var(--m-buy);
+}
+
+/* All of the creature, as large as the key. */
+.thumb canvas {
+  position: absolute;
+  inset: 1px 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 2px);
+  object-fit: contain;
 }
 
 .cross {
@@ -63,6 +76,7 @@
 
 /* Room for a finger. */
 .add::before,
+.thumb::before,
 .cross::before {
   content: "";
   position: absolute;
@@ -75,6 +89,7 @@
 }
 
 .add:active,
+.thumb:active,
 .cross:active,
 .again:active {
   box-shadow: none;

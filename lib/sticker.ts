@@ -25,24 +25,36 @@ const SHADOW = { by: 2, color: [11, 15, 36, 115] };
  * to the right and down. The preview and every file come from this one picture, so they match.
  */
 export function sticker(sprite: Pixels, stroke: number, shadow: boolean): Pixels {
+  const [first, ...more] = Object.values(pieces(sprite, stroke, shadow));
+  for (const piece of more) lay(first, { pixels: piece, x: 0, y: 0, times: 1 });
+  return first;
+}
+
+/** What a sticker is made of, from the back to the front, each as large as the sticker. Two stickers laid piece by piece get one outline and one shadow around both. */
+export function pieces(sprite: Pixels, stroke: number, shadow: boolean): Record<"shade" | "edge" | "figure", Pixels> {
   const room = stroke + (shadow ? SHADOW.by : 0); // on every side, so that nothing is cut off
   const [width, height] = [sprite.width + 2 * room, sprite.height + 2 * room];
-  const data = new Uint8ClampedArray(width * height * 4);
   const solid = (x: number, y: number) => sprite.data[(y * sprite.width + x) * 4 + 3] > 127;
   const shape = grow(solid, sprite, stroke);
   const wide = sprite.width + 2 * stroke;
-  const paint = (right: number, color: (x: number, y: number) => ArrayLike<number>) =>
+  const paint = (right: number, color: (x: number, y: number) => ArrayLike<number> | undefined) => {
+    const data = new Uint8ClampedArray(width * height * 4);
     shape.forEach((on, i) => {
       const [x, y] = [i % wide, Math.floor(i / wide)];
-      if (on) data.set(color(x - stroke, y - stroke), ((y + room - stroke + right) * width + x + room - stroke + right) * 4);
+      const found = on && color(x - stroke, y - stroke);
+      if (found) data.set(found, ((y + room - stroke + right) * width + x + room - stroke + right) * 4);
     });
-  if (shadow) paint(SHADOW.by, () => SHADOW.color);
-  paint(0, (x, y) => {
-    if (Math.min(x, y) < 0 || x >= sprite.width || y >= sprite.height || !solid(x, y)) return [255, 255, 255, 255];
-    const at = (y * sprite.width + x) * 4;
-    return [...sprite.data.subarray(at, at + 3), 255];
-  });
-  return { width, height, data };
+    return { width, height, data };
+  };
+  return {
+    shade: paint(SHADOW.by, () => (shadow ? SHADOW.color : undefined)),
+    edge: paint(0, () => (stroke ? [255, 255, 255, 255] : undefined)),
+    figure: paint(0, (x, y) => {
+      if (Math.min(x, y) < 0 || x >= sprite.width || y >= sprite.height || !solid(x, y)) return;
+      const at = (y * sprite.width + x) * 4;
+      return [...sprite.data.subarray(at, at + 3), 255];
+    }),
+  };
 }
 
 /** The other way round, from left to right. */
@@ -81,10 +93,12 @@ function blocks(count: number, start: number, times: number, scale: number, leng
   return found;
 }
 
-/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. */
-export function vector({ width, height }: Size, layers: Layer[], color?: string): string {
+/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. Layers in a list are shadows, and where they meet they are no darker. */
+export function vector({ width, height }: Size, layers: (Layer | Layer[])[], color?: string): string {
   const back = color ? `<rect width="${width}" height="${height}" fill="${color}"/>` : "";
-  const groups = layers.map(({ pixels, x, y, times }) => `<g transform="translate(${short(x)} ${short(y)}) scale(${short(times)})">${rects(pixels)}</g>`);
+  const group = ({ pixels, x, y, times }: Layer) => `<g transform="translate(${short(x)} ${short(y)}) scale(${short(times)})">${rects(pixels)}</g>`;
+  const full = ({ pixels, ...at }: Layer) => ({ ...at, pixels: { ...pixels, data: pixels.data.map((value, i) => (i % 4 === 3 && value ? 255 : value)) } });
+  const groups = layers.map((one) => (Array.isArray(one) ? `<g opacity="${(SHADOW.color[3] / 255).toFixed(3)}">${one.map(full).map(group).join("")}</g>` : group(one)));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${back}${groups.join("")}</svg>`;
 }
 

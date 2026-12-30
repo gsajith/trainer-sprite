@@ -62,6 +62,23 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
   return { x: x * picture.width - width / 2, y: y * picture.height - height / 2, width, height };
 };
 
+/** Beside a sprite that stands at `other`, on the side with more room and on the same ground, with pixels as large as the sprite's where that fits. */
+export function placeBeside(other: SpritePlace, figure: Size, picture: Size): SpritePlace {
+  const times = Math.max(least(figure, picture), Math.min(other.times, picture.width / figure.width));
+  const half = (figure.width * times) / picture.width / 2;
+  return { x: within(other.x > 0.5 ? 0.2 : 0.8, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
+}
+
+/** A picture cut close around what stands on this one, with the first one's pixels this large unless the picture gets longer than any other. */
+export function cutClose(all: { place: SpritePlace; figure: Size }[], picture: Size, times: number): { size: Size; places: SpritePlace[] } {
+  const boxes = all.map(({ place, figure }) => spriteBox(place, figure, picture));
+  const [left, top] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
+  const [width, height] = [Math.max(...boxes.map((box) => box.x + box.width)) - left, Math.max(...boxes.map((box) => box.y + box.height)) - top];
+  const scale = Math.min(times / all[0].place.times, LONGEST / Math.max(width, height));
+  const size = { width: Math.round(width * scale), height: Math.round(height * scale) };
+  return { size, places: boxes.map((box, i) => ({ x: (box.x + box.width / 2 - left) / width, y: (box.y + box.height / 2 - top) / height, times: all[i].place.times * scale })) };
+}
+
 /** Which point of the photo is in the middle of the picture, in parts of the photo, and how much larger it is than it has to be to fill the picture. */
 export type PhotoPlace = { x: number; y: number; zoom: number };
 /** As much of it as fits, and rather its upper part, where faces are. */

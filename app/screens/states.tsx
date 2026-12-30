@@ -15,7 +15,7 @@ import { SignInView } from "../sign-in/sign-in-view";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import { Machine, type Sign } from "../machine/machine";
-import { Output } from "../machine/output";
+import { type Arranged, Output } from "../machine/output";
 import { isStill } from "../machine/reshape";
 import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
@@ -31,7 +31,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For th
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean; buying?: boolean; checkout?: Checkout }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; copies?: boolean; groups?: boolean; buying?: boolean; checkout?: Checkout; arranged?: Arranged }
 );
 
 const EMAIL = "ada@example.com";
@@ -80,6 +80,7 @@ const ATTEMPTS: Attempt[] = [
   { began: "2026-12-28 22:05", steps: [step("start", "coins page", 0), step("pack", "", 0, { pack: 100, guest: false }), step("checkout", "opened", 1), step("back", "cancelled", 1210)] },
 ];
 
+const BUDDY = { id: "1", name: "first buddy" };
 /** Answers with nothing, at once. */
 const UNREACHABLE: CreatureSource = { list: "data:,", pictures: "" };
 
@@ -122,12 +123,15 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Buddy",
     screens: [
+      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.38, y: 0.62, times: 9 }, buddy: { x: 0.56, y: 0.73, times: 9 } } } },
+      { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.35, y: 0.62, times: 8 }, buddy: { x: 0.6, y: 0.68, times: 14 } } } },
+      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.25, y: 0.66, times: 7 }, buddy: { x: 0.76, y: 0.75, times: 7 } } } },
       { id: "buddy", name: "No buddy yet", page: ({ creatures }) => <BuddyScreen key="none" source={creatures} />, live: true },
       { id: "buddy-list", name: "The list", page: ({ creatures }) => <BuddyScreen key="list" source={creatures} open="" />, live: true },
       { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },
       { id: "buddy-no-match", name: "The list, no match", page: ({ creatures }) => <BuddyScreen key="no-match" source={creatures} open="zzz" />, live: true },
       { id: "buddy-unreachable", name: "The list, the collection can't be reached", page: () => <BuddyScreen key="unreachable" source={UNREACHABLE} open="" />, live: true },
-      { id: "buddy-chosen", name: "With a buddy", page: ({ creatures }) => <BuddyScreen key="chosen" source={creatures} first={{ id: "1", name: "first buddy" }} />, live: true },
+      { id: "buddy-chosen", name: "With a buddy", page: ({ creatures }) => <BuddyScreen key="chosen" source={creatures} first={BUDDY} />, live: true },
     ],
   },
   {

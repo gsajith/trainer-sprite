@@ -120,9 +120,9 @@ async function recordedWith(person: Box) {
   await ready();
   await settle();
   stop?.();
-  const [, { place, behind }] = vi.mocked(drawPicture).mock.lastCall!;
+  const [, { stickers, behind }] = vi.mocked(drawPicture).mock.lastCall!;
   await act(async () => root.unmount());
-  return { held: JSON.stringify(events), seen: { place, photo: behind && "place" in behind && behind.place } };
+  return { held: JSON.stringify(events), seen: { place: stickers[0].place, photo: behind && "place" in behind && behind.place } };
 }
 
 test("a recording of the finished result is the same wherever in the photo the person is", async () => {

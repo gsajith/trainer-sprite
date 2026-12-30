@@ -238,6 +238,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   mainKey={mainKey}
                   copies={screen.copies}
                   groups={screen.groups}
+                  creatures={creatures}
+                  arranged={screen.arranged}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale
                   buying={buying}

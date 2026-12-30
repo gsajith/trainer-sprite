@@ -2,31 +2,60 @@
 
 import { Fragment, type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { type Creature, type CreatureSource, listCreatures, pictureOf, search } from "@/lib/creatures";
+import { lay, type Pixels } from "@/lib/sticker";
+import { paint } from "./paint";
+import { bounds, plain, readPixels } from "./picture";
 import styles from "./buddy.module.css";
+
+/** The buddy's pixels, once they are there. */
+export function useCreature(source: CreatureSource | undefined, buddy: Creature | undefined) {
+  const url = source && buddy && pictureOf(source, buddy);
+  const [tries, setTries] = useState(0);
+  const [read, setRead] = useState<{ url: string; tries: number; pixels?: Pixels }>();
+  useEffect(() => {
+    if (!url) return;
+    let gone = false;
+    readPixels(url).then((pixels) => gone || setRead({ url, tries, pixels }));
+    return () => {
+      gone = true;
+    };
+  }, [url, tries]);
+  const now = read && read.url === url && read.tries === tries ? read : undefined;
+  return { pixels: now?.pixels, failed: !!now && !now.pixels, again: () => setTries(tries + 1) };
+}
 
 type Props = {
   source: CreatureSource;
   buddy?: Creature;
+  read: ReturnType<typeof useCreature>;
+  /** Whether the buddy is the one that the editor's size and flip change. */
+  chosen: boolean;
+  onChoose: () => void;
   onBuddy: (buddy: Creature | undefined) => void;
   /** For /screens: the list is open from the start, with this in its search box. */
   open?: string;
 };
 
-/** The editor's line for the one buddy: the key that opens the list, and once there is a buddy, the key that takes it away. */
-export function Buddy({ source, buddy, onBuddy, open }: Props) {
+/** The editor's line for the one buddy: the key that opens the list, and once there is a buddy, one that chooses it on the picture and one that takes it away. */
+export function Buddy({ source, buddy, read, chosen, onChoose, onBuddy, open }: Props) {
   const [picking, setPicking] = useState(open !== undefined);
   const key = useRef<HTMLButtonElement>(null);
   return (
     <div className={styles.line}>
-      <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy?.other ? labelOf(buddy) : undefined} onClick={() => setPicking(true)}>
-        {buddy ? (
-          <>
-            <Picture source={source} creature={buddy} /> <span>{buddy.name}</span>
-          </>
-        ) : (
-          "Add a buddy"
-        )}
-      </button>
+      {buddy && !read.failed ? (
+        <button type="button" className={styles.thumb} aria-label="Move the buddy" aria-pressed={chosen} onClick={onChoose}>
+          {read.pixels ? <Thumb pixels={read.pixels} /> : null}
+        </button>
+      ) : null}
+      {read.failed ? (
+        <button type="button" className={styles.add} onClick={read.again}>
+          Didn&apos;t load. Try again
+        </button>
+      ) : (
+        <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy?.other ? labelOf(buddy) : undefined} onClick={() => setPicking(true)}>
+          <span>{buddy?.name ?? "Add a buddy"}</span>
+        </button>
+      )}
       {buddy ? (
         <button
           type="button"
@@ -34,7 +63,7 @@ export function Buddy({ source, buddy, onBuddy, open }: Props) {
           aria-label="Remove"
           onClick={() => {
             onBuddy(undefined);
-            key.current!.focus(); // this key goes away
+            key.current?.focus(); // this key goes away
           }}
         >
           <Cross />
@@ -48,6 +77,18 @@ export function Buddy({ source, buddy, onBuddy, open }: Props) {
 const keyOf = ({ id, other }: Creature) => `${id}${other ? " other" : ""}`;
 /** For a screen reader. The eye sees the color. */
 const labelOf = ({ name, other }: Creature) => (other ? `${name}, other color` : name);
+
+/** The whole creature without the clear part around it. Its pixels are enlarged first, so that they stay sharp as the browser makes the picture as small as the key. */
+function Thumb({ pixels }: { pixels: Pixels }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const { x, y, width, height } = bounds(pixels);
+    const large = plain({ width: width * 4, height: height * 4 });
+    lay(large, { pixels, x: -x * 4, y: -y * 4, times: 4 });
+    paint(canvas.current!, large);
+  }, [pixels]);
+  return <canvas ref={canvas} aria-hidden="true" />;
+}
 
 /** How many pictures may be missing before it counts as a collection that can't be reached. A few creatures have none. */
 const MOST_MISSING = 12;
