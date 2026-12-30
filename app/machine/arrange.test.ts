@@ -3,15 +3,19 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { decode } from "@/lib/png";
+import { spriteBox } from "@/lib/scene";
 import type { Pixels } from "@/lib/sticker";
 import { Output } from "./output";
-import { drawPicture, type Picture } from "./picture";
+import { body, drawPicture, type Picture } from "./picture";
+
+/** How wide and high the sprite and every creature are. */
+const sizes = vi.hoisted(() => ({ sprite: [40, 40], creature: [40, 40] }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock(import("./picture"), async (load) => {
-  // Everything that loads is one picture whose columns differ, so that a move shows.
-  const pixels = (): Pixels => ({ width: 40, height: 40, data: Uint8ClampedArray.from({ length: 40 * 40 * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(i / 4) % 40)) });
-  return { ...(await load()), drawPicture: vi.fn(), pngPicture: async () => new Uint8Array(), readPixels: async () => pixels(), readCreature: async () => pixels(), readPhoto: async () => Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }) };
+  // Everything that loads is a picture whose columns differ, so that a move shows.
+  const pixels = ([width, height]: number[]): Pixels => ({ width, height, data: Uint8ClampedArray.from({ length: width * height * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(i / 4) % width)) });
+  return { ...(await load()), drawPicture: vi.fn(), pngPicture: async () => new Uint8Array(), readPixels: async () => pixels(sizes.sprite), readCreature: async () => pixels(sizes.creature), readPhoto: async () => Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }) };
 });
 
 beforeEach(() => {
@@ -28,6 +32,7 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.setPointerCapture = () => {};
 });
 afterEach(() => {
+  Object.assign(sizes, { sprite: [40, 40], creature: [40, 40] });
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -145,6 +150,63 @@ test("in another shape a creature that wasn't moved gives way to one that was, a
   const [, untouched, moved] = stickers();
   expect(moved.x).toBe(over[2].x);
   expect(Math.abs(untouched.x - moved.x)).toBeGreaterThan(0.2);
+});
+
+const SHAPES = ["Tall picture", "Square picture", "Wide picture"];
+const GROUND = 0.94; // of the picture's height
+/** Who is moved, by its place in the order they were added, where 0 is the sprite, and how many buddies there are. */
+const MOVED = [
+  { who: "nobody", moved: undefined, buddies: 2 },
+  { who: "the sprite", moved: 0, buddies: 2 },
+  { who: "a buddy", moved: 1, buddies: 1 },
+  { who: "one of two buddies", moved: 1, buddies: 2 },
+];
+/** Faults of the editor that are still there (#307). The fix takes them out of here. */
+const KNOWN: Record<string, string[]> = {
+  "the sprite, Tall picture": ["Wide picture: the feet of 0 are outside"],
+  "the sprite, Square picture": ["Wide picture: 2 stands on another, and there is room"],
+};
+
+test.each(SHAPES.flatMap((shape) => MOVED.map((row) => ({ shape, ...row }))))("everybody stands as they should with $who moved in the $shape, there and in every other shape", async ({ shape, who, moved, buddies }) => {
+  Object.assign(sizes, { sprite: [40, 72], creature: [56, 48] }); // only the wide picture has room for three of them
+  const place = await open(0, undefined, ["mossy pebble", "sunny acorn"].slice(0, buddies));
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const key = (key: string) => act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  await press(shape);
+  const order = Array.from({ length: buddies + 1 }, (_, i) => i); // from the back to the front
+  if (moved !== undefined) {
+    while (order.at(-1) !== moved) {
+      await key("Enter");
+      order.push(order.shift()!);
+    }
+    await key("ArrowUp");
+  }
+
+  const faults = () => {
+    const { size, stickers } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+    const all = stickers.map((one, i) => ({ who: order[i], times: one.place.times, ...spriteBox(one.place, body(one), size) }));
+    const found = new Set(all.map(({ times }) => times)).size > 1 ? ["the pixels differ in size"] : [];
+    for (const { who, times, x, y, width, height } of all) {
+      const feet = (y + height) / size.height;
+      if (feet > 1 || feet < 0) found.push(`the feet of ${who} are outside`);
+      if (who === moved) continue;
+      if (Math.abs(feet - GROUND) > 1e-6) found.push(`${who} is off the ground`);
+      if (who === 0) continue;
+      // It came after the sprite, after those that were moved and after the buddies added before it, so it is the one to give way.
+      const others = all.filter((one) => one.who === moved || one.who < who);
+      const free = (left: number, right: number) => others.every((one) => right <= one.x || left >= one.x + one.width);
+      const wide = width + 6 * times; // with the widest outline
+      const room = Array.from({ length: 200 }, (_, i) => (i / 199) * (size.width - wide)).some((left) => free(left, left + wide));
+      if (room && !free(x, x + width)) found.push(`${who} stands on another, and there is room`);
+    }
+    return found;
+  };
+  const found = faults().map((fault) => `${shape}: ${fault}`);
+  for (const next of [...SHAPES.filter((one) => one !== shape), shape]) {
+    await press(next);
+    found.push(...faults().map((fault) => `${next}: ${fault}`));
+  }
+  expect(found).toEqual(KNOWN[`${who}, ${shape}`] ?? []);
 });
 
 test("a creature at the largest size gets smaller at once in a larger shape", async () => {
