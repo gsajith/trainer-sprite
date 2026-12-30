@@ -85,7 +85,7 @@ It then drew 10 photos that weren't used for tuning, once each: a crouch, a coup
 | All traits kept, by eye | 10 | 9 |
 | Judged better, names hidden | 5 | 1 |
 | Seconds per sprite, median (slowest) | 19.2 (24.7) | 10.4 (15.7) |
-| Cost per sprite | $0.0734 | about 26.7 credits, $0.004 to $0.011 |
+| Cost per sprite | $0.0734 | 26.7 credits, $0.004 to $0.011 |
 
 Verdict per photo:
 
@@ -104,7 +104,7 @@ Verdict per photo:
 
 The usable half of the rule passes. The other half fails by one photo: equal or better on 5 of 10, where 6 were needed. The script counted 5 faces in the candidate's four women and there are 4 by eye, so the count by eye holds.
 
-The round took 45 calls, 35 for tuning and 10 for scoring, with no refusals. The cost is worked out from round 1's prices: 16.44 credits for the picture coming out and about 10.3 for the photo going in.
+The round took 45 calls, 35 for tuning and 10 for scoring, with no refusals. It used 1,304.96 credits, read from the plan's page before and after, which is 29.0 a call. That covers 45 pictures coming out and 55 going in, because 10 tuning calls sent a second picture. The scored way sends one photo. At 16.44 credits for the picture coming out and 10.3 for the photo, that is 26.7 a sprite. The same two prices give 1,305 for the whole round, so they fit what was charged.
 
 ## Limits of this test
 
