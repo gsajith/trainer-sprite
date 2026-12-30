@@ -182,11 +182,11 @@ async function leave(browser: Browser, url: string, { when, query, look, is }: (
       await page.evaluate(() => document.querySelector<HTMLElement>("h1 a")!.click()); // a real press waits until the name holds still
       await page.waitForFunction(() => !document.querySelector("[data-finished]"));
       await page.waitForTimeout(500); // for an error that comes a little later
-      return page.evaluate(() => window.left!);
+      return page.evaluate(() => window.left ?? null); // none when the press loaded the page anew
     });
-    if (!moment) return false;
-    if (is(moment)) return console.log(`Left ${when}: no error`), true;
-    console.log(`Left ${when}: doesn't count, the page went at another moment`);
+    if (moment === undefined) return false;
+    if (moment && is(moment)) return console.log(`Left ${when}: no error`), true;
+    console.log(`Left ${when}: doesn't count, the page went at another moment or was loaded anew`);
   }
   throw new CouldNotRunError(`could not run: the page never went ${when}, ${TRIES} times`);
 }
