@@ -48,6 +48,7 @@
 .tile.tile {
   position: absolute;
   inset: 0;
+  will-change: transform, opacity;
 }
 
 .sticker.sticker {
@@ -97,10 +98,19 @@
   border-radius: 6px;
 }
 
-.filters {
+/* The blurred copy, with room around it for the sticker. */
+.soft {
   position: absolute;
-  width: 0;
-  height: 0;
+  z-index: 3;
+  inset: -60px;
+  width: calc(100% + 120px);
+  height: calc(100% + 120px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.unseen {
+  visibility: hidden;
 }
 
 .tools.tools {

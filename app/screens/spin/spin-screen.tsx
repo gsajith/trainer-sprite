@@ -15,6 +15,7 @@ import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
+import { soften } from "./soft";
 import styles from "./spin.module.css";
 
 /** Everything on a control. Times are in milliseconds. */
@@ -72,6 +73,8 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   const key = useRef<HTMLButtonElement>(null);
   /** Where the next round starts: with the coin after a change to a value, so that nobody waits for the photo each time. */
   const from = useRef(0);
+  /** What the blurred copies were last drawn for. */
+  const softened = useRef("");
 
   const pool = passersBy(passing);
   const last = landings.map((pair, i): Tile => (pair ? own(pair) : { ...pool[0], standIn: i + 1 }));
@@ -126,15 +129,17 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
         const end = distance(rides[i]);
         const at = still ? (time >= start ? end : 0) : position(since, rides[i]);
         const speed = still ? 0 : Math.abs(at - position(since - 16, rides[i])) / 16;
-        place(reel, i, at, end, values);
-        soften(reel, i, values.blur * Math.min((speed * 1000) / values.speed, 1));
+        place(reel, i, at, end, Math.min((speed * 1000) / values.speed, 1), values);
       });
       return time < start + (still ? 0 : Math.max(...rides.map((ride, i) => i * values.apart + stillAt(ride))));
     };
     draw(0);
-    const pictures = reels.current.flatMap((reel) => [...(reel?.querySelectorAll("img") ?? [])]);
-    Promise.all(pictures.map((picture) => picture.decode().catch(() => {}))).then(() => {
+    const tiles = reels.current.flatMap((reel) => [...(reel?.children ?? [])] as HTMLElement[]);
+    ready(tiles).then(() => {
       if (gone) return;
+      const look = `${values.blur} ${view?.art}`;
+      if (values.blur && softened.current !== look) soften(tiles, values.blur);
+      softened.current = look;
       const began = performance.now() - (from.current ? press : 0);
       const go = () => {
         if (draw(performance.now() - began)) frame = requestAnimationFrame(go);
@@ -145,7 +150,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
       gone = true;
       cancelAnimationFrame(frame);
     };
-  }, [round, values]);
+  }, [round, values, view]);
 
   /** A new value plays the coin and the spin again, and the address keeps it. */
   function change(next: Partial<Values>) {
@@ -184,7 +189,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
                   <div data-screen className={`${machine.screen} ${machine.row}`}>
                     {last.map((landing, i) => (
                       <div key={i} ref={(reel) => void (reels.current[i] = reel)} className={styles.reel}>
-                        {i < 3 ? <Photo tile={pool[i + 1]} /> : <Yours photo={part === "empty" ? undefined : landing.pair.photo} />}
+                        {i < 3 ? <Photo tile={pool[i + 1]} /> : <Yours photo={landing.pair.photo} shows={part !== "empty"} />}
                         <Photo tile={landing} wins={i === 3 && part === "landed"} />
                         {pool.map((tile) => (
                           <Photo key={tile.pair.photo} tile={tile} />
@@ -205,14 +210,6 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
               />
             </Machine>
           </Tuning>
-          {/* Up and down only, which CSS's own blur can't do. */}
-          <svg className={styles.filters} aria-hidden="true">
-            {last.map((_, i) => (
-              <filter key={i} id={`spin-${i}`} x="-50%" y="-60%" width="200%" height="220%" colorInterpolationFilters="sRGB">
-                <feGaussianBlur stdDeviation="0 0" />
-              </filter>
-            ))}
-          </svg>
         </div>
       </div>
       {bare ? null : (
@@ -263,6 +260,13 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   );
 }
 
+/** Once every sticker has its white edge, which is drawn after the first render, and every picture can be shown. */
+async function ready(tiles: HTMLElement[]) {
+  const until = performance.now() + 3000;
+  while (tiles.some((tile) => tile.querySelector("[data-sticker]")?.childElementCount === 1) && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
+  await Promise.all(tiles.flatMap((tile) => [...tile.querySelectorAll("img")]).map((picture) => picture.decode().catch(() => {})));
+}
+
 /** An example's photo with its sprite, as on the live row. */
 function Photo({ tile: { pair, size, low, standIn }, wins }: { tile: Tile; wins?: boolean }) {
   const { look, colors } = useLook();
@@ -270,20 +274,22 @@ function Photo({ tile: { pair, size, low, standIn }, wins }: { tile: Tile; wins?
     <div className={`${machine.frame} ${styles.tile}`} data-example data-wins={wins}>
       {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
       <img src={pair.photo} alt="" className={machine.photo} />
-      <span className={`${machine.sticker} ${styles.sticker}`} data-low={low} style={sized(size)}>
+      <span className={`${machine.sticker} ${styles.sticker}`} data-sticker data-low={low} style={sized(size)}>
         <Edge sprite={pair.sprite} look={look} color={colors.lit} />
         {/* eslint-disable-next-line @next/next/no-img-element -- a sprite is too small to optimize */}
         <img src={pair.sprite} alt="" />
       </span>
       {standIn ? <span className={styles.standIn}>Placeholder {standIn}</span> : null}
+      <canvas data-soft className={styles.soft} />
     </div>
   );
 }
 
-function Yours({ photo }: { photo?: string }) {
+/** The visitor's place, and the photo once it `shows`. */
+function Yours({ photo, shows }: { photo: string; shows: boolean }) {
   return (
     <div className={`${machine.frame} ${styles.tile}`}>
-      {photo ? (
+      {shows ? (
         <Chosen photo={photo} />
       ) : (
         <>
@@ -291,8 +297,12 @@ function Yours({ photo }: { photo?: string }) {
             +
           </span>
           Yours
+          {/* For the blurred copy, which is drawn before the photo shows. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- as in chosen.tsx */}
+          <img src={photo} alt="" className={`${machine.photo} ${styles.unseen}`} />
         </>
       )}
+      <canvas data-soft className={styles.soft} />
     </div>
   );
 }
@@ -304,7 +314,7 @@ const ridesOf = ({ speed, run, gap, last, apart, settle, settleTime, settleSize 
  * Turns the reel, a wheel with one photo on each of its flat faces, seen from the front. The photo at `at` faces the viewer, the next one comes over the top.
  * The reel's children are the photo it starts with, the one it stops on, and those that pass by. A face takes its next photo while it is round the back, so there can be more photos than faces.
  */
-function place(reel: HTMLElement, i: number, at: number, end: number, { faces, depth, shade, space }: Values) {
+function place(reel: HTMLElement, i: number, at: number, end: number, speed: number, { blur, faces, depth, shade, space }: Values) {
   const [start, landing, ...pool] = reel.children as unknown as HTMLElement[];
   const step = 360 / faces;
   const radius = (PHOTO + space) / 2 / Math.tan(Math.PI / faces);
@@ -322,13 +332,11 @@ function place(reel: HTMLElement, i: number, at: number, end: number, { faces, d
     const eye = depth ? `perspective(${Math.round(24000 / depth)}px) ` : "";
     tile.style.transform = away === 0 ? "" : `${eye}translateZ(${-radius}px) rotateX(${(n! - at) * step}deg) translateZ(${radius}px)`;
     tile.style.zIndex = away < 0.5 ? "1" : "0";
-    tile.style.filter = away === 0 ? "" : `brightness(${1 - (shade / 100) * Math.min(away, 1) ** 1.5})`;
+    // The screen behind is dark, so a face that fades gets darker.
+    tile.style.opacity = String(1 - (shade / 100) * Math.min(away, 1) ** 1.5);
+    const soft = blur ? speed : 0;
+    for (const part of tile.children as unknown as HTMLElement[]) part.style.opacity = String(Math.min(part.matches("[data-soft]") ? 2 * soft : 2 - 2 * soft, 1));
   }
-}
-
-function soften(reel: HTMLElement, i: number, blur: number) {
-  reel.style.filter = blur > 0.2 ? `url(#spin-${i})` : "";
-  document.querySelector(`#spin-${i} feGaussianBlur`)!.setAttribute("stdDeviation", `0 ${blur.toFixed(1)}`);
 }
 
 function address(values: Values, bare: boolean) {
