@@ -151,16 +151,22 @@ test("a creature at the largest size gets smaller at once in a larger shape", as
   const place = await open(0);
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
   const size = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place.times;
-  await press("Wide picture");
-  const slider = place.querySelector<HTMLInputElement>("[aria-label='Scale mossy pebble']")!;
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "32");
-  await act(async () => void slider.dispatchEvent(new Event("input", { bubbles: true })));
-  await press("Tall picture");
+  const slide = (value: number) =>
+    act(async () => {
+      const slider = place.querySelector<HTMLInputElement>("[aria-label='Scale mossy pebble']")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(value));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const largest = async () => (await press("Wide picture"), await slide(32), await press("Tall picture"));
+  await largest();
   expect(size()).toBe(32);
   const pinch = Object.assign(new Event("wheel", { cancelable: true }), { deltaY: 20, deltaMode: 0, DOM_DELTA_LINE: 1, ctrlKey: true, clientX: 135, clientY: 270 });
   const { x, y } = (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place;
   await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(Object.assign(pinch, { clientX: x * 270, clientY: y * 337.5 })));
   expect(size()).toBe(26);
+  await largest();
+  await slide(10);
+  expect(size()).toBe(10);
 });
 
 /** The edges of all that the sprite and the creature have themselves, without outline and shadow, in the saved PNG and in the vector. */
