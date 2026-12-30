@@ -71,8 +71,8 @@ function drawn(pixels: Pixels, solid = false) {
   return canvas;
 }
 
-/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or the photo, which gets a frame. No file has either. */
-export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "photo") {
+/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or what lies behind them, which gets a frame. No file has either. */
+export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "behind") {
   const context = drawPhoto(canvas, picture, shown);
   if (picture.behind && "color" in picture.behind) {
     context.fillStyle = picture.behind.color;
@@ -94,7 +94,7 @@ export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: 
       context.globalAlpha = 1;
     }
   }
-  if (marked === "photo") frame(context, shown);
+  if (marked === "behind") frame(context, shown);
   else if (marked) mark(context, spriteBox(marked.place, bounds(marked.whole), picture.size), shown, shown.width / picture.size.width);
 }
 

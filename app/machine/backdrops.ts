@@ -1,5 +1,6 @@
 // What can stand behind the sprite in the picture, besides a photo. All of it is the site's own art or drawn here, in large pixels.
 import { PALETTES } from "@/lib/palette";
+import { type Box, firstMeadow, MEADOW, meadowBox } from "@/lib/scene";
 import type { Size } from "@/lib/sprite-size";
 import { lay, type Pixels } from "@/lib/sticker";
 import fence from "../lineup/meadow/fence.png";
@@ -15,21 +16,21 @@ import { plain, readPixels } from "./picture";
 
 const c = PALETTES.day;
 export type Scenery = "meadow" | "night";
-/** Draws a picture of this size, in which one pixel is `unit` of the finished picture's. */
-type Backdrop = { unit: number; draw: (size: Size) => Pixels };
+/** Draws the whole meadow for a picture of this size, which only decides where the gap in the fence is. */
+type Draw = (picture: Size) => Pixels;
 
 const PARTS = { day: { strip, front, grass, fence, stars: undefined }, night: { strip: stripNight, front: frontNight, grass: grassNight, fence: fenceNight, stars } };
 const HORIZON = 72; // the row in the strip of 100 where the grass starts
 
 /** The site's meadow, by day or at night, once its pictures are there. Nothing if one of them doesn't load. */
-async function meadow(time: "day" | "night"): Promise<Backdrop | undefined> {
+async function meadow(time: "day" | "night"): Promise<Draw | undefined> {
   const colors = PALETTES[time];
   const parts = Object.fromEntries(await Promise.all(Object.entries(PARTS[time]).map(async ([name, part]) => [name, part && (await readPixels(part.src))] as const)));
   if (Object.entries(PARTS[time]).some(([name, part]) => part && !parts[name])) return;
-  const draw: Backdrop["draw"] = (size) => {
-    const { width, height } = size;
-    const drawn = plain(size, colors.skyHigh);
-    const top = Math.round(height * 0.58) - HORIZON;
+  return (picture) => {
+    const { width, height } = MEADOW;
+    const drawn = plain(MEADOW, colors.skyHigh);
+    const top = MEADOW.horizon - HORIZON;
     const put = (pixels: Pixels | undefined, x: number, y: number) => pixels && lay(drawn, { pixels, x, y, times: 1 });
     /** Side by side from the middle out, and down to `end`. */
     const tile = (picture: Pixels | undefined, from: number, end: number) => {
@@ -42,21 +43,25 @@ async function meadow(time: "day" | "night"): Promise<Backdrop | undefined> {
     tile(parts.strip, top, top + 1);
     put(plain({ width, height: Math.max(0, height - top - 100) }, colors.leaf), 0, top + 100);
     tile(parts.grass, top + 100, height);
-    put(parts.fence, -16, top + HORIZON - 13);
-    put(parts.fence, width - 26, top + HORIZON - 13);
+    const seen = meadowBox(firstMeadow(picture), picture); // the fence leaves the middle of the first view free
+    put(parts.fence, seen.x - 16, MEADOW.horizon - 13);
+    put(parts.fence, seen.x + seen.width - 26, MEADOW.horizon - 13);
     tile(parts.front, top, top + 1);
     return drawn;
   };
-  return { unit: 6, draw };
 }
 
-export const loadScenery = async (): Promise<Record<Scenery, Backdrop | undefined>> => {
+export const loadScenery = async (): Promise<Record<Scenery, Draw | undefined>> => {
   const [day, night] = await Promise.all([meadow("day"), meadow("night")]);
   return { meadow: day, night };
 };
 
-/** The backdrop in its own large pixels, enough of them to fill the picture. */
-export const sceneryPixels = ({ unit, draw }: Backdrop, picture: Size) => draw({ width: Math.ceil(picture.width / unit), height: Math.ceil(picture.height / unit) });
+/** This part of the meadow. */
+export function part({ width: wide, data }: Pixels, { x, y, width, height }: Box): Pixels {
+  const cut = plain({ width, height });
+  for (let row = 0; row < height; row++) cut.data.set(data.subarray(((y + row) * wide + x) * 4, ((y + row) * wide + x + width) * 4), row * width * 4);
+  return cut;
+}
 
 /** For the plain background. */
 export const COLORS = [c.skyHigh, c.leaf, c.buy, c.coral, "#f5a9c4", c.screen, c.lit];

@@ -96,19 +96,55 @@ export const MOST_ZOOM = 5;
 /** How many of the picture's pixels one of the photo's takes. */
 const scale = (zoom: number, photo: Size, picture: Size) => Math.max(picture.width / photo.width, picture.height / photo.height) * zoom;
 
-/** Moved by so many of the picture's pixels and scaled around a point, which is measured from the picture's middle. The photo always fills the picture, so the picture's edge is what crops it. */
-export function placePhoto(place: PhotoPlace, photo: Size, picture: Size, { x = 0, y = 0, times = 1, around = { x: 0, y: 0 } }: { x?: number; y?: number; times?: number; around?: { x: number; y: number } }): PhotoPlace {
-  const zoom = within(place.zoom * times, 1, MOST_ZOOM);
-  const [before, after] = [scale(place.zoom, photo, picture), scale(zoom, photo, picture)];
+/** How something behind the sprite is moved: by so many of the picture's pixels, and scaled around a point, which is measured from the picture's middle. */
+type Moving = { x?: number; y?: number; times?: number; around?: { x: number; y: number } };
+
+/** Which point is in the picture's middle after that, in parts of what is behind. It always fills the picture, so the picture's edge is what crops it. `before` and `after` are how many of the picture's pixels one of its own takes. */
+function pan(place: { x: number; y: number }, own: Size, picture: Size, { x = 0, y = 0, around = { x: 0, y: 0 } }: Moving, before: number, after: number) {
   const middle = (at: number, by: number, point: number, long: number, shown: number) => {
     const half = Math.min(0.5, shown / after / long / 2);
     return within(at + (point * (1 / before - 1 / after) - by / after) / long, half, 1 - half);
   };
-  return { x: middle(place.x, x, around.x, photo.width, picture.width), y: middle(place.y, y, around.y, photo.height, picture.height), zoom };
+  return { x: middle(place.x, x, around.x, own.width, picture.width), y: middle(place.y, y, around.y, own.height, picture.height) };
+}
+
+export function placePhoto(place: PhotoPlace, photo: Size, picture: Size, by: Moving): PhotoPlace {
+  const zoom = within(place.zoom * (by.times ?? 1), 1, MOST_ZOOM);
+  return { ...pan(place, photo, picture, by, scale(place.zoom, photo, picture), scale(zoom, photo, picture)), zoom };
 }
 
 export function photoBox(place: PhotoPlace, photo: Size, picture: Size): Box {
   const { x, y, zoom } = placePhoto(place, photo, picture, {}); // the picture can have got another shape since
   const times = scale(zoom, photo, picture);
   return { x: picture.width / 2 - x * photo.width * times, y: picture.height / 2 - y * photo.height * times, width: photo.width * times, height: photo.height * times };
+}
+
+/** The whole meadow, in its own pixels, and the row in it where the grass starts. */
+export const MEADOW = { width: 480, height: 480, horizon: 270 };
+/** Which point of the meadow is in the middle of the picture, in parts of the meadow, and how many of the picture's pixels one of its own takes. That is shown as a whole number, so that they stay square. */
+export type MeadowPlace = { x: number; y: number; unit: number };
+export const MOST_UNIT = 12;
+/** The smallest at which the meadow still fills the picture. */
+export const leastUnit = ({ width, height }: Size) => Math.ceil(Math.max(width / MEADOW.width, height / MEADOW.height));
+
+/** Its middle, with more sky than grass. */
+export function firstMeadow(picture: Size): MeadowPlace {
+  const unit = 6;
+  const rows = Math.ceil(picture.height / unit);
+  return { x: 0.5, y: (MEADOW.horizon - Math.round(rows * 0.58) + rows / 2) / MEADOW.height, unit };
+}
+
+export function placeMeadow(place: MeadowPlace, picture: Size, by: Moving): MeadowPlace {
+  const [least, before] = [leastUnit(picture), within(place.unit, leastUnit(picture), MOST_UNIT)];
+  const unit = within(before * (by.times ?? 1), least, MOST_UNIT);
+  return { ...pan(place, MEADOW, picture, by, Math.round(before), Math.round(unit)), unit };
+}
+
+/** The part of the meadow that the picture shows, in the meadow's pixels, enough of them to fill it. */
+export function meadowBox(place: MeadowPlace, picture: Size): Box & { unit: number } {
+  const at = placeMeadow(place, picture, {}); // the picture can have got another shape since
+  const unit = Math.round(at.unit);
+  const [width, height] = [Math.ceil(picture.width / unit), Math.ceil(picture.height / unit)];
+  const start = (middle: number, long: number, shown: number) => within(Math.floor(middle * long - shown / 2 + 1e-6), 0, long - shown);
+  return { x: start(at.x, MEADOW.width, width), y: start(at.y, MEADOW.height, height), width, height, unit };
 }
