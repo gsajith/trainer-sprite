@@ -120,12 +120,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     const at = placeSprite(moved[one], whole, {}, low);
     return { ...at, times: nearest(at.times, low) };
   };
-  // With nothing behind them, the picture is the stickers alone, cut close.
-  const cut = !alone || !made ? undefined : both ? cutClose([{ place: stand("sprite"), figure: figures.sprite }, { place: stand("buddy"), figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
-  const { width, height } = cut?.size ?? whole;
+  const { width, height } = whole;
   const size = useMemo(() => ({ width, height }), [width, height]);
-  const places = { sprite: cut?.places[0] ?? stand("sprite"), buddy: cut?.places[1] ?? stand("buddy") };
-  const saves = behindPhoto ? sizeOnPhoto(shape, behindPhoto) : size; // what the file has, which a small photo keeps smaller
+  const places = { sprite: stand("sprite"), buddy: stand("buddy") };
+  // With nothing behind them, the file is the stickers alone, cut close.
+  const cut = !alone || !made ? undefined : both ? cutClose([{ place: places.sprite, figure: figures.sprite }, { place: places.buddy, figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
+  const saves = cut?.size ?? (behindPhoto ? sizeOnPhoto(shape, behindPhoto) : size); // what the file has, which a small photo keeps smaller
 
   /** What is chosen but not loaded yet is "waiting". Nothing at all is the transparent scene alone, or a file made too early would be clear. */
   const behind = useMemo<Behind | "waiting">(() => {
@@ -181,20 +181,26 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     () => own && { size, behind: behind === "waiting" ? undefined : behind, turned: turned.behind, stickers: !others ? [own] : picked === "buddy" ? [own, others] : [others, own] },
     [own, others, picked, size, behind, turned.behind],
   );
+  const cutOwn = usePlaced(made, cut?.places[0] ?? places.sprite);
+  const cutOthers = usePlaced(madeBuddy, cut?.places[1] ?? places.buddy);
+  const filed = useMemo<Picture | undefined>(
+    () => (!alone ? picture : cutOwn && { size: { width: saves.width, height: saves.height }, behind: undefined, turned: false, stickers: !cutOthers ? [cutOwn] : picked === "buddy" ? [cutOwn, cutOthers] : [cutOthers, cutOwn] }),
+    [alone, picture, cutOwn, cutOthers, picked, saves.width, saves.height],
+  );
   useEffect(() => {
     if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, both && marked ? picture.stickers[1] : undefined);
   }, [picture, shown, both, marked]);
   const buddyComes = !!buddy && !madeBuddy && !creature.failed;
   useEffect(() => {
-    if (!picture || behind === "waiting" || buddyComes) return;
+    if (!filed || behind === "waiting" || buddyComes) return;
     let gone = false;
     const urls: string[] = [];
     const address = (blob: Blob) => (urls.push(URL.createObjectURL(blob)), urls.at(-1)!);
     const timer = setTimeout(async () => {
-      const file = await pngPicture(picture, { width: saves.width, height: saves.height });
+      const file = await pngPicture(filed, { width: saves.width, height: saves.height });
       if (gone) return;
       const png = new File([file], "spritebooth.png", { type: "image/png" });
-      const drawing = vectorPicture(picture);
+      const drawing = vectorPicture(filed);
       setFiles({ png, pngUrl: address(png), svgUrl: drawing && address(new Blob([drawing], { type: "image/svg+xml" })) });
     }, busy.current + 200);
     busy.current = 0;
@@ -204,12 +210,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       setFiles(undefined);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [picture, behind, buddyComes, saves.width, saves.height]);
+  }, [filed, behind, buddyComes, saves.width, saves.height]);
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   const turn = (what: Figure | "behind") => setTurned((old) => ({ ...old, [what]: !old[what] }));
   function change(what: Figure | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
-    if (alone) return;
     if (what !== "photo")
       return setMoved((old) => {
         const now = placeSprite(old[what] ?? first[what], whole, by, low);
@@ -390,7 +395,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={marked && picked === "buddy"} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              {lean && alone ? <i /> : <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />}
+              <input type="range" aria-label={`Size of the ${picked}`} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />
               {flip(`Flip the ${picked}`, picked)}
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
