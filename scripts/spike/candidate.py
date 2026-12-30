@@ -6,16 +6,17 @@
 
   uv run candidate.py --out DIR --store DIR --step prepare
       writes DIR/requests/<id>/ with what both models are sent. Asks for the trait list of a photo without a saved drawing (paid)
-  uv run candidate.py --out DIR --step draw --who current|candidate [--only ID] [--replay]
-      one drawing per photo (paid). --replay reads the saved replies again and calls nothing
+  uv run candidate.py --out DIR --step draw --who current|candidate [--only ID] [--calls 35] [--replay]
+      one drawing per photo (paid), up to this many calls to the candidate in DIR. --replay reads the saved replies again and calls nothing
   uv run candidate.py --out DIR --step sheet
       finishes and measures every drawing, and writes sheet-N.png with the two models as A and B, in a random order per photo
-  uv run candidate.py --out DIR --step table [--credits USED --credits-out EACH]
+  uv run candidate.py --out DIR --step table [--fewer 2] [--credits USED --credits-out EACH]
       opens the key once DIR/verdicts.json has every photo, and writes results.csv and results.md
   uv run candidate.py --self-test
 
 DIR/photos.json lists the photos: id, photo (a path from DIR), people, and for one with a saved drawing of the current model
 "saved": raw, cost, seconds, and the traits or the whole prompt it was drawn from. --store holds examples/ and style/.
+A photo with a "way" goes to the candidate with wording and pictures of its own (WAYS), not with the site's. Give each way another id.
 DIR/verdicts.json: {id: {"better": "A", "B" or "equal", "A": [what it lost], "B": [...]}}, with the words of KEPT. Faces in a group are hard
 to count by script, so for a group "A people" and "B people" may hold the number seen by eye. That one then counts, and the table says so.
 
@@ -55,12 +56,17 @@ REPEATS = 0.30  # how well the edges repeat at the size of a block
 HEAD = 14  # rows of a small head
 EXTRA = 0.2  # a separate piece this large against the largest is another figure, and a smaller one is a thing somebody carries
 
+# Wording for the candidate itself: the version of its prompt, the size of a sprite pixel in the picture, and whether one finished example goes along.
+# It copied the example sheet and the grey figure into its drawings, so neither goes with these.
+WAYS = {"words": (1, 12, False), "example": (1, 12, True), "words-small": (1, 8, False), "example-small": (1, 8, True), "words-2": (2, 12, False), "words-2-small": (2, 8, False), "words-3": (3, 12, False)}
+EXAMPLES = ("02", "04", "06", "01")  # one for each person
+
 # The pass rule of the issue
-FEWER = 2  # usable sprites the candidate may have less than the current model
 EQUAL_OR_BETTER = 0.60  # of the photos
 KEPT = ("hair", "skin", "glasses", "hat", "clothes", "figure")  # "figure" is a person missing, doubled or not whole
 
 lock = threading.Lock()
+limits = {"calls": MOST_CALLS}
 
 
 class Stop(Exception):
@@ -95,8 +101,8 @@ def start(out, who, photo, model, most):
         turned_away = {row["call"] for row in rows if row["event"] == "end" and row["status"] == 429}
         if any(row["event"] == "start" and (row["who"], row["photo"]) == (who, photo) and row["call"] not in turned_away for row in rows):
             return None
-        if who == "candidate" and sum(row["event"] == "start" and row["who"] == who for row in rows) >= MOST_CALLS:
-            raise Stop(f"LIMIT: {MOST_CALLS} calls to the candidate")
+        if who == "candidate" and sum(row["event"] == "start" and row["who"] == who for row in rows) >= limits["calls"]:
+            raise Stop(f"LIMIT: {limits['calls']} calls to the candidate")
         if who != "candidate" and spent(rows) + most > MOST_USD:
             raise Stop(f"LIMIT: ${spent(rows):.2f} spent, and this call could pass ${MOST_USD:.2f}")
         call = uuid.uuid4().hex  # the two models can be asked by two runs at once
@@ -131,7 +137,9 @@ def prepare(out, store):
             continue
         photo = g.shrink(out / one["photo"])
         grey = Image.open(out / one["mannequin"]).convert("RGBA") if "mannequin" in one else adult
-        if "prompt" in saved:
+        if "way" in one:
+            prompt, pictures, size = own_request(store, photo, json.loads((out / saved["traits"]).read_text()), people, one["way"])
+        elif "prompt" in saved:
             prompt, size = (out / saved["prompt"]).read_text(), None
             canvas = next(c for c in (group.SQUARE, group.WIDE, group.TALL) if f"{c.width}x{c.height}" == "%dx%d" % Image.open(out / saved["raw"]).size)
             key = g.GREEN if "#00FF00" in prompt else g.MAGENTA
@@ -147,6 +155,47 @@ def prepare(out, store):
                 prompt, pictures, size = group.inputs(photo, traits, sheet, group.adult(grey))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "request.json").write_text(json.dumps({"prompt": prompt, "pictures": pictures, "size": size}))
+
+
+def own_request(store, photo, traits, people, way):
+    """What goes to the candidate in a way of WAYS: the prompt, the photo with or without an example, and the size."""
+    version, block, example = WAYS[way]
+    columns, width = (80, 1024) if people == 1 else (128, 1536)
+    canvas = group.Canvas(columns, 80, width * block // 12 // 16 * 16, 1024 * block // 12 // 16 * 16, block)
+    key = g.key_for(traits)
+    who = traits["people"] if people > 1 else [traits]
+    values = {"figures": "exactly one person" if people == 1 else f"exactly {people} people, close together as in the photo",
+              "picture": "the full-body sprite of one character" if people == 1 else f"one full-body sprite of a group of {people} characters",
+              "pose": "The pose is the one in the photo." if people == 1 else f"{traits['arrangement']} Every figure stands complete and has a face that can be seen.",
+              "background": "pure magenta #FF00FF" if key == g.MAGENTA else "pure green #00FF00",
+              "example": "" if not example else " Image 2 shows the style: " + ("a finished sprite" if people == 1 else "finished sprites") + " from the same game, of somebody else. "
+              "The new sprite has the same size of pixels, the same proportions, outline and shading, and takes its place in the picture.",
+              "traits": "\n\n".join(described(one, n if people > 1 else None) for n, one in enumerate(who, 1))}
+    prompt = group.filled(f"candidate.v{version}", canvas._asdict() | values)
+    pictures = (photo, *([g.on_key(examples(store, people, canvas), key)] if example else []))
+    return prompt, pictures, f"{canvas.width}x{canvas.height}"
+
+
+def described(one, number):
+    """The traits of a person as sentences. One that says there is none is left out, as a model that reads "none" can draw it all the same."""
+    names = [name for name in (g.TRAITS if number is None else group.TRAITS) if name in one and str(one[name]).strip().lower().rstrip(".") not in ("none", "no", "")]
+    start = "The person" if number is None else f"Person {number}"
+    return f"{start}:\n" + "\n".join(f"{name.replace('_', ' ').capitalize()}: {one[name]}." for name in names)
+
+
+def examples(store, people, canvas):
+    """A finished example for each person, side by side on the canvas, on clear."""
+    page = Image.new("RGBA", (canvas.columns, canvas.rows))
+    each = canvas.columns // people
+    for n, number in enumerate(EXAMPLES[:people]):
+        [file] = (store / "examples/pairs/trainer").glob(f"pair-{number}-*-sprite.png")
+        sprite = Image.open(file).convert("RGBA")
+        sprite = sprite.crop(sprite.getbbox())
+        page.paste(sprite, (n * each + (each - sprite.width) // 2, canvas.rows - 2 - sprite.height), sprite)
+    page = page.resize((page.width * canvas.block, page.height * canvas.block), Image.Resampling.NEAREST)
+    picture = Image.new("RGBA", (canvas.width, canvas.height))
+    picture.paste(page, ((canvas.width - page.width) // 2, (canvas.height - page.height) // 2))
+    return picture
 
 
 def ask_traits(out, photo_id, photo, people):
@@ -414,9 +463,9 @@ def good_verdict(one):
     return isinstance(one, dict) and one.get("better") in ("A", "B", "equal") and all(isinstance(one.get(x), list) and set(one[x]) <= set(KEPT) for x in "AB")
 
 
-def passes(usable, equal_or_better, number):
-    """The pass rule of the issue."""
-    return usable["candidate"] >= usable["current"] - FEWER and equal_or_better >= EQUAL_OR_BETTER * number
+def passes(usable, equal_or_better, number, fewer):
+    """The pass rule of the issue. fewer is how many usable sprites the candidate may have less: 2 of 30, or 1 of 10."""
+    return usable["candidate"] >= usable["current"] - fewer and equal_or_better >= EQUAL_OR_BETTER * number
 
 
 def results(out):
@@ -448,7 +497,7 @@ def credits_each(used, each_out, sent, returned):
     return (used - each_out * returned) / sent
 
 
-def table(out, used=None, each_out=None):
+def table(out, fewer=2, used=None, each_out=None):
     rows = results(out)
     with (out / "results.csv").open("w", newline="") as file:
         writer = csv.DictWriter(file, list(rows[0]))
@@ -469,7 +518,7 @@ def table(out, used=None, each_out=None):
     cost = "not read yet" if used is None else f"{used / max(1, returned):.2f} credits"
     lines.append(f"| Cost per sprite | ${np.mean(dollars) if dollars else 0:.4f} | {cost} |")
     lines += ["", f"Equal or better: {kept_up} of {len(rows)}, {kept_up / len(rows):.0%}.",
-              f"The candidate {'passes' if passes(usable, kept_up, len(rows)) else 'fails'} the rule.",
+              f"The candidate {'passes' if passes(usable, kept_up, len(rows), fewer) else 'fails'} the rule.",
               f"The candidate took {sent} pictures and returned {returned}."]
     if used is not None and each_out is not None and sent:
         lines.append(f"One picture going in cost {credits_each(used, each_out, sent, returned):.2f} credits, with {each_out} for one coming out.")
@@ -662,6 +711,8 @@ def checks_test():
             picture.save(out / f"raw/current/{name}.png")
             seen = check(out, "current", {"id": name, "people": people})
             assert (seen["count"], bool(seen["cut"])) == (count_ok, cut) and seen["grid"], (name, seen)
+        crisp.filter(ImageFilter.GaussianBlur(5)).save(out / "raw/current/blurred.png")
+        assert not check(out, "current", {"id": "blurred", "people": 1})["grid"], "a blurred picture passes for pixel art"
         assert check(out, "current", {"id": "none", "people": 1})["problem"] == "no picture"
 
 
@@ -685,8 +736,13 @@ def table_test():
             (out / "verdicts.json").write_text(json.dumps(verdicts))
             stops(lambda: results(out), "stays closed")
 
+        checks = json.loads((out / "checks.json").read_text())
+        next(row for row in checks if (row["photo"], row["who"]) == ("p2", "current"))["cut"] = ["bottom"]
+        (out / "checks.json").write_text(json.dumps(checks))
+
         # What was said of a letter goes to the model behind it.
-        order = json.loads(key)
+        order = {"p0": WHO, "p1": WHO[::-1], "p2": WHO[::-1], "p3": WHO}
+        (out / "key.json").write_text(json.dumps(order))
         letter = {one: "AB"[names.index("candidate")] for one, names in order.items()}
         verdicts = {one: dict(good) for one in order}
         verdicts["p0"] |= {"better": letter["p0"]}
@@ -695,20 +751,45 @@ def table_test():
         (out / "verdicts.json").write_text(json.dumps(verdicts))
         rows = {row["photo"]: row for row in results(out)}
         assert rows["p0"]["better"] == "candidate" and rows["p1"]["candidate lost"] == "hat" and not rows["p1"]["current lost"]
-        assert [rows[f"p{n}"]["candidate usable"] for n in range(4)] == [True, False, True, False] and all(row["current usable"] for row in rows.values()), rows
+        assert [rows[f"p{n}"]["candidate usable"] for n in range(4)] == [True, False, True, False], rows
+        assert [rows[f"p{n}"]["current usable"] for n in range(4)] == [True, True, False, True], "a figure that is cut off counts as whole"
         with contextlib.redirect_stdout(io.StringIO()) as said:
             table(out)
         assert "| All traits kept, by eye | 4 | 2 |" in said.getvalue(), "a photo without a drawing counts as one that kept its traits"
         assert "p2, candidate: 2 by eye, 1 by script" in said.getvalue() and "p1, " not in said.getvalue()
-        assert "| Usable of 4 | 4 | 2 |" in said.getvalue() and "| p3 | 1 | equal | usable | no picture |" in said.getvalue(), said.getvalue()
+        assert "| Usable of 4 | 3 | 2 |" in said.getvalue() and "| p3 | 1 | equal | usable | no picture |" in said.getvalue(), said.getvalue()
     # Both limits of the rule, on each side
-    assert passes({"current": 28, "candidate": 26}, 18, 30) and not passes({"current": 28, "candidate": 25}, 30, 30) and not passes({"current": 20, "candidate": 30}, 17, 30)
+    assert passes({"current": 28, "candidate": 26}, 18, 30, 2) and not passes({"current": 28, "candidate": 25}, 30, 30, 2) and not passes({"current": 20, "candidate": 30}, 17, 30, 2)
+    assert passes({"current": 10, "candidate": 9}, 6, 10, 1) and not passes({"current": 10, "candidate": 8}, 10, 10, 1)
     assert credits_each(100, 16, 6, 4) == 6
+
+
+def ways_test():
+    with tempfile.TemporaryDirectory() as tmp:
+        out, store, _ = folder_for(Path(tmp), 1)
+        one = {"photo": "photo.jpg", "people": 1, "saved": {"traits": "traits.json", "raw": "saved.png", "cost": 0.07, "seconds": 17.0}}
+        person = dict.fromkeys(group.TRAITS, "blue") | {"glasses": "None", "adult": True}
+        (out / "two.json").write_text(json.dumps({"arrangement": "They hug.", "people": [person, person], "pink_or_purple_clothing": True}))
+        two = {"photo": "photo.jpg", "people": 2, "saved": one["saved"] | {"traits": "two.json"}}
+        (out / "photos.json").write_text(json.dumps([entry | {"id": f"{entry['people']}{way}", "way": way} for entry in (one, two) for way in WAYS]))
+        with faked() as fake:
+            prepare(out, store)
+        assert not fake.sent, "a way asked for a trait list again"
+        for people, sizes in ((1, {12: "1024x1024", 8: "672x672"}), (2, {12: "1536x1024", 8: "1024x672"})):
+            for way, (_, block, example) in WAYS.items():
+                sent = json.loads((out / f"requests/{people}{way}/request.json").read_text())
+                assert sent["size"] == sizes[block] and len(sent["pictures"]) == 1 + example, (way, sent["size"])
+                assert ("Image 2" in sent["prompt"]) == example and "{" not in sent["prompt"] and ("\nGlasses: " in sent["prompt"]) == (people == 1), sent["prompt"]
+                assert ("#00FF00" in sent["prompt"]) == (people == 2)
+                if example:
+                    picture = Image.open(io.BytesIO(base64.b64decode(sent["pictures"][1].split(",")[1])))
+                    assert "%dx%d" % picture.size == sent["size"] and picture.getpixel((0, 0)) == (g.GREEN if people == 2 else g.MAGENTA)
 
 
 def self_test():
     refuses_repo(p, "--out")
     calls_test()
+    ways_test()
     checks_test()
     table_test()
     print("ok")
@@ -725,7 +806,10 @@ if __name__ == "__main__":
     p.add_argument("--credits", type=float, help="what the plan says the candidate's calls used")
     p.add_argument("--credits-out", type=float, help="what a call without a picture going in uses")
     p.add_argument("--self-test", action="store_true")
+    p.add_argument("--calls", type=int, default=MOST_CALLS, choices=range(1, 61), metavar="1-60", help="the most calls to the candidate in this folder")
+    p.add_argument("--fewer", type=int, default=2, help="usable sprites the candidate may have less than the current model")
     args = p.parse_args()
+    limits["calls"] = args.calls
     if args.self_test:
         self_test()
     elif not args.out or not args.step or args.step == "prepare" and not args.store or args.step == "draw" and not args.who:
@@ -739,6 +823,6 @@ if __name__ == "__main__":
             elif args.step == "sheet":
                 sheet(args.out)
             else:
-                table(args.out, args.credits, args.credits_out)
+                table(args.out, args.fewer, args.credits, args.credits_out)
         except Stop as stop:
             raise SystemExit(str(stop))
