@@ -225,14 +225,41 @@ def candidate_body(model, prompt, pictures, size):
             "parameters": {"size": size.replace("x", "*"), "prompt_extend": False}}
 
 
-def ask_candidate(body):
+class TooLarge(requests.RequestException):
+    pass
+
+
+def read_all(most, send, url, **more):
+    """The status and the bytes of an answer. Raises when that takes more seconds in all than this, or more than MOST_BYTES."""
+    done = []
+
+    def work():
+        try:
+            with send(url, stream=True, timeout=most, allow_redirects=False, **more) as answer:
+                data = b""
+                for part in answer.iter_content(1 << 16):
+                    data += part
+                    if len(data) > MOST_BYTES:
+                        raise TooLarge
+            done.append((answer.status_code, data))
+        except Exception as error:
+            done.append(error)
+
+    thread = threading.Thread(target=work, daemon=True)  # the timeout of requests is for each read, so the whole is timed from outside
+    thread.start()
+    thread.join(most)
+    result = done[0] if done else requests.Timeout()
+    if isinstance(result, Exception):
+        raise result
+    return result
+
+
+def ask_candidate(body, most=TIMEOUT):
     """The reply's status, its JSON and the seconds it took."""
     began = time.time()
     try:
-        answer = requests.post(os.environ["CANDIDATE_URL"], json=body, timeout=TIMEOUT, allow_redirects=False,
-                               headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
-        status = answer.status_code
-        text = without_keys(answer.content.decode("utf-8", "replace"))  # before anything is cut or taken out of it
+        status, answer = read_all(most, requests.post, os.environ["CANDIDATE_URL"], json=body, headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
+        text = without_keys(answer.decode("utf-8", "replace"))  # before anything is cut or taken out of it
         try:
             data = json.loads(text)
         except (ValueError, RecursionError):  # no JSON, or nested too deeply to read
@@ -251,18 +278,11 @@ def picture_url(data):
 
 
 def download(url, most=TIMEOUT):
-    """The picture's bytes, or None when it can't be had in this many seconds. The reply names the address, so any error is possible."""
-    data, began = b"", time.time()
+    """The picture's bytes, or None when it can't be had. The reply names the address, so any error is possible."""
     with contextlib.suppress(Exception):
         # With an auth of its own, requests doesn't look for a login in ~/.netrc
-        with requests.get(url, timeout=most, stream=True, allow_redirects=False, auth=lambda request: request) as answer:
-            if answer.status_code != 200:
-                return None
-            while part := answer.raw.read1(1 << 16):  # what is there, where read() would wait for all of it
-                data += part
-                if len(data) > MOST_BYTES or time.time() - began > most:
-                    return None
-        return data
+        status, data = read_all(most, requests.get, url, auth=lambda request: request)
+        return data if status == 200 else None
 
 
 def draw_one(out, who, one, halt):
@@ -649,18 +669,20 @@ def lost(reply, error, saved, *_, **__):
     raise error
 
 
-class Slow(BaseHTTPRequestHandler):
-    """Sends one byte at a time, for five seconds. It keeps the headers it was asked with."""
+class Bad(BaseHTTPRequestHandler):
+    """Never ends: /slow sends its headers a byte at a time, for five seconds, and any other path sends a body without end."""
     asked = {}
 
     def do_GET(self):
-        Slow.asked = dict(self.headers)
-        self.send_response(200)
-        self.end_headers()
+        Bad.asked = dict(self.headers)
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
         with contextlib.suppress(OSError):
+            self.wfile.write(b"HTTP/1.0 200 OK\r\n" + (b"X: " if self.path == "/slow" else b"\r\n"))
             for _ in range(100):
-                self.wfile.write(b"x")
-                time.sleep(0.05)
+                self.wfile.write(b"x" if self.path == "/slow" else b"x" * 1_000_000)
+                time.sleep(0.05 if self.path == "/slow" else 0)
+
+    do_POST = do_GET
 
     def log_message(self, *_):
         pass
@@ -741,16 +763,21 @@ def calls_test():
             requests.post = lambda *_, **__: Fake.answer(200, None, b"[" * 200_000)
             assert ask_candidate({})[:2] == (200, {"error": "[" * 500}), "a reply that is nested too deeply is lost"
 
-        # Against a real server: a login stored on this machine stays here, and a slow download ends.
-        server, stored = ThreadingHTTPServer(("127.0.0.1", 0), Slow), os.environ.get("NETRC")
+        # Against a real server: a login stored on this machine stays here, and an answer that is slow or too large ends as a failed call.
+        server, stored = ThreadingHTTPServer(("127.0.0.1", 0), Bad), dict(os.environ)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         (Path(tmp) / "netrc").write_text("default login somebody password something\n")
-        os.environ["NETRC"] = str(Path(tmp) / "netrc")
-        began = time.time()
-        assert download(f"http://127.0.0.1:{server.server_port}/", most=0.3) is None and time.time() - began < 2, "a slow download has no end"
-        os.environ.pop("NETRC") if stored is None else os.environ.update(NETRC=stored)
+        os.environ |= {"NETRC": str(Path(tmp) / "netrc"), "CANDIDATE_KEY": KEY}
+        for path, most, error in (("slow", 0.3, "Timeout"), ("large", 20, "TooLarge")):
+            os.environ["CANDIDATE_URL"] = url = f"http://127.0.0.1:{server.server_port}/{path}"
+            began = time.time()
+            assert download(url, most) is None and time.time() - began < 3, f"the download has no end: {path}"
+            assert Bad.asked and "Authorization" not in Bad.asked, "a stored login went to the host of the picture"
+            began = time.time()
+            assert ask_candidate({}, most)[:2] == (0, {"error": error}) and time.time() - began < 3, f"the call has no end: {path}"
         server.shutdown()
-        assert Slow.asked and "Authorization" not in Slow.asked, "a stored login went to the host of the picture"
+        os.environ.clear()
+        os.environ |= stored
         assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
 
 
