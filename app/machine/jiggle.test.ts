@@ -43,7 +43,8 @@ beforeEach(() => {
   URL.createObjectURL = () => "blob:file";
   URL.revokeObjectURL = () => {};
   vi.mocked(pngPicture).mockClear();
-  vi.mocked(drawPicture).mockReset().mockImplementation((_, { place, size }: Picture) => {
+  vi.mocked(drawPicture).mockReset().mockImplementation((canvas, { place, size }: Picture) => {
+    void canvas.width; // as the real one, it needs its canvas
     if (Number.isNaN(rest)) rest = place.y;
     const up = ((rest - place.y) * size.height) / place.times;
     if (up > 0.001) ups.push({ t: performance.now(), up });
@@ -90,6 +91,22 @@ test("after the arrival it counts from the last control, and during it there is 
   const from = performance.now() - SPARE; // the arrival ends this long after its last control is in
   await wait(ALL);
   soon(starts(from), [3000, 8000, 13000]);
+});
+
+test("leaving the page in the middle of a jump draws nothing more", async () => {
+  await show();
+  await wait(jiggleAfter + jiggleTime / 4);
+  expect(ups).not.toEqual([]);
+  vi.mocked(drawPicture).mockClear();
+  await act(async () => root.render(null));
+  expect(drawPicture).not.toHaveBeenCalled();
+});
+
+test("with reduced motion the files don't wait for a way that nobody sees", async () => {
+  still = true;
+  await show("arrive");
+  await wait(LOOK.swap / 2 + 250);
+  expect(pngPicture).toHaveBeenCalledTimes(1);
 });
 
 test("with reduced motion there is none", async () => {

@@ -17,6 +17,7 @@ import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
 import { type Behind, bounds, drawPicture, type Picture, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { usePinch } from "./pinch";
+import { isStill } from "./reshape";
 import { SHARING_FAILED, useSaving } from "./saving";
 
 const STROKES = [0, 1, 2, 3];
@@ -79,7 +80,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
   const [grabbed, setGrabbed] = useState(false);
-  const busy = useRef(stage === "arrive" ? controlsIn(look) : 0); // making the files would make the way onto the screen stutter
+  const busy = useRef(stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));

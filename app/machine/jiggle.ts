@@ -25,9 +25,9 @@ export function useJiggle({ canvas, picture, shown, stage, ready, touched }: Pro
 
   /** Draws the sprite this many of its own pixels higher. */
   const draw = useEffectEvent((up: number) => {
-    if (!picture || !shown?.width) return;
+    if (!canvas.current || !picture || !shown?.width) return; // gone when the visitor leaves in the middle of a jump
     const { place, size } = picture;
-    drawPicture(canvas.current!, up ? { ...picture, place: { ...place, y: place.y - (up * place.times) / size.height } } : picture, shown);
+    drawPicture(canvas.current, up ? { ...picture, place: { ...place, y: place.y - (up * place.times) / size.height } } : picture, shown);
   });
 
   useEffect(() => {

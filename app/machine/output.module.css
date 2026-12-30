@@ -6,6 +6,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  box-sizing: border-box; /* the move from the other screen animates its whole height */
   padding: 8px;
   color: var(--m-lit);
 }
