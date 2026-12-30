@@ -80,7 +80,7 @@ const ATTEMPTS: Attempt[] = [
   { began: "2026-12-28 22:05", steps: [step("start", "coins page", 0), step("pack", "", 0, { pack: 100, guest: false }), step("checkout", "opened", 1), step("back", "cancelled", 1210)] },
 ];
 
-const BUDDY = { id: "1", name: "first buddy" };
+const BUDDY = { id: "1", name: "mossy pebble" };
 /** Answers with nothing, at once. */
 const UNREACHABLE: CreatureSource = { list: "data:,", pictures: "" };
 

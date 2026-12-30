@@ -7,6 +7,8 @@ import { paint } from "./paint";
 import { bounds, plain, readPixels } from "./picture";
 import styles from "./buddy.module.css";
 
+const ADD = "Add a pokemon";
+
 /** The buddy's pixels, once they are there. */
 export function useCreature(source: CreatureSource | undefined, buddy: Creature | undefined) {
   const url = source && buddy && pictureOf(source, buddy);
@@ -53,7 +55,7 @@ export function Buddy({ source, buddy, read, chosen, onChoose, onBuddy, open }: 
         </button>
       ) : (
         <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy?.other ? labelOf(buddy) : undefined} onClick={() => setPicking(true)}>
-          <span>{buddy?.name ?? "Add a buddy"}</span>
+          <span>{buddy?.name ?? ADD}</span>
         </button>
       )}
       {buddy ? (
@@ -140,7 +142,7 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
   }
 
   return (
-    <dialog ref={dialog} tabIndex={-1} className={styles.picker} aria-label="Add a buddy" onClose={onClose} onClick={(event: MouseEvent) => event.target === dialog.current && close()}>
+    <dialog ref={dialog} tabIndex={-1} className={styles.picker} aria-label={ADD} onClose={onClose} onClick={(event: MouseEvent) => event.target === dialog.current && close()}>
       <div className={styles.sheet}>
         <div className={styles.top}>
           <input ref={box} type="search" placeholder="Search" aria-label="Search" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => event.key === "Enter" && box.current!.blur()} />

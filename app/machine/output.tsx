@@ -354,12 +354,6 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 <Icon name="right" className={styles.icon} />
               </button>
             </div>
-            <div className={styles.line}>
-              <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={least(figures[picked], size)} max={mostTimes(figures[picked], size)} step={0.1} value={places[picked].times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / places[picked].times })} />
-              {flip(`Flip the ${picked}`, picked)}
-            </div>
-            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={picked === "buddy"} onChoose={() => setFront("buddy")} onBuddy={choose} /> : null}
             {backdrop === "color" ? (
               <div className={styles.colors} role="group" aria-label="Color">
                 {COLORS.map((one, i) => (
@@ -369,11 +363,17 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </div>
             ) : (
               <div className={styles.line}>
-                <span aria-hidden="true">Photo</span>
+                <span /> {/* the scene's label is for both lines */}
                 <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />
                 {flip("Flip the background", "behind")}
               </div>
             )}
+            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={picked === "buddy"} onChoose={() => setFront("buddy")} onBuddy={choose} /> : null}
+            <div className={styles.line}>
+              <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
+              <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={least(figures[picked], size)} max={mostTimes(figures[picked], size)} step={0.1} value={places[picked].times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / places[picked].times })} />
+              {flip(`Flip the ${picked}`, picked)}
+            </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
               <span aria-hidden="true">Outline</span>
               {STROKES.map((one) => (
