@@ -200,6 +200,21 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     return () => watch.disconnect();
   }, []);
 
+  // A press beside everything ends the selection, wherever on the page it is. A finger that scrolls the page sends no "pointerup".
+  useEffect(() => {
+    let beside = false;
+    const down = ({ target }: Event) => {
+      beside = !(target as Element).closest("canvas[role=img], a, button, input, dialog, [data-controls]");
+    };
+    const up = () => beside && setMarked(undefined);
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("pointerup", up);
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointerup", up);
+    };
+  }, []);
+
   // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one. They wait until the hand rests.
   const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
@@ -427,7 +442,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </div>
             ) : null}
           </div>
-          <div className={`${machine.options} ${styles.controls}`}>
+          <div data-controls className={`${machine.options} ${styles.controls}`}>
             {creatures ? <Buddies source={creatures} buddies={added} reads={reads} front={order.findLast((one) => one !== SPRITE)} onChoose={({ key }) => toFront(key)} onAdd={add} onRemove={remove} /> : null}
             <div className={styles.line}>
               {creature ? <Name key={creature}>{creature}</Name> : <span aria-hidden="true">{name}</span>}
