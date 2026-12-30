@@ -194,7 +194,7 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
                   <button
                     type="button"
                     className={styles.thumb}
-                    aria-label={failed ? `${labelOf(one)} didn't load. Try again` : `Move ${labelOf(one)}`}
+                    aria-label={failed ? `${labelOf(one)} didn't load. Try again` : `Select ${labelOf(one)}`}
                     onClick={() => {
                       if (failed) return reads.again(one);
                       onChoose(one);

@@ -447,7 +447,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             <div className={styles.line}>
               <Name key={name}>{name}</Name>
               <input type="range" aria-label={`Scale ${name}`} min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={(event) => change(chosenOne, { times: event.target.valueAsNumber / slider.now })} />
-              <button type="button" className={styles.flip} aria-label={`Flip the ${name}`} title={`Flip the ${name}`} aria-pressed={!!turned[chosenOne]} onClick={() => setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }))}>
+              <button type="button" className={styles.flip} aria-label={`Flip ${name}`} title={`Flip ${name}`} aria-pressed={!!turned[chosenOne]} onClick={() => setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }))}>
                 <Icon name="flip" className={styles.icon} />
               </button>
             </div>
