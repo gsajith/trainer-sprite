@@ -65,6 +65,22 @@ async function open(first: State, more: Partial<ComponentProps<typeof SpriteScre
   };
 }
 
+test("of several photos, chosen or dropped, only the first goes any further", async () => {
+  const body = document.createElement("div");
+  const onPhoto = vi.fn();
+  await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: READY, usesCredit: false, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
+  const files = ["first", "second", "third"].map((name) => new File([name], `${name}.jpg`, { type: "image/jpeg" }));
+
+  const input = body.querySelector<HTMLInputElement>('input[type="file"]')!;
+  expect(input.multiple).toBe(true);
+  Object.defineProperty(input, "files", { value: files });
+  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  expect(onPhoto.mock.calls).toEqual([[files[0]]]);
+
+  await act(async () => body.querySelector("main")!.dispatchEvent(Object.assign(new Event("drop", { bubbles: true }), { dataTransfer: { files } })));
+  expect(onPhoto.mock.calls).toEqual([[files[0]], [files[0]]]);
+});
+
 test("the coin goes in once the photo is found fine, not while it is looked at", async () => {
   const page = await open(READY);
   await act(async () => page.key("Make my sprite")!.click());
