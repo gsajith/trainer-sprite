@@ -43,11 +43,16 @@ test("another set has its own slots in its own folder, and the same pairs pass b
   expect((await spinPairs("3")).problems).toEqual(["set-3 isn't there"]);
 });
 
-test("a cropped photo.jpg goes before the whole photo.png beside it", async () => {
+test("a cropped photo.jpg goes before the whole photo.png beside it, which comes along when crop.json says where the crop is", async () => {
   fill("yours", "hat");
   const alone = (await spinPairs()).landings[3];
   writeFileSync(path.join(root, "yours", "photo.png"), await sharp({ create: { width: 40, height: 50, channels: 3, background: "red" } }).png().toBuffer());
   expect((await spinPairs()).landings[3]).toEqual(alone);
+  writeFileSync(path.join(root, "yours", "crop.json"), '{ "left": 0.25, "top": 0.1, "width": 0.5 }');
+  const cropped = (await spinPairs()).landings[3]!;
+  expect(cropped).toEqual({ ...alone, whole: { left: 0.25, top: 0.1, width: 0.5, photo: expect.stringMatching(/^data:image\/jpeg;base64,/) } });
+  const { width, height } = await sharp(Buffer.from(cropped.whole!.photo.split(",")[1], "base64")).metadata();
+  expect([width, height]).toEqual([40, 50]);
 });
 
 test("a folder that isn't complete, or has the enlarged sprite, is left out and named", async () => {

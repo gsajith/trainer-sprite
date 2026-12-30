@@ -10,11 +10,13 @@ import { spriteSize } from "@/lib/sprite-size";
 import { type Account, inCredits, SignInLink } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
+import { Entrance } from "./machine/entrance";
 import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
 import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { type Arranged, Output } from "./machine/output";
+import type { Picture } from "./machine/picture";
 import { Policies } from "./policies";
 
 export type State =
@@ -127,6 +129,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
+  const drawn = useRef<Picture>(undefined); // on the finished screen
   const drawing = state.step === "drawing";
   const checking = state.step === "checking";
   const ours = (state.step === "drawing" || state.step === "done") && state.chosen; // a drawing of the chosen photo
@@ -259,6 +262,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             }}
             creatures={creatures}
             arranged={arranged}
+            drawnRef={drawn}
           />
         ) : (
           <Input
@@ -288,6 +292,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             </Privacy>
           </Input>
         )}
+        {state.step === "done" && (stage === "fall" || stage === "arrive") ? <Entrance stage={stage} sprite={state.sprite} drawnRef={drawn} /> : null}
         {input}
       </Machine>
     );

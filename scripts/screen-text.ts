@@ -26,7 +26,8 @@ export function lookAt(): Seen {
     return right - left > 1 && bottom - top > 1 ? { left, top, right, bottom } : undefined;
   };
 
-  const keys = [...view.querySelectorAll("button, a, [role=button], select, input:not([type=file])")].filter(shown);
+  const open = view.querySelector("dialog:modal") ?? view; // it is meant to lie over the rest of the page
+  const keys = [...open.querySelectorAll("button, a, [role=button], select, input:not([type=file])")].filter(shown);
   const buttons = keys.flatMap((key) => {
     const box = cut(key.getBoundingClientRect(), key);
     return box ? [{ key, words: words(key.textContent || key.ariaLabel || ""), box }] : [];
@@ -35,7 +36,7 @@ export function lookAt(): Seen {
 
   const blocks: Element[] = [];
   const texts: Text[] = [];
-  const walk = document.createTreeWalker(view, NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(open, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const element = node.parentElement!;
     if (!words(node.textContent!) || !shown(element) || folded(element)) continue;

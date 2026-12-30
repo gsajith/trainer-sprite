@@ -20,6 +20,10 @@ const WITH_SPRITE = new Set(SCREENS.filter(showsSprite));
 type Values = typeof START;
 type Key = keyof Values;
 
+/** The section that a link with `arrive` opens. */
+const ARRIVES = "Sprite arrives";
+const [JIGGLES, HEADER] = ["Sprite jiggles", "Header"]; // and these for one with `jiggle`
+
 type Row = { key: Key; name: string } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
 const SECTIONS: { name: string; rows: Row[] }[] = [
   {
@@ -85,10 +89,42 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "grow", name: "It grows in", min: 50, max: 3000, step: 50, unit: "ms" },
       { key: "usual", name: "The bar fills in", min: 2, max: 60, unit: "s" },
       { key: "wait", name: "Pretend wait here", min: 1, max: 60, unit: "s" },
-      { key: "swap", name: "The sprite flips in", min: 50, max: 2000, step: 50, unit: "ms" },
-      { key: "optionsAt", name: "The rest follows after", min: 0, max: 2000, step: 50, unit: "ms" },
-      { key: "options", name: "It fades in over", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "swap", name: "The way back flips in", min: 50, max: 2000, step: 50, unit: "ms" },
       { key: "back", name: "The way back takes", min: 10, max: 200, step: 5, unit: "%" },
+    ],
+  },
+  {
+    name: ARRIVES,
+    rows: [
+      { key: "fall", name: "All pixels fall in", min: 200, max: 5000, step: 50, unit: "ms" },
+      { key: "pixelDrop", name: "One pixel falls in", min: 50, max: 1500, step: 25, unit: "ms" },
+      { key: "scatter", name: "Pixels fall mixed up", min: 0, max: 100, step: 5, unit: "%" },
+      { key: "fallSize", name: "Sprite fills the box", min: 40, max: 100, step: 2, unit: "%" },
+      { key: "rest", name: "It rests in the box", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "travel", name: "It travels in", min: 100, max: 3000, step: 25, unit: "ms" },
+      { key: "lift", name: "Its way rises by", min: -100, max: 200, step: 2, unit: "px" },
+      { key: "controlsAt", name: "First control after", min: 0, max: 3000, step: 25, unit: "ms" },
+      { key: "stagger", name: "Next control after", min: 0, max: 400, step: 5, unit: "ms" },
+      { key: "control", name: "One control comes in", min: 50, max: 2000, step: 10, unit: "ms" },
+    ],
+  },
+  {
+    name: HEADER,
+    rows: [
+      { key: "header", name: "Small header, phone", min: 24, max: 54, unit: "px" },
+      { key: "headerWide", name: "Small header, desktop", min: 24, max: 73, unit: "px" },
+      { key: "headerGap", name: "Space under it", min: 0, max: 24, unit: "px" },
+    ],
+  },
+  {
+    name: JIGGLES,
+    rows: [
+      { key: "jiggleHeight", name: "It hops up by", min: 1, max: 20, step: 0.5, unit: " art px" },
+      { key: "jiggleTime", name: "One jiggle takes", min: 100, max: 3000, step: 25, unit: "ms" },
+      { key: "jiggleHops", name: "Hops in a jiggle", min: 1, max: 6 },
+      { key: "jiggleAfter", name: "First one after", min: 0, max: 10000, step: 100, unit: "ms" },
+      { key: "jiggleEvery", name: "Then one every", min: 500, max: 15000, step: 100, unit: "ms" },
+      { key: "jiggles", name: "Jiggles in all", min: 0, max: 10 },
     ],
   },
   {
@@ -121,6 +157,9 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
   const [bare, setBare] = useState(true);
   const [plays, setPlays] = useState(false);
   const [fills, setFills] = useState(false);
+  const [arrives, setArrives] = useState<"arrive" | "jiggle">();
+  const [round, setRound] = useState(0);
+  const [again, setAgain] = useState(0);
   const [buying, setBuying] = useState(false);
   const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
@@ -144,15 +183,16 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     setBare(query.has("bare"));
     setPlays(query.has("play"));
     setFills(query.has("fill"));
+    setArrives(query.has("arrive") ? "arrive" : query.has("jiggle") ? "jiggle" : undefined);
     setOpen(matchMedia("(min-width: 60rem)").matches);
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (!ready || plays || fills) return; // a reload plays it again
-    const timer = setTimeout(() => history.replaceState(null, "", address(id, values, bare)), 200); // Safari refuses over 100 in 10 seconds
+    const timer = setTimeout(() => history.replaceState(null, "", address(id, values, bare, arrives)), 200); // Safari refuses over 100 in 10 seconds
     return () => clearTimeout(timer);
-  }, [ready, id, values, bare, plays, fills]);
+  }, [ready, id, values, bare, plays, fills, arrives]);
 
   // A link with `play` presses the key by itself, once the pictures are there.
   useEffect(() => {
@@ -181,12 +221,27 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     return () => clearTimeout(timer);
   }, [playing, looks, values.wait]);
 
+  // A link with `arrive` starts at the wait, and the sprite is there a moment later. One with `jiggle` starts at the finished sprite. Each plays again after a change, and with R.
+  useEffect(() => {
+    if (!arrives || !ready) return;
+    const first = arrives === "arrive" ? "waiting" : "done";
+    const timers = [setTimeout(() => (setRound((now) => now + 1), setId(first)), 250), setTimeout(() => setId("done"), 1500)];
+    return () => timers.forEach(clearTimeout);
+  }, [arrives, ready, values, again]);
+  useEffect(() => {
+    if (!arrives) return;
+    const press = (event: KeyboardEvent) => event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey && setAgain((now) => now + 1);
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [arrives]);
+
   // The open controls take a third of a phone, so the row moves into what is left.
   useEffect(() => {
     if (open) view.current?.querySelector("[data-left]")?.scrollIntoView({ block: "center" });
   }, [open]);
 
   function show(next: string) {
+    setArrives(undefined);
     setId(next);
     setBuying(!!opens(next));
     setPlaying(undefined);
@@ -207,7 +262,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     setValues({ ...values, ...next });
   }
   async function copy() {
-    const link = new URL(address(id, values, false), location.href).href;
+    const link = new URL(address(id, values, false, arrives), location.href).href;
     // The clipboard needs https, which the address on the phone doesn't have.
     if (navigator.clipboard) await navigator.clipboard.writeText(link);
     else prompt("Copy this link", link);
@@ -227,7 +282,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={String(night)}
+                  key={`${night} ${round}`}
                   pairs={pairs}
                   account={screen.account}
                   state={screen.state(sample)}
@@ -271,8 +326,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 </optgroup>
               ))}
             </select>
-            <button type="button" onClick={() => (mainKey.current && !screen.id.startsWith("empty") ? mainKey.current.click() : play())}>
-              Play
+            <button type="button" onClick={() => (arrives ? setAgain(again + 1) : mainKey.current && !screen.id.startsWith("empty") ? mainKey.current.click() : play())}>
+              {arrives ? "Replay" : "Play"}
             </button>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? "Hide" : "Tune"}
@@ -295,7 +350,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square", "large tall": "large-tall", "large upright": "large-upright" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
-                <details key={section.name} open={section.name === "Photo and sprite"}>
+                <details key={section.name} open={(arrives === "arrive" ? [ARRIVES] : arrives ? [JIGGLES, HEADER] : ["Photo and sprite"]).includes(section.name)}>
                   <summary>{section.name}</summary>
                   {section.rows.map((row) => {
                     const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);
@@ -368,9 +423,10 @@ function opens(id: string) {
   return screen && "state" in screen && screen.buying;
 }
 
-function address(id: string, values: Values, bare: boolean): string {
+function address(id: string, values: Values, bare: boolean, arrives?: "arrive" | "jiggle"): string {
   const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== START[key as keyof Values]));
-  const query = new URLSearchParams({ state: id });
+  const query = new URLSearchParams({ state: arrives === "arrive" ? "waiting" : arrives ? "done" : id });
+  if (arrives) query.set(arrives, "");
   if (Object.keys(changed).length) query.set("look", JSON.stringify(changed));
   if (bare) query.set("bare", "");
   return `/screens?${query}`;

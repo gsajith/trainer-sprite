@@ -15,16 +15,21 @@ export type Picture = { size: Size; behind: Behind; /** From the back to the fro
 /** What is made of large pixels, from the back to the front, with a single sticker in one piece unless they are to be `apart`. Layers in a list are shadows, which are laid as one. */
 function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1): (Layer | Layer[])[] {
   const scenery = behind && "pixels" in behind ? [{ pixels: behind.pixels, x: 0, y: 0, times: behind.unit }] : [];
-  const all = stickers.map(({ whole, pieces, place }) => {
-    const figure = body({ pieces }); // without the clear part around it
-    const { x, y } = spriteBox(place, figure, size);
-    // On a whole pixel, or a drawing's viewer would round its edges in another way than the PNG.
-    const at = { x: Math.round(x) - figure.x * place.times, y: Math.round(y) - figure.y * place.times, times: place.times };
+  const all = stickers.map((one) => {
+    const { whole, pieces } = one;
+    const at = corner(one, size);
     return { whole: { pixels: whole, ...at }, shade: { pixels: pieces.shade, ...at }, edge: { pixels: pieces.edge, ...at }, figure: { pixels: pieces.figure, ...at } };
   });
   if (!apart) return [...scenery, ...all.map((one) => one.whole)];
   // Both outlines lie under both figures, so where two stickers meet, one line goes around them.
   return [...scenery, all.map((one) => one.shade), ...all.map((one) => one.edge), ...all.map((one) => one.figure)];
+}
+
+/** Where a sticker's left upper corner lies on a picture of this size, with the clear part around the figure. The figure starts on a whole pixel, or a drawing's viewer would round its edges in another way than the PNG. */
+export function corner({ pieces, place }: Placed, size: Size) {
+  const figure = body({ pieces });
+  const { x, y } = spriteBox(place, figure, size);
+  return { x: Math.round(x) - figure.x * place.times, y: Math.round(y) - figure.y * place.times, times: place.times };
 }
 
 /** A clear picture, or one of a color like #a1b2c3. */

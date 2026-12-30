@@ -12,18 +12,18 @@ import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, part, type Scenery } from "./backdrops";
 import { type Added, Buddies, useCreatures } from "./buddy";
 import { Icon } from "./icons";
+import { useJiggle } from "./jiggle";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
-import type { Stage } from "./move";
+import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
 import { type Behind, body, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
+import { isStill } from "./reshape";
 import { save } from "./saving";
 
 const WIDEST = 3; // the outline, in the sprite's own pixels
-/** Whether one pixel of a buddy always is as large as one of the sprite, so that a change of size is for all. */
-const SAME_PIXELS = false;
 
 type Backdrop = "photo" | Scenery | "color" | "clear";
 const ORDER: Backdrop[] = ["photo", "meadow", "night", "color", "clear"];
@@ -61,13 +61,17 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
+  /** For the video on /screens: where the sprite lands, in place of its usual place. */
+  starts?: SpritePlace;
+  /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
+  drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, children }: Props) {
-  const { swap } = useLook().look;
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, starts, drawnRef, children }: Props) {
+  const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -78,7 +82,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [meadowMoved, setMeadowMoved] = useState<MeadowPlace>();
-  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
+  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(starts ? { [SPRITE]: starts } : (arranged?.moved ?? {}));
   const [began, setBegan] = useState<Partial<Record<Figure, SpritePlace>>>({}); // where each buddy stood as it came
   const [marked, setMarked] = useState<"front" | Back | undefined>("front"); // what a press has selected, until one beside everything or a second one on what is behind
   const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
@@ -91,7 +95,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<Figure | Back>(undefined); // what the fingers or a pinch have hold of
   const again = useRef<Point>(undefined); // where a finger came down on the photo or the meadow that was selected already, until it moves
-  const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
+  const [grabbed, setGrabbed] = useState(false);
+  const busy = useRef(stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));
@@ -192,8 +197,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [photo, holdsBack]);
 
   useEffect(() => {
-    const watch = new ResizeObserver(([{ contentRect }]) => setShown({ width: Math.round(contentRect.width * devicePixelRatio), height: Math.round(contentRect.height * devicePixelRatio) }));
-    watch.observe(canvas.current!);
+    const frame = canvas.current!;
+    const watch = new ResizeObserver(([{ contentRect }]) => {
+      const times = devicePixelRatio * (frame.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
+      setShown({ width: Math.round(contentRect.width * times), height: Math.round(contentRect.height * times) });
+    });
+    watch.observe(frame);
     return () => watch.disconnect();
   }, []);
 
@@ -215,14 +224,27 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   // The files are ready before a press, because a browser only opens its share sheet right after one. They wait until the hand rests.
   const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
+  const selected = backPicked ? "behind" : several && marked === "front" ? picture?.stickers.at(-1) : undefined;
   const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
   const filed = useMemo<Picture | undefined>(
     () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
     [alone, picture, cutStickers, fileWidth, fileHeight],
   );
   useEffect(() => {
-    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, backPicked ? "behind" : several && marked === "front" ? picture.stickers.at(-1) : undefined);
-  }, [picture, shown, several, marked, backPicked]);
+    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, selected);
+  }, [picture, shown, selected]);
+  useEffect(() => {
+    if (drawnRef && behind !== "waiting") drawnRef.current = picture;
+  }, [drawnRef, picture, behind]);
+  useJiggle({
+    canvas,
+    picture,
+    selected,
+    shown,
+    stage,
+    ready: !alone && !!picture && behind !== "waiting",
+    touched: grabbed || !!moved[SPRITE] || !!turned[SPRITE] || stroke !== 1 || !shadow || added.length > 0,
+  });
   const buddyComes = added.some((one) => !reads.of(one));
   useEffect(() => {
     if (!filed || behind === "waiting" || buddyComes) return;
@@ -248,11 +270,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (typeof what === "number")
-      return setMoved((old) => {
-        const now = placeSprite(old[what] ?? first(what), whole, by, low);
-        const others = SAME_PIXELS && by.times ? there.map((one) => [one, { ...(old[one] ?? first(one)), times: now.times }]) : [];
-        return { ...old, ...Object.fromEntries(others), [what]: now };
-      });
+      return setMoved((old) => ({ ...old, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
     const { x = 0, times, around } = by;
     const moving = { x: x * way, y: by.y, times, around: around && { x: around.x * way, y: around.y } };
@@ -315,7 +333,10 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   function hold(point: Point) {
     const found = under(point);
     if (found === undefined) setMarked(back);
-    else toFront(found);
+    else {
+      toFront(found);
+      setGrabbed(true);
+    }
     held.current = found ?? back ?? (several ? undefined : SPRITE);
   }
 

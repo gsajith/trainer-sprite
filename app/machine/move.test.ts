@@ -22,7 +22,7 @@ test("without an answer the machine grows and then waits", () => {
 });
 
 test.each<Stage>(GROWS)("a sprite that is ready at %s shows once the machine has grown", (at) => {
-  expect(way("pressed", SPRITE, at)).toEqual([...GROWS, "turn", "arrive", undefined]);
+  expect(way("pressed", SPRITE, at)).toEqual([...GROWS, "fall", "arrive", undefined]);
 });
 
 test("a failure ends where it started, and an early one before the machine grows", () => {
