@@ -6,8 +6,8 @@ import type { Pair } from "./pairs";
 /** The slots from left to right, by their folders in SPIN_FOLDER. The last one is the visitor's. */
 export const LANDINGS = ["slot-1", "slot-2", "slot-3", "yours"] as const;
 
-/** What the spin on /screens shows beside the public examples. A slot without a pair yet is null. */
-export type SpinPairs = { landings: (Pair | null)[]; passing: Pair[]; problems: string[] };
+/** What the spin on /screens shows beside the public examples. A slot without a pair yet is null. One that passes by with a public example's name takes its place, such as `reel-coat` with a closer crop. */
+export type SpinPairs = { landings: (Pair | null)[]; passing: (Pair & { name: string })[]; problems: string[] };
 
 /** Undefined in production. Like PAIRS_FOLDER it lies outside this repo, because its photos are private. */
 const folder = () => (process.env.NODE_ENV === "production" ? undefined : process.env.SPIN_FOLDER || undefined);
@@ -21,7 +21,12 @@ export async function spinPairs(): Promise<SpinPairs> {
   const read = (name: string) => pair(path.join(/* turbopackIgnore: true */ root, name)).catch((error: Error) => (problems.push(`${name}: ${error.message}`), null));
   const [landings, passing] = await Promise.all([
     Promise.all(LANDINGS.map((name) => (names.includes(name) ? read(name) : null))),
-    Promise.all(names.filter((name) => name.startsWith("reel-")).sort().map(read)),
+    Promise.all(
+      names.filter((name) => name.startsWith("reel-")).sort().map(async (folder) => {
+        const one = await read(folder);
+        return one && { ...one, name: folder.slice("reel-".length) };
+      }),
+    ),
   ]);
   return { landings, passing: passing.filter((one) => one !== null), problems };
 }

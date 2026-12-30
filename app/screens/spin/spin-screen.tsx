@@ -44,6 +44,14 @@ type Part = "empty" | "photo" | "coin" | "landed";
 type Tile = { pair: Pair; size: Size; low?: boolean; standIn?: number };
 
 const example = ({ name, low, width, height }: (typeof EXAMPLES)[number]): Tile => ({ pair: { photo: `/examples/${name}/photo.jpg`, sprite: `/examples/${name}/sprite.png` }, size: { width, height }, low });
+/** The public examples, each with the reels' own crop where there is one, and then the others. */
+const passersBy = (passing: SpinPairs["passing"]): Tile[] => [
+  ...EXAMPLES.map((one) => {
+    const crop = passing.find(({ name }) => name === one.name);
+    return crop ? { ...example(one), pair: crop } : example(one);
+  }),
+  ...passing.filter(({ name }) => !EXAMPLES.some((one) => one.name === name)).map(own),
+];
 const own = (pair: Pair): Tile => ({ pair, size: spriteSize(pair.sprite) });
 
 /** The input screen with the visitor's place on the far right. The coin sets all four slots spinning, for the launch video. */
@@ -59,8 +67,8 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   /** Where the next round starts: with the coin after a change to a value, so that nobody waits for the photo each time. */
   const from = useRef(0);
 
-  const last = landings.map((pair, i): Tile => (pair ? own(pair) : { ...example(EXAMPLES[0]), standIn: i + 1 }));
-  const pool = [...EXAMPLES.map(example), ...passing.map(own)];
+  const pool = passersBy(passing);
+  const last = landings.map((pair, i): Tile => (pair ? own(pair) : { ...pool[0], standIn: i + 1 }));
 
   const replay = useCallback((at = 0) => {
     from.current = at;
@@ -170,7 +178,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
                   <div data-screen className={`${machine.screen} ${machine.row}`}>
                     {last.map((landing, i) => (
                       <div key={i} ref={(reel) => void (reels.current[i] = reel)} className={styles.reel}>
-                        {i < 3 ? <Photo tile={example(EXAMPLES[i + 1])} /> : <Yours photo={part === "empty" ? undefined : landing.pair.photo} />}
+                        {i < 3 ? <Photo tile={pool[i + 1]} /> : <Yours photo={part === "empty" ? undefined : landing.pair.photo} />}
                         <Photo tile={landing} wins={i === 3 && part === "landed"} />
                         {pool.map((tile) => (
                           <Photo key={tile.pair.photo} tile={tile} />
