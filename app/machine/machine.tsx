@@ -50,8 +50,9 @@ export function Machine({ account, counted, news, face, stage, onDrop, children 
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
     screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
-    const top = machine.getBoundingClientRect().top + scrollY;
-    place.current!.animate({ transform: [`translateY(${before.top - top}px)`, "none"] }, how);
+    const { top: moved, width } = machine.getBoundingClientRect();
+    const [top, scale] = [moved + scrollY, width / machine.offsetWidth]; // the video on /screens draws the page larger
+    place.current!.animate({ transform: [`translateY(${(before.top - top) / scale}px)`, "none"] }, how);
   });
 
   return (

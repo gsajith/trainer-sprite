@@ -55,7 +55,7 @@ That loads the example sheet and the grey mannequins, from the folder the next s
 
 ## Screens
 
-`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. "Sprite" under the controls shows the same states with a group sprite and its photo, both drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
+`/screens` shows every state of the site with made-up data, by a link of its own: `/screens?state=waiting`. It calls no model and sends no mail. The controls under it change the look live, and the address keeps what was changed. Add `&bare` to hide them. `/screens?state=chosen&play` presses the key by itself, so it plays the whole move from the photo to the sprite. `/screens?state=waiting&arrive` plays only the sprite's way from the wait to the finished screen, again with `R` or after a change to a value. "Sprite" under the controls shows the same states with a group sprite and its photo, both drawn in code. The states are in `app/screens/states.tsx` and the values in `lib/look.ts`.
 
 It exists on a dev server only. Its people come from the folder `PAIRS_FOLDER` names, and without it from `public/examples`. That folder lies outside this repo, because the photos in it may not be public. It holds one folder per person in the row, named like `01-coat`, and one named `you` for the visitor, each with a `photo.jpg` and a `sprite.png`. Without it the home page's row has only the visitor's place, as in production.
 
@@ -65,7 +65,7 @@ The seven examples on the home page's machine are public and lie in `public/exam
 PAIRS_FOLDER="<pairs folder>" npm run dev
 ```
 
-`/screens?state=spin` is the slot machine spin for the launch video. The coin goes in by itself, and `R` plays it again. The controls set the motion, and "Copy link for recording" gives the address with `&bare`, for a window of 1080 x 1350. Its pairs come from the folder `SPIN_FOLDER` names, which lies outside this repo too. `slot-1`, `slot-2`, `slot-3` and `yours` are what the reels stop on, from left to right, and folders named like `reel-coat` only pass by. Each holds a `photo.jpg` or `photo.png` and an 80 x 80 `sprite.png`. A slot without its pair shows a placeholder. `&set=2` stops on the four slots in the folder `set-2` in there.
+`/screens?state=spin` is the slot machine spin for the launch video. The coin goes in by itself, and `R` plays it again. The controls set the motion, and "Copy link for recording" gives the address with `&bare`, for a window of 1080 x 1350. Its pairs come from the folder `SPIN_FOLDER` names, which lies outside this repo too. `slot-1`, `slot-2`, `slot-3` and `yours` are what the reels stop on, from left to right, and folders named like `reel-coat` only pass by. Each holds a `photo.jpg` or `photo.png` and an 80 x 80 `sprite.png`. A slot without its pair shows a placeholder. `&set=2` stops on the four slots in the folder `set-2` in there. With `&take` the sprite of `yours` then moves on to the finished screen, in one take. There `0` to `3` set the outline, `S` switches the shadow and `P` saves the picture.
 
 To open it on a phone, share the server on a private network and put this computer's name there in `PHONE_HOST`.
 

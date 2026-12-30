@@ -100,12 +100,10 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
       { key: "fallSize", name: "Sprite fills the box", min: 40, max: 100, step: 2, unit: "%" },
       { key: "rest", name: "It rests in the box", min: 0, max: 2000, step: 50, unit: "ms" },
       { key: "travel", name: "It travels in", min: 100, max: 3000, step: 25, unit: "ms" },
-      { key: "curve", name: "It travels", options: { smooth: "smooth", "quick, then slow": "quick", "a bit past": "past" } },
       { key: "lift", name: "Its way rises by", min: -100, max: 200, step: 2, unit: "px" },
       { key: "controlsAt", name: "First control after", min: 0, max: 3000, step: 25, unit: "ms" },
       { key: "stagger", name: "Next control after", min: 0, max: 400, step: 5, unit: "ms" },
       { key: "control", name: "One control comes in", min: 50, max: 2000, step: 10, unit: "ms" },
-      { key: "comes", name: "Controls", options: { "flip down": "flip", "rise up": "rise", "slide in": "slide" } },
     ],
   },
   {

@@ -55,20 +55,18 @@ export const LOOK = {
   /** The usual wait for a sprite, in seconds. The bar on the sign fills in this time. */
   usual: 22,
   /** The sprite is there: its pixels fall into the box, all of them in `fall` and one of them in `pixelDrop`, the lower rows first unless they are mixed, in percent. The sprite takes `fallSize` percent of the box and stands there for `rest`. */
-  fall: 1300,
-  pixelDrop: 450,
+  fall: 1700,
+  pixelDrop: 225,
   scatter: 30,
-  fallSize: 82,
-  rest: 200,
+  fallSize: 94,
+  rest: 150,
   /** Then it travels to its place on the picture, on a way that rises by `lift` pixels in its middle. */
-  travel: 750,
-  curve: "smooth" as "smooth" | "quick" | "past",
+  travel: 700,
   lift: 24,
-  /** The controls come in one after the other, the first one so much after the travel starts. */
-  controlsAt: 300,
+  /** The controls slide in one after the other, the first one so much after the travel starts. */
+  controlsAt: 575,
   stagger: 60,
   control: 420,
-  comes: "flip" as "flip" | "rise" | "slide",
   /** With reduced motion, and on the way back: the box and the keys go and come in this time, and after a pause the rest fades in. */
   swap: 500,
   optionsAt: 300,

@@ -7,6 +7,14 @@ import { SpinScreen } from "./spin-screen";
 // They paint on a canvas, which the fake DOM doesn't have.
 vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("i") }));
 vi.mock("../../machine/slot", () => ({ Slot: ({ spending }: { spending: boolean }) => createElement("i", { "data-spending": spending }) }));
+// It draws on a canvas too, and entrance.test.ts is about it.
+const entrance = vi.hoisted(() => vi.fn());
+vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), Entrance: (props: object) => (entrance(props), null) }));
+vi.mock(import("../../machine/output"), () => ({
+  Output: ({ photo, sprite }) =>
+    createElement("div", { "data-machine": true, "data-finished": true }, `${photo} ${sprite}`, ...["Outline 0", "Outline 1", "Outline 2", "Outline 3", "Shadow"].map((name) => createElement("button", { key: name, "aria-label": name, onClick: () => pressed(name) })), createElement("a", { key: "save", download: "spritebooth.png", onClick: () => pressed("save") }), createElement("div", { key: "screen", "data-screen": true })),
+}));
+const pressed = vi.fn();
 vi.mock("./soft", () => ({ soften: () => {} }));
 
 const pair = (name: string) => ({ photo: `/${name}.jpg`, sprite: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQ" });
@@ -112,5 +120,28 @@ test("with reduced motion nothing spins: the pairs are just there after the coin
     expect(front()).not.toContain(undefined);
     await wait(50);
   }
+  expect(front()).toEqual(landings.map(({ photo }) => photo));
+});
+
+test("with take the winner moves on to the finished screen, whose keys work from the keyboard, and R starts the take over", async () => {
+  await open({ query: { bare: "", take: "", set: "2" } });
+  await wait(STOPS[3] + 430 + 1300);
+  expect(body.querySelector("[data-finished]")).toBeNull();
+  await wait(500);
+  expect(body.querySelector("[data-finished]")!.textContent).toBe(`${landings[3].photo} ${landings[3].sprite}`);
+  expect(entrance.mock.lastCall![0]).toMatchObject({ stage: "arrive", sprite: landings[3].sprite, from: { photo: expect.any(HTMLImageElement) } });
+  const press = (key: string) => act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key })));
+  for (const key of ["3", "0", "s", "p", "x"]) await press(key);
+  expect(pressed.mock.calls.flat()).toEqual(["Outline 3", "Outline 0", "Shadow", "save"]);
+  await press("r");
+  await wait(100);
+  expect(body.querySelector("[data-finished]")).toBeNull();
+  expect(reels()[3].firstElementChild!.textContent).toBe("+Yours");
+});
+
+test("without take the spin ends on the winner", async () => {
+  await open();
+  await wait(STOPS[3] + 6000);
+  expect(body.querySelector("[data-finished]")).toBeNull();
   expect(front()).toEqual(landings.map(({ photo }) => photo));
 });
