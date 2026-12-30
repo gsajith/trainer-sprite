@@ -39,8 +39,8 @@ type Figure = number;
 const SPRITE: Figure = 0;
 /** What can be moved behind them. By day and at night it is the same meadow. */
 type Back = "photo" | "meadow";
-/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. */
-export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>> };
+/** For /screens: buddies that are there from the start, with the keys 1, 2 and so on, and where they and the sprite stand. The last buddy is in front, or with `leads` the sprite. */
+export type Arranged = { buddies: Creature[]; moved?: Partial<Record<Figure, SpritePlace>>; leads?: boolean };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -61,8 +61,10 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
-  /** For the video on /screens: where the sprite lands, in place of its usual place. */
-  starts?: SpritePlace;
+  /** For the video on /screens: whether the selected one has its corner marks. Without it, only one that isn't alone does. */
+  marks?: boolean;
+  /** For the video on /screens: a line among the controls that changes the scene, in place of the arrows on the picture. */
+  sceneRow?: (scenes: { count: number; at: number; step: (by: number) => void }) => ReactNode;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -70,7 +72,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, starts, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -82,11 +84,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [meadowMoved, setMeadowMoved] = useState<MeadowPlace>();
-  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(starts ? { [SPRITE]: starts } : (arranged?.moved ?? {}));
+  const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
   const [began, setBegan] = useState<Partial<Record<Figure, SpritePlace>>>({}); // where each buddy stood as it came
   const [marked, setMarked] = useState<"front" | Back | undefined>("front"); // what a press has selected, until one beside everything or a second one on what is behind
   const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
-  const [order, setOrder] = useState<Figure[]>([SPRITE, ...added.map(({ key }) => key)]); // from the back to the front: the last one touched is in front, and is the one that the keys change
+  const [order, setOrder] = useState<Figure[]>(() => {
+    const buddies = added.map(({ key }) => key);
+    return arranged?.leads ? [...buddies, SPRITE] : [SPRITE, ...buddies];
+  }); // from the back to the front: the last one touched is in front, and is the one that the keys change
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
@@ -226,7 +231,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   // The files are ready before a press, because a browser only opens its share sheet right after one. They wait until the hand rests.
   const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
-  const selected = backPicked ? "behind" : several && marked === "front" ? picture?.stickers.at(-1) : undefined;
+  const selected = backPicked ? "behind" : (marks ?? several) && marked === "front" ? picture?.stickers.at(-1) : undefined;
   const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
   const filed = useMemo<Picture | undefined>(
     () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
@@ -456,12 +461,16 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 Reset
               </button>
             ) : null}
-            <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
-              <Icon name="left" className={styles.icon} />
-            </button>
-            <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
-              <Icon name="right" className={styles.icon} />
-            </button>
+            {sceneRow ? null : (
+              <>
+                <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
+                  <Icon name="left" className={styles.icon} />
+                </button>
+                <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
+                  <Icon name="right" className={styles.icon} />
+                </button>
+              </>
+            )}
             {backdrop === "color" ? (
               <div className={styles.colors} role="group" aria-label="Color">
                 {COLORS.map((one, i) => (
@@ -472,6 +481,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : null}
           </div>
           <div data-controls className={`${machine.options} ${styles.controls}`}>
+            {sceneRow?.({ count: stops.length, at: stops.indexOf(backdrop), step })}
             {creatures ? <Buddies source={creatures} buddies={added} reads={reads} front={order.findLast((one) => one !== SPRITE)} onChoose={({ key }) => toFront(key)} onAdd={add} onRemove={remove} /> : null}
             <div className={styles.line}>
               <Name key={name}>{name}</Name>
