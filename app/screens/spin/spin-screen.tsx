@@ -1,0 +1,321 @@
+"use client";
+
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { LOOK } from "@/lib/look";
+import type { Pair } from "@/lib/pairs";
+import type { SpinPairs } from "@/lib/spin-pairs";
+import { type Size, sized, spriteSize } from "@/lib/sprite-size";
+import { Edge } from "../../lineup/edge";
+import { Tuning, useLook } from "../../lineup/lineup";
+import { Chosen } from "../../machine/chosen";
+import { EXAMPLES } from "../../machine/input";
+import { Cabinet, Machine } from "../../machine/machine";
+import machine from "../../machine/machine.module.css";
+import { isStill } from "../../machine/reshape";
+import { Slot } from "../../machine/slot";
+import tools from "../tuner.module.css";
+import { distance, position, type Ride, type Settle, stillAt } from "./reel";
+import styles from "./spin.module.css";
+
+/** Everything on a control. Times are in milliseconds. */
+const START = { speed: 14, run: 1500, gap: 450, last: 500, apart: 70, settle: "bounce" as Settle, settleTime: 340, settleSize: 14, blur: 7, hold: 1200, night: false };
+type Values = typeof START;
+type Row = { key: { [K in keyof Values]: Values[K] extends number ? K : never }[keyof Values]; name: string; min: number; max: number; step: number; unit: string };
+
+const SPINNING: Row[] = [
+  { key: "speed", name: "Spin speed", min: 3, max: 30, step: 1, unit: " photos/s" },
+  { key: "run", name: "The first reel runs", min: 400, max: 5000, step: 50, unit: " ms" },
+  { key: "gap", name: "Then one stops every", min: 0, max: 1500, step: 25, unit: " ms" },
+  { key: "last", name: "The last one takes longer by", min: 0, max: 3000, step: 50, unit: " ms" },
+  { key: "apart", name: "They start apart by", min: 0, max: 400, step: 10, unit: " ms" },
+  { key: "blur", name: "Blur at full speed", min: 0, max: 20, step: 1, unit: " px" },
+];
+const SETTLES: Record<Settle, string> = { bounce: "Bounce past", clunk: "Hard stop", glide: "Slow down" };
+
+/** The part that is drawn, in the page's own pixels: 4 by 5, like the video, and just wide enough for the wide machine with its four slots. */
+const FRAME = { width: 768, height: 960 };
+/** From one photo on a reel to the next: as tall as the machine's screen, so that at rest only one shows. */
+const PITCH = 288;
+/** How long the photo stands there before the key is pressed, and from there until the reels start, when the coin is in. */
+const LOOKS = 1100;
+const COIN = 720;
+
+type Part = "empty" | "photo" | "coin" | "landed";
+type Tile = { pair: Pair; size: Size; low?: boolean; standIn?: number };
+
+const example = ({ name, low, width, height }: (typeof EXAMPLES)[number]): Tile => ({ pair: { photo: `/examples/${name}/photo.jpg`, sprite: `/examples/${name}/sprite.png` }, size: { width, height }, low });
+const own = (pair: Pair): Tile => ({ pair, size: spriteSize(pair.sprite) });
+
+/** The input screen with the visitor's place on the far right. The coin sets all four slots spinning, for the launch video. */
+export function SpinScreen({ landings, passing, problems, query }: SpinPairs & { query: Record<string, string | string[] | undefined> }) {
+  const [values, setValues] = useState(() => read(query));
+  const [round, setRound] = useState(0);
+  const [part, setPart] = useState<Part>("empty");
+  const [view, setView] = useState<{ scale: number; art: number; low: number }>();
+  const [copied, setCopied] = useState(false);
+  const bare = "bare" in query;
+  const reels = useRef<(HTMLDivElement | null)[]>([]);
+  const key = useRef<HTMLButtonElement>(null);
+  /** Where the next round starts: with the coin after a change to a value, so that nobody waits for the photo each time. */
+  const from = useRef(0);
+
+  const last = landings.map((pair, i): Tile => (pair ? own(pair) : { ...example(EXAMPLES[0]), standIn: i + 1 }));
+  const pool = [...EXAMPLES.map(example), ...passing.map(own)];
+
+  const replay = useCallback((at = 0) => {
+    from.current = at;
+    setPart("empty");
+    setRound((now) => now + 1);
+  }, []);
+
+  useEffect(() => {
+    const fit = () => {
+      const [width, height] = [innerWidth - (bare || innerWidth < 960 ? 0 : 336), innerHeight * (bare || innerWidth >= 960 ? 1 : 0.6)];
+      const scale = Math.min(width / FRAME.width, height / FRAME.height);
+      // A sprite's pixel is a whole number of the screen's, so that it stays sharp at any size of the window.
+      const whole = (size: number) => Math.max(1, Math.round(size * scale * devicePixelRatio)) / (scale * devicePixelRatio);
+      setView({ scale, art: whole(2.13), low: whole(1.42) });
+    };
+    fit();
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, [bare]);
+
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "r" && !event.metaKey && !event.ctrlKey) replay();
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [replay]);
+
+  useEffect(() => {
+    const rides = ridesOf(values);
+    const press = values.hold + LOOKS;
+    const start = press + COIN;
+    const still = isStill();
+    let frame = 0;
+    let gone = false;
+    let now: Part = "empty";
+    const enter = (next: Part) => {
+      if (next === now) return;
+      now = next;
+      setPart(next);
+      if (next === "coin" && !still) key.current?.animate({ transform: ["none", "translateY(6px)", "none"] }, 220);
+    };
+    const draw = (time: number) => {
+      const landed = time >= start + (still ? 0 : Math.max(...rides.map((ride, i) => i * values.apart + ride.run)));
+      enter(landed ? "landed" : time >= press ? "coin" : time >= values.hold ? "photo" : "empty");
+      reels.current.forEach((reel, i) => {
+        if (!reel) return;
+        const since = time - start - i * values.apart;
+        const end = distance(rides[i]);
+        const at = still ? (time >= start ? end : 0) : position(since, rides[i]);
+        const speed = still ? 0 : Math.abs(at - position(since - 16, rides[i])) / 16;
+        place(reel, i, at, end);
+        soften(reel, i, values.blur * Math.min((speed * 1000) / values.speed, 1));
+      });
+      return time < start + (still ? 0 : Math.max(...rides.map((ride, i) => i * values.apart + stillAt(ride))));
+    };
+    draw(0);
+    const pictures = reels.current.flatMap((reel) => [...(reel?.querySelectorAll("img") ?? [])]);
+    Promise.all(pictures.map((picture) => picture.decode().catch(() => {}))).then(() => {
+      if (gone) return;
+      const began = performance.now() - (from.current ? press : 0);
+      const go = () => {
+        if (draw(performance.now() - began)) frame = requestAnimationFrame(go);
+      };
+      go();
+    });
+    return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [round, values]);
+
+  /** A new value plays the coin and the spin again, and the address keeps it. */
+  function change(next: Partial<Values>) {
+    const all = { ...values, ...next };
+    setValues(all);
+    history.replaceState(null, "", address(all, false));
+    replay(1);
+  }
+  async function copy() {
+    await navigator.clipboard.writeText(new URL(address(values, true), location.href).href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  const rides = ridesOf(values);
+  const slider = (row: Row) => (
+    <label key={row.key} className={tools.slider} data-changed={values[row.key] !== START[row.key]}>
+      <span>{row.name}</span>
+      <b>
+        {values[row.key]}
+        {row.unit}
+      </b>
+      <input type="range" aria-label={row.name} min={row.min} max={row.max} step={row.step} value={values[row.key]} onChange={(event) => change({ [row.key]: event.target.valueAsNumber })} />
+    </label>
+  );
+  const drawing = part === "coin";
+  return (
+    <div className={styles.page} data-bare={bare} style={{ colorScheme: values.night ? "dark" : "light" }}>
+      {bare ? <style>{"nextjs-portal { display: none }"}</style> : null}
+      <div className={styles.window}>
+        <div className={styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--sprite": `${view.art}px`, "--sprite-low": `${view.low}px` } as CSSProperties)}>
+          <Tuning value={{ look: LOOK, night: values.night }}>
+            <Machine face="input">
+              <Cabinet
+                screen={
+                  <div data-screen className={`${machine.screen} ${machine.row}`}>
+                    {last.map((landing, i) => (
+                      <div key={i} ref={(reel) => void (reels.current[i] = reel)} className={styles.reel}>
+                        {i < 3 ? <Photo tile={example(EXAMPLES[i + 1])} /> : <Yours photo={part === "empty" ? undefined : landing.pair.photo} />}
+                        <Photo tile={landing} wins={i === 3 && part === "landed"} />
+                        {pool.map((tile) => (
+                          <Photo key={tile.pair.photo} tile={tile} />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                }
+                keys={
+                  <div className={machine.keys}>
+                    <button ref={key} type="button" className={machine.key} aria-disabled={drawing} onClick={() => replay()}>
+                      {drawing ? "Making..." : part === "empty" ? "Choose a photo" : "Make my sprite"}
+                      {part === "photo" || part === "landed" ? <small>Costs 1 coin</small> : null}
+                    </button>
+                    <Slot key={round} left={3} spending={drawing || part === "landed"} look={LOOK} />
+                  </div>
+                }
+              />
+            </Machine>
+          </Tuning>
+          {/* Up and down only, which CSS's own blur can't do. */}
+          <svg className={styles.filters} aria-hidden="true">
+            {last.map((_, i) => (
+              <filter key={i} id={`spin-${i}`} x="-50%" y="-60%" width="200%" height="220%" colorInterpolationFilters="sRGB">
+                <feGaussianBlur stdDeviation="0 0" />
+              </filter>
+            ))}
+          </svg>
+        </div>
+      </div>
+      {bare ? null : (
+        <aside className={`${tools.tools} ${styles.tools}`} aria-label="Controls">
+          <div className={tools.bar}>
+            <button type="button" className={styles.replay} onClick={() => replay()}>
+              Replay (R)
+            </button>
+            <button type="button" onClick={() => change(START)}>
+              Reset
+            </button>
+          </div>
+          <button type="button" onClick={copy}>
+            {copied ? "Copied" : "Copy link for recording"}
+          </button>
+          <div>{SPINNING.map(slider)}</div>
+          <p className={styles.stops}>
+            Stops at {rides.map((ride, i) => ((i * values.apart + ride.run) / 1000).toFixed(2)).join(", ")} s
+          </p>
+          <div className={tools.choice} role="group" aria-label="A reel settles" data-changed={values.settle !== START.settle}>
+            <span>A reel settles</span>
+            <div>
+              {(Object.keys(SETTLES) as Settle[]).map((settle) => (
+                <button key={settle} type="button" aria-pressed={values.settle === settle} onClick={() => change({ settle })}>
+                  {SETTLES[settle]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {slider({ key: "settleTime", name: values.settle === "glide" ? "Slows down over" : "Settles in", min: 50, max: 1500, step: 10, unit: " ms" })}
+          {values.settle === "glide" ? null : slider({ key: "settleSize", name: values.settle === "bounce" ? "Goes past by" : "Jumps back by", min: 0, max: 60, step: 1, unit: "% of a photo" })}
+          {slider({ key: "hold", name: "Stands still before the photo", min: 0, max: 5000, step: 100, unit: " ms" })}
+          <label className={tools.flag}>
+            Night
+            <input type="checkbox" checked={values.night} onChange={(event) => change({ night: event.target.checked })} />
+          </label>
+          {problems.length ? (
+            <ul className={styles.problems}>
+              {problems.map((problem) => (
+                <li key={problem}>{problem}</li>
+              ))}
+            </ul>
+          ) : null}
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/** An example's photo with its sprite, as on the live row. */
+function Photo({ tile: { pair, size, low, standIn }, wins }: { tile: Tile; wins?: boolean }) {
+  const { look, colors } = useLook();
+  return (
+    <div className={`${machine.frame} ${styles.tile}`} data-example data-wins={wins}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
+      <img src={pair.photo} alt="" className={machine.photo} />
+      <span className={`${machine.sticker} ${styles.sticker}`} data-low={low} style={sized(size)}>
+        <Edge sprite={pair.sprite} look={look} color={colors.lit} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a sprite is too small to optimize */}
+        <img src={pair.sprite} alt="" />
+      </span>
+      {standIn ? <span className={styles.standIn}>Placeholder {standIn}</span> : null}
+    </div>
+  );
+}
+
+function Yours({ photo }: { photo?: string }) {
+  return (
+    <div className={`${machine.frame} ${styles.tile}`}>
+      {photo ? (
+        <Chosen photo={photo} />
+      ) : (
+        <>
+          <span className={machine.plus} aria-hidden="true">
+            +
+          </span>
+          Yours
+        </>
+      )}
+    </div>
+  );
+}
+
+const ridesOf = ({ speed, run, gap, last, apart, settle, settleTime, settleSize }: Values) =>
+  [0, 1, 2, 3].map((i): Ride => ({ speed, run: Math.max(run + i * (gap - apart) + (i === 3 ? last : 0), 100), settle, settleTime, settleSize }));
+
+/** Puts the photos in view where they belong and the others out of sight. The reel's children are the one it starts with, the one it stops on, and those that pass by. */
+function place(reel: HTMLElement, i: number, at: number, end: number) {
+  const [start, landing, ...pool] = reel.children as unknown as HTMLElement[];
+  const first = Math.max(Math.floor(at) - 1, 0);
+  const shown = new Map<HTMLElement, number>();
+  for (let n = first; n <= first + 3; n++) shown.set(n === 0 ? start : n === end ? landing : pool[(n + 3 + 2 * i) % pool.length], n);
+  for (const tile of [start, landing, ...pool]) {
+    const n = shown.get(tile);
+    // Out of sight but still drawn, so that its picture is ready when it comes.
+    tile.style.transform = `translateY(${n === undefined ? -2 * PITCH : (at - n) * PITCH}px)`;
+  }
+}
+
+function soften(reel: HTMLElement, i: number, blur: number) {
+  reel.style.filter = blur > 0.2 ? `url(#spin-${i})` : "";
+  document.querySelector(`#spin-${i} feGaussianBlur`)!.setAttribute("stdDeviation", `0 ${blur.toFixed(1)}`);
+}
+
+function address(values: Values, bare: boolean) {
+  const query = new URLSearchParams({ state: "spin" });
+  for (const [key, value] of Object.entries(values)) if (value !== START[key as keyof Values]) query.set(key, String(value));
+  if (bare) query.set("bare", "");
+  return `/screens?${query}`;
+}
+
+function read(query: Record<string, string | string[] | undefined>): Values {
+  const numbers = Object.entries(START).filter(([key, value]) => typeof value === "number" && query[key] && Number.isFinite(Number(query[key])));
+  return {
+    ...START,
+    ...Object.fromEntries(numbers.map(([key]) => [key, Math.max(Number(query[key]), 0)])),
+    ...(Object.keys(SETTLES).includes(String(query.settle)) && { settle: query.settle as Settle }),
+    night: query.night === "true",
+  };
+}

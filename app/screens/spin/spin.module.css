@@ -1,0 +1,144 @@
+/* The spin's page: a frame of 4 by 5, as large as the window allows, with the controls beside it. */
+.page {
+  display: grid;
+  height: 100dvh;
+  overflow: hidden;
+  background: #111;
+}
+
+.window {
+  position: relative;
+  overflow: hidden;
+}
+
+.frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 768px;
+  height: 960px;
+  overflow: hidden;
+  transform: translate(-50%, -50%) scale(var(--scale)); /* also holds the meadow's fixed layers */
+}
+
+.frame[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+/* The page and the meadow measure the window, and here the frame is the window. */
+.frame > main {
+  min-height: 960px;
+}
+
+.frame > div:first-child {
+  --ground: 540px;
+}
+
+.frame > div:first-child > :is(:nth-child(8), :nth-child(9)) {
+  top: 740px;
+}
+
+/* A slot. Its photos pass through the whole height of the machine's screen, which cuts them off. */
+.reel {
+  position: relative;
+  min-width: 0;
+}
+
+.tile.tile {
+  position: absolute;
+  inset: 0;
+}
+
+.sticker.sticker {
+  z-index: 2; /* in front of the yellow line */
+  --art: var(--sprite);
+  right: -44px;
+}
+
+.sticker[data-low="true"] {
+  --art: var(--sprite-low);
+  right: -10px;
+}
+
+/* The visitor's own, once it stands. */
+.tile[data-wins="true"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 5px solid var(--m-buy);
+  border-radius: 9px;
+  animation: wins 0.9s steps(1);
+}
+
+@keyframes wins {
+  0%,
+  40%,
+  80% {
+    opacity: 1;
+  }
+
+  20%,
+  60% {
+    opacity: 0;
+  }
+}
+
+.standIn {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 6px;
+  padding: 4px 6px;
+  font-size: 0.625rem;
+  color: var(--m-ink);
+  background: var(--m-buy);
+  border-radius: 6px;
+}
+
+.filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.tools.tools {
+  color: CanvasText;
+}
+
+.replay {
+  flex: 1;
+}
+
+.stops {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.problems {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+@media (min-width: 60rem) {
+  .page:not([data-bare="true"]) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) 21rem;
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .page:not([data-bare="true"]) {
+    grid-template-rows: minmax(0, 1fr) 40dvh;
+  }
+
+  .tools.tools {
+    overflow: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile[data-wins="true"]::before {
+    animation: none;
+  }
+}
