@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import sharp from "sharp";
 import { lookAt, overlaps, type Seen } from "./screen-text.ts";
 
@@ -207,7 +207,7 @@ const settled = (page: Page) =>
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
       [...document.images].every((image) => image.complete) &&
-      !document.querySelector("a[download][aria-disabled=true]"),
+      !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"), // on a photo there is no vector
   );
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
@@ -253,26 +253,28 @@ async function shoot(page: Page): Promise<Buffer> {
   throw new Error(`${page.url()} doesn't come to rest`);
 }
 
-/** Every file of the finished sprite's save keys, for each outline with and without a shadow. */
+/** Both files of the finished sprite on the meadow, for each outline with and without a shadow. */
 async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buffer>> {
   const page = await open(browser, "light");
   const files = new Map<string, Buffer>();
   const links = page.locator("a[download]");
   await show(page, side, "done");
+  /** Presses a key that changes the picture. The files from before it stay for a moment, so this waits for others. */
+  const press = async (key: Locator) => {
+    const before = await links.first().getAttribute("href");
+    await key.click();
+    await page.waitForFunction((before) => [...document.querySelectorAll("a[download]")].every((link) => !["#", before].includes(link.getAttribute("href")!)), before);
+  };
+  await press(page.getByRole("button", { name: "Next scene" }));
   for (const outline of ["0", "1", "2", "3"])
-    for (const shadow of ["Off", "On"]) {
-      for (const [name, option] of [["Outline", outline], ["Shadow", shadow]]) {
-        const key = page.getByRole("group", { name }).getByRole("button", { name: option, exact: true });
-        if ((await key.getAttribute("aria-pressed")) === "true") continue;
-        const before = await links.first().getAttribute("href");
-        await key.click();
-        // The files of the choice before stay for a moment, so wait for others.
-        await page.waitForFunction((before) => !["#", before].includes(document.querySelector("a[download]")!.getAttribute("href")!), before);
-      }
+    for (const shadow of ["false", "true"]) {
+      const [width, dark] = [page.getByRole("button", { name: `Outline ${outline}` }), page.getByRole("button", { name: "Shadow" })];
+      if ((await width.getAttribute("aria-pressed")) !== "true") await press(width);
+      if ((await dark.getAttribute("aria-pressed")) !== shadow) await press(dark);
       const saved = await links.evaluateAll((links) =>
         Promise.all(links.map(async (link) => ({ name: (link as HTMLAnchorElement).download, bytes: [...new Uint8Array(await (await fetch((link as HTMLAnchorElement).href)).arrayBuffer())] }))),
       );
-      for (const { name, bytes } of saved) files.set(`outline-${outline}-shadow-${shadow.toLowerCase()}-${name}`, Buffer.from(bytes));
+      for (const { name, bytes } of saved) files.set(`outline-${outline}-shadow-${shadow}-${name}`, Buffer.from(bytes));
     }
   await page.context().close();
   return files;

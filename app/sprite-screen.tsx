@@ -209,6 +209,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
       ref={picker}
       type="file"
       accept="image/*"
+      multiple // only so that an iPhone's gallery has checkmarks, and a photo can be unselected. The first one is used
       aria-label="Photo"
       hidden
       onChange={(event) => {

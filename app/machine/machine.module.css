@@ -38,8 +38,7 @@
 .frame,
 .change,
 .key,
-.how,
-.choice {
+.how {
   font-family: var(--label-font);
   font-weight: 800;
   line-height: 1;
@@ -279,7 +278,7 @@ button.slot {
 }
 
 .chosen .photo {
-  object-position: inherit; /* unless chosen.tsx knows where the person is */
+  object-position: inherit;
   border-radius: 0;
   clip-path: inset(1px round 13px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
 }
@@ -651,16 +650,21 @@ button.frame:active .plus {
   padding-right: 8px;
 }
 
-.lane canvas {
-  grid-column: 2;
+.lane :is(canvas, .missing) {
+  grid-area: 1 / 2;
   width: 84px;
   height: 84px;
   image-rendering: pixelated;
 }
 
+/* In the ring's color around the hole, so that it reads as the place for a coin. */
+.missing {
+  color: color-mix(in srgb, var(--m-slotRing) 70%, var(--m-slot));
+}
+
 .count {
   position: relative;
-  grid-column: 4;
+  grid-area: 1 / 4;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -734,16 +738,12 @@ button.frame:active .plus {
   white-space: nowrap;
 }
 
-/* The finished sprite's screen, and the row's once it has grown into it. */
-.result,
+/* The row once it has grown. */
 .row[data-open="true"] {
   --art: round(1.6px, 1px / var(--dots)); /* whole pixels of the screen, so that the sprite stays sharp */
   --duo: clamp(11rem, 100dvh - 37rem, 17rem);
   --well: calc(90 * var(--art) + 6px); /* as wide as the largest sticker */
-  box-sizing: border-box; /* the move between the two animates their whole height */
-}
-
-.row[data-open="true"] {
+  box-sizing: border-box; /* the move to the finished sprite's screen animates its whole height */
   grid-template: var(--duo) / minmax(0, 1fr) var(--well);
   gap: 12px;
   height: auto;
@@ -876,124 +876,11 @@ button.frame:active .plus {
   opacity: 0;
 }
 
-/* The finished sprite, its photo beside it and the choices below. */
-.result {
-  display: grid;
-  gap: 12px;
-  padding: 12px;
-  color: var(--m-lit);
-}
-
-.duo {
-  position: relative;
-  display: flex;
-  gap: 12px;
-  height: var(--duo);
-}
-
-.beside {
-  position: relative;
-  flex: 1;
-}
-
 .well {
   display: grid;
-  flex: none;
   place-items: center;
-  width: var(--well);
   background: var(--m-well);
   border-radius: 9px;
-}
-
-.well:first-child {
-  flex: 1;
-}
-
-.well canvas {
-  image-rendering: pixelated;
-}
-
-/* A group's sprite. The box is as large as the sprite with its widest sticker edge, and the machine grows with it. */
-.result[data-place] {
-  --dot: calc(1px / var(--dots)); /* one pixel of the screen */
-  --inner: calc(min(100cqi, 30rem) - 90px); /* the stage without its padding, borders and gaps */
-  --fit: var(--inner);
-  /* 8 is the edge of 3 on both sides and the shadow. The rest of the canvas is clear. */
-  --most: calc(var(--fit) / (var(--columns) + 8));
-  /* Whole pixels of the screen, and less than one where not even one fits. */
-  --art: min(round(1.6px, var(--dot)), max(round(down, var(--most), var(--dot)), min(var(--most), var(--dot))));
-  --over: 132px; /* the photo's height above the sprite */
-}
-
-/* Less than a pixel of the screen for each of the sprite's: without smoothing whole columns would go missing. No large sprite's pixel is over 1px in a window this narrow. */
-@media (max-resolution: 1.99dppx) {
-  @container (width < 26rem) {
-    .result[data-large="true"] .well canvas {
-      image-rendering: auto;
-    }
-  }
-}
-
-.result[data-place="beside"] {
-  --fit: calc(var(--inner) - 12px - 64px); /* the photo keeps at least this width */
-  --well: calc((var(--columns) + 8) * var(--art));
-  /* The key takes 126px from the photo's left side on. Where the photo and the gap are narrower it would lie on the sprite, so it gets a line above both: 36px, else nothing. */
-  --line-above: clamp(0px, (126px - var(--inner) + var(--well)) * 999, 36px);
-}
-
-.result[data-place] .well {
-  grid-template-columns: minmax(0, 1fr); /* the canvas has clear columns on both sides, which may stick out */
-  height: calc((var(--rows) + 10) * var(--art) + 6px);
-}
-
-.result[data-place="beside"] .duo {
-  height: auto;
-  min-height: var(--duo);
-  padding-top: var(--line-above);
-}
-
-.result[data-place="beside"] .new {
-  top: calc(6px - var(--line-above) / 6);
-  left: calc(6px - var(--line-above) / 6);
-}
-
-.result[data-place="beside"] .well {
-  height: auto;
-  min-height: calc((var(--rows) + 10) * var(--art) + 6px);
-}
-
-.result[data-place="under"] .duo {
-  flex-direction: column;
-  height: auto;
-}
-
-.result[data-place="under"] .beside {
-  flex: none;
-  height: var(--over);
-}
-
-.result[data-place="under"] .well {
-  width: 100%;
-}
-
-/* Without a photo it isn't in a row, and would shrink to the canvas. */
-.result[data-place] .well:first-child {
-  flex: none;
-}
-
-/* After a reload there is no photo for the key to lie on, so it has a line above the sprite. */
-.result[data-place] .well:first-child:has(+ .new) {
-  padding-top: 32px;
-}
-
-/* Wide and low, the photo loses its top and bottom. Faces are nearer the top, unless it is known where the person is (crop.ts), */
-.result[data-place="under"] .chosen {
-  object-position: 50% 25%;
-}
-
-/* and the key keeps off them. */
-.result[data-place="under"] .beside ~ .new {
-  top: calc(var(--over) - 32px);
 }
 
 .new.new {
@@ -1009,52 +896,7 @@ button.frame:active .plus {
   translate: none;
 }
 
-.options {
-  display: grid;
-  gap: 12px;
-}
-
-.choice {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 1rem;
-  text-transform: uppercase;
-}
-
-.choice > span {
-  width: 5.25rem;
-}
-
-.choice button {
-  flex: 1;
-  height: 42px;
-  padding: 0 0 4px;
-  font: 400 2rem/1 var(--count-font);
-  color: var(--m-ink);
-  text-transform: inherit;
-  background: var(--m-pill);
-  border: 4px solid var(--m-rim);
-  border-radius: 10px;
-  box-shadow: 0 4px 0 var(--m-sign);
-  cursor: pointer;
-}
-
-.choice[data-words="true"] button {
-  font: 800 0.9375rem/1 var(--label-font);
-}
-
-.choice button[aria-pressed="true"] {
-  background: var(--m-buy);
-  box-shadow: none;
-  transform: translateY(4px);
-}
-
-/* The files. On a phone the vector's key has a line of its own. */
-.saves {
-  grid-template-columns: 1fr 80px;
-}
-
+/* The files. */
 .saves .key {
   grid-auto-flow: column;
   align-items: center;
@@ -1070,14 +912,8 @@ button.frame:active .plus {
 }
 
 .saves .light {
-  grid-row: 2;
-  grid-column: 1 / -1;
   color: var(--m-ink);
   background: var(--m-pill);
-}
-
-.saves .share {
-  grid-area: 1 / 2;
 }
 
 .saves .share[data-copied="true"] {
@@ -1094,8 +930,7 @@ button.frame:active .plus {
   outline-color: var(--m-lit);
 }
 
-.key,
-.choice button {
+.key {
   position: relative;
 }
 
@@ -1103,8 +938,7 @@ button.frame:active .plus {
 @media (hover: hover) {
   /* Not `transform`, which turns the keys over. */
   .key:not([aria-disabled="true"]):hover:not(:active),
-  .plus:hover:not(:active),
-  .choice button:not([aria-pressed="true"]):hover:not(:active) {
+  .plus:hover:not(:active) {
     translate: 0 -2px;
   }
 
@@ -1114,10 +948,6 @@ button.frame:active .plus {
 
   .plus:hover:not(:active) {
     box-shadow: 0 8px 0 var(--m-rim);
-  }
-
-  .choice button:not([aria-pressed="true"]):hover:not(:active) {
-    box-shadow: 0 6px 0 var(--m-sign);
   }
 
   /* `translate` places this one. */
@@ -1145,8 +975,7 @@ button.frame:active .plus {
 
   /* Keeps the pointer on a risen button's lowest 2px, or it would fall and rise again without end. */
   .key:hover::after,
-  .plus:hover::after,
-  .choice button:hover::after {
+  .plus:hover::after {
     content: "";
     position: absolute;
     inset: 0 0 -8px;
@@ -1159,8 +988,7 @@ button.frame:active .plus {
 }
 
 /* A pressed button drops by up to 8px. This keeps the pointer on it at its top edge, or the click would be lost. */
-.key:active::after,
-.choice button:active::after {
+.key:active::after {
   content: "";
   position: absolute;
   inset: -13px 0 -8px; /* 8px and the border */
@@ -1170,7 +998,6 @@ button.frame:active .plus {
   .key,
   .plus,
   .change,
-  .choice button,
   .chevron,
   .how {
     transition: 0.14s ease-out;
@@ -1204,6 +1031,10 @@ button.frame:active .plus {
 
   .lane canvas[data-next="true"] {
     animation: pop 0.3s ease-out;
+  }
+
+  .missing {
+    animation: appear 0.3s ease-out;
   }
 
   .chest {
@@ -1559,42 +1390,12 @@ button.frame:active .plus {
     }
   }
 
-  .result,
   .row[data-open="true"] {
     --art: 3px;
     --duo: 298px;
     --well: 282px;
     gap: 14px;
     padding: 18px 22px 24px 18px;
-  }
-
-  .result[data-place] {
-    --inner: 544px;
-    --art: min(3px, max(round(down, var(--most), var(--dot)), min(var(--most), var(--dot))));
-    --over: 200px;
-  }
-
-  .result[data-place="beside"] {
-    --fit: calc(var(--inner) - 14px - 160px);
-  }
-
-  .duo {
-    gap: 14px;
-  }
-
-  .options {
-    display: flex;
-    gap: 22px;
-  }
-
-  .choice {
-    flex: 1;
-    font-size: 1.0625rem;
-  }
-
-  .choice > span {
-    width: auto;
-    margin-right: 5px;
   }
 
   .keys {
