@@ -221,6 +221,25 @@ test("in its own shape a moved sprite is where it was put, also over the lower e
   }
 });
 
+test("in another shape a creature that wasn't moved keeps its size when the sprite was scaled", async () => {
+  const place = await open(0);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const times = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place.times);
+  const [creature] = times();
+  await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => {
+    const slider = place.querySelector<HTMLInputElement>("[aria-label='Scale sprite']")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "6");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(times()).toEqual([creature, 6]);
+  expect(creature).not.toBe(6);
+  for (const shape of ["Wide picture", "Square picture", "Tall picture"]) {
+    await press(shape);
+    expect(times()).toEqual([creature, 6]);
+  }
+});
+
 test("a creature at the largest size gets smaller at once in a larger shape", async () => {
   const place = await open(0);
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
