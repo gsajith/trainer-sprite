@@ -54,12 +54,13 @@ export function vectorPicture(picture: Picture): string | undefined {
   return vector(size, sprite ? [...scenery, sprite] : scenery, behind && "color" in behind ? behind.color : undefined);
 }
 
-const LARGEST = 2400;
+/** The longest side of any picture, so a photo this wide and high has the pixels for each shape. */
+const ENOUGH = 1600;
 /** A photo as a canvas, no larger than the picture can use, so that moving it stays smooth. */
 export async function readPhoto(url: string): Promise<HTMLCanvasElement | undefined> {
   const picture = await load(url);
   if (!picture?.naturalWidth) return;
-  const times = Math.min(1, LARGEST / Math.max(picture.naturalWidth, picture.naturalHeight));
+  const times = Math.min(1, ENOUGH / Math.min(picture.naturalWidth, picture.naturalHeight));
   const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(picture.naturalWidth * times), height: Math.round(picture.naturalHeight * times) });
   const context = canvas.getContext("2d")!;
   context.imageSmoothingQuality = "high";

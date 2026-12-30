@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { load } from "../lineup/figure";
@@ -61,7 +61,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [color, setColor] = useState(COLORS[0]);
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
-  const [moved, setMoved] = useState<SpritePlace>(); // until then it stands where it looks good on each background
+  const [moved, setMoved] = useState<SpritePlace>(); // as on a picture of the full size. Until then it stands where it looks good on each background
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [files, setFiles] = useState<{ png: File; pngUrl: string; svgUrl?: string }>();
@@ -78,13 +78,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
   const figure = made ? bounds(made) : spriteSize(sprite);
   // With nothing behind it, the picture is the sticker alone, cut close.
-  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : pictureSize(shape, taken);
+  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : behindPhoto ? sizeOnPhoto(shape, behindPhoto) : pictureSize(shape, taken);
+  const part = alone ? 1 : width / pictureSize(shape, taken).width; // of the full size, which a small photo keeps the picture under
   const size = useMemo(() => ({ width, height }), [width, height]);
   const photoPlace = photoMoved ?? (person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE);
 
   const placed = behindPhoto && photoBox(photoPlace, behindPhoto, size);
   const across = placed && person ? (placed.x + ((person.left + person.right) / 2) * placed.width) / width : 0.5;
-  const place = alone && made ? onlySticker(made) : (moved ?? firstPlace(figure, size, onPhoto ? (turned.behind ? 1 - across : across) : undefined));
+  const place = alone && made ? onlySticker(made) : (moved ? placeSprite({ ...moved, times: moved.times * part }, figure, size, {}) : firstPlace(figure, size, onPhoto ? (turned.behind ? 1 - across : across) : undefined));
 
   const behind = useMemo<Behind>(() => {
     if (backdrop === "clear") return;
@@ -155,7 +156,10 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const turn = (what: "sprite" | "behind") => setTurned({ ...turned, [what]: !turned[what] });
   function change(what: "sprite" | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (alone) return;
-    if (what === "sprite") return setMoved(placeSprite(place, figure, size, by));
+    if (what === "sprite") {
+      const next = placeSprite(place, figure, size, by);
+      return setMoved({ ...next, times: next.times / part });
+    }
     if (!behindPhoto) return;
     const way = turned.behind ? -1 : 1; // a photo the other way round moves the other way in its own terms
     const around = by.around && { x: by.around.x * way, y: by.around.y };

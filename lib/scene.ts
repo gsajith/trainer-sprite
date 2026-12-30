@@ -15,6 +15,13 @@ export function pictureSize(shape: PictureShape, photo?: Size): Size {
   return { width: Math.round(photo.width * times), height: Math.round(photo.height * times) };
 }
 
+/** The same shape, but no larger than the photo behind it has pixels for, so that a small photo isn't stretched. Zooming in on it doesn't count. */
+export function sizeOnPhoto(shape: PictureShape, photo: Size): Size {
+  const { width, height } = pictureSize(shape, photo);
+  const times = Math.min(1, photo.width / width, photo.height / height);
+  return { width: Math.round(width * times), height: Math.round(height * times) };
+}
+
 export type Box = { x: number; y: number; width: number; height: number };
 const within = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
