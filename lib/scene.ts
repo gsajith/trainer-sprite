@@ -39,18 +39,19 @@ export function firstPlace(figure: Size, picture: Size, person?: number): Sprite
   return { x: !beside ? 0.5 : person > 0.55 ? 0.24 : 0.76, y: 0.94 - (figure.height * times) / picture.height / 2, times };
 }
 
-/** Moved by so many of the picture's pixels, and always a whole number of times its size. Its middle stays on the picture. */
+/** Moved by so many of the picture's pixels, and scaled around its middle, which stays on the picture. */
 export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }): SpritePlace {
+  const most = mostTimes(figure, picture);
   return {
     x: within(place.x + (by.x ?? 0) / picture.width, 0, 1),
     y: within(place.y + (by.y ?? 0) / picture.height, 0, 1),
-    times: within(Math.round(by.times ?? place.times), 1, mostTimes(figure, picture)),
+    times: within(within(place.times, 1, most) * (by.times ?? 1), 1, most),
   };
 }
 
 export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: Size): Box => {
   const [width, height] = [figure.width * times, figure.height * times];
-  return { x: Math.round(x * picture.width - width / 2), y: Math.round(y * picture.height - height / 2), width, height };
+  return { x: x * picture.width - width / 2, y: y * picture.height - height / 2, width, height };
 };
 
 /** Which point of the photo is in the middle of the picture, in parts of the photo, and how much larger it is than it has to be to fill the picture. */

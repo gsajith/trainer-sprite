@@ -4,9 +4,8 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
 import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
-import { spriteSize } from "@/lib/sprite-size";
+import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
-import { load } from "../lineup/figure";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
@@ -15,7 +14,8 @@ import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import styles from "./output.module.css";
-import { type Behind, bounds, drawPicture, type Picture, readPhoto, vectorPicture } from "./picture";
+import { type Behind, bounds, drawPicture, type Picture, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
+import { usePinch } from "./pinch";
 import { SHARING_FAILED, useSaving } from "./saving";
 
 const STROKES = [0, 1, 2, 3];
@@ -61,14 +61,15 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [color, setColor] = useState(COLORS[0]);
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
-  const [moved, setMoved] = useState<SpritePlace>(); // as on a picture of the full size. Until then it stands where it looks good on each background
+  const [moved, setMoved] = useState<SpritePlace>();
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
+  const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
   const [files, setFiles] = useState<{ png: File; pngUrl: string; svgUrl?: string }>();
   const { shared, save, share } = useSaving(copies);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
-  const held = useRef<{ what: "sprite" | "photo"; times: number }>(undefined);
+  const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
 
   const stops = ORDER.filter((one) => one !== "photo" || !!photo);
@@ -78,14 +79,18 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
   const figure = made ? bounds(made) : spriteSize(sprite);
   // With nothing behind it, the picture is the sticker alone, cut close.
-  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : behindPhoto ? sizeOnPhoto(shape, behindPhoto) : pictureSize(shape, taken);
-  const part = alone ? 1 : width / pictureSize(shape, taken).width; // of the full size, which a small photo keeps the picture under
+  // Everything is placed as on a picture of this size, so that nothing moves from one scene to the next.
+  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : pictureSize(shape, taken);
   const size = useMemo(() => ({ width, height }), [width, height]);
-  const photoPlace = photoMoved ?? (person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE);
+  const saves = behindPhoto ? sizeOnPhoto(shape, behindPhoto) : size; // what the file has, which a small photo keeps smaller
+  const middle = person && { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2 };
+  const firstPhoto = middle ? { ...middle, zoom: 1 } : WHOLE;
+  const photoPlace = photoMoved ?? firstPhoto;
 
-  const placed = behindPhoto && photoBox(photoPlace, behindPhoto, size);
-  const across = placed && person ? (placed.x + ((person.left + person.right) / 2) * placed.width) / width : 0.5;
-  const place = alone && made ? onlySticker(made) : (moved ? placeSprite({ ...moved, times: moved.times * part }, figure, size, {}) : firstPlace(figure, size, onPhoto ? (turned.behind ? 1 - across : across) : undefined));
+  const placed = taken && photoBox(firstPhoto, taken, size);
+  const across = placed && middle ? (placed.x + middle.x * placed.width) / width : 0.5;
+  const first = firstPlace(figure, size, photo ? (turned.behind ? 1 - across : across) : undefined);
+  const place = alone && made ? onlySticker(made) : moved ? placeSprite(moved, figure, size, {}) : first;
 
   const behind = useMemo<Behind>(() => {
     if (backdrop === "clear") return;
@@ -105,13 +110,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   useEffect(() => {
     let gone = false;
-    load(sprite).then((picture) => {
-      if (gone || !picture) return;
-      const size = { width: picture.naturalWidth, height: picture.naturalHeight };
-      const context = Object.assign(document.createElement("canvas"), size).getContext("2d", { willReadFrequently: true })!;
-      context.drawImage(picture, 0, 0);
-      setPixels({ ...size, data: context.getImageData(0, 0, size.width, size.height).data as Pixels["data"] });
-    });
+    readPixels(sprite).then((read) => gone || setPixels(read));
     return () => {
       gone = true;
     };
@@ -126,22 +125,29 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     };
   }, [photo]);
 
+  useEffect(() => {
+    const watch = new ResizeObserver(([{ contentRect }]) => setShown({ width: Math.round(contentRect.width * devicePixelRatio), height: Math.round(contentRect.height * devicePixelRatio) }));
+    watch.observe(canvas.current!);
+    return () => watch.disconnect();
+  }, []);
+
   // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one. They wait until the hand rests.
   const { x, y, times } = place;
+  const picture = useMemo<Picture | undefined>(() => made && { size, behind, turned: turned.behind, sticker: made, place: { x, y, times } }, [made, size, behind, turned.behind, x, y, times]);
   useEffect(() => {
-    if (!made) return;
-    const picture: Picture = { size, behind, turned: turned.behind, sticker: made, place: { x, y, times } };
-    drawPicture(canvas.current!, picture);
+    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown);
+  }, [picture, shown]);
+  useEffect(() => {
+    if (!picture) return;
     let gone = false;
     const urls: string[] = [];
     const address = (blob: Blob) => (urls.push(URL.createObjectURL(blob)), urls.at(-1)!);
-    const timer = setTimeout(() => {
-      canvas.current?.toBlob((blob) => {
-        if (gone || !blob) return;
-        const png = new File([blob], "spritebooth.png", { type: "image/png" });
-        const drawing = vectorPicture(picture);
-        setFiles({ png, pngUrl: address(png), svgUrl: drawing && address(new Blob([drawing], { type: "image/svg+xml" })) });
-      });
+    const timer = setTimeout(async () => {
+      const file = await pngPicture(picture, { width: saves.width, height: saves.height });
+      if (gone) return;
+      const png = new File([file], "spritebooth.png", { type: "image/png" });
+      const drawing = vectorPicture(picture);
+      setFiles({ png, pngUrl: address(png), svgUrl: drawing && address(new Blob([drawing], { type: "image/svg+xml" })) });
     }, busy.current + 200);
     busy.current = 0;
     return () => {
@@ -150,20 +156,26 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       setFiles(undefined);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [made, behind, turned.behind, size, x, y, times]);
+  }, [picture, saves.width, saves.height]);
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   const turn = (what: "sprite" | "behind") => setTurned({ ...turned, [what]: !turned[what] });
   function change(what: "sprite" | "photo", by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (alone) return;
-    if (what === "sprite") {
-      const next = placeSprite(place, figure, size, by);
-      return setMoved({ ...next, times: next.times / part });
-    }
+    if (what === "sprite") return setMoved((old = first) => placeSprite(old, figure, size, by));
     if (!behindPhoto) return;
     const way = turned.behind ? -1 : 1; // a photo the other way round moves the other way in its own terms
     const around = by.around && { x: by.around.x * way, y: by.around.y };
-    setPhotoMoved(placePhoto(photoPlace, behindPhoto, size, { ...by, x: (by.x ?? 0) * way, around }));
+    setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, size, { ...by, x: (by.x ?? 0) * way, around }));
+  }
+
+  const changed = !!moved || !!photoMoved || turned.sprite || turned.behind || backdrop !== stops[0];
+  function reset() {
+    setMoved(undefined);
+    setPhotoMoved(undefined);
+    setTurned({ sprite: false, behind: false });
+    setBackdrop(stops[0]);
+    canvas.current!.focus({ preventScroll: true }); // the key goes away
   }
 
   /** From the window's pixels to the picture's, measured from the picture's middle. */
@@ -173,17 +185,26 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     return { x: (at.x - frame.left - frame.width / 2) * scale, y: (at.y - frame.top - frame.height / 2) * scale, scale };
   }
 
-  function press(event: PointerEvent) {
-    canvas.current!.setPointerCapture(event.pointerId);
-    fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (fingers.current.size > 1) return;
-    const at = inPicture({ x: event.clientX, y: event.clientY });
+  /** Takes hold of the sprite if it is there, and else of the photo. */
+  function hold(point: Point) {
+    const at = inPicture(point);
     const box = spriteBox(place, figure, size);
     const room = 12 * at.scale; // for a finger, beside a small sprite
     const [px, py] = [at.x + width / 2, at.y + height / 2];
     const onSprite = px > box.x - room && px < box.x + box.width + room && py > box.y - room && py < box.y + box.height + room;
-    held.current = { what: behindPhoto && !onSprite ? "photo" : "sprite", times: place.times };
+    held.current = behindPhoto && !onSprite ? "photo" : "sprite";
   }
+
+  function press(event: PointerEvent) {
+    canvas.current!.setPointerCapture(event.pointerId);
+    fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (fingers.current.size === 1) hold({ x: event.clientX, y: event.clientY });
+  }
+
+  usePinch(canvas, {
+    begin: (at) => fingers.current.size || hold(at),
+    pinch: (times, at) => fingers.current.size || (held.current && change(held.current, { times, around: inPicture(at) })), // fingers on the screen do it themselves
+  });
 
   function move(event: PointerEvent) {
     if (!held.current || !fingers.current.has(event.pointerId)) return;
@@ -192,10 +213,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     const now = grip([...fingers.current.values()]);
     const spread = before.apart && now.apart ? now.apart / before.apart : 1;
     const around = inPicture(now);
-    const by = { x: (now.x - before.x) * around.scale, y: (now.y - before.y) * around.scale };
-    if (held.current.what === "photo") return change("photo", { ...by, times: spread, around });
-    held.current.times *= spread; // the sprite goes in whole steps, the fingers don't
-    change("sprite", { ...by, times: held.current.times });
+    change(held.current, { x: (now.x - before.x) * around.scale, y: (now.y - before.y) * around.scale, times: spread, around });
   }
 
   function lift(event: PointerEvent) {
@@ -247,8 +265,6 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           <div className={`${machine.well} ${styles.view}`}>
             <canvas
               ref={canvas}
-              width={width}
-              height={height}
               tabIndex={0}
               role="img"
               aria-label="Trainer sprite. The arrow keys move it, and with Shift the photo behind it."
@@ -260,6 +276,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               onPointerCancel={lift}
               onKeyDown={type}
             />
+            {changed ? (
+              <button type="button" className={styles.reset} aria-label="Reset the picture" title="Reset the picture" onClick={reset}>
+                <Icon name="reset" className={styles.icon} />
+              </button>
+            ) : null}
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
             <div className={styles.line} role="group" aria-label="Scene">
@@ -278,7 +299,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             </div>
             <div className={styles.line}>
               <span aria-hidden="true">Sprite</span>
-              <input type="range" aria-label="Size of the sprite" disabled={alone} min={1} max={mostTimes(figure, size)} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber })} />
+              <input type="range" aria-label="Size of the sprite" disabled={alone} min={1} max={mostTimes(figure, size)} step={0.1} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber / times })} />
               {flip("Flip the sprite", "sprite")}
             </div>
             {backdrop === "color" ? (
@@ -316,7 +337,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             <span>
               Save PNG
               <small>
-                {width} × {height}
+                {saves.width} × {saves.height}
               </small>
             </span>
           </a>

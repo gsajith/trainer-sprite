@@ -1,8 +1,7 @@
 // What can stand behind the sprite in the picture, besides a photo. All of it is the site's own art or drawn here, in large pixels.
 import { PALETTES } from "@/lib/palette";
 import type { Size } from "@/lib/sprite-size";
-import type { Pixels } from "@/lib/sticker";
-import { load } from "../lineup/figure";
+import { lay, type Pixels } from "@/lib/sticker";
 import fence from "../lineup/meadow/fence.png";
 import fenceNight from "../lineup/meadow/fence-night.png";
 import grass from "../lineup/meadow/grass.png";
@@ -12,11 +11,12 @@ import frontNight from "../lineup/meadow/meadow-front-night.png";
 import strip from "../lineup/meadow/meadow.png";
 import stripNight from "../lineup/meadow/meadow-night.png";
 import stars from "../lineup/meadow/stars-night.png";
+import { plain, readPixels } from "./picture";
 
 const c = PALETTES.day;
 export type Scenery = "meadow" | "night";
-/** Draws on a canvas where one pixel is `unit` of the picture's, and is told that canvas's size. */
-type Backdrop = { unit: number; draw: (context: CanvasRenderingContext2D, size: Size) => void };
+/** Draws a picture of this size, in which one pixel is `unit` of the finished picture's. */
+type Backdrop = { unit: number; draw: (size: Size) => Pixels };
 
 const PARTS = { day: { strip, front, grass, fence, stars: undefined }, night: { strip: stripNight, front: frontNight, grass: grassNight, fence: fenceNight, stars } };
 const HORIZON = 72; // the row in the strip of 100 where the grass starts
@@ -24,27 +24,27 @@ const HORIZON = 72; // the row in the strip of 100 where the grass starts
 /** The site's meadow, by day or at night, once its pictures are there. */
 async function meadow(time: "day" | "night"): Promise<Backdrop> {
   const colors = PALETTES[time];
-  const parts = Object.fromEntries(await Promise.all(Object.entries(PARTS[time]).map(async ([name, part]) => [name, part && (await load(part.src))] as const)));
-  const draw: Backdrop["draw"] = (context, { width, height }) => {
+  const parts = Object.fromEntries(await Promise.all(Object.entries(PARTS[time]).map(async ([name, part]) => [name, part && (await readPixels(part.src))] as const)));
+  const draw: Backdrop["draw"] = (size) => {
+    const { width, height } = size;
+    const drawn = plain(size, colors.skyHigh);
     const top = Math.round(height * 0.58) - HORIZON;
-    const put = (picture: HTMLImageElement | null | undefined, x: number, y: number) => picture && context.drawImage(picture, x, y);
+    const put = (pixels: Pixels | undefined, x: number, y: number) => pixels && lay(drawn, { pixels, x, y, times: 1 });
     /** Side by side from the middle out, and down to `end`. */
-    const tile = (picture: HTMLImageElement | null | undefined, from: number, end: number) => {
+    const tile = (picture: Pixels | undefined, from: number, end: number) => {
       if (!picture) return;
-      const { naturalWidth: wide, naturalHeight: high } = picture;
+      const { width: wide, height: high } = picture;
       const left = Math.round((width - wide) / 2);
       for (let y = from; y < end; y += high) for (let x = left - Math.ceil(Math.max(0, left) / wide) * wide; x < width; x += wide) put(picture, x, y);
     };
-    context.fillStyle = colors.skyHigh;
-    context.fillRect(0, 0, width, height);
-    if (parts.stars) tile(parts.stars, top - Math.ceil(top / parts.stars.naturalHeight) * parts.stars.naturalHeight, top);
+    if (parts.stars) tile(parts.stars, top - Math.ceil(top / parts.stars.height) * parts.stars.height, top);
     tile(parts.strip, top, top + 1);
-    context.fillStyle = colors.leaf;
-    context.fillRect(0, top + 100, width, height);
+    put(plain({ width, height: Math.max(0, height - top - 100) }, colors.leaf), 0, top + 100);
     tile(parts.grass, top + 100, height);
     put(parts.fence, -16, top + HORIZON - 13);
     put(parts.fence, width - 26, top + HORIZON - 13);
     tile(parts.front, top, top + 1);
+    return drawn;
   };
   return { unit: 6, draw };
 }
@@ -55,12 +55,7 @@ export const loadScenery = async (): Promise<Record<Scenery, Backdrop>> => {
 };
 
 /** The backdrop in its own large pixels, enough of them to fill the picture. */
-export function sceneryPixels({ unit, draw }: Backdrop, picture: Size): Pixels {
-  const size = { width: Math.ceil(picture.width / unit), height: Math.ceil(picture.height / unit) };
-  const context = Object.assign(document.createElement("canvas"), size).getContext("2d", { willReadFrequently: true })!;
-  draw(context, size);
-  return { ...size, data: context.getImageData(0, 0, size.width, size.height).data as Pixels["data"] };
-}
+export const sceneryPixels = ({ unit, draw }: Backdrop, picture: Size) => draw({ width: Math.ceil(picture.width / unit), height: Math.ceil(picture.height / unit) });
 
 /** For the plain background. */
 export const COLORS = [c.skyHigh, c.leaf, c.buy, c.coral, "#f5a9c4", c.screen, c.lit];

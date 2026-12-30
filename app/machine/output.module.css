@@ -49,6 +49,37 @@
   background: repeating-conic-gradient(#c9cde0 0 25%, #fff 0 50%) 0 0 / 24px 24px;
 }
 
+/* Only there once something has moved. It takes no line of its own: beside a tall picture on a phone, and on the corner of one that fills the screen. */
+.reset {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  place-self: start;
+  width: 42px;
+  height: 36px;
+  margin: 4px;
+  padding: 0;
+  color: var(--m-ink);
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--m-rim);
+  cursor: pointer;
+}
+
+.reset::before {
+  content: "";
+  position: absolute;
+  inset: -7px; /* room for a finger */
+}
+
+.reset:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
 /* A tab on the machine's upper edge, where it covers nothing. */
 .new.new.new {
   top: -9px;
