@@ -18,7 +18,7 @@ import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import styles from "./spin.module.css";
 
 /** Everything on a control. Times are in milliseconds. */
-const START = { speed: 14, run: 1500, gap: 450, last: 500, apart: 70, settle: "bounce" as Settle, settleTime: 340, settleSize: 14, blur: 7, hold: 1200, night: false };
+const START = { speed: 14, run: 1500, gap: 450, last: 500, apart: 70, faces: 10, depth: 100, shade: 75, space: 6, settle: "bounce" as Settle, settleTime: 340, settleSize: 14, blur: 7, hold: 1200, night: false };
 type Values = typeof START;
 type Row = { key: { [K in keyof Values]: Values[K] extends number ? K : never }[keyof Values]; name: string; min: number; max: number; step: number; unit: string };
 
@@ -30,12 +30,18 @@ const SPINNING: Row[] = [
   { key: "apart", name: "They start apart by", min: 0, max: 400, step: 10, unit: " ms" },
   { key: "blur", name: "Blur at full speed", min: 0, max: 20, step: 1, unit: " px" },
 ];
+const WHEEL: Row[] = [
+  { key: "faces", name: "Faces on a wheel", min: 6, max: 16, step: 1, unit: "" },
+  { key: "depth", name: "Perspective", min: 0, max: 160, step: 5, unit: "%" },
+  { key: "shade", name: "A face turned away darkens by", min: 0, max: 100, step: 5, unit: "%" },
+  { key: "space", name: "Space between photos", min: 0, max: 42, step: 2, unit: " px" },
+];
 const SETTLES: Record<Settle, string> = { bounce: "Bounce past", clunk: "Hard stop", glide: "Slow down" };
 
 /** The part that is drawn, in the page's own pixels: 4 by 5, like the video, and just wide enough for the wide machine with its four slots. */
 const FRAME = { width: 768, height: 960 };
-/** From one photo on a reel to the next: as tall as the machine's screen, so that at rest only one shows. */
-const PITCH = 288;
+/** How tall a photo is, in the page's own pixels. */
+const PHOTO = 246;
 /** How long the photo stands there before the key is pressed, and from there until the reels start, when the coin is in. */
 const LOOKS = 1100;
 const COIN = 720;
@@ -120,7 +126,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
         const end = distance(rides[i]);
         const at = still ? (time >= start ? end : 0) : position(since, rides[i]);
         const speed = still ? 0 : Math.abs(at - position(since - 16, rides[i])) / 16;
-        place(reel, i, at, end);
+        place(reel, i, at, end, values);
         soften(reel, i, values.blur * Math.min((speed * 1000) / values.speed, 1));
       });
       return time < start + (still ? 0 : Math.max(...rides.map((ride, i) => i * values.apart + stillAt(ride))));
@@ -223,6 +229,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             {copied ? "Copied" : "Copy link for recording"}
           </button>
           <div>{SPINNING.map(slider)}</div>
+          <div>{WHEEL.map(slider)}</div>
           <p className={styles.stops}>
             Stops at {rides.map((ride, i) => ((i * values.apart + ride.run) / 1000).toFixed(2)).join(", ")} s
           </p>
@@ -293,16 +300,29 @@ function Yours({ photo }: { photo?: string }) {
 const ridesOf = ({ speed, run, gap, last, apart, settle, settleTime, settleSize }: Values) =>
   [0, 1, 2, 3].map((i): Ride => ({ speed, run: Math.max(run + i * (gap - apart) + (i === 3 ? last : 0), 100), settle, settleTime, settleSize }));
 
-/** Puts the photos in view where they belong and the others out of sight. The reel's children are the one it starts with, the one it stops on, and those that pass by. */
-function place(reel: HTMLElement, i: number, at: number, end: number) {
+/**
+ * Turns the reel, a wheel with one photo on each of its flat faces, seen from the front. The photo at `at` faces the viewer, the next one comes over the top.
+ * The reel's children are the photo it starts with, the one it stops on, and those that pass by. A face takes its next photo while it is round the back, so there can be more photos than faces.
+ */
+function place(reel: HTMLElement, i: number, at: number, end: number, { faces, depth, shade, space }: Values) {
   const [start, landing, ...pool] = reel.children as unknown as HTMLElement[];
+  const step = 360 / faces;
+  const radius = (PHOTO + space) / 2 / Math.tan(Math.PI / faces);
   const first = Math.max(Math.floor(at) - 1, 0);
   const shown = new Map<HTMLElement, number>();
   for (let n = first; n <= first + 3; n++) shown.set(n === 0 ? start : n === end ? landing : pool[(n + 3 + 2 * i) % pool.length], n);
   for (const tile of [start, landing, ...pool]) {
     const n = shown.get(tile);
-    // Out of sight but still drawn, so that its picture is ready when it comes.
-    tile.style.transform = `translateY(${n === undefined ? -2 * PITCH : (at - n) * PITCH}px)`;
+    const away = n === undefined ? Infinity : Math.abs(n - at);
+    if (away * step >= 90) {
+      tile.style.transform = "translateY(-600px)"; // out of sight but still drawn, so that its picture is ready when it comes
+      continue;
+    }
+    // Each face has its own perspective, from the same point, because browsers differ in how they sort a shared 3D scene.
+    const eye = depth ? `perspective(${Math.round(24000 / depth)}px) ` : "";
+    tile.style.transform = away === 0 ? "" : `${eye}translateZ(${-radius}px) rotateX(${(n! - at) * step}deg) translateZ(${radius}px)`;
+    tile.style.zIndex = away < 0.5 ? "1" : "0";
+    tile.style.filter = away === 0 ? "" : `brightness(${1 - (shade / 100) * Math.min(away, 1) ** 1.5})`;
   }
 }
 
