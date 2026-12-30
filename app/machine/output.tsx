@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, PICTURE, placePhoto, placeSprite, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { load } from "../lineup/figure";
@@ -24,6 +24,9 @@ type Backdrop = "photo" | Scenery | "color" | "clear";
 const ORDER: Backdrop[] = ["photo", "meadow", "night", "color", "clear"];
 /** For a screen reader. The eye sees the picture. */
 const NAMES: Record<Backdrop, string> = { photo: "Your photo", meadow: "Meadow", night: "Meadow at night", color: "Plain color", clear: "Transparent" };
+
+/** The keys' icons have the same names. */
+const SHAPES: Record<PictureShape, string> = { tall: "Tall picture", square: "Square picture", wide: "Wide picture", photo: "Picture in the photo's shape" };
 
 type Point = { x: number; y: number };
 type Props = {
@@ -50,6 +53,7 @@ type Props = {
 /** The machine with a finished sprite: a picture of it on a background, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
   const { swap } = useLook().look;
+  const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
   const [turned, setTurned] = useState({ sprite: false, behind: false });
@@ -74,7 +78,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
   const figure = made ? bounds(made) : spriteSize(sprite);
   // With nothing behind it, the picture is the sticker alone, cut close.
-  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : PICTURE;
+  const { width, height } = alone && made ? { width: made.width * SAVED, height: made.height * SAVED } : pictureSize(shape, taken);
   const size = useMemo(() => ({ width, height }), [width, height]);
   const photoPlace = photoMoved ?? (person ? { x: (person.left + person.right) / 2, y: (person.top + person.bottom) / 2, zoom: 1 } : WHOLE);
 
@@ -214,14 +218,25 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       sign={sign}
       stage={stage}
       head={
-        onNew ? (
-          <button type="button" className={`${machine.change} ${machine.new} ${styles.new}`} onClick={onNew}>
-            <span className={machine.chevron} aria-hidden="true">
-              ‹
-            </span>
-            New photo
-          </button>
-        ) : null
+        <>
+          {onNew ? (
+            <button type="button" className={`${machine.change} ${machine.new} ${styles.new}`} onClick={onNew}>
+              <span className={machine.chevron} aria-hidden="true">
+                ‹
+              </span>
+              New photo
+            </button>
+          ) : null}
+          <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
+            {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
+              one === "photo" && !photo ? null : (
+                <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => setShape(one)}>
+                  <Icon name={one} className={styles.outline} />
+                </button>
+              ),
+            )}
+          </div>
+        </>
       }
       screen={
         <div data-screen data-finished className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
@@ -243,11 +258,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             />
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
-            <div className={styles.line} role="group" aria-label="Background">
-              <span aria-hidden="true" className={styles.long}>
-                Background
-              </span>
-              <button type="button" className={styles.arrow} aria-label="Background before" onClick={() => step(-1)}>
+            <div className={styles.line} role="group" aria-label="Scene">
+              <span aria-hidden="true">Scene</span>
+              <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
                 <Icon name="left" className={styles.icon} />
               </button>
               <div className={styles.lamps} aria-hidden="true">
@@ -255,7 +268,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                   <span key={one} data-lit={one === backdrop} />
                 ))}
               </div>
-              <button type="button" className={styles.arrow} aria-label="Next background" onClick={() => step(1)}>
+              <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
                 <Icon name="right" className={styles.icon} />
               </button>
             </div>
