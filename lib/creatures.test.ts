@@ -54,3 +54,11 @@ test("the other color has a picture of its own where the collection has them", (
   expect(pictureOf({ list: LIST, pictures: PICTURES, others: OTHERS }, other)).toBe("https://creatures.test/other/7.png");
   expect(pictureOf({ list: LIST, pictures: PICTURES }, other)).toBe("https://creatures.test/7.png");
 });
+
+test("a list that is far too long is cut, and one that is far too large is a failure", async () => {
+  const many = (count: number, name: string) => async () => Response.json({ results: Array.from({ length: count }, (_, i) => ({ name, url: `/${i}/` })) });
+  fetched.mockImplementationOnce(many(6000, "mossy-pebble"));
+  expect(await listCreatures(source)).toHaveLength(5000);
+  fetched.mockImplementationOnce(many(100, "mossy".repeat(2100)));
+  await expect(listCreatures({ ...source, list: `${LIST}?large` })).rejects.toThrow("more than");
+});

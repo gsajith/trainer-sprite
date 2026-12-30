@@ -12,7 +12,7 @@ const read = (body: BodyInit) => (fetched.mockResolvedValue(new Response(body)),
 test("a creature's picture is read, and one that is too large, clear or no picture counts as not loaded", async () => {
   expect(await read(await png(96, 255))).toMatchObject({ width: 96, height: 96 });
   expect(await read(await png(257, 255))).toBeUndefined();
-  expect(await read(await png(96, 0))).toBeUndefined();
+  for (const alpha of [0, 127]) expect(await read(await png(96, alpha))).toBeUndefined();
   expect(await read(new Uint8Array(200_001))).toBeUndefined();
   expect(await read("not found")).toBeUndefined();
 });

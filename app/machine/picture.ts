@@ -154,7 +154,7 @@ export const readPixels = async (url: string): Promise<Pixels | undefined> =>
 export const readCreature = async (url: string): Promise<Pixels | undefined> =>
   fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000) })
     .then(async (answer) => decode(await whole(answer.body!, 200_000), 256))
-    .then((pixels) => (bounds(pixels).width > 0 ? pixels : undefined))
+    .then((pixels) => (pixels.data.some((value, i) => i % 4 === 3 && value > 127) ? pixels : undefined)) // what a sticker counts as solid
     .catch(() => undefined);
 
 /** The longest side of any picture, so a photo this wide and high has the pixels for each shape. */

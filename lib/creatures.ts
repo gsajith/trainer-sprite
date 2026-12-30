@@ -1,5 +1,6 @@
 // The creatures a visitor can add as a buddy. They come from an open collection on another site, and the visitor's browser
 // asks it directly. Only the setting CREATURE_SOURCE says which one.
+import { whole } from "./png";
 
 /** Where the collection's list is, and its pictures, with {id} in place of a creature's number. `others` are the pictures in the alternate color, where it has them, and `icon` is for the key that opens the list. */
 export type CreatureSource = { list: string; pictures: string; others?: string; icon?: string };
@@ -13,6 +14,9 @@ export function creatureSource(setting = process.env.CREATURE_SOURCE): CreatureS
 }
 
 export const pictureOf = ({ pictures, others }: CreatureSource, { id, other }: Creature) => ((other && others) || pictures).replace("{id}", id);
+
+/** More than any collection has. A list without an end would hold up the page. */
+const MOST = 5000;
 
 const asked = new Map<string, Promise<Creature[]>>();
 /** Every creature, from one request for as long as the page is open. After a failure the next call asks again. */
@@ -29,9 +33,9 @@ async function ask(list: string): Promise<Creature[]> {
   // The collection learns nothing about the visitor that the request itself doesn't say.
   const answer = await fetch(list, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000) });
   if (!answer.ok) throw new Error(`the collection answered ${answer.status}`);
-  const { results } = (await answer.json()) as { results: { name: string; url: string }[] };
+  const { results } = JSON.parse(new TextDecoder().decode(await whole(answer.body!, 1_000_000))) as { results: { name: string; url: string }[] };
   // Each creature's own address ends in its number.
-  return results.map(({ name, url }) => ({ id: url.match(/(\d+)\/?$/)![1], name: name.replaceAll("-", " ") }));
+  return results.slice(0, MOST).map(({ name, url }) => ({ id: url.match(/(\d+)\/?$/)![1], name: name.replaceAll("-", " ") }));
 }
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
