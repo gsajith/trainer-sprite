@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Locator, type Page } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import sharp from "sharp";
 import { lookAt, overlaps, type Seen } from "./screen-text.ts";
 
@@ -47,12 +47,15 @@ const PASSED_ON = /^(PATH|HOME|USER|LANG|LC_\w+|TMPDIR|SSL_CERT_\w+|NODE_EXTRA_C
 /** How much later than the first the second picture of a new state is taken, longer than what starts by itself waits. */
 const LATER = 1500;
 /** Phones show two device pixels or more for one of the page's. Group sprites are taken at two of the sizes only, for the time it takes. */
-const SIZES = [
+export const SIZES = [
   { width: 320, height: 568, scale: 2 },
   { width: 390, height: 844, scale: 2, groups: true },
+  { width: 390, height: 664, scale: 2 }, // the same phone with the browser's bars, where the site's name over a finished sprite is small
   { width: 844, height: 390, scale: 2 }, // a phone on its side
   { width: 1280, height: 800, scale: 1, groups: true },
 ] as { width: number; height: number; scale: number; groups?: boolean }[];
+/** How a picture's name says its size: by the width, and with the height when a size before it is as wide. */
+export const sizeName = (size: Size) => (SIZES.find(({ width }) => width === size.width) === size ? `${size.width}` : `${size.width}x${size.height}`);
 const SCHEMES = ["light", "dark"] as const;
 /** States that have no text of their own on purpose. */
 const WORDLESS = ["chest", "chest-half", "chest-empty", "unavailable"]; // the chest is only a picture, and the last one says all in its headline
@@ -202,14 +205,22 @@ async function show(page: Page, side: Side, view: string) {
 }
 
 const settled = (page: Page) =>
-  page.waitForFunction(
-    () =>
+  page.waitForFunction(() => {
+    /** A picture further down a list loads only once somebody scrolls there. */
+    const later = (image: HTMLImageElement) => {
+      if (image.loading !== "lazy") return false;
+      const { top } = image.getBoundingClientRect();
+      for (let around = image.parentElement; around; around = around.parentElement) if (getComputedStyle(around).overflowY !== "visible" && top >= around.getBoundingClientRect().bottom) return true;
+      return false;
+    };
+    return (
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
-      [...document.images].every((image) => image.complete) &&
+      [...document.images].every((image) => image.complete || later(image)) &&
       (document.querySelector("[data-held]") || // its files are never made
-        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")), // on a photo there is no vector
-  );
+        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")) // on a photo there is no vector
+    );
+  });
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
 const stylePictures = (page: Page) =>
@@ -260,18 +271,18 @@ async function savedFiles(browser: Browser, side: Side): Promise<Map<string, Buf
   const files = new Map<string, Buffer>();
   const links = page.locator("a[download]");
   await show(page, side, "done");
-  /** Presses a key that changes the picture. The files from before it stay for a moment, so this waits for others. */
-  const press = async (key: Locator) => {
+  /** The files from before a change stay for a moment, so this waits for others. */
+  const change = async (make: () => Promise<void>) => {
     const before = await links.first().getAttribute("href");
-    await key.click();
+    await make();
     await page.waitForFunction((before) => [...document.querySelectorAll("a[download]")].every((link) => !["#", before].includes(link.getAttribute("href")!)), before);
   };
-  await press(page.getByRole("button", { name: "Next scene" }));
+  await change(() => page.getByRole("button", { name: "Next scene" }).click());
   for (const outline of ["0", "1", "2", "3"])
     for (const shadow of ["false", "true"]) {
-      const [width, dark] = [page.getByRole("button", { name: `Outline ${outline}` }), page.getByRole("button", { name: "Shadow" })];
-      if ((await width.getAttribute("aria-pressed")) !== "true") await press(width);
-      if ((await dark.getAttribute("aria-pressed")) !== shadow) await press(dark);
+      const [width, dark] = [page.getByRole("slider", { name: "Outline" }), page.getByRole("button", { name: "Shadow" })];
+      if ((await width.inputValue()) !== outline) await change(() => width.fill(outline));
+      if ((await dark.getAttribute("aria-pressed")) !== shadow) await change(() => dark.click());
       const saved = await links.evaluateAll((links) =>
         Promise.all(links.map(async (link) => ({ name: (link as HTMLAnchorElement).download, bytes: [...new Uint8Array(await (await fetch((link as HTMLAnchorElement).href)).arrayBuffer())] }))),
       );
@@ -339,7 +350,7 @@ async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => 
             );
           const shots = await take();
           const seen = await both.at(-1)!.evaluate(lookAt);
-          await each({ view, name: `${view.replace("/", "-")}-${size.width}-${scheme}`, shots, seen, again: take });
+          await each({ view, name: `${view.replace("/", "-")}-${sizeName(size)}-${scheme}`, shots, seen, again: take });
           count++;
         }
       }),

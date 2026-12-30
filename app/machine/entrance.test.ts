@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 vi.mock("../lineup/edge", () => ({ Edge: () => null }));
 vi.mock("./coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} }));
 vi.mock("../lineup/figure", async (original) => ({ ...(await original<object>()), load: async () => undefined }));
+vi.mock("./name", () => ({ Name: () => null }));
 vi.mock(import("./backdrops"), async (original) => ({ ...(await original()), loadScenery: async () => ({}) as never }));
 vi.mock(import("./picture"), async (original) => ({ ...(await original()), readPixels: async () => SPRITE, readPhoto: vi.fn(), drawPicture: () => {}, pngPicture: async () => new ArrayBuffer(0) as never }));
 
@@ -81,7 +82,7 @@ test("after the wait the sprite falls, then travels while the picture is hidden,
   await wait(LOOK.fall + LOOK.rest);
   expect(stage()).toBe("arrive");
   expect(picture().style.visibility).toBe("hidden");
-  expect(moves.length).toBeGreaterThanOrEqual(5);
+  expect(moves).toHaveLength(8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts
   await wait(50); // the photo is read
   expect(moves.every(({ played }) => played)).toBe(true);
   await wait(LOOK.travel);

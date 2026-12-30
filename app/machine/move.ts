@@ -24,8 +24,8 @@ export const isOutput = (stage?: Stage) => stage === "arrive" || stage === "untu
 /** Whether the machine that takes the photo has grown to show the photo beside one box. The finished sprite's machine is taller still, for the options. */
 export const isOpen = (stage?: Stage) => ["opening", "waiting", "fall", "unarrive"].includes(stage!);
 
-/** When the last control of the finished screen is in, from the start of the sprite's travel. It has nine or ten of them. */
-export const controlsIn = ({ travel, controlsAt, stagger, control }: Look) => Math.max(travel, controlsAt + 9 * stagger + control);
+/** When the last control of the finished screen is in, from the start of the sprite's travel. It has nine of them, or eight without the buddies. */
+export const controlsIn = ({ travel, controlsAt, stagger, control }: Look) => Math.max(travel, controlsAt + 8 * stagger + control);
 
 /** How much longer the finished screen counts as arriving. */
 export const SPARE = 700;

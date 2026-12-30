@@ -1,0 +1,295 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { decode } from "@/lib/png";
+import type { Pixels } from "@/lib/sticker";
+import { Output } from "./output";
+import { drawPicture, type Picture } from "./picture";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock(import("./picture"), async (load) => {
+  // Everything that loads is one picture whose columns differ, so that a move shows.
+  const pixels = (): Pixels => ({ width: 40, height: 40, data: Uint8ClampedArray.from({ length: 40 * 40 * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(i / 4) % 40)) });
+  return { ...(await load()), drawPicture: vi.fn(), pngPicture: async () => new Uint8Array(), readPixels: async () => pixels(), readCreature: async () => pixels(), readPhoto: async () => Object.assign(document.createElement("canvas"), { width: 1600, height: 900 }) };
+});
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private heard: (entries: object[]) => void) {}
+    observe = () => this.heard([{ contentRect: { width: 270, height: 338 } }]);
+    disconnect = () => {};
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ putImageData: () => {}, measureText: () => ({ width: 100 }) } as never);
+  vi.stubGlobal("ImageData", class {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 270, height: 337.5 } as DOMRect);
+  HTMLCanvasElement.prototype.setPointerCapture = () => {};
+});
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const SEEN = 70; // a row of the meadow below its plain sky
+/** Where everything on the picture is drawn now. */
+const drawn = () => {
+  const { stickers, behind } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+  return JSON.stringify([stickers.map(({ place }) => place), behind && ("photo" in behind ? behind.place : "pixels" in behind && [...behind.pixels.data.subarray(SEEN * behind.pixels.width * 4, SEEN * behind.pixels.width * 4 + 80)])]);
+};
+
+/** The finished screen with a creature beside the sprite, so many scenes further than the photo. */
+async function open(scene: number, moved?: Record<number, { x: number; y: number; times: number }>, names = ["mossy pebble"]) {
+  const place = document.body.appendChild(document.createElement("div"));
+  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  await act(async () => createRoot(place).render(createElement(Output, { sprite: "sprite.png", photo: "photo.jpg", run: "run", creatures: { list: "list", pictures: "{id}.png" }, arranged: { buddies: names.map((name, i) => ({ id: String(i + 1), name })), moved } })));
+  await settle();
+  for (let i = 0; i < scene; i++) await act(async () => place.querySelector<HTMLElement>("[aria-label='Next scene']")!.click());
+  await settle();
+  return place;
+}
+
+const places = { 0: { x: 0.2, y: 0.8, times: 6 }, 1: { x: 0.8, y: 0.8, times: 6 } };
+test.each([
+  ["the sprite", 54, 270, 0],
+  ["a creature", 216, 270, 0],
+  ["the photo", 135, 60, 0],
+  ["the meadow", 135, 60, 1],
+])("a drag of %s is over once the button is up, even when the browser never said so", async (_, x, y, scene) => {
+  const place = await open(scene, places);
+  const point = (type: string, clientX: number, clientY: number, buttons: number) =>
+    act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId: 1, clientX, clientY, buttons })));
+
+  const before = drawn();
+  await point("pointerdown", x, y, 1);
+  await point("pointermove", x + 30, y, 1);
+  const dragged = drawn();
+  expect(dragged).not.toBe(before);
+
+  // Released outside the window, where some browsers send no "pointerup".
+  await point("pointermove", x + 60, y, 0);
+  await point("pointermove", x - 40, y, 0);
+  expect(drawn()).toBe(dragged);
+
+  await point("pointerdown", x + 30, y, 1);
+  await point("pointermove", x, y, 1);
+  expect(drawn()).not.toBe(dragged); // and the next drag works
+});
+
+test("a mouse that passes by between two steps of a scroll doesn't end the scroll", async () => {
+  const zoomed = async (passes: boolean) => {
+    const canvas = (await open(0, places)).querySelector("canvas[role=img]")!;
+    for (let i = 0; i < 6; i++) {
+      const wheel = Object.assign(new Event("wheel", { cancelable: true }), { deltaY: -20, deltaMode: 0, DOM_DELTA_LINE: 1, clientX: 135, clientY: 60 });
+      Object.defineProperty(wheel, "timeStamp", { value: i * 100 });
+      await act(async () => void canvas.dispatchEvent(wheel));
+      if (passes) await act(async () => void canvas.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { pointerId: 1, clientX: 136, clientY: 60, buttons: 0 })));
+    }
+    return drawn();
+  };
+  const still = await zoomed(false);
+  document.body.innerHTML = "";
+  expect(await zoomed(true)).toBe(still);
+});
+
+test("the sprite starts anew in every shape until it is moved, and a creature keeps pixels as large as the sprite's", async () => {
+  const place = await open(0);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const key = (key: string) => act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  /** The sprite's place and the creature's size. The last one touched is in front. */
+  const now = (sprite = 0) => {
+    const { stickers } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+    return { sprite: stickers[sprite].place, creature: stickers[1 - sprite].place.times };
+  };
+  const shapes = ["Square picture", "Wide picture", "Tall picture"];
+  const starts = [];
+  for (const shape of shapes) {
+    await press(shape);
+    starts.push(now().sprite);
+    expect(now().creature).toBe(now().sprite.times);
+  }
+  expect(new Set(starts.map(({ times }) => times)).size).toBeGreaterThan(1);
+
+  await key("ArrowUp"); // the creature, which is in front
+  for (const [i, shape] of shapes.entries()) {
+    await press(shape);
+    expect(now()).toEqual({ sprite: starts[i], creature: starts[i].times });
+  }
+
+  await key("Enter");
+  await key("ArrowUp"); // the sprite
+  const { times } = now(1).sprite;
+  for (const shape of shapes) {
+    await press(shape);
+    expect([now(1).sprite.times, now(1).creature]).toEqual([times, times]);
+  }
+});
+
+test("in another shape a creature that wasn't moved gives way to one that was, and a press on the same shape moves nobody", async () => {
+  const place = await open(0, undefined, ["mossy pebble", "sunny acorn"]);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const stickers = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place);
+  await press("Wide picture"); // the only one with room for three of them
+  const [, first, second] = stickers();
+  expect(first.x).not.toBeCloseTo(second.x, 1);
+  for (let i = 0; i < Math.round(Math.abs(second.x - first.x) * 50); i++) await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key: second.x > first.x ? "ArrowLeft" : "ArrowRight", bubbles: true })));
+  const over = stickers();
+  expect(over[1]).toEqual(first);
+  expect(over[2].x).toBeCloseTo(first.x, 1);
+  await press("Wide picture");
+  expect(stickers()).toEqual(over);
+  await press("Tall picture");
+  await press("Wide picture");
+  const [, untouched, moved] = stickers();
+  expect(moved.x).toBe(over[2].x);
+  expect(Math.abs(untouched.x - moved.x)).toBeGreaterThan(0.2);
+});
+
+test("a creature at the largest size gets smaller at once in a larger shape", async () => {
+  const place = await open(0);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const size = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place.times;
+  const slide = (value: number) =>
+    act(async () => {
+      const slider = place.querySelector<HTMLInputElement>("[aria-label='Scale mossy pebble']")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(value));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const largest = async () => (await press("Wide picture"), await slide(32), await press("Tall picture"));
+  await largest();
+  expect(size()).toBe(32);
+  const pinch = Object.assign(new Event("wheel", { cancelable: true }), { deltaY: 20, deltaMode: 0, DOM_DELTA_LINE: 1, ctrlKey: true, clientX: 135, clientY: 270 });
+  const { x, y } = (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place;
+  await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(Object.assign(pinch, { clientX: x * 270, clientY: y * 337.5 })));
+  expect(size()).toBe(26);
+  await largest();
+  await slide(10);
+  expect(size()).toBe(10);
+});
+
+/** The edges of all that the sprite and the creature have themselves, without outline and shadow, in the saved PNG and in the vector. */
+async function art() {
+  const { pngPicture, vectorPicture } = await vi.importActual<typeof import("./picture")>("./picture");
+  const picture = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+  const { width, data } = await decode(new Uint8Array(await new Blob([await pngPicture(picture, picture.size)]).arrayBuffer()));
+  const png = new Set<string>();
+  for (let i = 0; i < data.length; i += 4) {
+    const own = data[i] < 40 && data[i] === data[i + 1] && data[i] === data[i + 2];
+    if (own && data[i] !== data[i - 4]) png.add(`${data[i]} at ${(i / 4) % width}, ${Math.floor(i / 4 / width)}`);
+  }
+  const svg = [...vectorPicture(picture)!.matchAll(/translate\((\S+) (\S+)\) scale\((\S+)\)">(.*?)<\/g>/g)].flatMap(([, left, top, times, rects]) =>
+    [...rects.matchAll(/x="(\d+)" y="(\d+)" width="1" height="1" fill="rgb\((\d+),\3,\3\)"/g)].map(([, x, y, color]) => `${color} at ${(+left + +x * +times).toFixed(1)}, ${(+top + +y * +times).toFixed(1)}`),
+  );
+  return { png: [...png].join(), svg: svg.join() };
+}
+
+test.each([["where they start", undefined], ["moved", places]])("the shadow comes and goes without moving the sprite or a creature: %s", async (_, moved) => {
+  const place = await open(3, moved); // on the plain color
+  const before = await art();
+  expect(before.png.length).toBeGreaterThan(1000);
+  expect(before.svg.length).toBeGreaterThan(1000);
+  await act(async () => place.querySelector<HTMLElement>("[aria-label='Shadow']")!.click());
+  const after = await art();
+  expect([after.png === before.png, after.svg === before.svg]).toEqual([true, true]); // a list of them all would take a minute to print
+});
+
+test.each([["where they start", undefined], ["moved", places]])("the outline grows around the sprite and a creature, which keep their size and place: %s", async (_, moved) => {
+  const place = await open(3, moved);
+  const before = await art();
+  const slider = place.querySelector<HTMLInputElement>("input[aria-label='Outline']")!;
+  for (const outline of [0, 2, 3]) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(outline));
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const after = await art();
+    expect([outline, after.png === before.png, after.svg === before.svg]).toEqual([outline, true, true]);
+  }
+});
+
+test("in a drawing, the stickers lie on whole pixels, or its viewer would round their edges in another way than the PNG", async () => {
+  await open(3, { 0: { x: 0.2137, y: 0.8011, times: 6 }, 1: { x: 0.7779, y: 0.7003, times: 8 } });
+  const { vectorPicture } = await vi.importActual<typeof import("./picture")>("./picture");
+  const places = [...vectorPicture(vi.mocked(drawPicture).mock.lastCall![1] as Picture)!.matchAll(/translate\((\S+) (\S+)\)/g)].flatMap(([, x, y]) => [+x, +y]);
+  expect(places.length).toBeGreaterThan(8);
+  expect(places.filter((at) => !Number.isInteger(at))).toEqual([]);
+});
+
+/** What the page has selected: the name on the size slider. */
+const chosen = (place: HTMLElement) => place.querySelector("input[aria-label^=Scale]")!.getAttribute("aria-label");
+const label = (place: HTMLElement) => place.querySelector("canvas[role=img]")!.getAttribute("aria-label");
+const tap = async (on: Element, x = 0, y = 0) => {
+  for (const [type, buttons] of [["pointerdown", 1], ["pointerup", 0]] as const) await act(async () => void on.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { pointerId: 1, clientX: x, clientY: y, buttons })));
+};
+
+test("a tap selects what it is on, a second one on the photo or the meadow or one beside everything ends that", async () => {
+  for (const [scene, name] of [[0, "photo"], [1, "meadow"], [2, "meadow"]] as const) {
+    const place = await open(scene, places);
+    const canvas = place.querySelector("canvas[role=img]")!;
+    const marked = () => vi.mocked(drawPicture).mock.lastCall![3];
+    expect(chosen(place)).toBe("Scale mossy pebble");
+    await tap(canvas, 54, 270);
+    expect(chosen(place)).toBe("Scale sprite");
+    await tap(canvas, 135, 60);
+    expect([chosen(place), marked()]).toEqual([`Scale ${name}`, "behind"]);
+    await tap(canvas, 135, 60);
+    expect([chosen(place), marked()]).toEqual(["Scale sprite", undefined]);
+    await tap(canvas, 135, 60);
+    await tap(place.querySelector("[aria-label='Shadow']")!); // a key keeps it
+    expect(chosen(place)).toBe(`Scale ${name}`);
+    await tap(document.body);
+    expect([chosen(place), marked()]).toEqual(["Scale sprite", undefined]);
+    await tap(canvas, 216, 270);
+    expect(chosen(place)).toBe("Scale mossy pebble");
+    expect(marked()).toBe((vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.at(-1)); // the last one touched is in front
+    document.body.innerHTML = "";
+  }
+});
+
+test("the keys move, scale and flip only what is selected, by hand or from the keyboard, and Reset puts all of it back", async () => {
+  const place = await open(1, places);
+  const canvas = place.querySelector("canvas[role=img]")!;
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const key = (key: string, shiftKey = false) => act(async () => void canvas.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true })));
+  const scene = () => {
+    const { behind, stickers } = vi.mocked(drawPicture).mock.lastCall![1] as Picture;
+    const [first, second] = [...stickers].sort((a, b) => a.place.x - b.place.x);
+    return { behind, first, second };
+  };
+  const start = scene();
+  await key("ArrowUp"); // the creature is in front
+  await press("Flip mossy pebble");
+  const one = scene();
+  expect(one.second.place.y).toBeLessThan(start.second.place.y);
+  expect(one.second.whole).not.toBe(start.second.whole);
+  expect([one.first, one.behind]).toEqual([start.first, start.behind]);
+
+  await key("Enter"); // the other one comes to the front
+  expect(chosen(place)).toBe("Scale sprite");
+  await key("ArrowRight", true); // the meadow, which stays unselected
+  expect(chosen(place)).toBe("Scale sprite");
+  const two = scene();
+  expect([two.first.place, two.second.place]).toEqual([one.first.place, one.second.place]);
+  expect(two.behind).not.toEqual(one.behind);
+
+  await key("Enter", true);
+  expect(chosen(place)).toBe("Scale meadow");
+  await press("Flip meadow");
+  await key("+");
+  const three = scene();
+  expect([three.first.place, three.second.place]).toEqual([one.first.place, one.second.place]);
+  await press("Reset the picture");
+  expect(scene().behind).not.toEqual(start.behind); // the photo again, which is the first scene
+  await press("Next scene");
+  expect(scene().behind).toEqual(start.behind);
+  expect(new Set([scene().first.whole, scene().second.whole])).toEqual(new Set([start.first.whole, start.second.whole]));
+});
+
+test("the picture says who is on it and what the keys do", async () => {
+  const [photo, clear] = [await open(0), await open(4)];
+  const both = "Trainer sprite and 1 Pokémon. The arrow keys move the one in front. Enter changes which is in front.";
+  expect(label(photo)).toBe(`${both} With Shift they move the photo. Shift and Enter selects it, and plus and minus resize it.`);
+  expect(label(clear)).toBe(both);
+});

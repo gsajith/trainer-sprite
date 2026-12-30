@@ -932,15 +932,6 @@ button.frame:active .plus {
   background: var(--m-pill);
 }
 
-.saves .share[data-copied="true"] {
-  background: var(--m-buy);
-}
-
-.icon {
-  width: 40px;
-  height: 40px;
-}
-
 /* The page's own ring is as dark as the screen by day. */
 .screen :focus-visible {
   outline-color: var(--m-lit);
@@ -1514,26 +1505,22 @@ button.frame:active .plus {
   }
 
   .saves {
-    grid-template-columns: 1fr 1fr 92px;
+    grid-template-columns: 1fr 1fr;
   }
 
   .saves .light {
     grid-area: 1 / 2;
-  }
-
-  .saves .share {
-    grid-area: 1 / 3;
   }
 }
 
 /*
  * The site's name is small and flat over the finished sprite, but only in a window so short that the full one would make the picture smaller.
  * The picture is 1.25 times as high as wide, at most as wide as the machine's screen and at most 30rem high, and on a wide screen 307.5px. Beside
- * it the window needs 25.625rem, and 25.5rem on a wide screen (--tall in output.module.css). What is multiplied by 9999 is a limit to the height
+ * it the window needs 22.75rem with the row of the buddies, and 25.5rem on a wide screen (--tall in output.module.css). What is multiplied by 9999 is a limit to the height
  * alone: above it no window is wide enough, and below it every one is. `npm run name-fit` measures whether all of this still holds.
  * The height is svh, which stays the same while a phone's browser hides its bars, and nothing here changes the window. So the name can't jump back and forth.
  */
-@container (max-width: 47.99rem) and (width > max((100svh - 25.625rem) / 1.25 + 3rem + 34px, (100svh - 55.625rem + 1px) * 9999)) {
+@container (max-width: 47.99rem) and (width > max((100svh - 22.75rem) / 1.25 + 3rem + 34px, (100svh - 52.75rem + 1px) * 9999)) {
   .page[data-small="true"] .stage {
     --by: var(--name);
     --saved: calc(80px - 6px - var(--name) * 60px - var(--name-gap) - 9px); /* from the window's top to the machine. The last number is how far the keys on its edge stand out */

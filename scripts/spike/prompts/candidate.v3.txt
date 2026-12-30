@@ -1,0 +1,9 @@
+Pixel art: {picture} for a handheld game from the early 2000s, made from the photo in image 1.
+
+The picture shows {figures}, whole from the hair to the shoes, in the middle, almost as tall as the picture, with a narrow strip of background above and below. {pose} The arms, the legs and the tilt of the head and body are where the photo has them. Where the photo cuts off the body, the rest is drawn to suit the outfit. Everything around the figure is one flat {background}.
+
+The proportions are those of a cute game character: a large head, a quarter of the whole height, on a compact body with short legs.
+
+The resolution is very low. The figure is only 76 pixels tall, drawn on a canvas of {columns} by {rows} pixels and enlarged {block} times, so that every pixel is a big square of {block} by {block} in this {width} by {height} picture, and all squares line up on one regular grid. Hands, shoes and hair are made of the same big squares as the rest. The face is a few squares, friendly and awake: a visible eye is a white square beside a dark one, three squares high, with a short eyebrow over it, and the mouth has the expression of the photo. Clothes and hair are flat areas of one colour, each with one lighter and one darker tone in hard steps. A black outline, one square wide, runs around the whole figure.
+
+{traits}

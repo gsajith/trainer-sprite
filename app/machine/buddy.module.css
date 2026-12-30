@@ -1,0 +1,369 @@
+/* The editor's line for the buddy, as high as its other lines. */
+.line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  height: var(--high, 38px);
+}
+
+.add,
+.thumb,
+.cross,
+.again {
+  box-sizing: border-box;
+  padding: 0;
+  font: 800 0.875rem/1 var(--label-font);
+  color: var(--m-ink);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--m-sign);
+  cursor: pointer;
+}
+
+.add,
+.thumb,
+.cross {
+  position: relative;
+  height: calc(100% - 4px);
+  margin-bottom: 4px; /* its shadow */
+}
+
+.add {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.add span {
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The clear part around it is wider than the key is high. */
+.add .icon {
+  flex: none;
+  margin: -8px -9px;
+  line-height: 0;
+  translate: 0 -1px;
+}
+
+.icon img {
+  image-rendering: pixelated;
+}
+
+/* Pictures around a middle that the script sets, the one in the middle on top. */
+.add .stack {
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  height: 26px;
+  overflow: visible;
+}
+
+.add .stack span {
+  position: absolute;
+  top: 0;
+  left: calc(var(--middle) - 15px);
+  overflow: visible;
+  line-height: 0;
+}
+
+.stack canvas {
+  width: 30px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(1px 0 var(--m-pill)) drop-shadow(-1px 0 var(--m-pill)) drop-shadow(0 1px var(--m-pill)) drop-shadow(0 -1px var(--m-pill));
+}
+
+@media (max-width: 22rem) {
+  .add {
+    gap: 5px;
+    font-size: 0.75rem;
+  }
+}
+
+/* The added ones, all six beside each other on the smallest phone. */
+.added {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 10px 10px 0;
+  list-style: none;
+}
+
+.added li {
+  display: grid;
+  gap: 4px;
+}
+
+.added button {
+  width: 100%;
+  margin: 0 0 4px;
+}
+
+.added .thumb {
+  height: 52px;
+  font-size: 0.6875rem;
+  text-transform: none;
+}
+
+.added .cross {
+  height: 34px;
+}
+
+/* All of the creature, as large as the key. */
+.thumb {
+  display: grid;
+  place-items: center;
+}
+
+.thumb canvas {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  object-fit: contain;
+}
+
+.cross {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+}
+
+/* Room for a finger. */
+.add::before,
+.thumb::before,
+.cross::before {
+  content: "";
+  position: absolute;
+  inset: -6px -3px;
+}
+
+.cross svg {
+  width: 14px;
+  height: 14px;
+}
+
+.add:active,
+.thumb:active,
+.cross:active,
+.again:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+/* The list comes up from the bottom of a phone, as wide as its screen, and stands in the middle of a larger window. */
+.picker {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: min(86dvh, 46rem);
+  max-height: none;
+  margin: auto auto 0;
+  padding: 0;
+  overflow: clip;
+  color: var(--m-lit);
+  background: var(--m-screen);
+  border: 0 solid var(--m-rim);
+  border-top-width: 5px;
+  border-radius: 22px 22px 0 0;
+  animation: up 0.22s ease-out;
+}
+
+.picker::backdrop {
+  background: rgb(11 15 36 / 0.6);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* It holds the focus only so that no keyboard opens. */
+.picker.picker:focus-visible {
+  outline: none;
+}
+
+.picker :focus-visible {
+  outline: 3px solid var(--m-lit);
+  outline-offset: 2px;
+}
+
+.top {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  height: 48px;
+  padding: 10px 10px 8px;
+}
+
+.top p {
+  flex: 1;
+  align-self: center;
+  margin: 0;
+  font: 700 1.0625rem/1 var(--label-font);
+  text-align: center;
+}
+
+.top input {
+  box-sizing: border-box;
+  flex: 1;
+  appearance: none;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  font: 700 1.0625rem/1 var(--label-font); /* 16px or more, or an iPhone zooms in */
+  color: var(--m-ink);
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+}
+
+.top input::placeholder {
+  color: color-mix(in srgb, var(--m-ink) 62%, var(--m-pill));
+  opacity: 1;
+}
+
+.top .cross {
+  height: 44px;
+}
+
+.list {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-auto-rows: 132px;
+  gap: 6px;
+  align-content: start;
+  min-height: 0;
+  padding: 4px 10px calc(10px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--m-frame) transparent;
+}
+
+.list[inert] {
+  opacity: 0.35;
+}
+
+.list > * {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  content-visibility: auto;
+  background: var(--m-well);
+  border: 3px solid transparent;
+  border-radius: 10px;
+}
+
+.list button {
+  color: var(--m-lit);
+  cursor: pointer;
+}
+
+/* What a search finds: the name, the picture and the one in the other color. */
+.list[data-rows="true"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 104px;
+}
+
+.list[data-rows="true"] > * {
+  justify-content: center;
+}
+
+.list > [aria-hidden] {
+  background: none;
+}
+
+.list > [aria-hidden] span {
+  padding: 0;
+  font-size: 0.8125rem; /* the longest usual name fits a 320px phone */
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.list button:active {
+  background: var(--m-sign);
+}
+
+/* One of the picture's pixels for each of the page's, so that all come out equally large. */
+.list img {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  margin-inline: -4px;
+  object-fit: scale-down;
+  image-rendering: pixelated;
+}
+
+.list span {
+  display: -webkit-box;
+  font: 700 0.75rem/1.1 var(--label-font);
+  text-transform: capitalize;
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.again {
+  align-self: center;
+  height: 48px;
+  margin-top: 24px;
+  padding: 0 18px;
+}
+
+.none:not(:empty) {
+  position: absolute;
+  inset: 92px 0 auto;
+  font: 700 1.0625rem/1.3 var(--label-font);
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .list button:hover {
+    border-color: var(--m-frame);
+  }
+}
+
+@media (min-width: 48rem) {
+  .picker {
+    width: 30rem;
+    margin: auto;
+    border-width: 5px;
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker {
+    animation: none;
+  }
+}
+
+@keyframes up {
+  from {
+    transform: translateY(100%);
+  }
+}

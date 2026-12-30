@@ -2,12 +2,14 @@ import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import type { Size } from "@/lib/sprite-size";
 import { useLook } from "../lineup/lineup";
 import { SPARE, type Stage } from "./move";
-import { drawPicture, type Picture } from "./picture";
+import { drawPicture, type Picture, type Placed } from "./picture";
 import { isStill } from "./reshape";
 
 type Props = {
   canvas: RefObject<HTMLCanvasElement | null>;
   picture?: Picture;
+  /** What has corners or a frame around it, which stay while the sprite jumps. */
+  selected?: Placed | "behind";
   shown?: Size;
   stage?: Stage;
   /** All of the picture is there, and its sprite can be moved. */
@@ -17,7 +19,7 @@ type Props = {
 };
 
 /** A hint that the sprite can be moved: left alone, it jumps a little, a few times. Only on the page: neither its place nor a file changes. */
-export function useJiggle({ canvas, picture, shown, stage, ready, touched }: Props) {
+export function useJiggle({ canvas, picture, selected, shown, stage, ready, touched }: Props) {
   const { jiggleAfter, jiggleEvery, jiggles, jiggleTime, jiggleHeight, jiggleHops } = useLook().look;
   const arrived = useRef(stage === "arrive");
   const over = useRef(false);
@@ -26,8 +28,9 @@ export function useJiggle({ canvas, picture, shown, stage, ready, touched }: Pro
   /** Draws the sprite this many of its own pixels higher. */
   const draw = useEffectEvent((up: number) => {
     if (!canvas.current || !picture || !shown?.width) return; // gone when the visitor leaves in the middle of a jump
-    const { place, size } = picture;
-    drawPicture(canvas.current, up ? { ...picture, place: { ...place, y: place.y - (up * place.times) / size.height } } : picture, shown);
+    // The sprite is the only sticker, because a buddy ends the hint.
+    const stickers = picture.stickers.map((one) => ({ ...one, place: { ...one.place, y: one.place.y - (up * one.place.times) / picture.size.height } }));
+    drawPicture(canvas.current, up ? { ...picture, stickers } : picture, shown, selected);
   });
 
   useEffect(() => {

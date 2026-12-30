@@ -5,6 +5,7 @@ import { Lineup } from "@/app/lineup/lineup";
 import { Unlock } from "@/app/unlock";
 import { whoIsHere } from "@/app/who";
 import { ACCESS_COOKIE, browserKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
+import { creatureSource } from "@/lib/creatures";
 import { findSprite, isRunId } from "@/lib/runs";
 import { SafeError } from "@/lib/safe-error";
 import { SpriteView } from "./sprite-view";
@@ -30,5 +31,5 @@ export default async function SpritePage({ params }: { params: Promise<{ run: st
       throw new SafeError("sprite page: no answer from the database"); // the original can quote a setting, and Next.js logs what it gets
     }));
   if (!found) notFound();
-  return <SpriteView run={run} {...found} account={await whoIsHere()} />;
+  return <SpriteView run={run} {...found} creatures={creatureSource()} account={await whoIsHere()} />;
 }

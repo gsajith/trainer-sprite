@@ -1,6 +1,7 @@
 "use client";
 
 import { type CSSProperties, type MouseEvent, useEffect, useRef, useState } from "react";
+import type { CreatureSource } from "@/lib/creatures";
 import type { Shape } from "@/lib/fake-sprite";
 import { LOOK } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
@@ -147,7 +148,7 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
   },
 ];
 /** The real screen with every value on a control. The address holds the state and what was changed. */
-export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: Pair; low: Low; groups: Record<string, Pair>; fonts: Record<string, string> }) {
+export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pair[]; you: Pair; low: Low; creatures: CreatureSource; groups: Record<string, Pair>; fonts: Record<string, string> }) {
   const [id, setId] = useState("empty");
   const [values, setValues] = useState<Values>(START);
   const [past, setPast] = useState<Values[]>([]);
@@ -269,7 +270,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const sample = { pairs, sprite, scaled, list, low };
+  const sample = { pairs, sprite, scaled, list, low, creatures };
   const font = { "--pixel-font": fonts[values.pixelFont] } as CSSProperties;
   return (
     <div className={styles.page} data-bare={bare} data-open={open} style={{ colorScheme: values.theme === "auto" ? "light dark" : values.theme }}>
@@ -290,8 +291,9 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
                   left={screen.left}
                   sign={screen.sign}
                   mainKey={mainKey}
-                  copies={screen.copies}
                   groups={screen.groups}
+                  creatures={creatures}
+                  arranged={screen.arranged}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale
                   buying={buying}

@@ -69,3 +69,11 @@ test.each([1, 1.37, 4.5, 8.533, 9])("at %f times its size, a saved sprite has on
       expect([...seen]).toEqual([color]);
     }
 });
+
+test("a PNG larger than it may be, or with more in it than its size says, is an error before it takes any room", async () => {
+  const file = await encode({ width: 300, height: 20, data: new Uint8ClampedArray(300 * 20 * 4) });
+  expect((await decode(file, 300)).width).toBe(300);
+  await expect(decode(file, 299)).rejects.toThrow("too large");
+  new DataView(file.buffer).setUint32(20, 10); // half of its rows
+  await expect(decode(file)).rejects.toThrow("more than");
+});
