@@ -111,7 +111,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     const still = isStill();
     let frame = 0;
     let gone = false;
-    let now: Part = "empty";
+    let now: Part | undefined; // none yet, so that a round which starts over after a resize also clears the last one's
     const enter = (next: Part) => {
       if (next === now) return;
       now = next;

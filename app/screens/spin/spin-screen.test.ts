@@ -63,6 +63,22 @@ test("yours is on the far right, and after the coin the reels stop from left to 
   expect(body.querySelector('[data-wins="true"]')!.querySelector("[data-sticker] img")!.getAttribute("src")).toBe(landings[3].sprite);
 });
 
+test("the photo takes the visitor's place before the coin, and a resize starts the round over", async () => {
+  await open();
+  const place = () => reels()[3].firstElementChild!;
+  const key = () => body.querySelector("button")!.textContent;
+  expect(place().textContent).toBe("+Yours");
+  await wait(PRESS - 100);
+  expect(place().textContent).not.toContain("Yours");
+  expect(key()).toBe("Make my spriteCosts 1 coin");
+  await wait(STOPS[3] + 600);
+  await act(async () => void dispatchEvent(new Event("resize")));
+  await wait(100);
+  expect(place().textContent).toBe("+Yours");
+  expect(key()).toBe("Choose a photo");
+  expect(body.querySelector("[data-spending]")!.getAttribute("data-spending")).toBe("false");
+});
+
 test("a slot without its pair lands on a marked placeholder", async () => {
   await open({ landings: [landings[0], null, landings[2], landings[3]] });
   await wait(STOPS[3] + 600);
