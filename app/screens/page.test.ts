@@ -4,6 +4,8 @@ import { fakePhoto, fakeSprite } from "@/lib/fake-sprite";
 import { type Pair, pairFile, rowPairs } from "@/lib/pairs";
 import { spriteSize } from "@/lib/sprite-size";
 import ScreensPage from "./page";
+import { SpinScreen } from "./spin/spin-screen";
+import { Tuner } from "./tuner";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "localhost:3000" }) }));
 vi.mock("next/font/google", () => {
@@ -34,4 +36,15 @@ test.each(["", "/a/folder"])("production has no /screens, with PAIRS_FOLDER %j",
   vi.stubEnv("NODE_ENV", "production");
   vi.stubEnv("PAIRS_FOLDER", folder);
   await expect(ScreensPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+});
+
+test("only state=spin opens the spin, and production has none", async () => {
+  vi.stubEnv("PAIRS_FOLDER", "");
+  vi.stubEnv("SPIN_FOLDER", "");
+  const open = async (query: Record<string, string>) => (await ScreensPage({ searchParams: Promise.resolve(query) })).type;
+  expect(await open({ state: "spin" })).toBe(SpinScreen);
+  expect(await open({ state: "chosen" })).toBe(Tuner);
+  expect(await open({})).toBe(Tuner);
+  vi.stubEnv("NODE_ENV", "production");
+  await expect(open({ state: "spin" })).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
 });
