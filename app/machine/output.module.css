@@ -485,3 +485,17 @@
     transform: translateY(calc(30px + 0.75rem));
   }
 }
+
+/* DRAFT: the editor with less on it. */
+[data-lean="true"] .line .arrow {
+  flex: 1;
+}
+
+[data-lean="true"] .line > i {
+  flex: 1;
+}
+
+.keys[data-lean="true"] > a {
+  justify-content: center;
+  text-align: center;
+}

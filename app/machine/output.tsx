@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import { cutClose, firstPlace, limits, MOST_ZOOM, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { cutClose, firstPlace, MOST_ZOOM, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -36,7 +36,7 @@ type Point = { x: number; y: number };
 /** What stands on the picture and can be moved. */
 type Figure = "sprite" | "buddy";
 /** For /screens: a buddy that is there from the start, and where the two stand. */
-export type Arranged = { buddy: Creature; moved: Partial<Record<Figure, SpritePlace>> };
+export type Arranged = { buddy: Creature; moved: Partial<Record<Figure, SpritePlace>>; lean?: boolean };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -66,6 +66,7 @@ type Props = {
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, copies, held: holdsBack, children }: Props) {
   const { swap } = useLook().look;
+  const lean = arranged?.lean; // DRAFT: the editor with less on it, beside the one of today
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -110,13 +111,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const placed = taken && photoBox(firstPhoto, taken, whole);
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
   const firstSprite = firstPlace(figures.sprite, whole, hasPhoto ? (turned.behind ? 1 - across : across) : undefined);
-  const sizes = limits(both ? [figures.sprite, figures.buddy] : [figures.sprite], whole);
-  const first = { sprite: firstSprite, buddy: placeBeside({ ...firstSprite, times: Math.min(matched ?? firstSprite.times, sizes.most) }, figures.buddy, whole) };
-  /** Sizes go in whole steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
+  const first = { sprite: firstSprite, buddy: placeBeside({ ...firstSprite, times: matched ?? firstSprite.times }, figures.buddy, whole) };
+  /** Sizes go in steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
     if (!moved[one]) return first[one];
-    const at = placeSprite(moved[one], figures[one], whole, {}, sizes);
-    return { ...at, times: Math.round(at.times) || at.times };
+    const at = placeSprite(moved[one], whole, {});
+    return { ...at, times: Math.round(at.times / TIMES.step) * TIMES.step };
   };
   // With nothing behind them, the picture is the stickers alone, cut close.
   const cut = !alone || !made ? undefined : both ? cutClose([{ place: stand("sprite"), figure: figures.sprite }, { place: stand("buddy"), figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
@@ -210,7 +210,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     if (alone) return;
     if (what !== "photo")
       return setMoved((old) => {
-        const now = placeSprite(old[what] ?? first[what], figures[what], whole, by, sizes);
+        const now = placeSprite(old[what] ?? first[what], whole, by);
         const other = what === "sprite" ? "buddy" : "sprite";
         return { ...old, [what]: now, ...(SAME_PIXELS && by.times && both ? { [other]: { ...(old[other] ?? first[other]), times: now.times } } : {}) };
       });
@@ -335,7 +335,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
         </>
       }
       screen={
-        <div data-screen data-finished data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
+        <div data-screen data-finished data-lean={lean} data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
           <div className={`${machine.well} ${styles.view}`}>
             <canvas
               ref={canvas}
@@ -362,11 +362,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
                 <Icon name="left" className={styles.icon} />
               </button>
-              <div className={styles.lamps} aria-hidden="true">
+              {lean ? null : <div className={styles.lamps} aria-hidden="true">
                 {stops.map((one) => (
                   <span key={one} data-lit={one === backdrop} />
                 ))}
-              </div>
+              </div>}
               <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
                 <Icon name="right" className={styles.icon} />
               </button>
@@ -381,14 +381,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : (
               <div className={styles.line}>
                 <span /> {/* the scene's label is for both lines */}
-                <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />
-                {flip("Flip the background", "behind")}
+                {lean && !behindPhoto ? <i /> : <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />}
+                {lean && alone ? null : flip("Flip the background", "behind")}
               </div>
             )}
             {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={marked && picked === "buddy"} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={Math.floor(sizes.low) || sizes.low} max={sizes.most} step={1} value={stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />
+              {lean && alone ? <i /> : <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />}
               {flip(`Flip the ${picked}`, picked)}
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
@@ -406,21 +406,21 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
         </div>
       }
       keys={
-        <div className={`${machine.keys} ${machine.saves} ${styles.keys}`}>
+        <div className={`${machine.keys} ${machine.saves} ${styles.keys}`} data-lean={lean}>
           <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={machine.key} aria-disabled={!files} onClick={(event) => (files ? save(event, files) : event.preventDefault())}>
-            <Icon name="save" className={machine.icon} />
+            {lean ? null : <Icon name="save" className={machine.icon} />}
             <span>
               Save PNG
-              <small>
+              {lean ? null : <small>
                 {saves.width} × {saves.height}
-              </small>
+              </small>}
             </span>
           </a>
           <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
-            <Icon name="save" className={machine.icon} />
+            {lean ? null : <Icon name="save" className={machine.icon} />}
             <span>
               Save vector
-              <small>
+              {lean && !onPhoto ? null : <small>
                 {onPhoto ? (
                   <>
                     <Icon name="none" className={styles.none} /> Photo bg
@@ -428,7 +428,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 ) : (
                   "Scalable"
                 )}
-              </small>
+              </small>}
             </span>
           </a>
           <button type="button" className={`${machine.key} ${machine.light} ${machine.share}`} aria-label="Share" title="Share" data-copied={shared === "copied"} onClick={() => files && share(files)}>

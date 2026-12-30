@@ -28,16 +28,14 @@ const within = (value: number, low: number, high: number) => Math.min(high, Math
 /** Where the sprite's figure has its middle, in parts of the picture, and how many of the picture's pixels one of its own takes. */
 export type SpritePlace = { x: number; y: number; times: number };
 
-const LEAST = 3;
+/** The sizes a sprite gets, in the picture's pixels for one of its own. */
+export const TIMES = { least: 4, most: 32, step: 2 };
 /** Kept free below a sprite that stands on the picture. */
 const FLOOR = 0.06;
 
-/** The smallest a sprite gets, in the picture's pixels for one of its own. In a picture too long and thin for a large group at that, as large as still fits. */
-export const least = (figure: Size, picture: Size) => Math.min(LEAST, picture.width / figure.width, (picture.height * (1 - FLOOR)) / figure.height);
-
-/** The largest whole number of times at which the figure takes no more than this part of the picture's height, and fits its width. */
-const fit = (figure: Size, picture: Size, part: number) => Math.max(least(figure, picture), Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height)));
-export const mostTimes = (figure: Size, picture: Size) => fit(figure, picture, 0.7) * 3;
+/** The largest of the sizes at which the figure takes no more than this part of the picture's height, and fits its width. The smallest one when none does. */
+const fit = (figure: Size, picture: Size, part: number) =>
+  within(Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height) / TIMES.step) * TIMES.step, TIMES.least, TIMES.most);
 
 /** Standing near the lower edge: in the middle, or beside the person whose middle in the photo is at `person`. A group takes the middle anyway. */
 export function firstPlace(figure: Size, picture: Size, person?: number): SpritePlace {
@@ -47,15 +45,12 @@ export function firstPlace(figure: Size, picture: Size, person?: number): Sprite
   return { x: !beside ? 0.5 : within(person > 0.55 ? 0.24 : 0.76, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
 
-/** The smallest and the largest that all of these get, so that one size means the same for each. */
-export const limits = (figures: Size[], picture: Size) => ({ low: Math.max(...figures.map((figure) => least(figure, picture))), most: Math.min(...figures.map((figure) => mostTimes(figure, picture))) });
-
 /** Moved by so many of the picture's pixels, and scaled around its middle, which stays on the picture. */
-export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }, { low, most } = limits([figure], picture)): SpritePlace {
+export function placeSprite(place: SpritePlace, picture: Size, by: { x?: number; y?: number; times?: number }): SpritePlace {
   return {
     x: within(place.x + (by.x ?? 0) / picture.width, 0, 1),
     y: within(place.y + (by.y ?? 0) / picture.height, 0, 1),
-    times: within(within(place.times, low, most) * (by.times ?? 1), low, most),
+    times: within(place.times * (by.times ?? 1), TIMES.least, TIMES.most),
   };
 }
 

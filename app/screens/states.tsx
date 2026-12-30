@@ -123,9 +123,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Buddy",
     screens: [
-      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.38, y: 0.62, times: 9 }, buddy: { x: 0.56, y: 0.73, times: 9 } } } },
+      { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.38, y: 0.62, times: 10 }, buddy: { x: 0.56, y: 0.73, times: 10 } } } },
+      { id: "done-buddy-lean", name: "Done, with a buddy and less around it", state: done, account: guest, photo: true, arranged: { lean: true, buddy: BUDDY, moved: { sprite: { x: 0.38, y: 0.62, times: 10 }, buddy: { x: 0.56, y: 0.73, times: 10 } } } },
       { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.35, y: 0.62, times: 8 }, buddy: { x: 0.6, y: 0.68, times: 14 } } } },
-      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.25, y: 0.66, times: 7 }, buddy: { x: 0.76, y: 0.75, times: 7 } } } },
+      { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddy: BUDDY, moved: { sprite: { x: 0.25, y: 0.66, times: 8 }, buddy: { x: 0.76, y: 0.75, times: 8 } } } },
       { id: "buddy", name: "No buddy yet", page: ({ creatures }) => <BuddyScreen key="none" source={creatures} />, live: true },
       { id: "buddy-list", name: "The list", page: ({ creatures }) => <BuddyScreen key="list" source={creatures} open="" />, live: true },
       { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },
