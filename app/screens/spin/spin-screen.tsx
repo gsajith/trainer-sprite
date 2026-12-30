@@ -66,7 +66,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
   const [values, setValues] = useState(() => read(query));
   const [round, setRound] = useState(0);
   const [part, setPart] = useState<Part>("empty");
-  const [view, setView] = useState<{ scale: number; art: number; low: number }>();
+  const [view, setView] = useState<{ scale: number; dot: number }>();
   const [copied, setCopied] = useState(false);
   const bare = "bare" in query;
   const reels = useRef<(HTMLDivElement | null)[]>([]);
@@ -89,9 +89,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     const fit = () => {
       const [width, height] = [innerWidth - (bare || innerWidth < 960 ? 0 : 336), innerHeight * (bare || innerWidth >= 960 ? 1 : 0.6)];
       const scale = Math.min(width / FRAME.width, height / FRAME.height);
-      // A sprite's pixel is a whole number of the screen's, so that it stays sharp at any size of the window.
-      const whole = (size: number) => Math.max(1, Math.round(size * scale * devicePixelRatio)) / (scale * devicePixelRatio);
-      setView({ scale, art: whole(2.13), low: whole(1.42) });
+      setView({ scale, dot: 1 / (scale * devicePixelRatio) });
     };
     fit();
     addEventListener("resize", fit);
@@ -137,7 +135,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     const tiles = reels.current.flatMap((reel) => [...(reel?.children ?? [])] as HTMLElement[]);
     ready(tiles).then(() => {
       if (gone) return;
-      const look = `${values.blur} ${view?.art}`;
+      const look = `${values.blur} ${view?.dot}`;
       if (values.blur && softened.current !== look) soften(tiles, values.blur);
       softened.current = look;
       const began = performance.now() - (from.current ? press : 0);
@@ -181,7 +179,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
     <div className={styles.page} data-bare={bare} style={{ colorScheme: values.night ? "dark" : "light" }}>
       {bare ? <style>{"nextjs-portal { display: none }"}</style> : null}
       <div className={styles.window}>
-        <div className={styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--sprite": `${view.art}px`, "--sprite-low": `${view.low}px` } as CSSProperties)}>
+        <div className={styles.frame} hidden={!view} style={view && ({ "--scale": view.scale, "--dot": `${view.dot}px` } as CSSProperties)}>
           <Tuning value={{ look: LOOK, night: values.night }}>
             <Machine face="input">
               <Cabinet

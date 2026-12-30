@@ -53,12 +53,12 @@
 
 .sticker.sticker {
   z-index: 2; /* in front of the yellow line */
-  --art: var(--sprite);
+  --art: max(round(2.13px, var(--dot)), var(--dot)); /* --dot is one pixel of the screen before the frame is scaled, so that the sprite stays sharp at any size of the window */
   right: -44px;
 }
 
 .sticker[data-low="true"] {
-  --art: var(--sprite-low);
+  --art: max(round(1.42px, var(--dot)), var(--dot));
   right: -10px;
 }
 
