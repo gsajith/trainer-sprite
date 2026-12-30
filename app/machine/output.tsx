@@ -36,7 +36,7 @@ type Point = { x: number; y: number };
 /** What stands on the picture and can be moved. */
 type Figure = "sprite" | "buddy";
 /** For /screens: a buddy that is there from the start, and where the two stand. */
-export type Arranged = { buddy: Creature; moved: Partial<Record<Figure, SpritePlace>>; lean?: boolean };
+export type Arranged = { buddy: Creature; moved: Partial<Record<Figure, SpritePlace>> };
 type Props = {
   sign?: Sign;
   stage?: Stage;
@@ -66,7 +66,6 @@ type Props = {
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
 export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, copies, held: holdsBack, children }: Props) {
   const { swap } = useLook().look;
-  const lean = arranged?.lean; // DRAFT: the editor with less on it, beside the one of today
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -311,7 +310,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }
 
   const flip = (label: string, what: Figure | "behind") => (
-    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} disabled={what === "behind" && alone} onClick={() => turn(what)}>
+    <button type="button" className={styles.flip} aria-label={label} title={label} aria-pressed={turned[what]} onClick={() => turn(what)}>
       <Icon name="flip" className={styles.icon} />
     </button>
   );
@@ -342,7 +341,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
         </>
       }
       screen={
-        <div data-screen data-finished data-lean={lean} data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
+        <div data-screen data-finished data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
           <div className={`${machine.well} ${styles.view}`}>
             <canvas
               ref={canvas}
@@ -379,9 +378,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </div>
             ) : (
               <div className={styles.line}>
-                <span aria-hidden="true">Scene</span>
-                {lean && !behindPhoto ? <i /> : <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />}
-                {lean && alone ? null : flip("Flip the background", "behind")}
+                {alone ? null : (
+                  <>
+                    <span aria-hidden="true">Scene</span>
+                    {onPhoto ? <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={photoPlace.zoom} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} /> : null}
+                    {flip("Flip the background", "behind")}
+                  </>
+                )}
               </div>
             )}
             {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
@@ -401,29 +404,18 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
         </div>
       }
       keys={
-        <div className={`${machine.keys} ${machine.saves} ${styles.keys}`} data-lean={lean}>
+        <div className={`${machine.keys} ${machine.saves} ${styles.keys}`}>
           <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={machine.key} aria-disabled={!files} onClick={(event) => (files ? save(event, files) : event.preventDefault())}>
-            {lean ? null : <Icon name="save" className={machine.icon} />}
-            <span>
-              Save PNG
-              {lean ? null : <small>
-                {saves.width} × {saves.height}
-              </small>}
-            </span>
+            Save PNG
           </a>
           <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
-            {lean ? null : <Icon name="save" className={machine.icon} />}
             <span>
               Save vector
-              {lean && !onPhoto ? null : <small>
-                {onPhoto ? (
-                  <>
-                    <Icon name="none" className={styles.none} /> Photo bg
-                  </>
-                ) : (
-                  "Scalable"
-                )}
-              </small>}
+              {onPhoto ? (
+                <small>
+                  <Icon name="none" className={styles.none} /> Photo bg
+                </small>
+              ) : null}
             </span>
           </a>
           <button type="button" className={`${machine.key} ${machine.light} ${machine.share}`} aria-label="Share" title="Share" data-copied={shared === "copied"} onClick={() => files && share(files)}>

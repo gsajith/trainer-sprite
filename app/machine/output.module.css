@@ -247,6 +247,10 @@
   height: 20px;
 }
 
+.line .flip {
+  margin-left: auto; /* also where no slider stands before it */
+}
+
 .flip .icon {
   width: 30px;
   height: 22px;
@@ -327,6 +331,11 @@
 
 .keys.keys [data-blocked="true"] small {
   color: var(--m-wrong);
+}
+
+.keys.keys > a {
+  justify-content: center;
+  text-align: center;
 }
 
 .keys.keys .none {
@@ -465,14 +474,4 @@
   from {
     transform: translateY(calc(30px + 0.75rem));
   }
-}
-
-/* DRAFT: the editor with less on it. */
-[data-lean="true"] .line > i {
-  flex: 1;
-}
-
-.keys[data-lean="true"] > a {
-  justify-content: center;
-  text-align: center;
 }
