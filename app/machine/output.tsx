@@ -46,12 +46,14 @@ type Props = {
   onNew?: () => void;
   /** For /screens: the share key copies, even where the device can share. */
   copies?: boolean;
+  /** For /screens: the sprite, the photo and the scenery never arrive. */
+  held?: boolean;
   /** What stands below the machine in place of the way to the sprite's page. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, children }: Props) {
   const { swap } = useLook().look;
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -105,6 +107,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, scenery, size]);
 
   useEffect(() => {
+    if (holdsBack) return;
     let gone = false;
     loadScenery().then((all) => {
       if (gone) return;
@@ -114,24 +117,25 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     return () => {
       gone = true;
     };
-  }, []);
+  }, [holdsBack]);
 
   useEffect(() => {
+    if (holdsBack) return;
     let gone = false;
     readPixels(sprite).then((read) => gone || (read ? setPixels(read) : setMissing((old) => [...old, "sprite"])));
     return () => {
       gone = true;
     };
-  }, [sprite]);
+  }, [sprite, holdsBack]);
 
   useEffect(() => {
-    if (!photo) return;
+    if (!photo || holdsBack) return;
     let gone = false;
     readPhoto(photo).then((read) => gone || (read ? setTaken(read) : setMissing((old) => [...old, "photo"])));
     return () => {
       gone = true;
     };
-  }, [photo]);
+  }, [photo, holdsBack]);
 
   useEffect(() => {
     const watch = new ResizeObserver(([{ contentRect }]) => setShown({ width: Math.round(contentRect.width * devicePixelRatio), height: Math.round(contentRect.height * devicePixelRatio) }));

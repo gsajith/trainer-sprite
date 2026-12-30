@@ -207,7 +207,8 @@ const settled = (page: Page) =>
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
       [...document.images].every((image) => image.complete) &&
-      !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"), // on a photo there is no vector
+      (document.querySelector("[data-held]") || // its files are never made
+        !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")), // on a photo there is no vector
   );
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
