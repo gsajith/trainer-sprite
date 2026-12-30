@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Box } from "@/lib/jev";
-import { firstPlace, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { firstPlace, LEAST, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -299,7 +299,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             </div>
             <div className={styles.line}>
               <span aria-hidden="true">Sprite</span>
-              <input type="range" aria-label="Size of the sprite" disabled={alone} min={1} max={mostTimes(figure, size)} step={0.1} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber / times })} />
+              <input type="range" aria-label="Size of the sprite" disabled={alone} min={LEAST} max={mostTimes(figure, size)} step={0.1} value={times} onChange={(event) => change("sprite", { times: event.target.valueAsNumber / times })} />
               {flip("Flip the sprite", "sprite")}
             </div>
             {backdrop === "color" ? (
