@@ -56,7 +56,6 @@ export function Buddies(props: Props) {
   return (
     <div className={styles.line}>
       <button type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddies.length ? `${ADD}. Added: ${buddies.map(labelOf).join(", ")}` : ADD} onClick={() => setPicking(true)}>
-        <span>+</span>
         {buddies.length ? (
           <Carousel buddies={buddies} reads={reads} front={front} />
         ) : source.icon ? (
@@ -65,7 +64,7 @@ export function Buddies(props: Props) {
             <img src={source.icon} alt="" crossOrigin="anonymous" referrerPolicy="no-referrer" />
           </span>
         ) : null}
-        <span>{ADD}</span>
+        <span>+ {ADD}</span>
       </button>
       {picking ? <Sheet {...props} onClose={() => setPicking(false)} /> : null}
     </div>
