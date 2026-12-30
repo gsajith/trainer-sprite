@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DotGothic16, Jersey_20, Pixelify_Sans, Silkscreen } from "next/font/google";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { type CreatureSource, creatureSource } from "@/lib/creatures";
 import { fakeLowPhoto, fakePhoto, fakeSprite, type Shape } from "@/lib/fake-sprite";
 import { examplePairs, type Pair, screensOpen } from "@/lib/pairs";
 import { Tuner } from "./tuner";
@@ -26,5 +27,11 @@ export default async function ScreensPage() {
   if (!screensOpen(await headers())) notFound();
   const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square", "large-tall", "large-upright"];
   const [examples, low, ...groups] = await Promise.all([examplePairs(), fakeLowPhoto(), ...shapes.map(group)]);
-  return <Tuner {...examples} low={{ ...low, photo: address(low.photo) }} groups={Object.fromEntries(groups)} fonts={FONTS} />;
+  return <Tuner {...examples} low={{ ...low, photo: address(low.photo) }} groups={Object.fromEntries(groups)} creatures={creatureSource() ?? madeUp(examples.you.sprite)} fonts={FONTS} />;
+}
+
+/** A collection of our own for a server without the setting, with one picture for everybody. */
+function madeUp(picture: string): CreatureSource {
+  const results = Array.from({ length: 40 }, (_, i) => ({ name: `${["mossy", "sunny", "tiny", "stormy", "sleepy"][i % 5]}-${["pebble", "acorn", "noodle", "button", "teacup", "biscuit", "lantern", "marble"][i % 8]}`, url: `/${i + 1}/` }));
+  return { list: `data:application/json,${encodeURIComponent(JSON.stringify({ results }))}`, pictures: `${picture}#{id}` };
 }

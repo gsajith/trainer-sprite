@@ -1,0 +1,42 @@
+// The creatures a visitor can add as a buddy. They come from an open collection on another site, and the visitor's browser
+// asks it directly. Only the setting CREATURE_SOURCE says which one.
+
+/** Where the collection's list is, and its pictures, with {id} in place of a creature's number. */
+export type CreatureSource = { list: string; pictures: string };
+export type Creature = { id: string; name: string };
+
+/** The setting holds both addresses with a space between them. Without it there are no buddies. */
+export function creatureSource(setting = process.env.CREATURE_SOURCE): CreatureSource | undefined {
+  const [list, pictures] = setting?.trim().split(/\s+/) ?? [];
+  return list && pictures?.includes("{id}") ? { list, pictures } : undefined;
+}
+
+export const pictureOf = ({ pictures }: CreatureSource, { id }: Creature) => pictures.replace("{id}", id);
+
+const asked = new Map<string, Promise<Creature[]>>();
+/** Every creature, from one request for as long as the page is open. After a failure the next call asks again. */
+export function listCreatures({ list }: CreatureSource): Promise<Creature[]> {
+  const known = asked.get(list);
+  if (known) return known;
+  const answer = ask(list);
+  asked.set(list, answer);
+  answer.catch(() => asked.delete(list));
+  return answer;
+}
+
+async function ask(list: string): Promise<Creature[]> {
+  // The collection learns nothing about the visitor that the request itself doesn't say.
+  const answer = await fetch(list, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000) });
+  if (!answer.ok) throw new Error(`the collection answered ${answer.status}`);
+  const { results } = (await answer.json()) as { results: { name: string; url: string }[] };
+  // Each creature's own address ends in its number.
+  return results.map(({ name, url }) => ({ id: url.match(/(\d+)\/?$/)![1], name: name.replaceAll("-", " ") }));
+}
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Those with every one of these words in their name, in the collection's order. */
+export function search(creatures: Creature[], words: string): Creature[] {
+  const parts = plain(words).split(" ");
+  return creatures.filter(({ name }) => parts.every((part) => plain(name).includes(part)));
+}
