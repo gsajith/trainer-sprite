@@ -62,3 +62,10 @@ test("a list that is far too long is cut, and one that is far too large is a fai
   fetched.mockImplementationOnce(many(100, "mossy".repeat(2100)));
   await expect(listCreatures({ ...source, list: `${LIST}?large` })).rejects.toThrow("more than");
 });
+
+test("an entry whose name or address isn't a short text, or that has no number, is left out", async () => {
+  const [name, url] = ["mossy-pebble", "/1/"];
+  const odd = [{ name: "m".repeat(101), url }, { name, url: `/${"1".repeat(200)}` }, { name: 7, url }, { name, url: null }, { name, url: "/one/" }, {}];
+  fetched.mockResolvedValue(Response.json({ results: [...odd, { name, url }] }));
+  expect(await listCreatures(source)).toEqual([{ id: "1", name: "mossy pebble" }]);
+});

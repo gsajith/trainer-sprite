@@ -33,10 +33,15 @@ async function ask(list: string): Promise<Creature[]> {
   // The collection learns nothing about the visitor that the request itself doesn't say.
   const answer = await fetch(list, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10_000) });
   if (!answer.ok) throw new Error(`the collection answered ${answer.status}`);
-  const { results } = JSON.parse(new TextDecoder().decode(await whole(answer.body!, 1_000_000))) as { results: { name: string; url: string }[] };
-  // Each creature's own address ends in its number.
-  return results.slice(0, MOST).map(({ name, url }) => ({ id: url.match(/(\d+)\/?$/)![1], name: name.replaceAll("-", " ") }));
+  const { results } = JSON.parse(new TextDecoder().decode(await whole(answer.body!, 1_000_000))) as { results: { name: unknown; url: unknown }[] };
+  return results.slice(0, MOST).flatMap(({ name, url }) => {
+    const id = short(url, 200) ? url.split("/").findLast(Boolean) : undefined; // each creature's own address ends in its number
+    return id && /^\d+$/.test(id) && short(name, 100) ? [{ id, name: name.replaceAll("-", " ") }] : [];
+  });
 }
+
+/** Real ones are far shorter. A very long one would take the page seconds to read. */
+const short = (text: unknown, most: number): text is string => typeof text === "string" && text.length <= most;
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
