@@ -362,22 +362,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 Reset
               </button>
             ) : null}
+            <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
+              <Icon name="left" className={styles.icon} />
+            </button>
+            <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
+              <Icon name="right" className={styles.icon} />
+            </button>
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
-            <div className={styles.line} role="group" aria-label="Scene">
-              <span aria-hidden="true">Scene</span>
-              <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
-                <Icon name="left" className={styles.icon} />
-              </button>
-              {lean ? null : <div className={styles.lamps} aria-hidden="true">
-                {stops.map((one) => (
-                  <span key={one} data-lit={one === backdrop} />
-                ))}
-              </div>}
-              <button type="button" className={styles.arrow} aria-label="Next scene" onClick={() => step(1)}>
-                <Icon name="right" className={styles.icon} />
-              </button>
-            </div>
             {backdrop === "color" ? (
               <div className={styles.colors} role="group" aria-label="Color">
                 {COLORS.map((one, i) => (
@@ -387,7 +379,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               </div>
             ) : (
               <div className={styles.line}>
-                <span /> {/* the scene's label is for both lines */}
+                <span aria-hidden="true">Scene</span>
                 {lean && !behindPhoto ? <i /> : <input type="range" aria-label="Size of the photo" disabled={!behindPhoto} min={1} max={MOST_ZOOM} step={0.01} value={behindPhoto ? photoPlace.zoom : 1} onChange={(event) => change("photo", { times: event.target.valueAsNumber / photoPlace.zoom })} />}
                 {lean && alone ? null : flip("Flip the background", "behind")}
               </div>

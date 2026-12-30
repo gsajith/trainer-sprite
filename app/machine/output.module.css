@@ -2,7 +2,7 @@
 .screen {
   --high: 38px; /* one line of controls */
   /* What is left of the window beside everything else. */
-  --tall: clamp(11rem, 100svh - 25.625rem - var(--more, 0px), 30rem);
+  --tall: clamp(11rem, 100svh - 22.75rem - var(--more, 0px), 30rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -81,6 +81,48 @@
 .reset:active {
   box-shadow: none;
   transform: translateY(4px);
+}
+
+/* At the picture's left and right edge, halfway up. They stay there for every shape, and no file has them. */
+.arrow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  place-self: center start;
+  width: 36px;
+  height: 44px;
+  margin: 0 5px;
+  padding: 0;
+  color: var(--m-ink);
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 10px;
+  box-shadow: 0 4px 0 var(--m-sign);
+  cursor: pointer;
+  transition: opacity 0.12s;
+}
+
+.arrow + .arrow {
+  place-self: center end;
+}
+
+.arrow::before {
+  content: "";
+  position: absolute;
+  inset: -6px -8px; /* room for a finger */
+}
+
+.arrow:active {
+  box-shadow: none;
+  transform: translateY(4px);
+}
+
+/* Out of the way while something is dragged below them. The wait keeps a tap from blinking them. */
+.picture:active ~ .arrow {
+  opacity: 0;
+  transition-delay: 0.12s;
 }
 
 /* A tab on the machine's upper edge, where it covers nothing. */
@@ -200,11 +242,6 @@
   cursor: default;
 }
 
-.line .arrow {
-  width: 56px;
-  background: var(--m-buy);
-}
-
 .icon {
   width: 20px;
   height: 20px;
@@ -213,30 +250,6 @@
 .flip .icon {
   width: 30px;
   height: 22px;
-}
-
-/* One lamp for each background. */
-.lamps {
-  display: flex;
-  flex: 1;
-  gap: 7px;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  height: 100%;
-  background: var(--m-sign);
-  border-radius: 10px;
-}
-
-.lamps span {
-  width: 7px;
-  height: 7px;
-  background: color-mix(in srgb, var(--m-signGlow) 40%, var(--m-sign));
-}
-
-.lamps span[data-lit="true"] {
-  background: var(--m-signText);
-  box-shadow: 0 0 8px 2px var(--m-signGlow);
 }
 
 .line input[type="range"] {
@@ -382,25 +395,13 @@
     width: 3.75rem;
   }
 
-  .line :is(.arrow, .flip, .shadow) {
+  .line :is(.flip, .shadow) {
     width: 44px;
     min-width: 0;
   }
 
-  .line .arrow {
-    width: 40px;
-  }
-
   .shapes button {
     width: 23px;
-  }
-
-  .lamps {
-    gap: 3px;
-  }
-
-  .lamps span {
-    width: 5px;
   }
 
   .keys.keys svg {
@@ -425,14 +426,6 @@
 
   .controls.controls {
     gap: 16px;
-  }
-
-  .line .arrow {
-    width: 48px;
-  }
-
-  .lamps {
-    gap: 4px;
   }
 
   .view .picture {
@@ -475,10 +468,6 @@
 }
 
 /* DRAFT: the editor with less on it. */
-[data-lean="true"] .line .arrow {
-  flex: 1;
-}
-
 [data-lean="true"] .line > i {
   flex: 1;
 }
