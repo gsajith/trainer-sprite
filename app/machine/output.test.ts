@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { inflateSync } from "node:zlib";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { decode, encode } from "@/lib/png";
+import { encode } from "@/lib/png";
 import { photoBox, WHOLE } from "@/lib/scene";
 import type { Pixels } from "@/lib/sticker";
 import { SCREENS } from "../screens/states";
@@ -110,6 +111,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Reads a PNG that `encode` made, in which each row is its difference from the one above. The page's own reader takes over ten times as long, and this file reads about 50 pictures. */
+function decode(file: Buffer): Pixels {
+  const [width, height] = [file.readUInt32BE(16), file.readUInt32BE(20)];
+  const body = file.indexOf("IDAT") + 4;
+  const raw = inflateSync(file.subarray(body, body + file.readUInt32BE(body - 8)));
+  const long = width * 4;
+  const data = new Uint8ClampedArray(long * height);
+  for (let y = 0, from = 0, to = 0; y < height; y++) {
+    if (raw[from++] !== 2) throw new Error("not a row of ours");
+    for (const end = to + long; to < end; to++) data[to] = (raw[from++] + (y ? data[to - long] : 0)) & 255;
+  }
+  return { width, height, data };
+}
+
 /** The finished screen, with a photo unless told otherwise. */
 async function open(more: Partial<Parameters<typeof Output>[0]> = { photo: "blob:the-photo" }, loaded = true) {
   const body = document.body.appendChild(document.createElement("div"));
@@ -120,10 +135,8 @@ async function open(more: Partial<Parameters<typeof Output>[0]> = { photo: "blob
   const link = (name: string) => body.querySelector<HTMLAnchorElement>(`a[download="spritebooth.${name}"]`)!;
   const wait = async () => {
     await act(async () => {}); // the change has taken the old files away
-    await vi.waitFor(async () => {
-      await act(() => new Promise((done) => setTimeout(done, 40)));
-      expect(link("png").getAttribute("aria-disabled")).toBe("false");
-    }, 5000);
+    for (const end = Date.now() + 5000; link("png").getAttribute("aria-disabled") !== "false" && Date.now() < end; ) await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(link("png").getAttribute("aria-disabled")).toBe("false");
   };
   const page = {
     body, canvas, find, link,
@@ -136,7 +149,7 @@ async function open(more: Partial<Parameters<typeof Output>[0]> = { photo: "blob
       }),
     key: (key: string, shiftKey = false) => act(async () => void canvas.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }))),
     /** The PNG that a press on the key saves now. */
-    png: async () => (await wait(), decode(new Uint8Array(await files.get(link("png").getAttribute("href")!)!.arrayBuffer()))),
+    png: async () => (await wait(), decode(Buffer.from(await files.get(link("png").getAttribute("href")!)!.arrayBuffer()))),
     svg: async () => (await wait(), files.get(link("svg").getAttribute("href")!)?.text()),
     /** What is on the page now, and how large. */
     drawn: () => {
