@@ -392,7 +392,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 {lean && alone ? null : flip("Flip the background", "behind")}
               </div>
             )}
-            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={marked && picked === "buddy"} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
+            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
               <input type="range" aria-label={`Size of the ${picked}`} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />

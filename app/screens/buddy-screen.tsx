@@ -16,7 +16,7 @@ export function BuddyScreen({ source, open, first }: { source: CreatureSource; o
         keys={null}
         screen={
           <div className={machine.screen} data-screen style={{ padding: 12 }}>
-            <Buddy source={source} buddy={buddy} read={read} chosen={false} onChoose={() => {}} onBuddy={setBuddy} open={open} />
+            <Buddy source={source} buddy={buddy} read={read} onChoose={() => {}} onBuddy={setBuddy} open={open} />
           </div>
         }
       />

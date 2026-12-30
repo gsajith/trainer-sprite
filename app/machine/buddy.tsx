@@ -30,8 +30,6 @@ type Props = {
   source: CreatureSource;
   buddy?: Creature;
   read: ReturnType<typeof useCreature>;
-  /** Whether the buddy is the one that the editor's size and flip change. */
-  chosen: boolean;
   onChoose: () => void;
   onBuddy: (buddy: Creature | undefined) => void;
   /** For /screens: the list is open from the start, with this in its search box. */
@@ -39,13 +37,13 @@ type Props = {
 };
 
 /** The editor's line for the one buddy: the key that opens the list, and once there is a buddy, one that chooses it on the picture and one that takes it away. */
-export function Buddy({ source, buddy, read, chosen, onChoose, onBuddy, open }: Props) {
+export function Buddy({ source, buddy, read, onChoose, onBuddy, open }: Props) {
   const [picking, setPicking] = useState(open !== undefined);
   const key = useRef<HTMLButtonElement>(null);
   return (
     <div className={styles.line}>
       {buddy && !read.failed ? (
-        <button type="button" className={styles.thumb} aria-label="Move the buddy" aria-pressed={chosen} onClick={onChoose}>
+        <button type="button" className={styles.thumb} aria-label="Move the buddy" onClick={onChoose}>
           {read.pixels ? <Thumb pixels={read.pixels} /> : null}
         </button>
       ) : null}

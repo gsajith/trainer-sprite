@@ -54,10 +54,6 @@
   width: 64px;
 }
 
-.thumb[aria-pressed="true"] {
-  background: var(--m-buy);
-}
-
 /* All of the creature, as large as the key. */
 .thumb canvas {
   position: absolute;
