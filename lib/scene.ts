@@ -70,6 +70,15 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
 /** The same place, but standing near the lower edge. */
 export const onGround = (place: SpritePlace, figure: Size, picture: Size): SpritePlace => ({ ...place, y: 1 - FLOOR - (figure.height * place.times) / picture.height / 2 });
 
+/** How far down the picture the figure's feet are, in parts of its height. */
+export const feetOf = ({ y, times }: SpritePlace, figure: Size, picture: Size) => y + (figure.height * times) / picture.height / 2;
+
+/** The same place in a picture that got another shape, higher up when the feet would be lower than the ground there. Feet that were lower before, at `feet`, may stay as low, and no head goes over the upper edge for it. */
+export function keepFeet(place: SpritePlace, feet: number, figure: Size, picture: Size): SpritePlace {
+  const half = (figure.height * place.times) / picture.height / 2;
+  return { ...place, y: Math.min(place.y, Math.max(onGround(place, figure, picture).y, feet - half, half)) };
+}
+
 /** On the same ground as the others, in the middle of the widest free part, with pixels this large. Where none is wide enough it covers as little of them as it can, and least of all the first one, the visitor's own sprite. */
 export function placeBeside(others: { place: SpritePlace; figure: Size }[], figure: Size, picture: Size, times: number): SpritePlace {
   const half = Math.min(0.5, (withOutline(figure).width * times) / picture.width / 2);

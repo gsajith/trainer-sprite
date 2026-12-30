@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { CANVASES } from "./fake-sprite";
-import { cutClose, firstMeadow, firstPlace, least, leastUnit, MEADOW, meadowBox, MOST_UNIT, MOST_ZOOM, nearest, photoBox, type PictureShape, pictureSize, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, TIMES, WHOLE } from "./scene";
+import { cutClose, firstMeadow, firstPlace, keepFeet, least, leastUnit, MEADOW, meadowBox, MOST_UNIT, MOST_ZOOM, nearest, photoBox, type PictureShape, pictureSize, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, TIMES, WHOLE } from "./scene";
 import type { Size } from "./sprite-size";
 
 const SHAPES: PictureShape[] = ["tall", "square", "wide", "photo"];
@@ -168,5 +168,16 @@ test("the meadow fills the picture with square pixels wherever it is moved and h
       expect(unit).toBeGreaterThanOrEqual(leastUnit(picture));
       expect(unit).toBeLessThanOrEqual(MOST_UNIT);
     }
+  }
+});
+
+test("a figure too large for a picture of another shape isn't lifted over its upper edge", () => {
+  const [figure, wide] = [{ width: 40, height: 72 }, pictureSize("wide")];
+  const top = (place: SpritePlace) => spriteBox(place, figure, wide).y;
+  for (const times of [14, 16, 28]) {
+    const low = { x: 0.5, y: 1, times };
+    expect(top(keepFeet(low, 0.9, figure, wide))).toBeCloseTo(Math.min(0, top(low)), 6);
+    const high = { x: 0.5, y: 0.1, times };
+    expect(keepFeet(high, 0.9, figure, wide)).toEqual(high); // it was over the edge already
   }
 });
