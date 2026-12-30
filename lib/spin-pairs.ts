@@ -32,7 +32,7 @@ export async function spinPairs(): Promise<SpinPairs> {
 }
 
 async function pair(at: string): Promise<Pair> {
-  const files = await readdir(at);
+  const files = (await readdir(at)).sort(); // so a photo.jpg, the crop for the reel, goes before the whole photo.png
   const named = (name: string) => files.find((file) => path.parse(file).name.toLowerCase() === name);
   const [photo, sprite] = [named("photo"), named("sprite")];
   if (!photo || !sprite) throw new Error(`no ${photo ? "sprite.png" : "photo.jpg"} yet`);

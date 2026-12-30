@@ -31,6 +31,13 @@ test("the pairs come from their folders: slots in their order, and the others by
   expect(problems).toEqual([]);
 });
 
+test("a cropped photo.jpg goes before the whole photo.png beside it", async () => {
+  fill("yours", "hat");
+  const alone = (await spinPairs()).landings[3];
+  writeFileSync(path.join(root, "yours", "photo.png"), await sharp({ create: { width: 40, height: 50, channels: 3, background: "red" } }).png().toBuffer());
+  expect((await spinPairs()).landings[3]).toEqual(alone);
+});
+
 test("a folder that isn't complete, or has the enlarged sprite, is left out and named", async () => {
   mkdirSync(path.join(root, "slot-1"));
   fill("slot-2", "coat");
