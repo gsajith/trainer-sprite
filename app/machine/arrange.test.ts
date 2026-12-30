@@ -78,6 +78,38 @@ test.each([
   expect(drawn()).not.toBe(dragged); // and the next drag works
 });
 
+test("a mouse that passes by between two steps of a scroll doesn't end the scroll", async () => {
+  const zoomed = async (passes: boolean) => {
+    const canvas = (await open(0, places)).querySelector("canvas[role=img]")!;
+    for (let i = 0; i < 6; i++) {
+      const wheel = Object.assign(new Event("wheel", { cancelable: true }), { deltaY: -20, deltaMode: 0, DOM_DELTA_LINE: 1, clientX: 135, clientY: 60 });
+      Object.defineProperty(wheel, "timeStamp", { value: i * 100 });
+      await act(async () => void canvas.dispatchEvent(wheel));
+      if (passes) await act(async () => void canvas.dispatchEvent(Object.assign(new Event("pointermove", { bubbles: true }), { pointerId: 1, clientX: 136, clientY: 60, buttons: 0 })));
+    }
+    return drawn();
+  };
+  const still = await zoomed(false);
+  document.body.innerHTML = "";
+  expect(await zoomed(true)).toBe(still);
+});
+
+test("the sprite and a new creature have pixels of one size in every shape, and once one was moved both keep theirs", async () => {
+  const place = await open(0);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const sizes = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place.times);
+  const tall = sizes()[0];
+  for (const shape of ["Square picture", "Wide picture", "Tall picture"]) {
+    await press(shape);
+    const [sprite, creature] = sizes();
+    expect(creature).toBe(sprite);
+    if (shape !== "Tall picture") expect(sprite).toBeLessThan(tall);
+  }
+  await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }))); // the creature, which is in front
+  await press("Square picture");
+  expect(sizes()).toEqual([tall, tall]);
+});
+
 /** The edges of all that the sprite and the creature have themselves, without outline and shadow, in the saved PNG and in the vector. */
 async function art() {
   const { pngPicture, vectorPicture } = await vi.importActual<typeof import("./picture")>("./picture");

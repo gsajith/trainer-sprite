@@ -138,7 +138,7 @@ function Thumb({ read }: { read?: Pixels | "failed" }) {
   return <canvas ref={canvas} aria-hidden="true" />;
 }
 
-/** How many pictures may be missing before it counts as a collection that can't be reached. A few creatures have none. */
+/** How many creatures in a row may have no picture before it counts as a collection that can't be reached. A few have none. */
 const MOST_MISSING = 12;
 
 /** The added ones with a cross for each, and below them all of the collection. It stays open after a choice, for the next one. */
@@ -146,6 +146,7 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
   const [creatures, setCreatures] = useState<Creature[]>();
   const [failed, setFailed] = useState(false);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  const [lost, setLost] = useState<ReadonlySet<string>>(new Set()); // the creatures without a picture since the last one that loaded
   const [words, setWords] = useState(open);
   const dialog = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -172,12 +173,17 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
 
   const close = () => dialog.current!.close(); // which gives the focus back
   const full = buddies.length >= MOST;
-  const picture = (one: Creature) => <Picture source={source} creature={one} onMissing={() => setMissing((old) => new Set(old).add(keyOf(one)))} />;
+  function miss(one: Creature) {
+    setMissing((old) => new Set(old).add(keyOf(one)));
+    setLost((old) => new Set(old).add(one.id));
+  }
+  const picture = (one: Creature) => <Picture source={source} creature={one} onMissing={() => miss(one)} onLoaded={() => setLost((old) => (old.size ? new Set() : old))} />;
   const rows = !!source.others && !!wanted.trim(); // a search shows both colors of what it finds
 
   function again() {
     setFailed(false);
     setMissing(new Set());
+    setLost(new Set());
     setTries(tries + 1);
     dialog.current!.focus(); // the key goes away
   }
@@ -225,7 +231,7 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
             <Cross />
           </button>
         </div>
-        {failed || missing.size > MOST_MISSING ? (
+        {failed || lost.size > MOST_MISSING ? (
           <button type="button" className={styles.again} onClick={again}>
             Didn&apos;t load. Try again
           </button>
@@ -263,9 +269,9 @@ function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", o
   );
 }
 
-function Picture({ source, creature, onMissing }: { source: CreatureSource; creature: Creature; onMissing?: () => void }) {
+function Picture({ source, creature, onMissing, onLoaded }: { source: CreatureSource; creature: Creature; onMissing: () => void; onLoaded: () => void }) {
   // eslint-disable-next-line @next/next/no-img-element -- the visitor's browser gets it from the collection, not through our server
-  return <img src={pictureOf(source, creature)} alt="" width={96} height={96} loading="lazy" decoding="async" draggable={false} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={onMissing} />;
+  return <img src={pictureOf(source, creature)} alt="" width={96} height={96} loading="lazy" decoding="async" draggable={false} crossOrigin="anonymous" referrerPolicy="no-referrer" onError={onMissing} onLoad={onLoaded} />;
 }
 
 const Cross = () => (

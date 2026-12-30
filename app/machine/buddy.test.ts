@@ -91,6 +91,22 @@ test("a collection that can't be reached says so, and can be asked again", async
   expect(page.names()).toHaveLength(5);
 });
 
+test("creatures without a picture leave the list, and only many in a row count as a collection that can't be reached", async () => {
+  fetched.mockImplementation(async () => Response.json({ results: Array.from({ length: 30 }, (_, i) => ({ name: `${i < 8 ? "sunny" : "tiny"}-acorn`, url: `/${i + 1}/` })) }));
+  const page = await show();
+  const send = (type: string, of: (i: number) => boolean) => act(async () => page.sheet()!.querySelectorAll("[aria-busy] img").forEach((one, i) => of(i) && one.dispatchEvent(new Event(type))));
+  await page.search("sunny"); // eight, each in two colors
+  await send("error", () => true);
+  expect(page.sheet()!.textContent).not.toContain("Didn't load");
+  await page.search("");
+  expect(page.names()).toHaveLength(22);
+  await send("load", (i) => i === 0);
+  await send("error", (i) => i > 0 && i < 13);
+  expect(page.names()).toHaveLength(10);
+  await send("error", (i) => i === 1);
+  expect(page.sheet()!.textContent).toContain("Didn't load. Try again");
+});
+
 test("the sheet stays open after a choice, takes the same creature twice, and says who is added", async () => {
   const page = await show();
   await page.press(page.list()[0]);

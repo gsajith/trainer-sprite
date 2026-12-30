@@ -269,13 +269,19 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
-    if (typeof what === "number")
-      return setMoved((old) => ({ ...old, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
+    // From the first change on the sprite keeps its own size in any shape too, because the buddies do.
+    if (typeof what === "number") return setMoved((old) => ({ ...old, [SPRITE]: old[SPRITE] ?? firstSprite, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
     const { x = 0, times, around } = by;
     const moving = { x: x * way, y: by.y, times, around: around && { x: around.x * way, y: around.y } };
     if (what === "meadow") setMeadowMoved((old = firstMeadow(whole)) => placeMeadow(old, whole, moving));
     else if (behindPhoto) setPhotoMoved((old = firstPhoto) => placePhoto(old, behindPhoto, whole, moving));
+  }
+
+  /** While nothing was moved, the buddies come anew in another shape, where the sprite has another size. */
+  function reshape(to: PictureShape) {
+    setShape(to);
+    if (!Object.keys(moved).length) setBegan({});
   }
 
   const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
@@ -362,8 +368,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   });
 
   function move(event: PointerEvent) {
+    if (!fingers.current.has(event.pointerId)) return; // a mouse that only passes by, maybe during a scroll that has hold of something
     if (event.buttons === 0) return lift(event); // released where the browser didn't say so, such as outside its window
-    if (held.current === undefined || !fingers.current.has(event.pointerId)) return;
+    if (held.current === undefined) return;
     if (again.current && Math.hypot(event.clientX - again.current.x, event.clientY - again.current.y) > 6) again.current = undefined;
     const before = grip([...fingers.current.values()]);
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -416,7 +423,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
               one === "photo" && !hasPhoto ? null : (
-                <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => setShape(one)}>
+                <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => reshape(one)}>
                   <Icon name={one} className={styles.outline} />
                 </button>
               ),

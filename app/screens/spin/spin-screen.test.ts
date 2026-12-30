@@ -19,7 +19,9 @@ vi.mock(import("../../machine/output"), () => ({
 }));
 const pressed = vi.fn();
 const pointer: [string, number, number][] = [];
-const at = (what: string) => (event: { clientX: number; clientY: number }) => void pointer.push([what, Math.round(event.clientX), Math.round(event.clientY)]);
+const at = (what: string) => (event: { clientX: number; clientY: number; buttons: number }) => {
+  if (event.buttons === (what === "up" ? 0 : 1)) pointer.push([what, Math.round(event.clientX), Math.round(event.clientY)]); // the editor takes a move without a button for a release
+};
 const SOLID = { width: 10, height: 10, data: new Uint8ClampedArray(400).fill(255) };
 const drawn: Picture = { size: { width: 100, height: 100 }, behind: undefined, stickers: [{ whole: SOLID, pieces: { figure: SOLID, edge: SOLID, shade: SOLID }, place: { x: 0.75, y: 0.7, times: 5 } }] };
 vi.mock("./soft", () => ({ soften: () => {} }));
@@ -168,6 +170,7 @@ test("with demo the sprite is scaled, dragged into place and saved by itself, an
   expect(pressed.mock.calls.flat().filter((one) => !one.startsWith("size"))).toEqual(["save"]);
   expect(Number(pressed.mock.calls.flat().filter((one) => one.startsWith("size")).at(-1).slice(5))).toBeCloseTo(8);
   expect([pointer[0], pointer.at(-1)]).toEqual([["down", 400, 550], ["up", 348, 530]]); // to 62% and 66% of the photo
+  expect(pointer.some(([what]) => what === "move")).toBe(true);
   expect(window.__take![0]).toMatchObject({ what: "photo", x: 100, y: 200, width: 400, height: 500 });
   const edits = window.__take!.slice(1);
   expect(edits.map(({ what }) => what)).toEqual(["sprite size, from", "sprite size, to", "sprite, from", "sprite, to", "save"]);

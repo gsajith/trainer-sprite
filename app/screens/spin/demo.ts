@@ -90,7 +90,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
     const { place } = drawn.current!.stickers[0];
     const { left, top, width, height } = canvas.getBoundingClientRect();
     const at = (part: number) => ({ clientX: left + (place.x + (END.x - place.x) * part) * width, clientY: top + (place.y + (END.y - place.y) * part) * height });
-    const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, bubbles: true }));
+    const send = (type: string, part: number) => canvas.dispatchEvent(new PointerEvent(type, { ...at(part), pointerId: 1, buttons: type === "pointerup" ? 0 : 1, bubbles: true }));
     canvas.setPointerCapture = () => {}; // the browser has no such pointer to capture
     note("sprite, from", at(0).clientX, at(0).clientY);
     send("pointerdown", 0);
