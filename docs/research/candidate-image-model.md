@@ -24,3 +24,37 @@ The two limits of the grid check come from saved drawings of the current model, 
 30 photos: 28 from a free stock site and 2 made by AI. They include a crouch, a couple, three women, three men cut off at the thigh, four people, one person cut off above the feet, glasses, and hats. No private photo is in it. There are no children.
 
 For 17 of them a drawing of the current model was saved, with the prompt it was drawn from. The candidate got that same prompt and the same three pictures: the photo, the example sheet and the grey figure. The other 13 were drawn by both models for this test.
+
+## Results, 2026-12-30
+
+The candidate fails both parts of the rule.
+
+| | Current | Candidate |
+| --- | --- | --- |
+| Usable, of 30 | 30 | 1 |
+| On a clean grid | 30 | 4 |
+| Right number of whole figures | 30 | 9 |
+| Drawn | 30 | 28 |
+| All traits kept, by eye | 30 | 16 |
+| Judged better, names hidden | 27 | 0 |
+| Seconds per sprite, median (slowest) | 18.8 (26.2) | 18.1 (34.0) |
+| Cost per sprite | $0.0734 | COST |
+
+Three photos were judged equal, so the candidate was equal or better on 10%. It needed 60%.
+
+What went wrong:
+
+- **Too many figures.** On 19 of its 28 drawings the figure count was wrong or a side of the picture cut somebody off. It often drew the person two to six times in rows, like the example sheet, and added the grey guide figure. The finish step keeps the largest figure, which was the grey one on two photos.
+- **No clean grid.** Its blocks are smaller and less even than the ones asked for. The finish step then guesses the wrong block size, and the sprite turns into a few large squares or loses its face.
+- **Two refusals.** It turned down 2 of the 30 photos over suspected intellectual property, one a stock photo and one made by AI. They weren't sent again.
+
+The verdict doesn't rest on the script's checks. Without the grid check and the figure count, at most the 16 drawings that kept every trait could be usable, and 28 were needed.
+
+## Limits of this test
+
+- One drawing per photo and model.
+- One agent judged the traits and the better sprite. The names were hidden, but the two models draw so differently that they could be told apart.
+- The prompt and the example sheet were tuned on the current model. The candidate got them unchanged, as the issue asks. Its raw drawings show the right people and clothes, so other wording, or no example sheet, might stop the repeated figures. That wasn't tried.
+- The current model's seconds are for the drawing call alone. The candidate's include fetching the finished picture.
+
+`scripts/spike/candidate.py` makes the calls, the sheet and the table. The photos, sprites and raw replies are kept outside the repo.

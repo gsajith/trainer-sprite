@@ -22,8 +22,8 @@ to count by script, so for a group "A people" and "B people" may hold the number
 The current model is paid with AI_GATEWAY_TOKEN. The candidate is CANDIDATE_MODEL at CANDIDATE_URL, paid with CANDIDATE_KEY.
 A call is written to DIR/calls.jsonl before it is sent, and none is sent twice, except one turned away with a 429.
 """
-import argparse, base64, contextlib, csv, io, json, os, random, re, tempfile, threading, time
-from concurrent.futures import ThreadPoolExecutor
+import argparse, base64, contextlib, csv, io, json, os, random, re, tempfile, threading, time, uuid
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +35,7 @@ import group
 import snap
 from clean import crop, figures, touched, trainer_figure
 from clean_group import find_faces
-from finish import Refused, finish
+from finish import FORMATS, MOST_PIXELS, MOST_SIDE, Refused, finish
 from folders import outside_repo, refuses_repo
 
 CURRENT = "openai/gpt-image-2.6-sunburst"
@@ -99,7 +99,7 @@ def start(out, who, photo, model, most):
             raise Stop(f"LIMIT: {MOST_CALLS} calls to the candidate")
         if who != "candidate" and spent(rows) + most > MOST_USD:
             raise Stop(f"LIMIT: ${spent(rows):.2f} spent, and this call could pass ${MOST_USD:.2f}")
-        call = len(rows)
+        call = uuid.uuid4().hex  # the two models can be asked by two runs at once
         write_log(out, {"event": "start", "call": call, "who": who, "photo": photo, "model": model, "most": most})
         return call
 
@@ -200,7 +200,7 @@ def picture_url(data):
 
 
 def download(url):
-    with requests.get(url, timeout=TIMEOUT, stream=True) as answer:
+    with requests.get(url, timeout=TIMEOUT, stream=True, allow_redirects=False) as answer:
         data = b""
         if answer.status_code != 200:
             return None
@@ -249,12 +249,19 @@ def replay(out, who, one):
     elif who == "current" and reply.exists():
         picture = g.picture_in(json.loads(reply.read_text()))
     elif who == "candidate" and reply.with_suffix(".picture").exists():
-        with contextlib.suppress(Exception):  # Pillow raises many types on a bad file
-            picture = Image.open(io.BytesIO(reply.with_suffix(".picture").read_bytes())).convert("RGB")
+        picture = opened(reply.with_suffix(".picture").read_bytes())
     if picture:
         raw.parent.mkdir(parents=True, exist_ok=True)
         picture.save(raw)
     return bool(picture)
+
+
+def opened(data):
+    """The picture in a download, or None for what the finish step wouldn't read either."""
+    with contextlib.suppress(Exception):  # Pillow raises many types on a bad file
+        picture = Image.open(io.BytesIO(data), formats=FORMATS)
+        if picture.width * picture.height <= MOST_PIXELS and max(picture.size) <= MOST_SIDE:
+            return picture.convert("RGB")
 
 
 def draw(out, who, only=None, free=False):
@@ -362,9 +369,8 @@ def tile(path, box):
 
 def sheet(out):
     listed = photos(out)
-    jobs = [(out, who, one) for one in listed for who in WHO]
-    with ThreadPoolExecutor(4) as pool:
-        rows = list(pool.map(lambda job: check(*job), jobs))
+    with ProcessPoolExecutor(4) as pool:
+        rows = list(pool.map(check, *zip(*((out, who, one) for one in listed for who in WHO))))
     (out / "checks.json").write_text(json.dumps(rows, indent=1))
     path = out / "key.json"
     if not path.exists():  # a second sheet keeps the order the verdicts were given in
@@ -454,7 +460,7 @@ def table(out, used=None, each_out=None):
              f"| Usable of {len(rows)} | {usable['current']} | {usable['candidate']} |"]
     for name, of in (("On a clean grid", "grid"), ("Right number of whole figures", "count"), ("Drawn", "drawn")):
         lines.append(f"| {name} | " + " | ".join(str(sum(row[f"{who} {of}"] for row in rows)) for who in WHO) + " |")
-    lines.append("| All traits kept, by eye | " + " | ".join(str(sum(not row[f"{who} lost"] for row in rows)) for who in WHO) + " |")
+    lines.append("| All traits kept, by eye | " + " | ".join(str(sum(row[f"{who} drawn"] and not row[f"{who} lost"] for row in rows)) for who in WHO) + " |")
     lines.append(f"| Judged better, names hidden | {sum(row['better'] == 'current' for row in rows)} | {sum(row['better'] == 'candidate' for row in rows)} |")
     seconds = {who: [row[f"{who} seconds"] for row in rows if row[f"{who} seconds"] and row[f"{who} drawn"]] for who in WHO}
     lines.append("| Seconds per sprite, median (slowest) | " + " | ".join(f"{np.median(seconds[who]):.1f} ({max(seconds[who]):.1f})" if seconds[who] else "none" for who in WHO) + " |")
@@ -525,7 +531,7 @@ class Fake:
         return self.answer(200, {"gateway": {"cost": "0.0741"}, "data": [{"b64_json": base64.b64encode(g.png_bytes(drawing(300))).decode()}]})
 
     def get(self, url, **more):
-        assert url == "https://pictures.test/1" and "headers" not in more, "the key went along to the download"
+        assert url == "https://pictures.test/1" and "headers" not in more and more["allow_redirects"] is False, "the download can go elsewhere, or takes the key along"
         return self.answer(200, None, g.png_bytes(drawing(300)))
 
     @staticmethod
@@ -636,6 +642,9 @@ def calls_test():
 
 
 def checks_test():
+    file = io.BytesIO()
+    Image.new("RGB", (9, 9)).save(file, "GIF")
+    assert opened(g.png_bytes(Image.new("RGB", (9, 9)))) and not any(map(opened, (b"no picture", file.getvalue(), g.png_bytes(Image.new("RGB", (MOST_SIDE + 1, 1))))))
     crisp = drawing(300)
     flat, repeats = grid(crisp)
     assert flat >= FLAT and repeats >= REPEATS, (flat, repeats)
@@ -689,6 +698,7 @@ def table_test():
         assert [rows[f"p{n}"]["candidate usable"] for n in range(4)] == [True, False, True, False] and all(row["current usable"] for row in rows.values()), rows
         with contextlib.redirect_stdout(io.StringIO()) as said:
             table(out)
+        assert "| All traits kept, by eye | 4 | 2 |" in said.getvalue(), "a photo without a drawing counts as one that kept its traits"
         assert "p2, candidate: 2 by eye, 1 by script" in said.getvalue() and "p1, " not in said.getvalue()
         assert "| Usable of 4 | 4 | 2 |" in said.getvalue() and "| p3 | 1 | equal | usable | no picture |" in said.getvalue(), said.getvalue()
     # Both limits of the rule, on each side
