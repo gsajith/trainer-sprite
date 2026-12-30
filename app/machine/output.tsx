@@ -10,7 +10,7 @@ import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
-import { Buddy, useCreature } from "./buddy";
+import { Buddies, useCreatures } from "./buddy";
 import { Icon } from "./icons";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
@@ -95,7 +95,10 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const backdrop = chosen && stops.includes(chosen) ? chosen : stops[0];
   const [onPhoto, alone] = [backdrop === "photo", backdrop === "clear"];
   const behindPhoto = onPhoto ? taken : undefined;
-  const creature = useCreature(creatures, buddy);
+  const added = buddy ? [{ ...buddy, key: 0 }] : [];
+  const reads = useCreatures(creatures, added);
+  const read = added[0] && reads.of(added[0]);
+  const creature = { pixels: read === "failed" ? undefined : read, failed: read === "failed" };
   const made = useSticker(pixels, turned.sprite, stroke, shadow);
   const madeBuddy = useSticker(buddy && creature.pixels, turned.buddy, stroke, shadow);
   const both = !!made && !!madeBuddy;
@@ -382,7 +385,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             ) : null}
           </div>
           <div className={`${machine.options} ${styles.controls}`}>
-            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
+            {creatures ? <Buddies source={creatures} buddies={added} reads={reads} onChoose={() => toFront("buddy")} onAdd={choose} onRemove={() => choose(undefined)} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
               <input type="range" aria-label={`Size of the ${picked}`} min={low < TIMES.least ? below : TIMES.least} max={TIMES.most} step={TIMES.step} value={stand(picked).times < TIMES.least ? below : stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />

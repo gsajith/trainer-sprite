@@ -9,73 +9,67 @@ import styles from "./buddy.module.css";
 
 const ADD = "Add a pokemon";
 
-/** The buddy's pixels, once they are there. */
-export function useCreature(source: CreatureSource | undefined, buddy: Creature | undefined) {
-  const url = source && buddy && pictureOf(source, buddy);
-  const [tries, setTries] = useState(0);
-  const [read, setRead] = useState<{ url: string; tries: number; pixels?: Pixels }>();
+/** How many a picture gets. */
+export const MOST = 6;
+/** A buddy on the picture. The same creature can be there twice, so each has a key of its own. */
+export type Added = Creature & { key: number };
+
+/** The pixels of these buddies, once they are there. */
+export function useCreatures(source: CreatureSource | undefined, buddies: Added[]) {
+  const [reads, setReads] = useState<Record<string, Pixels | "failed" | undefined>>({});
+  const asked = useRef(new Set<string>());
+  const wanted = source ? buddies.map((one) => pictureOf(source, one)).filter((url) => !reads[url]).join("\n") : "";
   useEffect(() => {
-    if (!url) return;
-    let gone = false;
-    readPixels(url).then((pixels) => gone || setRead({ url, tries, pixels }));
-    return () => {
-      gone = true;
-    };
-  }, [url, tries]);
-  const now = read && read.url === url && read.tries === tries ? read : undefined;
-  return { pixels: now?.pixels, failed: !!now && !now.pixels, again: () => setTries(tries + 1) };
+    for (const url of wanted.split("\n")) {
+      if (!url || asked.current.has(url)) continue;
+      asked.current.add(url);
+      readPixels(url).then((pixels) => {
+        asked.current.delete(url);
+        setReads((old) => ({ ...old, [url]: pixels ?? "failed" }));
+      });
+    }
+  }, [wanted]);
+  return {
+    of: (one: Added) => (source ? reads[pictureOf(source, one)] : undefined),
+    again: (one: Added) => source && setReads((old) => ({ ...old, [pictureOf(source, one)]: undefined })),
+  };
 }
 
 type Props = {
   source: CreatureSource;
-  buddy?: Creature;
-  read: ReturnType<typeof useCreature>;
-  onChoose: () => void;
-  onBuddy: (buddy: Creature | undefined) => void;
+  /** In the order they were added. */
+  buddies: Added[];
+  reads: ReturnType<typeof useCreatures>;
+  onAdd: (creature: Creature) => void;
+  onRemove: (buddy: Added) => void;
+  onChoose: (buddy: Added) => void;
   /** For /screens: the list is open from the start, with this in its search box. */
   open?: string;
 };
 
-/** The editor's line for the one buddy: the key that opens the list, and once there is a buddy, one that chooses it on the picture and one that takes it away. */
-export function Buddy({ source, buddy, read, onChoose, onBuddy, open }: Props) {
+/** The editor's line for the buddies: one key with a picture of each, which opens the sheet that adds and removes them. */
+export function Buddies(props: Props) {
+  const { source, buddies, reads, open } = props;
   const [picking, setPicking] = useState(open !== undefined);
-  const key = useRef<HTMLButtonElement>(null);
   return (
     <div className={styles.line}>
-      {buddy && !read.failed ? (
-        <button type="button" className={styles.thumb} aria-label="Move the buddy" onClick={onChoose}>
-          {read.pixels ? <Thumb pixels={read.pixels} /> : null}
-        </button>
-      ) : null}
-      {read.failed ? (
-        <button type="button" className={styles.add} onClick={read.again}>
-          Didn&apos;t load. Try again
-        </button>
-      ) : (
-        <button ref={key} type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddy ? labelOf(buddy) : ADD} onClick={() => setPicking(true)}>
-          <span>{buddy?.name ?? `+ ${ADD}`}</span>
-          {!buddy && source.icon ? (
-            <span className={styles.icon}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- from the collection, and without it the words are enough */}
-              <img src={source.icon} alt="" crossOrigin="anonymous" referrerPolicy="no-referrer" />
-            </span>
-          ) : null}
-        </button>
-      )}
-      {buddy ? (
-        <button
-          type="button"
-          className={styles.cross}
-          aria-label="Remove"
-          onClick={() => {
-            onBuddy(undefined);
-            key.current?.focus(); // this key goes away
-          }}
-        >
-          <Cross />
-        </button>
-      ) : null}
-      {picking ? <Picker source={source} buddy={buddy} start={open} onBuddy={onBuddy} onClose={() => setPicking(false)} /> : null}
+      <button type="button" className={styles.add} aria-haspopup="dialog" aria-label={buddies.length ? `${ADD}. Added: ${buddies.map(labelOf).join(", ")}` : ADD} onClick={() => setPicking(true)}>
+        <span>+</span>
+        {buddies.length ? (
+          <span className={styles.stack}>
+            {buddies.map((one) => (
+              <Thumb key={one.key} read={reads.of(one)} />
+            ))}
+          </span>
+        ) : source.icon ? (
+          <span className={styles.icon}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- from the collection, and without it the words are enough */}
+            <img src={source.icon} alt="" crossOrigin="anonymous" referrerPolicy="no-referrer" />
+          </span>
+        ) : null}
+        <span>{ADD}</span>
+      </button>
+      {picking ? <Sheet {...props} onClose={() => setPicking(false)} /> : null}
     </div>
   );
 }
@@ -85,25 +79,27 @@ const keyOf = ({ id, other }: Creature) => `${id}${other ? " other" : ""}`;
 const labelOf = ({ name, other }: Creature) => (other ? `${name}, other color` : name);
 
 /** The whole creature without the clear part around it. Its pixels are enlarged first, so that they stay sharp as the browser makes the picture as small as the key. */
-function Thumb({ pixels }: { pixels: Pixels }) {
+function Thumb({ read }: { read?: Pixels | "failed" }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const { x, y, width, height } = bounds(pixels);
+    if (!read || read === "failed") return;
+    const { x, y, width, height } = bounds(read);
     const large = plain({ width: width * 4, height: height * 4 });
-    lay(large, { pixels, x: -x * 4, y: -y * 4, times: 4 });
+    lay(large, { pixels: read, x: -x * 4, y: -y * 4, times: 4 });
     paint(canvas.current!, large);
-  }, [pixels]);
+  }, [read]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }
 
 /** How many pictures may be missing before it counts as a collection that can't be reached. A few creatures have none. */
 const MOST_MISSING = 12;
 
-function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: CreatureSource; buddy?: Creature; start?: string; onBuddy: Props["onBuddy"]; onClose: () => void }) {
+/** The added ones with a cross for each, and below them all of the collection. It stays open after a choice, for the next one. */
+function Sheet({ source, buddies, reads, onAdd, onRemove, onChoose, open = "", onClose }: Props & { onClose: () => void }) {
   const [creatures, setCreatures] = useState<Creature[]>();
   const [failed, setFailed] = useState(false);
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
-  const [words, setWords] = useState(start);
+  const [words, setWords] = useState(open);
   const dialog = useRef<HTMLDialogElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const [tries, setTries] = useState(0);
@@ -113,7 +109,7 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
   useEffect(() => {
     dialog.current!.showModal();
     // On a phone the keyboard would cover half of the list before anybody asked for it.
-    (matchMedia("(pointer: fine)").matches ? box : dialog).current!.focus();
+    ((matchMedia("(pointer: fine)").matches && box.current) || dialog.current!).focus();
   }, []);
 
   useEffect(() => {
@@ -128,13 +124,7 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
   }, [source, tries]);
 
   const close = () => dialog.current!.close(); // which gives the focus back
-  const pick = (one: Creature) => ({
-    "aria-pressed": one.id === buddy?.id && !!one.other === !!buddy.other,
-    onClick: () => {
-      onBuddy(one);
-      close();
-    },
-  });
+  const full = buddies.length >= MOST;
   const picture = (one: Creature) => <Picture source={source} creature={one} onMissing={() => setMissing((old) => new Set(old).add(keyOf(one)))} />;
   const rows = !!source.others && !!wanted.trim(); // a search shows both colors of what it finds
 
@@ -148,8 +138,42 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
   return (
     <dialog ref={dialog} tabIndex={-1} className={styles.picker} aria-label={ADD} onClose={onClose} onClick={(event: MouseEvent) => event.target === dialog.current && close()}>
       <div className={styles.sheet}>
+        {buddies.length ? (
+          <ul className={styles.added} aria-label="Added">
+            {buddies.map((one) => {
+              const failed = reads.of(one) === "failed";
+              return (
+                <li key={one.key}>
+                  <button
+                    type="button"
+                    className={styles.thumb}
+                    aria-label={failed ? `${labelOf(one)} didn't load. Try again` : `Move ${labelOf(one)}`}
+                    onClick={() => {
+                      if (failed) return reads.again(one);
+                      onChoose(one);
+                      close();
+                    }}
+                  >
+                    {failed ? "Try again" : <Thumb read={reads.of(one)} />}
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.cross}
+                    aria-label={`Remove ${labelOf(one)}`}
+                    onClick={() => {
+                      onRemove(one);
+                      dialog.current!.focus(); // the key goes away
+                    }}
+                  >
+                    <Cross />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
         <div className={styles.top}>
-          <input ref={box} type="search" placeholder="Search" aria-label="Search" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => event.key === "Enter" && box.current!.blur()} />
+          {full ? <p>Six at most</p> : <input ref={box} type="search" placeholder="Search" aria-label="Search" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={words} onChange={(event) => setWords(event.target.value)} onKeyDown={(event) => event.key === "Enter" && box.current!.blur()} />}
           <button type="button" className={styles.cross} aria-label="Close" onClick={close}>
             <Cross />
           </button>
@@ -160,7 +184,7 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
           </button>
         ) : (
           // A new search starts at the top of its own list. A finger on the list puts the phone's keyboard away.
-          <div key={wanted} className={styles.list} data-rows={rows} aria-busy={!found} onTouchMove={() => box.current!.blur()}>
+          <div key={wanted} className={styles.list} data-rows={rows} inert={full} aria-busy={!found} onTouchMove={() => box.current?.blur()}>
             {found
               ? found.map((one) =>
                   rows ? (
@@ -169,13 +193,13 @@ function Picker({ source, buddy, start = "", onBuddy, onClose }: { source: Creat
                         <span>{one.name}</span>
                       </div>
                       {[one, { ...one, other: true }].map((color) => (
-                        <button key={keyOf(color)} type="button" aria-label={labelOf(color)} disabled={missing.has(keyOf(color))} {...pick(color)}>
+                        <button key={keyOf(color)} type="button" aria-label={labelOf(color)} disabled={missing.has(keyOf(color))} onClick={() => onAdd(color)}>
                           {missing.has(keyOf(color)) ? null : picture(color)}
                         </button>
                       ))}
                     </Fragment>
                   ) : (
-                    <button key={one.id} type="button" {...pick(one)}>
+                    <button key={one.id} type="button" onClick={() => onAdd(one)}>
                       {picture(one)}
                       <span>{one.name}</span>
                     </button>

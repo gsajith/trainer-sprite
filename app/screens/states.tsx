@@ -81,6 +81,7 @@ const ATTEMPTS: Attempt[] = [
 ];
 
 const BUDDY = { id: "1", name: "mossy pebble" };
+const SIX = [BUDDY, { id: "4", name: "sunny acorn" }, { id: "7", name: "tiny noodle" }, { id: "25", name: "stormy button" }, { id: "143", name: "sleepy teacup" }, { id: "6", name: "mossy biscuit", other: true }];
 /** Answers with nothing, at once. */
 const UNREACHABLE: CreatureSource = { list: "data:,", pictures: "" };
 
@@ -131,7 +132,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "buddy-search", name: "The list, after a search", page: ({ creatures }) => <BuddyScreen key="search" source={creatures} open="ar" />, live: true },
       { id: "buddy-no-match", name: "The list, no match", page: ({ creatures }) => <BuddyScreen key="no-match" source={creatures} open="zzz" />, live: true },
       { id: "buddy-unreachable", name: "The list, the collection can't be reached", page: () => <BuddyScreen key="unreachable" source={UNREACHABLE} open="" />, live: true },
-      { id: "buddy-chosen", name: "With a buddy", page: ({ creatures }) => <BuddyScreen key="chosen" source={creatures} first={BUDDY} />, live: true },
+      { id: "buddy-three", name: "Three buddies", page: ({ creatures }) => <BuddyScreen key="three" source={creatures} first={SIX.slice(0, 3)} />, live: true },
+      { id: "buddy-six", name: "Six buddies", page: ({ creatures }) => <BuddyScreen key="six" source={creatures} first={SIX} />, live: true },
+      { id: "buddy-sheet", name: "The list, with three buddies", page: ({ creatures }) => <BuddyScreen key="sheet" source={creatures} first={SIX.slice(0, 3)} open="" />, live: true },
+      { id: "buddy-full", name: "The list, with six buddies", page: ({ creatures }) => <BuddyScreen key="full" source={creatures} first={SIX} open="" />, live: true },
     ],
   },
   {
