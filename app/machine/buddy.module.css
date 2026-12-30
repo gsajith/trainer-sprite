@@ -96,7 +96,7 @@
   transform: translateY(4px);
 }
 
-/* The list comes up from the bottom, as wide as the window. */
+/* The list comes up from the bottom of a phone, as wide as its screen, and stands in the middle of a larger window. */
 .picker {
   box-sizing: border-box;
   width: 100%;
@@ -275,14 +275,11 @@
 }
 
 @media (min-width: 48rem) {
-  .list[data-rows="true"] {
-    grid-template-columns: repeat(6, minmax(0, 1fr)); /* two creatures beside each other */
-  }
-}
-
-@media (min-width: 72rem) {
-  .list[data-rows="true"] {
-    grid-template-columns: repeat(9, minmax(0, 1fr));
+  .picker {
+    width: 30rem;
+    margin: auto;
+    border-width: 5px;
+    border-radius: 22px;
   }
 }
 
