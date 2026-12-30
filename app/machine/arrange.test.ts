@@ -117,3 +117,11 @@ test.each([["where they start", undefined], ["moved", places]])("the outline gro
     expect([outline, after.png === before.png, after.svg === before.svg]).toEqual([outline, true, true]);
   }
 });
+
+test("in a drawing, the stickers lie on whole pixels, or its viewer would round their edges in another way than the PNG", async () => {
+  await open(3, { 0: { x: 0.2137, y: 0.8011, times: 6 }, 1: { x: 0.7779, y: 0.7003, times: 8 } });
+  const { vectorPicture } = await vi.importActual<typeof import("./picture")>("./picture");
+  const places = [...vectorPicture(vi.mocked(drawPicture).mock.lastCall![1] as Picture)!.matchAll(/translate\((\S+) (\S+)\)/g)].flatMap(([, x, y]) => [+x, +y]);
+  expect(places.length).toBeGreaterThan(8);
+  expect(places.filter((at) => !Number.isInteger(at))).toEqual([]);
+});

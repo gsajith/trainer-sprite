@@ -18,7 +18,8 @@ function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1
   const all = stickers.map(({ whole, pieces, place }) => {
     const figure = body({ pieces }); // without the clear part around it
     const { x, y } = spriteBox(place, figure, size);
-    const at = { x: x - figure.x * place.times, y: y - figure.y * place.times, times: place.times };
+    // On a whole pixel, or a drawing's viewer would round its edges in another way than the PNG.
+    const at = { x: Math.round(x) - figure.x * place.times, y: Math.round(y) - figure.y * place.times, times: place.times };
     return { whole: { pixels: whole, ...at }, shade: { pixels: pieces.shade, ...at }, edge: { pixels: pieces.edge, ...at }, figure: { pixels: pieces.figure, ...at } };
   });
   if (!apart) return [...scenery, ...all.map((one) => one.whole)];
