@@ -265,7 +265,7 @@
   color: color-mix(in srgb, var(--m-onOff) 70%, var(--m-off));
   background: color-mix(in srgb, var(--m-off) 70%, var(--m-body));
   box-shadow: none;
-  transform: translateY(5px);
+  translate: 0 5px; /* not transform, which turns the keys */
   cursor: default;
 }
 
