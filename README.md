@@ -63,6 +63,8 @@ The seven examples on the home page's machine are public and lie in `public/exam
 PAIRS_FOLDER="<pairs folder>" npm run dev
 ```
 
+`/screens?state=spin` is the slot machine spin for the launch video. The coin goes in by itself, and `R` plays it again. The controls set the motion, and "Copy link for recording" gives the address with `&bare`, for a window of 1080 x 1350. Its pairs come from the folder `SPIN_FOLDER` names, which lies outside this repo too. `slot-1`, `slot-2`, `slot-3` and `yours` are what the reels stop on, from left to right, and folders named like `reel-coat` only pass by. Each holds a `photo.jpg` or `photo.png` and an 80 x 80 `sprite.png`. A slot without its pair shows a placeholder.
+
 To open it on a phone, share the server on a private network and put this computer's name there in `PHONE_HOST`.
 
 ## Match tab
@@ -289,6 +291,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `SPRITE_FAKE` | The home page's fake generator and check, on the dev server only. |
 | `CHECK_FAKE` | With `SPRITE_FAKE`: what the fake check finds. |
 | `PAIRS_FOLDER` | The people in the row and on the `/screens` page, on the dev server only (see Screens). |
+| `SPIN_FOLDER` | The pairs of `/screens?state=spin`, on the dev server only (see Screens). |
 | `PHONE_HOST` | For `/screens` and the row: this computer's name on a private network, to open the dev server from a phone. Goes in `.env.local` or the command only. |
 | `SPRITE_FOLDER` | Turns on generating from the Match tab and the `/cleanup` page, on the dev server only. Never set it on the Vercel project. |
 | `SPRITE_FAKE_PICTURE` | With `SPRITE_FOLDER`: a picture file to answer with instead of calling a hosted model. The local model isn't asked then. Use a throwaway sprite folder, because the results are saved like real ones. |
