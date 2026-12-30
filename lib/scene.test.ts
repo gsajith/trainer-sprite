@@ -25,7 +25,7 @@ test("a photo with more pixels than the picture is saved at the picture's size, 
 /** The figures of every canvas, as large as they can be: with the widest outline and the shadow. */
 const FIGURES = Object.entries(CANVASES).map(([name, { width, height }]) => [name, { width: width + 8, height: height + 8 }] as const);
 
-test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as const).map((shape) => [name, shape, figure] as const)))("the %s sprite starts inside a %s picture, at twice its own size or more, and can get smaller or larger", (_name, shape, figure) => {
+test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as const).map((shape) => [name, shape, figure] as const)))("the %s sprite starts inside a %s picture, at three times its own size or more, and can get smaller or larger", (_name, shape, figure) => {
   const picture = pictureSize(shape);
   for (const person of [undefined, 0.2, 0.8]) {
     const place = firstPlace(figure, picture, person);
@@ -33,11 +33,11 @@ test.each(FIGURES.flatMap(([name, figure]) => (["tall", "square", "wide"] as con
     expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
     expect(x + width).toBeLessThanOrEqual(picture.width);
     expect(y + height).toBeLessThanOrEqual(picture.height);
-    expect(place.times).toBeGreaterThanOrEqual(2);
+    expect(place.times).toBeGreaterThanOrEqual(3);
     expect(placeSprite(place, figure, picture, { times: 0.001 }).times).toBe(LEAST);
     expect(placeSprite(place, figure, picture, { times: 1000 }).times).toBe(mostTimes(figure, picture));
   }
-  expect(LEAST).toBe(2);
+  expect(LEAST).toBe(3);
 });
 
 test("one person starts beside the person in the photo, and a group in the middle", () => {

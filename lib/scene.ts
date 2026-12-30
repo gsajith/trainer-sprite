@@ -29,7 +29,7 @@ const within = (value: number, low: number, high: number) => Math.min(high, Math
 export type SpritePlace = { x: number; y: number; times: number };
 
 /** The smallest a sprite gets: this many of the picture's pixels for one of its own. */
-export const LEAST = 2;
+export const LEAST = 3;
 
 /** The largest whole number of times at which the figure takes no more than this part of the picture's height, and fits its width. */
 const fit = (figure: Size, picture: Size, part: number) => Math.max(LEAST, Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height)));
