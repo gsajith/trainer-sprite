@@ -1,0 +1,37 @@
+# look-proof.sh reads this: one git pathspec per line. These files decide how things move. When one changed
+# since the approved commit, stills prove nothing, and the motion has to be shown. Add a file here when it gains motion.
+
+# Timing constants, and where the styles get them.
+lib/look.ts
+app/lineup/lineup.tsx
+
+# The row of sprites: its moves, the hop and the bob.
+app/lineup/lineup.module.css
+app/lineup/figure.tsx
+
+# The machine: coin, flips, growth, the travel to the finished screen, the entrance of the controls, the jiggle.
+app/machine/machine.module.css
+app/machine/output.module.css
+app/machine/buddy.module.css
+app/machine/machine.tsx
+app/machine/move.ts
+app/machine/entrance.tsx
+app/machine/flip.ts
+app/machine/fold.ts
+app/machine/reshape.ts
+app/machine/jiggle.ts
+app/machine/input.tsx
+app/machine/slot.tsx
+app/machine/chest.tsx
+app/machine/chest-art.ts
+app/machine/buddy.tsx
+
+# The spin.
+app/screens/spin/spin-screen.tsx
+app/screens/spin/spin.module.css
+app/screens/spin/reel.ts
+app/screens/spin/demo.ts
+app/screens/spin/demo.module.css
+
+# The waiting pulse on /match.
+app/match/match.module.css
