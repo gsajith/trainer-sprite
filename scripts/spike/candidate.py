@@ -234,7 +234,7 @@ class Plain(requests.Session):
 
     def __init__(self):
         super().__init__()
-        self.trust_env = False  # no ~/.netrc
+        self.auth = lambda request: request  # with one of its own, requests doesn't look for a login in ~/.netrc
 
     def get_redirect_target(self, _):
         """Without this, requests reads the whole body of a redirect before a limit counts it, even when it may not follow it."""
@@ -247,12 +247,12 @@ def read_all(most, method, url, **more):
     def work():
         try:
             with Plain() as session, session.request(method, url, stream=True, timeout=most, allow_redirects=False, **more) as answer:
-                data = b""
+                data = bytearray()  # bytes would be copied for each part
                 for part in answer.iter_content(1 << 16):
                     data += part
                     if len(data) > MOST_BYTES:
                         raise TooLarge
-            done.append((answer.status_code, data))
+            done.append((answer.status_code, bytes(data)))
         except Exception as error:
             done.append(error)
 
@@ -353,6 +353,9 @@ def opened(data):
 def draw(out, who, only=None, free=False):
     listed = photos(out, only)
     if not free:
+        missing = [name for name in ("CANDIDATE_MODEL", "CANDIDATE_URL", "CANDIDATE_KEY") if who == "candidate" and not os.environ.get(name)]
+        if missing:
+            raise Stop(f"NOT SET: {', '.join(missing)}")
         halt = threading.Event()
         with ThreadPoolExecutor(AT_ONCE) as pool:
             calls = [pool.submit(draw_one, out, who, one, halt) for one in listed if not (who == "current" and "saved" in one)]
@@ -762,6 +765,14 @@ def calls_test():
         with faked(status=400):
             draw(out, "current")
         no_key(out)
+        # Without a setting, no call is made or counted.
+        (out / "calls.jsonl").unlink(missing_ok=True)
+        with faked() as fake:
+            del os.environ["CANDIDATE_KEY"]
+            stops(lambda: draw(out, "candidate"), "CANDIDATE_KEY")
+            assert not fake.sent and not log(out), "a call without a key"
+        (out / "calls.jsonl").touch()
+
         # A picture that can't be fetched: the paid reply is kept, and the call has its end.
         for error in (requests.ConnectionError, UnicodeError):
             for path in (out / "calls.jsonl", *(out / "replies/candidate").iterdir()):
@@ -790,6 +801,9 @@ def calls_test():
             assert ask_candidate({}, most)[:2] == (0, {"error": error}) and time.time() - began < 3, f"the call has no end: {path}"
             assert Bad.sent < 60, f"{Bad.sent} MB were read: {path}"
         server.shutdown()
+        os.environ["HTTPS_PROXY"] = "http://127.0.0.1:9"
+        with Plain() as session:
+            assert session.merge_environment_settings("https://a.test", {}, None, None, None)["proxies"], "the proxy of this machine is passed by"
         os.environ.clear()
         os.environ |= stored
         assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
