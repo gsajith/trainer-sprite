@@ -4,7 +4,7 @@ export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones. `gold` is the lower edge of its yellow letters.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff" | "gold" | "link",
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "off" | "onOff" | "blocked" | "wrong" | "gold" | "link",
   string
 >;
 
@@ -48,6 +48,8 @@ const DAY: Palette = {
   warn: "#ffedae",
   off: "#b9b3a4",
   onOff: "#3f3b31",
+  blocked: "#cac5b6",
+  wrong: "#8e2436",
   gold: "#b8741a",
   link: "#9cc0ff",
 };
@@ -92,6 +94,8 @@ const NIGHT: Palette = {
   warn: "#ffedae",
   off: "#2a2f66",
   onOff: "#b4b6e6",
+  blocked: "#2d326a",
+  wrong: "#f0808c",
   gold: "#b8741a",
   link: "#9cc0ff",
 };
@@ -118,6 +122,7 @@ export const textPairs = (c: Palette) => [
   { name: "The buy key and a chosen one", colors: [c.ink, c.buy] as const },
   { name: "A warning", colors: [c.ink, c.warn] as const },
   { name: "The main key while it is off", colors: [c.onOff, c.off] as const },
+  { name: "Why a key is blocked", colors: [c.wrong, c.blocked] as const },
   { name: "Text beside the slot", colors: [c.text, c.slot] as const },
   { name: "Text on the grass", colors: [c.text, c.leaf] as const },
 ];

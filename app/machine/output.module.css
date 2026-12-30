@@ -283,10 +283,14 @@
 /* A photo has no drawing of rectangles, so this key stays down. */
 .keys.keys [data-blocked="true"] {
   color: color-mix(in srgb, var(--m-onOff) 70%, var(--m-off));
-  background: color-mix(in srgb, var(--m-off) 70%, var(--m-body));
+  background: var(--m-blocked);
   box-shadow: none;
   translate: 0 5px; /* not transform, which turns the keys */
   cursor: default;
+}
+
+.keys.keys [data-blocked="true"] small {
+  color: var(--m-wrong);
 }
 
 .keys.keys .none {
