@@ -21,10 +21,11 @@ type Backdrop = { unit: number; draw: (size: Size) => Pixels };
 const PARTS = { day: { strip, front, grass, fence, stars: undefined }, night: { strip: stripNight, front: frontNight, grass: grassNight, fence: fenceNight, stars } };
 const HORIZON = 72; // the row in the strip of 100 where the grass starts
 
-/** The site's meadow, by day or at night, once its pictures are there. */
-async function meadow(time: "day" | "night"): Promise<Backdrop> {
+/** The site's meadow, by day or at night, once its pictures are there. Nothing if one of them doesn't load. */
+async function meadow(time: "day" | "night"): Promise<Backdrop | undefined> {
   const colors = PALETTES[time];
   const parts = Object.fromEntries(await Promise.all(Object.entries(PARTS[time]).map(async ([name, part]) => [name, part && (await readPixels(part.src))] as const)));
+  if (Object.entries(PARTS[time]).some(([name, part]) => part && !parts[name])) return;
   const draw: Backdrop["draw"] = (size) => {
     const { width, height } = size;
     const drawn = plain(size, colors.skyHigh);
@@ -49,7 +50,7 @@ async function meadow(time: "day" | "night"): Promise<Backdrop> {
   return { unit: 6, draw };
 }
 
-export const loadScenery = async (): Promise<Record<Scenery, Backdrop>> => {
+export const loadScenery = async (): Promise<Record<Scenery, Backdrop | undefined>> => {
   const [day, night] = await Promise.all([meadow("day"), meadow("night")]);
   return { meadow: day, night };
 };

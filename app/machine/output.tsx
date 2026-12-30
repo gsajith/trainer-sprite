@@ -59,6 +59,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [turned, setTurned] = useState({ sprite: false, behind: false });
   const [chosen, setBackdrop] = useState<Backdrop>();
   const [color, setColor] = useState(COLORS[0]);
+  const [missing, setMissing] = useState<(Backdrop | "sprite")[]>([]); // what didn't load
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [moved, setMoved] = useState<SpritePlace>();
@@ -72,8 +73,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
   const busy = useRef(stage === "arrive" ? swap / 2 : 0); // making the files would make the first flip stutter
 
-  const stops = ORDER.filter((one) => one !== "photo" || !!photo);
-  const backdrop = chosen ?? stops[0];
+  const hasPhoto = !!photo && !missing.includes("photo");
+  const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));
+  const backdrop = chosen && stops.includes(chosen) ? chosen : stops[0];
   const [onPhoto, alone] = [backdrop === "photo", backdrop === "clear"];
   const behindPhoto = onPhoto ? taken : undefined;
   const made = useMemo(() => pixels && sticker(turned.sprite ? mirror(pixels) : pixels, stroke, shadow), [pixels, turned.sprite, stroke, shadow]);
@@ -89,20 +91,26 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   const placed = taken && photoBox(firstPhoto, taken, size);
   const across = placed && middle ? (placed.x + middle.x * placed.width) / width : 0.5;
-  const first = firstPlace(figure, size, photo ? (turned.behind ? 1 - across : across) : undefined);
+  const first = firstPlace(figure, size, hasPhoto ? (turned.behind ? 1 - across : across) : undefined);
   const place = alone && made ? onlySticker(made) : moved ? placeSprite(moved, figure, size, {}) : first;
 
-  const behind = useMemo<Behind>(() => {
+  /** What is chosen but not loaded yet is "waiting". Nothing at all is the transparent scene alone, or a file made too early would be clear. */
+  const behind = useMemo<Behind | "waiting">(() => {
     if (backdrop === "clear") return;
     if (backdrop === "color") return { color };
-    if (backdrop === "photo") return behindPhoto && { photo: behindPhoto, place: photoPlace };
-    return scenery && { pixels: sceneryPixels(scenery[backdrop], size), unit: scenery[backdrop].unit };
+    if (backdrop === "photo") return behindPhoto ? { photo: behindPhoto, place: photoPlace } : "waiting";
+    const drawn = scenery?.[backdrop];
+    return drawn ? { pixels: sceneryPixels(drawn, size), unit: drawn.unit } : "waiting";
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the place by its values, because it can be a new one each time
   }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, scenery, size]);
 
   useEffect(() => {
     let gone = false;
-    loadScenery().then((all) => gone || setScenery(all));
+    loadScenery().then((all) => {
+      if (gone) return;
+      setScenery(all);
+      setMissing((old) => [...old, ...(["meadow", "night"] as const).filter((one) => !all[one])]);
+    });
     return () => {
       gone = true;
     };
@@ -110,7 +118,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   useEffect(() => {
     let gone = false;
-    readPixels(sprite).then((read) => gone || setPixels(read));
+    readPixels(sprite).then((read) => gone || (read ? setPixels(read) : setMissing((old) => [...old, "sprite"])));
     return () => {
       gone = true;
     };
@@ -119,7 +127,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     if (!photo) return;
     let gone = false;
-    readPhoto(photo).then((read) => gone || setTaken(read));
+    readPhoto(photo).then((read) => gone || (read ? setTaken(read) : setMissing((old) => [...old, "photo"])));
     return () => {
       gone = true;
     };
@@ -133,12 +141,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   // The files are ready before a press, because a browser only opens its share sheet or the clipboard right after one. They wait until the hand rests.
   const { x, y, times } = place;
-  const picture = useMemo<Picture | undefined>(() => made && { size, behind, turned: turned.behind, sticker: made, place: { x, y, times } }, [made, size, behind, turned.behind, x, y, times]);
+  const picture = useMemo<Picture | undefined>(() => made && { size, behind: behind === "waiting" ? undefined : behind, turned: turned.behind, sticker: made, place: { x, y, times } }, [made, size, behind, turned.behind, x, y, times]);
   useEffect(() => {
     if (picture && shown?.width) drawPicture(canvas.current!, picture, shown);
   }, [picture, shown]);
   useEffect(() => {
-    if (!picture) return;
+    if (!picture || behind === "waiting") return;
     let gone = false;
     const urls: string[] = [];
     const address = (blob: Blob) => (urls.push(URL.createObjectURL(blob)), urls.at(-1)!);
@@ -156,7 +164,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       setFiles(undefined);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [picture, saves.width, saves.height]);
+  }, [picture, behind, saves.width, saves.height]);
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   const turn = (what: "sprite" | "behind") => setTurned((old) => ({ ...old, [what]: !old[what] }));
@@ -251,7 +259,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           ) : null}
           <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
-              one === "photo" && !photo ? null : (
+              one === "photo" && !hasPhoto ? null : (
                 <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => setShape(one)}>
                   <Icon name={one} className={styles.outline} />
                 </button>
@@ -363,9 +371,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       }
     >
       <div className={machine.unseen} aria-live="polite">
-        {shared === "copied" ? "Copied" : chosen ? NAMES[chosen] : null}
+        {shared === "copied" ? "Copied" : chosen ? NAMES[backdrop] : null}
       </div>
-      <div role="alert">{shared === "failed" ? SHARING_FAILED : null}</div>
+      <div role="alert">{missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : shared === "failed" ? SHARING_FAILED : null}</div>
       {saved ? <div>You made this one already.</div> : null}
       {children ?? (
         <Link href={`/sprite/${run}`} className={page.quiet}>

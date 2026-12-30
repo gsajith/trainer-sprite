@@ -6,14 +6,21 @@ import { decode, encode } from "@/lib/png";
 import { photoBox, WHOLE } from "@/lib/scene";
 import type { Pixels } from "@/lib/sticker";
 import { Output } from "./output";
+import { pngPicture } from "./picture";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock(import("./picture"), async (load) => {
+  const real = await load();
+  return { ...real, pngPicture: vi.fn(real.pngPicture) }; // to see when it starts, because it takes a while on a busy computer
+});
 
 // The fake DOM has no canvas and loads no picture. This canvas does what the editor asks of one: it takes a photo, of any size, whose left half is
 // red and right half blue, and gives its pixels back. Everything else on a picture comes from the page's own code, down to the PNG.
 type Matrix = [number, number, number];
 let photo: { width: number; height: number };
 let readBack: number;
+/** Holds back the photo or the meadow's pictures until it is done. */
+let slow: { photo?: Promise<void>; meadow?: Promise<void> };
 const RED = [250, 0, 0, 255];
 const BLUE = [0, 0, 250, 255];
 
@@ -56,17 +63,20 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   photo = { width: 1600, height: 2133 };
   readBack = 0;
+  slow = {};
   files = new Map();
   sent.mockClear();
   vi.stubGlobal("ImageData", class {});
-  vi.stubGlobal("Image", class { naturalWidth = photo.width; naturalHeight = photo.height; onload = () => {}; decode = async () => {}; set src(_: string) { setTimeout(() => this.onload()); } });
+  vi.stubGlobal("Image", class { naturalWidth = photo.width; naturalHeight = photo.height; onload = () => {}; decode = async () => {}; set src(_: string) { setTimeout(async () => (await slow.photo, this.onload())); } });
   vi.stubGlobal("ResizeObserver", class {
     constructor(private heard: (entries: object[]) => void) {}
     observe = () => this.heard([{ contentRect: { width: 270, height: 338 } }]);
     disconnect = () => {};
   });
   const real = fetch;
-  vi.stubGlobal("fetch", (url: string, more?: RequestInit) => (sent("fetch", url, more), real(url, more)));
+  // The site's own pictures have no address here, so each of them is a small white one.
+  const own = async () => (await slow.meadow, new Response((await encode({ width: 16, height: 16, data: new Uint8ClampedArray(16 * 16 * 4).fill(255) })) as BodyInit));
+  vi.stubGlobal("fetch", (url: string, more?: RequestInit) => (sent("fetch", url, more), url?.startsWith("data:") ? real(url, more) : own()));
   vi.spyOn(XMLHttpRequest.prototype, "open").mockImplementation((...all) => sent("xhr", ...all));
   Object.assign(navigator, { sendBeacon: (...all: unknown[]) => sent("beacon", ...all) });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
@@ -88,7 +98,7 @@ afterEach(() => {
 });
 
 /** The finished screen, with a photo unless told otherwise. */
-async function open(more: { photo?: string } = { photo: "blob:the-photo" }) {
+async function open(more: { photo?: string; sprite?: string } = { photo: "blob:the-photo" }, loaded = true) {
   const body = document.body.appendChild(document.createElement("div"));
   const source = await sprite();
   await act(async () => createRoot(body).render(createElement(Output, { sprite: source, run: "1", onNew: () => {}, ...more })));
@@ -117,7 +127,7 @@ async function open(more: { photo?: string } = { photo: "blob:the-photo" }) {
     svg: async () => (await wait(), files.get(link("svg").getAttribute("href")!)?.text()),
     size: () => link("png").querySelector("small")!.textContent,
   };
-  await wait();
+  if (loaded) await wait();
   return page;
 }
 
@@ -204,6 +214,43 @@ test("no photo can be saved as a vector, and every other scene can", async () =>
     expect(page.link("svg").getAttribute("aria-disabled")).toBe("false");
     expect(page.link("svg").textContent).toContain("Scalable");
   }
+});
+
+test.each([
+  { what: "photo", more: { photo: "blob:the-photo" }, ground: RED },
+  { what: "meadow", more: {}, ground: [255, 255, 255, 255] },
+] as const)("nothing can be saved until the $what is there", async ({ what, more, ground }) => {
+  let arrive = () => {};
+  slow[what] = new Promise((done) => (arrive = done));
+  vi.mocked(pngPicture).mockClear();
+  const page = await open(more, false);
+  for (let i = 0; i < 8; i++) await act(() => new Promise((done) => setTimeout(done, 60))); // each shows what has loaded, and the files start 200 ms after that
+  expect(pngPicture).not.toHaveBeenCalled();
+  for (const name of ["png", "svg"]) expect([page.link(name).getAttribute("aria-disabled"), page.link(name).getAttribute("href")]).toEqual(["true", "#"]);
+  arrive();
+  expect(at(await page.png(), 0, 1349)).toEqual(ground);
+});
+
+test("a photo or a meadow that doesn't load is no scene, and a sprite that doesn't load says so", async () => {
+  const lamps = (page: Awaited<ReturnType<typeof open>>) => page.body.querySelectorAll("[data-lit]").length;
+  photo = { width: 0, height: 0 };
+  const noPhoto = await open();
+  expect(lamps(noPhoto)).toBe(4);
+  expect(noPhoto.find("Picture in the photo's shape")).toBeNull();
+  expect(at(await noPhoto.png(), 0, 1349)).toEqual([255, 255, 255, 255]);
+
+  slow.meadow = Promise.reject(new Error("no connection"));
+  slow.meadow.catch(() => {});
+  const noMeadow = await open({});
+  expect(lamps(noMeadow)).toBe(2);
+  expect(noMeadow.find("Color 1")).not.toBeNull();
+  expect(at(await noMeadow.png(), 0, 1349)).toEqual(at(await noMeadow.png(), 0, 0));
+
+  const alert = (page: typeof noMeadow) => page.body.querySelector("[role=alert]")!.textContent;
+  expect(alert(noMeadow)).toBe("");
+  const noSprite = await open({ sprite: "data:image/png;base64,AAAA" }, false);
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(alert(noSprite)).toBe("Your sprite didn't load. Reload the page.");
 });
 
 test("Reset puts sizes, places, flips and the scene back, keeps the rest, and is gone after", async () => {
