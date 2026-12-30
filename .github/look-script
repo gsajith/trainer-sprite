@@ -1,0 +1,4 @@
+# look-proof.sh reads this: one git pathspec per line. These files take the pictures. The approved commit and main
+# are drawn with the head's version of them.
+scripts/screens.ts
+scripts/screen-text.ts
