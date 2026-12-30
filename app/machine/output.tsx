@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import { cutClose, firstPlace, least, MOST_ZOOM, mostTimes, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
+import { cutClose, firstPlace, limits, MOST_ZOOM, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
@@ -76,6 +76,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
   const [moved, setMoved] = useState<Partial<Record<Figure, SpritePlace>>>(arranged?.moved ?? {});
+  const [marked, setMarked] = useState(true); // whether the one in front has corners around it, until a press beside both
   const [buddy, setBuddy] = useState<Creature | undefined>(arranged?.buddy);
   const [front, setFront] = useState<Figure>(arranged ? "buddy" : "sprite"); // the last one touched is in front, and is the one that the keys change
   const [pixels, setPixels] = useState<Pixels>();
@@ -109,7 +110,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const across = placed && middle ? (placed.x + middle.x * placed.width) / whole.width : 0.5;
   const firstSprite = firstPlace(figures.sprite, whole, hasPhoto ? (turned.behind ? 1 - across : across) : undefined);
   const first = { sprite: firstSprite, buddy: placeBeside(firstSprite, figures.buddy, whole) };
-  const stand = (one: Figure) => (moved[one] ? placeSprite(moved[one], figures[one], whole, {}) : first[one]);
+  const sizes = limits(both ? [figures.sprite, figures.buddy] : [figures.sprite], whole);
+  /** Sizes go in whole steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
+  const stand = (one: Figure) => {
+    if (!moved[one]) return first[one];
+    const at = placeSprite(moved[one], figures[one], whole, {}, sizes);
+    return { ...at, times: Math.round(at.times) || at.times };
+  };
   // With nothing behind them, the picture is the stickers alone, cut close.
   const cut = !alone || !made ? undefined : both ? cutClose([{ place: stand("sprite"), figure: figures.sprite }, { place: stand("buddy"), figure: figures.buddy }], whole, SAVED) : onlySticker(made.whole);
   const { width, height } = cut?.size ?? whole;
@@ -172,8 +179,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     [own, others, picked, size, behind, turned.behind],
   );
   useEffect(() => {
-    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, both ? picture.stickers[1] : undefined);
-  }, [picture, shown, both]);
+    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, both && marked ? picture.stickers[1] : undefined);
+  }, [picture, shown, both, marked]);
   const buddyComes = !!buddy && !madeBuddy && !creature.failed;
   useEffect(() => {
     if (!picture || behind === "waiting" || buddyComes) return;
@@ -202,7 +209,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     if (alone) return;
     if (what !== "photo")
       return setMoved((old) => {
-        const now = placeSprite(old[what] ?? first[what], figures[what], whole, by);
+        const now = placeSprite(old[what] ?? first[what], figures[what], whole, by, sizes);
         const other = what === "sprite" ? "buddy" : "sprite";
         return { ...old, [what]: now, ...(SAME_PIXELS && by.times && both ? { [other]: { ...(old[other] ?? first[other]), times: now.times } } : {}) };
       });
@@ -221,9 +228,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     canvas.current!.focus({ preventScroll: true }); // the key goes away
   }
 
+  function toFront(one: Figure) {
+    setFront(one);
+    setMarked(true);
+  }
+
   function choose(next: Creature | undefined) {
     setBuddy(next);
-    setFront(next ? "buddy" : "sprite");
+    toFront(next ? "buddy" : "sprite");
     if (next) return;
     setMoved((old) => ({ sprite: old.sprite }));
     setTurned((old) => ({ ...old, buddy: false }));
@@ -247,8 +259,9 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     };
     const order: Figure[] = !both ? ["sprite"] : front === "buddy" ? ["buddy", "sprite"] : ["sprite", "buddy"];
     const found = order.find((one) => touches(one, 0)) ?? order.find((one) => touches(one, room)); // the room around one doesn't cover the other
-    if (found) setFront(found);
-    held.current = found ?? (behindPhoto ? "photo" : picked);
+    if (found) toFront(found);
+    else setMarked(false);
+    held.current = found ?? (behindPhoto ? "photo" : both ? undefined : "sprite");
   }
 
   function press(event: PointerEvent) {
@@ -279,7 +292,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   /** The arrow keys move the one in front, and with Shift the photo. Enter brings the other one to the front. */
   function type(event: KeyboardEvent) {
-    if (event.key === "Enter" && both) return setFront(front === "buddy" ? "sprite" : "buddy");
+    if (event.key === "Enter" && both) return toFront(front === "buddy" ? "sprite" : "buddy");
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
     if (!way) return;
     event.preventDefault();
@@ -368,10 +381,10 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 {flip("Flip the background", "behind")}
               </div>
             )}
-            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={picked === "buddy"} onChoose={() => setFront("buddy")} onBuddy={choose} /> : null}
+            {creatures ? <Buddy source={creatures} buddy={buddy} read={creature} chosen={marked && picked === "buddy"} onChoose={() => toFront("buddy")} onBuddy={choose} /> : null}
             <div className={styles.line}>
               <span aria-hidden="true">{picked === "buddy" ? "Buddy" : "Sprite"}</span>
-              <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={least(figures[picked], size)} max={mostTimes(figures[picked], size)} step={0.1} value={places[picked].times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / places[picked].times })} />
+              <input type="range" aria-label={`Size of the ${picked}`} disabled={alone} min={Math.floor(sizes.low) || sizes.low} max={sizes.most} step={1} value={stand(picked).times} onChange={(event) => change(picked, { times: event.target.valueAsNumber / (moved[picked] ?? first[picked]).times })} />
               {flip(`Flip the ${picked}`, picked)}
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">

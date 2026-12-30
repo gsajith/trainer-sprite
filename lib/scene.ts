@@ -47,9 +47,11 @@ export function firstPlace(figure: Size, picture: Size, person?: number): Sprite
   return { x: !beside ? 0.5 : within(person > 0.55 ? 0.24 : 0.76, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
 
+/** The smallest and the largest that all of these get, so that one size means the same for each. */
+export const limits = (figures: Size[], picture: Size) => ({ low: Math.max(...figures.map((figure) => least(figure, picture))), most: Math.min(...figures.map((figure) => mostTimes(figure, picture))) });
+
 /** Moved by so many of the picture's pixels, and scaled around its middle, which stays on the picture. */
-export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }): SpritePlace {
-  const [low, most] = [least(figure, picture), mostTimes(figure, picture)];
+export function placeSprite(place: SpritePlace, figure: Size, picture: Size, by: { x?: number; y?: number; times?: number }, { low, most } = limits([figure], picture)): SpritePlace {
   return {
     x: within(place.x + (by.x ?? 0) / picture.width, 0, 1),
     y: within(place.y + (by.y ?? 0) / picture.height, 0, 1),
@@ -64,7 +66,7 @@ export const spriteBox = ({ x, y, times }: SpritePlace, figure: Size, picture: S
 
 /** Beside a sprite that stands at `other`, on the side with more room and on the same ground, with pixels as large as the sprite's where that fits. */
 export function placeBeside(other: SpritePlace, figure: Size, picture: Size): SpritePlace {
-  const times = Math.max(least(figure, picture), Math.min(other.times, picture.width / figure.width));
+  const times = Math.max(least(figure, picture), Math.min(other.times, Math.floor(picture.width / figure.width)));
   const half = (figure.width * times) / picture.width / 2;
   return { x: within(other.x > 0.5 ? 0.2 : 0.8, half, 1 - half), y: 1 - FLOOR - (figure.height * times) / picture.height / 2, times };
 }
