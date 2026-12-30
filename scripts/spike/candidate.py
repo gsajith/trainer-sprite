@@ -23,8 +23,9 @@ to count by script, so for a group "A people" and "B people" may hold the number
 The current model is paid with AI_GATEWAY_TOKEN. The candidate is CANDIDATE_MODEL at CANDIDATE_URL, paid with CANDIDATE_KEY.
 A call is written to DIR/calls.jsonl before it is sent, and none is sent twice, except one turned away with a 429.
 """
-import argparse, base64, contextlib, csv, io, json, os, random, re, tempfile, threading, time, uuid
+import argparse, base64, contextlib, csv, functools, io, json, os, random, re, tempfile, threading, time, uuid
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -225,8 +226,8 @@ def candidate_body(model, prompt, pictures, size):
 
 
 def ask_candidate(body):
-    """The reply's status, its JSON, the picture's bytes or None, and the seconds until the picture is here."""
-    began, picture = time.time(), None
+    """The reply's status, its JSON and the seconds it took."""
+    began = time.time()
     try:
         answer = requests.post(os.environ["CANDIDATE_URL"], json=body, timeout=TIMEOUT, allow_redirects=False,
                                headers={"Authorization": f"Bearer {os.environ['CANDIDATE_KEY']}"})
@@ -236,11 +237,9 @@ def ask_candidate(body):
             data = json.loads(text)
         except ValueError:
             data = {"error": text[:500]}
-        if status == 200 and (url := picture_url(data)):
-            picture = download(url)  # at once, because the address stops working
     except requests.RequestException as error:
         status, data = 0, {"error": type(error).__name__}
-    return status, data, picture, round(time.time() - began, 1)
+    return status, data, round(time.time() - began, 1)
 
 
 def picture_url(data):
@@ -251,20 +250,19 @@ def picture_url(data):
     return url if isinstance(url, str) and url.startswith("https://") else None
 
 
-def download(url):
-    """The picture's bytes, or None. The reply that named it is paid for and is kept either way."""
-    data = b""
-    try:
-        with requests.get(url, timeout=TIMEOUT, stream=True, allow_redirects=False) as answer:
+def download(url, most=TIMEOUT):
+    """The picture's bytes, or None when it can't be had in this many seconds. The reply names the address, so any error is possible."""
+    data, began = b"", time.time()
+    with contextlib.suppress(Exception):
+        # With an auth of its own, requests doesn't look for a login in ~/.netrc
+        with requests.get(url, timeout=most, stream=True, allow_redirects=False, auth=lambda request: request) as answer:
             if answer.status_code != 200:
                 return None
-            for part in answer.iter_content(1 << 16):
+            while part := answer.raw.read1(1 << 16):  # what is there, where read() would wait for all of it
                 data += part
-                if len(data) > MOST_BYTES:
+                if len(data) > MOST_BYTES or time.time() - began > most:
                     return None
-    except requests.RequestException:
-        return None
-    return data
+        return data
 
 
 def draw_one(out, who, one, halt):
@@ -284,11 +282,13 @@ def draw_one(out, who, one, halt):
         cost = g.find_cost(data)
         keep(out, who, one["id"], data)
     else:
-        status, data, picture, seconds = ask_candidate(candidate_body(model, sent["prompt"], sent["pictures"], sent["size"]))
+        status, data, seconds = ask_candidate(candidate_body(model, sent["prompt"], sent["pictures"], sent["size"]))
         usage = data.get("usage") if isinstance(data, dict) else None
-        keep(out, who, one["id"], data)
-        if picture:
+        keep(out, who, one["id"], data)  # it is paid for, so it is saved before the picture is fetched
+        began = time.time()
+        if status == 200 and (url := picture_url(data)) and (picture := download(url)):  # at once, because the address stops working
             (out / "replies" / who / f"{one['id']}.picture").write_bytes(picture)
+        seconds = round(seconds + time.time() - began, 1)
     end(out, call, who, one["id"], model, most, status, seconds, cost, usage)
     if status in STOPS:
         halt.set()
@@ -644,8 +644,26 @@ def folder_for(tmp, number):
     return out, store, json.dumps(traits)
 
 
-def lost(*_, **__):
-    raise requests.ConnectionError
+def lost(reply, error, *_, **__):
+    assert reply.exists(), "the picture is fetched before the paid reply is saved"
+    raise error
+
+
+class Slow(BaseHTTPRequestHandler):
+    """Sends one byte at a time, for five seconds. It keeps the headers it was asked with."""
+    asked = {}
+
+    def do_GET(self):
+        Slow.asked = dict(self.headers)
+        self.send_response(200)
+        self.end_headers()
+        with contextlib.suppress(OSError):
+            for _ in range(100):
+                self.wfile.write(b"x")
+                time.sleep(0.05)
+
+    def log_message(self, *_):
+        pass
 
 
 def no_key(out):
@@ -709,9 +727,24 @@ def calls_test():
         with faked(status=400):
             draw(out, "current")
         no_key(out)
-        with faked():
-            requests.get = lost
-            assert ask_candidate({"input": {}})[:3:2] == (200, None), "a paid reply is lost with its picture"
+        # A picture that can't be fetched: the paid reply is kept, and the call has its end.
+        for error in (requests.ConnectionError, UnicodeError):
+            for path in (out / "calls.jsonl", *(out / "replies/candidate").iterdir()):
+                path.unlink()
+            with faked():
+                requests.get = functools.partial(lost, out / "replies/candidate/p1.json", error)
+                draw(out, "candidate", "p1")
+            assert [row.get("status") for row in log(out)] == [None, 200], log(out)
+        # Against a real server: a login stored on this machine stays here, and a slow download ends.
+        server, stored = ThreadingHTTPServer(("127.0.0.1", 0), Slow), os.environ.get("NETRC")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        (Path(tmp) / "netrc").write_text("default login somebody password something\n")
+        os.environ["NETRC"] = str(Path(tmp) / "netrc")
+        began = time.time()
+        assert download(f"http://127.0.0.1:{server.server_port}/", most=0.3) is None and time.time() - began < 2, "a slow download has no end"
+        os.environ.pop("NETRC") if stored is None else os.environ.update(NETRC=stored)
+        server.shutdown()
+        assert Slow.asked and "Authorization" not in Slow.asked, "a stored login went to the host of the picture"
         assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
 
 
