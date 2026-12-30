@@ -21,6 +21,7 @@ type Key = keyof Values;
 
 /** The section that a link with `arrive` opens. */
 const ARRIVES = "Sprite arrives";
+const JIGGLES = "Sprite jiggles"; // and one with `jiggle`
 
 type Row = { key: Key; name: string } & ({ min: number; max: number; step?: number; unit?: string } | { options: Record<string, string | number> } | { flag: true });
 const SECTIONS: { name: string; rows: Row[] }[] = [
@@ -107,6 +108,17 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
+    name: JIGGLES,
+    rows: [
+      { key: "jiggleHeight", name: "It hops up by", min: 1, max: 20, step: 0.5, unit: " art px" },
+      { key: "jiggleTime", name: "One jiggle takes", min: 100, max: 3000, step: 25, unit: "ms" },
+      { key: "jiggleHops", name: "Hops in a jiggle", min: 1, max: 6 },
+      { key: "jiggleAfter", name: "First one after", min: 0, max: 10000, step: 100, unit: "ms" },
+      { key: "jiggleEvery", name: "Then one every", min: 500, max: 15000, step: 100, unit: "ms" },
+      { key: "jiggles", name: "Jiggles in all", min: 0, max: 10 },
+    ],
+  },
+  {
     name: "Out of coins",
     rows: [
       { key: "tileFlip", name: "One tile flips away in", min: 50, max: 1000, step: 10, unit: "ms" },
@@ -136,7 +148,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
   const [bare, setBare] = useState(true);
   const [plays, setPlays] = useState(false);
   const [fills, setFills] = useState(false);
-  const [arrives, setArrives] = useState(false);
+  const [arrives, setArrives] = useState<"arrive" | "jiggle">();
   const [round, setRound] = useState(0);
   const [again, setAgain] = useState(0);
   const [buying, setBuying] = useState(false);
@@ -162,7 +174,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
     setBare(query.has("bare"));
     setPlays(query.has("play"));
     setFills(query.has("fill"));
-    setArrives(query.has("arrive"));
+    setArrives(query.has("arrive") ? "arrive" : query.has("jiggle") ? "jiggle" : undefined);
     setOpen(matchMedia("(min-width: 60rem)").matches);
     setReady(true);
   }, []);
@@ -200,10 +212,11 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
     return () => clearTimeout(timer);
   }, [playing, looks, values.wait]);
 
-  // A link with `arrive` starts at the wait, and the sprite is there a moment later. It plays again after a change, and with R.
+  // A link with `arrive` starts at the wait, and the sprite is there a moment later. One with `jiggle` starts at the finished sprite. Each plays again after a change, and with R.
   useEffect(() => {
     if (!arrives || !ready) return;
-    const timers = [setTimeout(() => (setRound((now) => now + 1), setId("waiting")), 250), setTimeout(() => setId("done"), 1500)];
+    const first = arrives === "arrive" ? "waiting" : "done";
+    const timers = [setTimeout(() => (setRound((now) => now + 1), setId(first)), 250), setTimeout(() => setId("done"), 1500)];
     return () => timers.forEach(clearTimeout);
   }, [arrives, ready, values, again]);
   useEffect(() => {
@@ -219,7 +232,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
   }, [open]);
 
   function show(next: string) {
-    setArrives(false);
+    setArrives(undefined);
     setId(next);
     setBuying(!!opens(next));
     setPlaying(undefined);
@@ -327,7 +340,7 @@ export function Tuner({ pairs, you, low, groups, fonts }: { pairs: Pair[]; you: 
               <Choice name="Width" value={values.width} options={{ full: "full", "320": "320", "390": "390", "768": "768" }} onChange={(width) => change({ width } as Partial<Values>)} />
               <Choice name="Sprite" value={values.sprite} options={{ "one person": "person", wide: "wide", square: "square", tall: "tall", "large wide": "large-wide", "large square": "large-square", "large tall": "large-tall", "large upright": "large-upright" }} onChange={(sprite) => change({ sprite } as Partial<Values>)} />
               {SECTIONS.map((section) => (
-                <details key={section.name} open={section.name === (arrives ? ARRIVES : "Photo and sprite")}>
+                <details key={section.name} open={section.name === (arrives === "arrive" ? ARRIVES : arrives ? JIGGLES : "Photo and sprite")}>
                   <summary>{section.name}</summary>
                   {section.rows.map((row) => {
                     const set = (value: unknown, step?: boolean) => change({ [row.key]: value } as Partial<Values>, step);
@@ -400,10 +413,10 @@ function opens(id: string) {
   return screen && "state" in screen && screen.buying;
 }
 
-function address(id: string, values: Values, bare: boolean, arrives: boolean): string {
+function address(id: string, values: Values, bare: boolean, arrives?: "arrive" | "jiggle"): string {
   const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== START[key as keyof Values]));
-  const query = new URLSearchParams({ state: arrives ? "waiting" : id });
-  if (arrives) query.set("arrive", "");
+  const query = new URLSearchParams({ state: arrives === "arrive" ? "waiting" : arrives ? "done" : id });
+  if (arrives) query.set(arrives, "");
   if (Object.keys(changed).length) query.set("look", JSON.stringify(changed));
   if (bare) query.set("bare", "");
   return `/screens?${query}`;

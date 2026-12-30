@@ -67,6 +67,14 @@ export const LOOK = {
   controlsAt: 575,
   stagger: 60,
   control: 420,
+  /** Left alone for so long, the sprite on the finished screen jiggles, and again this long after the start of the one before. */
+  jiggleAfter: 3000,
+  jiggleEvery: 5000,
+  jiggles: 3,
+  /** One of them: how long it takes, how high its first hop is in the sprite's own pixels, and how many hops it has. */
+  jiggleTime: 600,
+  jiggleHeight: 4,
+  jiggleHops: 2,
   /** With reduced motion, and on the way back: the box and the keys go and come in this time, and after a pause the rest fades in. */
   swap: 500,
   optionsAt: 300,

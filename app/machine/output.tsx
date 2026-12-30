@@ -10,6 +10,7 @@ import { useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, type Scenery, sceneryPixels } from "./backdrops";
 import { Icon } from "./icons";
+import { useJiggle } from "./jiggle";
 import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import { controlsIn, type Stage } from "./move";
@@ -75,6 +76,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const canvas = useRef<HTMLCanvasElement>(null);
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<"sprite" | "photo">(undefined); // what the fingers or a pinch have hold of
+  const [grabbed, setGrabbed] = useState(false);
   const busy = useRef(stage === "arrive" ? controlsIn(look) : 0); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
@@ -140,11 +142,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, [photo, holdsBack]);
 
   useEffect(() => {
+    const frame = canvas.current!;
     const watch = new ResizeObserver(([{ contentRect }]) => {
-      const times = devicePixelRatio * (canvas.current!.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
+      const times = devicePixelRatio * (frame.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
       setShown({ width: Math.round(contentRect.width * times), height: Math.round(contentRect.height * times) });
     });
-    watch.observe(canvas.current!);
+    watch.observe(frame);
     return () => watch.disconnect();
   }, []);
 
@@ -157,6 +160,14 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     if (drawnRef && behind !== "waiting") drawnRef.current = picture;
   }, [drawnRef, picture, behind]);
+  useJiggle({
+    canvas,
+    picture,
+    shown,
+    stage,
+    ready: !alone && !!picture && behind !== "waiting",
+    touched: grabbed || !!moved || turned.sprite || stroke !== 1 || !shadow,
+  });
   useEffect(() => {
     if (!picture || behind === "waiting") return;
     let gone = false;
@@ -213,6 +224,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     const [px, py] = [at.x + width / 2, at.y + height / 2];
     const onSprite = px > box.x - room && px < box.x + box.width + room && py > box.y - room && py < box.y + box.height + room;
     held.current = behindPhoto && !onSprite ? "photo" : "sprite";
+    if (onSprite) setGrabbed(true);
   }
 
   function press(event: PointerEvent) {

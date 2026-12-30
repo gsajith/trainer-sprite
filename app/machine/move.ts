@@ -27,6 +27,9 @@ export const isOpen = (stage?: Stage) => ["opening", "waiting", "fall", "unarriv
 /** When the last control of the finished screen is in, from the start of the sprite's travel. It has nine or ten of them. */
 export const controlsIn = ({ travel, controlsAt, stagger, control }: Look) => Math.max(travel, controlsAt + 9 * stagger + control);
 
+/** How much longer the finished screen counts as arriving. */
+export const SPARE = 700;
+
 /** How long a stage lasts. Waiting has no end of its own. */
 const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   pressed: (look) => look.signAt,
@@ -34,7 +37,7 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   opening: (look) => look.grow,
   fall: (look) => (isStill() ? look.swap / 2 : look.fall + look.rest),
   // With time for a picture that takes a moment to load.
-  arrive: (look) => (isStill() ? look.swap / 2 + look.optionsAt + look.options : controlsIn(look) + 700),
+  arrive: (look) => (isStill() ? look.swap / 2 + look.optionsAt + look.options : controlsIn(look) + SPARE),
   unturn: (look) => look.swap / 2,
   unarrive: (look) => look.swap / 2,
   closing: (look) => (look.grow * look.back) / 100,
