@@ -41,10 +41,10 @@ const drawn = () => {
 };
 
 /** The finished screen with a creature beside the sprite, so many scenes further than the photo. */
-async function open(scene: number, moved?: Record<number, { x: number; y: number; times: number }>) {
+async function open(scene: number, moved?: Record<number, { x: number; y: number; times: number }>, names = ["mossy pebble"]) {
   const place = document.body.appendChild(document.createElement("div"));
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
-  await act(async () => createRoot(place).render(createElement(Output, { sprite: "sprite.png", photo: "photo.jpg", run: "run", creatures: { list: "list", pictures: "{id}.png" }, arranged: { buddies: [{ id: "1", name: "mossy pebble" }], moved } })));
+  await act(async () => createRoot(place).render(createElement(Output, { sprite: "sprite.png", photo: "photo.jpg", run: "run", creatures: { list: "list", pictures: "{id}.png" }, arranged: { buddies: names.map((name, i) => ({ id: String(i + 1), name })), moved } })));
   await settle();
   for (let i = 0; i < scene; i++) await act(async () => place.querySelector<HTMLElement>("[aria-label='Next scene']")!.click());
   await settle();
@@ -125,6 +125,42 @@ test("the sprite starts anew in every shape until it is moved, and a creature ke
     await press(shape);
     expect([now(1).sprite.times, now(1).creature]).toEqual([times, times]);
   }
+});
+
+test("in another shape a creature that wasn't moved gives way to one that was, and a press on the same shape moves nobody", async () => {
+  const place = await open(0, undefined, ["mossy pebble", "sunny acorn"]);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const stickers = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place);
+  await press("Wide picture"); // the only one with room for three of them
+  const [, first, second] = stickers();
+  expect(first.x).not.toBeCloseTo(second.x, 1);
+  for (let i = 0; i < Math.round(Math.abs(second.x - first.x) * 50); i++) await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key: second.x > first.x ? "ArrowLeft" : "ArrowRight", bubbles: true })));
+  const over = stickers();
+  expect(over[1]).toEqual(first);
+  expect(over[2].x).toBeCloseTo(first.x, 1);
+  await press("Wide picture");
+  expect(stickers()).toEqual(over);
+  await press("Tall picture");
+  await press("Wide picture");
+  const [, untouched, moved] = stickers();
+  expect(moved.x).toBe(over[2].x);
+  expect(Math.abs(untouched.x - moved.x)).toBeGreaterThan(0.2);
+});
+
+test("a creature at the largest size gets smaller at once in a larger shape", async () => {
+  const place = await open(0);
+  const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label='${name}']`)!.click());
+  const size = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place.times;
+  await press("Wide picture");
+  const slider = place.querySelector<HTMLInputElement>("[aria-label='Scale mossy pebble']")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "32");
+  await act(async () => void slider.dispatchEvent(new Event("input", { bubbles: true })));
+  await press("Tall picture");
+  expect(size()).toBe(32);
+  const pinch = Object.assign(new Event("wheel", { cancelable: true }), { deltaY: 20, deltaMode: 0, DOM_DELTA_LINE: 1, ctrlKey: true, clientX: 135, clientY: 270 });
+  const { x, y } = (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers[1].place;
+  await act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(Object.assign(pinch, { clientX: x * 270, clientY: y * 337.5 })));
+  expect(size()).toBe(26);
 });
 
 /** The edges of all that the sprite and the creature have themselves, without outline and shadow, in the saved PNG and in the vector. */

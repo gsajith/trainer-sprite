@@ -134,15 +134,16 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     const at = one === SPRITE ? firstSprite : began[one];
     return !at ? firstSprite : one === SPRITE ? at : onGround(at, figureOf(one), whole);
   };
+  /** Where it is, within what this shape allows. */
+  const own = (one: Figure, all = moved) => placeSprite(all[one] ?? first(one), whole, {}, low);
   /** Sizes go in steps, so that two are easy to make equal. What is kept is the size in between, or a slow pinch would never reach the next step. */
   const stand = (one: Figure) => {
-    const own = moved[one];
-    if (!own) return first(one);
-    const at = placeSprite(own, whole, {}, low);
+    if (!moved[one]) return first(one);
+    const at = own(one);
     return { ...at, times: nearest(at.times, low) };
   };
-  // A buddy gets its place once it is loaded, because the place depends on how wide it is.
-  const comes = there.filter((one) => one !== SPRITE && !began[one]);
+  // A buddy gets its first place once it is loaded, because the place depends on how wide it is.
+  const comes = there.filter((one) => one !== SPRITE && !began[one] && !moved[one]);
   if (comes.length) setBegan({ ...began, ...arrive([SPRITE, ...there.filter((one) => one !== SPRITE && !comes.includes(one))].map((one) => ({ place: stand(one), figure: figureOf(one) })), comes.map((one) => ({ one, figure: figureOf(one) })), whole) });
   const { width, height } = whole;
   const size = useMemo(() => ({ width, height }), [width, height]);
@@ -270,7 +271,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
-    if (typeof what === "number") return setMoved((old) => ({ ...old, [what]: placeSprite(old[what] ?? first(what), whole, by, low) }));
+    if (typeof what === "number") return setMoved((old) => ({ ...old, [what]: placeSprite(own(what, old), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
     const { x = 0, times, around } = by;
     const moving = { x: x * way, y: by.y, times, around: around && { x: around.x * way, y: around.y } };
@@ -281,7 +282,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   /** Until the sprite is moved it starts anew in each shape, with another size. The buddies then come anew too, and those that were moved stay as large beside it. */
   function reshape(to: PictureShape) {
     setShape(to);
-    if (moved[SPRITE]) return;
+    if (to === shape || moved[SPRITE]) return;
     const larger = firstPlace(figureOf(SPRITE), pictureSize(to, taken), beside).times / firstSprite.times;
     setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger }]] : []))));
     setBegan({});
@@ -407,7 +408,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const { times } = stand(picked);
   const slider = backPicked
     ? slide[back]
-    : { min: low < TIMES.least ? below : TIMES.least, max: TIMES.most, step: TIMES.step, value: times < TIMES.least ? below : times, now: (moved[picked] ?? first(picked)).times };
+    : { min: low < TIMES.least ? below : TIMES.least, max: TIMES.most, step: TIMES.step, value: times < TIMES.least ? below : times, now: own(picked).times };
 
   return (
     <Cabinet
