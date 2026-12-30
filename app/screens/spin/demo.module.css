@@ -3,6 +3,7 @@
   :global([aria-label="Shape of the picture"]),
   :global([aria-label^="Flip the"]),
   :global([aria-label="Share"]),
+  :global([aria-label="Reset the picture"]),
   :global(a[download$=".svg"]),
   :global(a[download$=".png"] small) {
     display: none;

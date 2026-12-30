@@ -20,7 +20,7 @@ import { isStill } from "../../machine/reshape";
 import { Slot } from "../../machine/slot";
 import tools from "../tuner.module.css";
 import simple from "./demo.module.css";
-import { keyFor, playEdits, press as pressKey } from "./demo";
+import { keyFor, LANDS, playEdits, press as pressKey } from "./demo";
 import { distance, position, type Ride, type Settle, stillAt } from "./reel";
 import { soften } from "./soft";
 import styles from "./spin.module.css";
@@ -233,7 +233,7 @@ export function SpinScreen({ landings, passing, problems, query }: SpinPairs & {
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined}>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} drawnRef={drawn}>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} starts={demo ? LANDS : undefined} drawnRef={drawn}>
                     {bare ? <></> : undefined /* no link to the sprite's page in the video */}
                   </Output>
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />

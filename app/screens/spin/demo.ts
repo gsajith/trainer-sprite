@@ -1,7 +1,8 @@
 import type { RefObject } from "react";
 import { LOOK } from "@/lib/look";
+import type { SpritePlace } from "@/lib/scene";
 import { controlsIn } from "../../machine/move";
-import { bounds, type Picture } from "../../machine/picture";
+import type { Picture } from "../../machine/picture";
 import { isStill } from "../../machine/reshape";
 
 /** One thing that the edit pass does: when, in milliseconds since the take began, and the middle of what it presses or drags, in the window. The first one is the photo, with its left upper corner and its size. */
@@ -19,8 +20,9 @@ const APART = 700;
 /** How long the slider and the way over the photo take, and the bar on the key (demo.module.css). */
 const DRAG = 700;
 const SAVES = 800;
-/** Where the sprite ends: its middle, and its height with the outline and the shadow, in parts of the photo. */
-const END = { x: 0.61, y: 0.63, height: 0.44 };
+/** Where the sprite lands, a quarter as high as the photo, and where it ends, at half. It lands so high that its feet stay on the photo while it grows. */
+export const LANDS: SpritePlace = { x: 0.76, y: 0.74, times: 4 };
+const END: SpritePlace = { x: 0.62, y: 0.66, times: 8 };
 
 const find = (name: string) => document.querySelector<HTMLElement>(`[data-finished] [aria-label="${name}"]`)!;
 const saveKey = () => document.querySelector<HTMLElement>('a[download="spritebooth.png"]')!;
@@ -63,10 +65,8 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
   }
 
   function scale() {
-    const { sticker, size } = drawn.current!;
     const slider = find("Size of the sprite") as HTMLInputElement;
     const [from, least, most] = [slider.valueAsNumber, Number(slider.min), Number(slider.max)];
-    const to = Math.min((END.height * size.height) / bounds(sticker!).height, most);
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; // React hears of a value only through the browser's own setter
     const thumb = (what: string) => {
       const { left, top, width, height } = slider.getBoundingClientRect();
@@ -76,7 +76,7 @@ export function playEdits(began: number, drawn: RefObject<Picture | undefined>):
     thumb("sprite size, from");
     glide(
       (at) => {
-        set.call(slider, String(from + (to - from) * at));
+        set.call(slider, String(from + (END.times - from) * at));
         slider.dispatchEvent(new Event("input", { bubbles: true }));
       },
       () => thumb("sprite size, to"),

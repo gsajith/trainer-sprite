@@ -49,6 +49,8 @@ type Props = {
   copies?: boolean;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
+  /** For the video on /screens: where the sprite lands, in place of its usual place. */
+  starts?: SpritePlace;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
   /** What stands below the machine in place of the way to the sprite's page. */
@@ -56,7 +58,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, copies, held: holdsBack, starts, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [stroke, setStroke] = useState(1);
@@ -67,7 +69,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [missing, setMissing] = useState<(Backdrop | "sprite")[]>([]); // what didn't load
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
-  const [moved, setMoved] = useState<SpritePlace>();
+  const [moved, setMoved] = useState(starts);
   const [pixels, setPixels] = useState<Pixels>();
   const [scenery, setScenery] = useState<Awaited<ReturnType<typeof loadScenery>>>();
   const [shown, setShown] = useState<Size>(); // how many of the window's pixels the picture takes
