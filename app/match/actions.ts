@@ -24,7 +24,7 @@ export async function unlock(_: string | null, form: FormData): Promise<string |
   (await cookies()).set(ACCESS_COOKIE, accessToken(), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax", // with strict, somebody back from paying on Stripe's page would be asked for the code again. Other sites still can't send anything with it, only link here
+    sameSite: "lax", // with strict, somebody who follows a link here would be asked for the code again. Other sites still can't send anything with it, only link here
     maxAge: 60 * 60 * 24 * 30,
   });
   return null; // the new cookie makes Next.js render the page the form is on again

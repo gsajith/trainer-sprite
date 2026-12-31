@@ -9,10 +9,10 @@ export type Warning = "several-people" | "not-whole" | "unclear";
 
 /** Why there is no sprite. These come from the generator, so the photo was looked at. */
 export type SpriteProblem = "refused" | "failed";
-export type SpriteError = SpriteProblem | "photo-limit" | "unchecked" | "locked" | "unavailable" | "too-large" | "not-a-photo" | "free-used" | "too-many" | "too-many-failed";
+export type SpriteError = SpriteProblem | "photo-limit" | "unchecked" | "unavailable" | "too-large" | "not-a-photo" | "free-used" | "too-many" | "too-many-failed";
 
 // The two lifetimes of the free sprite. docs/spend-paths.md quotes both (lib/spend-doc.test.ts).
-/** How long the visitor cookie lasts from the last visit to the home page. */
+/** How long the visitor cookie lasts from the last visit to a page that sets it (proxy.ts). */
 export const VISITOR_COOKIE_DAYS = 60;
 /** How long after a start the hashes of the address and the browser are kept. */
 export const FREE_HASH_DAYS = 85;

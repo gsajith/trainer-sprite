@@ -7,9 +7,9 @@ import { buyPack } from "@/app/actions";
 import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as report } from "@/app/api/credits/stage/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
-import { ACCESS_COOKIE, accessToken } from "./access";
+import { VISITOR_COOKIE, visitorKey } from "./access";
 import { type Begin, counts, note, NOTES, noteSignIn, STAGES } from "./attempts";
-import { creditBalance } from "./credits";
+import { CHECKOUTS, creditBalance } from "./credits";
 import { guestKey } from "./guest";
 import { setQuery } from "./match-store";
 import { packOf } from "./pack";
@@ -87,10 +87,10 @@ beforeEach(async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada@example.com', true)`);
   setQuery(query);
   vi.stubGlobal("fetch", network);
-  for (const [name, value] of Object.entries({ TYPESAFE_API_KEY: "set", MATCH_ACCESS_CODE: "set", DATABASE_URL: "set", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
+  for (const [name, value] of Object.entries({ TYPESAFE_API_KEY: "set", DATABASE_URL: "set", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   jar.clear();
-  jar.set(ACCESS_COOKIE, { value: accessToken() });
+  jar.set(VISITOR_COOKIE, { value: "this" });
   checkouts.clear();
   address = "203.0.113.1";
   signedIn = null;
@@ -176,9 +176,8 @@ test("a return that Stripe can't confirm after its webhook has isn't a wait", as
   expect((await counts()).counts.find(({ stage }) => stage === "confirmed")).toMatchObject({ wait: "at once" });
 });
 
-test("the page of packs counts from the press on one, and a member backs out of it without the access code too", async () => {
+test("the page of packs counts from the press on one, and a member backs out of it too", async () => {
   signedIn = ADA;
-  jar.delete(ACCESS_COOKIE);
   const start: Begin = { attempt: randomUUID(), detail: "coins page" };
   await press(10, start);
   await settled();
@@ -263,7 +262,7 @@ test("a browser can't say that it paid, and nothing about an attempt that didn't
   expect(await rows()).toMatchObject([{ attempt, stage: "start" }]);
 });
 
-test("a report comes from our own page, with the access code, small, and 200 times an hour at most", async () => {
+test("a report comes from our own page, small, and 200 times an hour at most", async () => {
   const start = { attempt: randomUUID(), stage: "start", detail: "again", photo: false };
   expect(await says(start, { origin: "https://evil.example" })).toBe(403);
   expect(await says("x".repeat(501))).toBe(413);
@@ -271,12 +270,10 @@ test("a report comes from our own page, with the access code, small, and 200 tim
   expect(await says(start)).toBe(429);
   address = "203.0.113.2";
   expect(await says(start)).toBe(204);
-  jar.delete(ACCESS_COOKIE);
-  expect(await says(start)).toBe(401);
 });
 
 test("whoever may not buy can't start an attempt with the action either", async () => {
-  jar.delete(ACCESS_COOKIE);
+  await db.query("insert into match_limits values ($1, now(), $2)", [`${CHECKOUTS.name}:${visitorKey(new Headers({ "x-forwarded-for": address }))}`, CHECKOUTS.most]);
   for (const start of [undefined, begin()]) expect(await buyPack("/", true, 10, start)).toBeNull();
   expect(await rows()).toEqual([]);
 });

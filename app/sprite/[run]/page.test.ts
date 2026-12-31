@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
@@ -39,8 +39,7 @@ async function drawn() {
 beforeEach(async () => {
   await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
-  jar.set(ACCESS_COOKIE, accessToken());
+  for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.set(VISITOR_COOKIE, "this browser");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -56,15 +55,6 @@ test("the page shows the sprite in the machine, and the day it goes", async () =
 
 test("search engines are told to stay away, whatever the rest of the site says", () => {
   expect(metadata.robots).toEqual({ index: false, follow: false });
-});
-
-test("the access code still applies", async () => {
-  const run = await drawn();
-  jar.delete(ACCESS_COOKIE);
-  const html = await page(run);
-  expect(html).toContain("Access code");
-  expect(html).not.toContain("Save as image");
-  expect(await shown(run)).toBeUndefined();
 });
 
 test("without a sprite there is no page, and one that is still drawn says so", async () => {

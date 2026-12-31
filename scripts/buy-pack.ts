@@ -4,8 +4,8 @@
 //
 // `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, checks that no sprite
 // is made before the key is pressed, makes one, then signs in with the address it paid with and prints what moved. Then another browser buys as a
-// guest, gets a refund, and backs out of a second checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
-// free sprites and a made-up access code.
+// guest, gets a refund, and backs out of a second checkout. A browser without cookies has to get no checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
+// free sprites.
 //
 // Before it starts it checks the database and Stripe, and exits with 2 when it could not run, which says nothing about the code.
 // When a payment takes too long it prints what Stripe says of the checkout, and pays once more when it is still unpaid.
@@ -25,7 +25,6 @@ import { parseEnv, stripVTControlCharacters } from "node:util";
 import { neon } from "@neondatabase/serverless";
 import { type Browser, type BrowserContext, chromium, errors, type Page } from "playwright-core";
 import Stripe from "stripe";
-import { ACCESS_COOKIE, accessToken } from "../lib/access.ts";
 import { PACKS, priceSetting } from "../lib/pack.ts";
 import { clearRows, newAddress } from "./buy-pack-rows.ts";
 import { checkDatabase, checkStripe, CouldNotRunError, exitCode } from "./preflight.ts";
@@ -245,13 +244,6 @@ async function fillAndPay(page: Page, address?: string) {
 /** The coins a guest sees on the home page. */
 const guestCoins = async (page: Page) => Number(/\d+/.exec((await page.getByText(/^\d+ coins?$/).textContent({ timeout: 30_000 })) ?? "")![0]);
 
-/** Opens the home page in a browser that has given the access code. */
-async function visit(page: Page, url: string) {
-  // As app/match/actions.ts sets it.
-  await page.context().addCookies([{ name: ACCESS_COOKIE, value: accessToken(), url, httpOnly: true, sameSite: "Lax" }]);
-  await page.goto(url);
-}
-
 /** Pays and comes back to the home page. Gives the checkout's id. */
 const payAsGuest = (page: Page, settings: NodeJS.ProcessEnv, url: string, address: string) => payWithTestCard(page, settings, () => page.waitForURL(`${url}/`, { timeout: 90_000 }), address);
 
@@ -261,7 +253,7 @@ const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ }
 /** A guest with a photo buys 30, presses the key, and they sign in with the address they paid with. */
 async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = ownAddress();
-  await visit(page, url);
+  await page.goto(url);
   await page.locator('input[type="file"]').setInputFiles("public/examples/beige/photo.jpg");
   let sent = 0;
   page.on("request", (request) => (sent += request.method() === "POST" && new URL(request.url()).pathname === "/api/sprite" ? 1 : 0));
@@ -299,7 +291,7 @@ async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.
 /** A guest without a photo buys 10 and gets their money back, and the coins go. Then they back out of another checkout. */
 async function refundAndReturn(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = ownAddress();
-  await visit(page, url);
+  await page.goto(url);
   await coinSlot(page).click();
   await packKey(page, 10).click();
   const checkout = await payAsGuest(page, settings, url, address);
@@ -361,6 +353,19 @@ async function refund(checkout: string, url: string, settings: NodeJS.ProcessEnv
   if (status !== 200) throw new Error(`the webhook answered ${status} to the refund`);
 }
 
+/** A browser that keeps no cookies couldn't hold the coins, so it gets no checkout. */
+async function pressWithoutCookies(page: Page, { url }: Server) {
+  await page.goto(url);
+  await coinSlot(page).click();
+  await page.context().clearCookies();
+  const reply = page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${url}/`);
+  await packKey(page, 10).click();
+  const sent = await (await reply).request().allHeaders();
+  if (sent.cookie) throw new Error("the press still brought a cookie, so it shows nothing");
+  if (await page.waitForURL((to) => to.hostname === "checkout.stripe.com", { timeout: 10_000 }).then(() => true, () => false)) throw new Error("a browser without cookies got a checkout");
+  console.log("a browser without cookies got no checkout");
+}
+
 async function main() {
   const settings = readSettings();
   const refused = refusal(settings.STRIPE_SECRET_KEY);
@@ -368,8 +373,8 @@ async function main() {
   await preflight(settings);
 
   const guest = process.argv.includes("--guest");
-  // A guest's access cookie is made from these two, here and on the server. A member's run needs the first, to count checkouts, and any value will do.
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE"]) if (guest || !settings[name]) process.env[name] = madeUp();
+  // Keys the count of an address's checkouts, and any value will do. A guest's run opens more of them, so with a value of its own it leaves the others' hour alone.
+  if (guest || !settings.TYPESAFE_API_KEY) process.env.TYPESAFE_API_KEY = madeUp();
   // Enough to sell: Stripe's webhooks don't arrive here, and the buyer's return adds the pack.
   settings.STRIPE_WEBHOOK_SECRET ||= `whsec_${madeUp()}`;
   const server = await devServer(settings, guest);
@@ -390,6 +395,7 @@ async function main() {
     };
     const page = await visitor();
     if (guest) {
+      await pressWithoutCookies(await visitor(), server);
       await spendAndClaim(page, server, settings);
       return await refundAndReturn(await visitor(), server, settings);
     }

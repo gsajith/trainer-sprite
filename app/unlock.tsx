@@ -5,7 +5,7 @@ import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
 import { unlock } from "./match/actions";
 
-/** Asks for the access code. Until the site opens, every page that costs money or shows a sprite does. */
+/** Asks for the access code. Only the Match tab does. */
 export function Unlock() {
   const [error, submit, pending] = useActionState(unlock, null);
   return (

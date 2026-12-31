@@ -202,7 +202,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest, left: 1 },
       { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest, left: 1 },
       { id: "too-many-failed", name: "Too many failed today", state: problem("too-many-failed"), account: member(10), photo: true, usesCredit: true, left: 10 },
-      { id: "locked", name: "Access ended", state: problem("locked"), photo: true },
     ],
   },
   {
@@ -226,7 +225,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
       { id: "counts", name: "Counts, for the owner", page: () => <CountsView counts={COUNTS} newest={ATTEMPTS} /> },
       { id: "counts-none", name: "Counts, no attempts yet", page: () => <CountsView counts={[]} newest={[]} /> },
-      { id: "code", name: "Access code", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="There's a spot for you"><Unlock /></Lineup> },
+      { id: "code", name: "Match tab, access code", page: () => <Lineup title="Match"><Unlock /></Lineup> },
       { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" /> },
     ],
   },

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn } from "@/lib/auth/auth";
 import { creatureSource } from "@/lib/creatures";
 import { canBuy } from "@/lib/credits";
@@ -10,7 +10,6 @@ import { hasFreeSprite, newestRun } from "@/lib/runs";
 import { mostFor, siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
-import { Unlock } from "./unlock";
 import { guestCredits, whoIsHere } from "./who";
 
 // The home page's own title and description, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
@@ -25,12 +24,6 @@ export default async function Home() {
   // These people's photos may not be public, so only a dev server with PAIRS_FOLDER has them.
   const pairs = await rowPairs(request);
   if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
-  if (!hasAccess(jar.get(ACCESS_COOKIE)?.value))
-    return (
-      <Lineup pairs={pairs} you={{}} title="There's a spot for you">
-        <Unlock />
-      </Lineup>
-    );
   const browser = jar.get(VISITOR_COOKIE)?.value;
   const whose = [freeSpriteKey(browser ?? "", request), browser && browserKey(browser)] as const;
   const [last, account, asGuest, free] = await Promise.all([

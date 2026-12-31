@@ -1,6 +1,5 @@
 // The stages of buying a pack that only the browser sees (app/report-stage.ts). It can't say here that anything was paid.
-import { cookies } from "next/headers";
-import { ACCESS_COOKIE, hasAccess, visitorKey } from "@/lib/access";
+import { visitorKey } from "@/lib/access";
 import { beginOf, isAttempt, note, startOf, type Step } from "@/lib/attempts";
 import { member } from "@/lib/auth/auth";
 import { fromElsewhere } from "@/lib/generator";
@@ -16,9 +15,6 @@ const reply = (status: number) => new Response(null, { status });
 
 export async function POST(request: Request) {
   if (fromElsewhere(request.headers)) return reply(403);
-  // A member can buy without the access code too, on /coins.
-  const who = await member(request.headers);
-  if (!who && !hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return reply(401);
   const body = await readUpTo(request, MOST_BYTES);
   if (!body) return reply(413);
   const report = parsed(body.toString());
@@ -32,6 +28,7 @@ export async function POST(request: Request) {
     return reply(503);
   }
   if (begin) {
+    const who = await member(request.headers);
     const pack = packOf(report.pack);
     const press: Step[] = pack ? [{ stage: "pack", pack: pack.credits, guest: !who }] : [];
     note(begin.attempt, [startOf(begin), ...press], undefined, begin.recording);

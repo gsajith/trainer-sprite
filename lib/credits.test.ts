@@ -10,7 +10,7 @@ import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { AccountMenu } from "@/app/account";
 import { whoIsHere } from "@/app/who";
-import { ACCESS_COOKIE, accessToken } from "./access";
+import { VISITOR_COOKIE } from "./access";
 import { eraseMember } from "./account";
 import { canBuy, claimPacks, creditBalance, RECEIPT } from "./credits";
 import { guestKey } from "./guest";
@@ -77,10 +77,10 @@ beforeEach(async () => {
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada@example.com', true), ('bob', '', 'bob@example.com', true)`);
   setQuery(query);
   vi.stubGlobal("fetch", network);
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
+  for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.clear();
-  jar.set(ACCESS_COOKIE, { value: accessToken() });
   address = "203.0.113.1";
+  jar.set(VISITOR_COOKIE, { value: "this" });
   for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   signedIn = ADA;
@@ -235,6 +235,7 @@ test("a guest's checkout names their browser by a hash of its cookie, asks for t
 
 test("in production the cookie only travels encrypted, and no other subdomain can set it", async () => {
   vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_x");
   await guestBuys();
   expect(jar.get("__Host-coins")).toMatchObject({ secure: true, path: "/" });
 });
@@ -271,7 +272,7 @@ test("one address asks Stripe at most 40 times an hour for a member too, on the 
   expect(await buyPack("/", false)).toBe(url);
 });
 
-test("a checkout needs the access code, and one address opens at most 40 an hour as a guest", async () => {
+test("one address opens at most 40 checkouts an hour as a guest", async () => {
   for (let i = 0; i < 40; i++) await guestBuys();
   network.mockClear();
   expect(await buyPack("/", true)).toBeNull();
@@ -279,8 +280,14 @@ test("a checkout needs the access code, and one address opens at most 40 an hour
   expect(network).not.toHaveBeenCalled();
   address = "203.0.113.2";
   await guestBuys();
-  jar.delete(ACCESS_COOKIE);
+});
+
+test("a guest whose browser keeps no cookies opens no checkout, because it couldn't hold the coins", async () => {
+  await guestBuys();
+  network.mockClear();
+  jar.delete(VISITOR_COOKIE);
   expect(await buyPack("/", true)).toBeNull();
+  expect(network).not.toHaveBeenCalled();
 });
 
 test("a member whose sign-in has ended doesn't get a guest's checkout unseen", async () => {
@@ -328,6 +335,23 @@ test("what a guest bought with a test card is worth nothing beside the live key"
   await report(paidBy(await guestBuys()));
   vi.stubEnv("STRIPE_SECRET_KEY", "sk_live_x");
   expect(await creditBalance(await here())).toBe(0);
+});
+
+// Anybody can pay with a test card, and a credit is a real drawing there, outside the daily cap.
+test.each(["sk_test_x", "rk_test_x"])("on the deployed site %s sells nothing, and what a test card bought is worth nothing", async (key) => {
+  await report(paidBy(await guestBuys()));
+  await report();
+  expect([await creditBalance(await here()), await creditBalance("ada")]).toEqual([10, 10]);
+  network.mockClear();
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("STRIPE_SECRET_KEY", key);
+  jar.set("__Host-coins", jar.get("coins")!);
+  expect([await creditBalance(await here()), await creditBalance("ada")]).toEqual([0, 0]);
+  expect(canBuy()).toBe(false);
+  expect(await buyPack("/", true)).toBeNull();
+  expect(network).not.toHaveBeenCalled();
+  await report({ id: "cs_live_1" });
+  expect(await creditBalance("ada")).toBe(10); // paid with real money, so it counts whatever the key is now
 });
 
 test("when Stripe refuses, the log gets its reason without its message, which can hold the address", async () => {
