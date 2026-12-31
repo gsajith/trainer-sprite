@@ -68,16 +68,17 @@ test("after a reload the wait has no way to buy or choose, and a failure leads b
   expect(page.text()).toContain("1 coin");
 });
 
-test("back from paying while another tab's sprite is made, the machine closes and the photo starts its own", async () => {
+test("back from paying while another tab's sprite is made, the machine closes and the photo waits for the key", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
   const page = await open({ step: "drawing", run: "1" }, { photo: undefined, left: 10 });
   expect(page.stage()).toBe("waiting");
-  await page.show({ step: "ready", added: 10, starts: true }, { photo: "blob:photo" });
+  await page.show({ step: "ready", added: 10 }, { photo: "blob:photo" });
   expect(page.stage()).toBe("closing");
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(page.stage()).toBeNull();
-  expect(page.onMake).toHaveBeenCalledOnce();
+  expect(page.onMake).not.toHaveBeenCalled();
+  expect(page.key("Make my sprite")).toBeDefined();
 });
 
 /** The home page with a photo, one state after the other. */
@@ -293,19 +294,14 @@ test("while a checkout opens, no other pack can be pressed", async () => {
   expect(onPack).toHaveBeenCalledTimes(1);
 });
 
-test("back from paying, the sprite starts by itself, once, and not when another photo was chosen meanwhile", async () => {
-  const bought: State = { step: "ready", added: 30, starts: true };
-  const page = await open(bought, { left: 30 });
-  expect(page.onMake).not.toHaveBeenCalled(); // the visitor sees the photo and the new count first
-  await act(() => vi.advanceTimersByTimeAsync(1000));
-  await page.show({ step: "checking" });
+test("back from paying, nothing is made until the key is pressed, and without a photo the key asks for one", async () => {
+  const page = await open({ step: "ready", added: 30 }, { left: 30 });
   await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(page.onMake).toHaveBeenCalledTimes(1);
-
-  const changed = await open(bought, { left: 30 });
-  await changed.show(READY);
-  await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(changed.onMake).not.toHaveBeenCalled();
+  expect(page.onMake).not.toHaveBeenCalled();
+  await act(async () => page.key("Make my sprite")!.click());
+  expect(page.onMake).toHaveBeenCalledOnce();
+  await page.show({ step: "ready", added: 30 }, { left: 30, photo: undefined });
+  expect(page.key("Choose a photo")).toBeDefined();
 });
 
 test("while a payment isn't confirmed, nothing can be made and the page says why", async () => {

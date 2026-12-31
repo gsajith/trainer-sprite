@@ -134,6 +134,25 @@ test("before the payment is confirmed it says so and looks again, also after a r
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+test("it goes on looking for as long as it is open, but not while nobody sees it, and at once when they come back", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=wait", ADA, 5);
+  await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  refresh.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+  expect(refresh).not.toHaveBeenCalled();
+  hidden.mockRestore();
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await show(ADA, 35);
+  expect(headline()).toBe("30 coins added!");
+});
+
 test("backing out says nothing, and coins that come later some other way aren't called bought", async () => {
   await load("/coins", ADA, 5);
   await press(30);

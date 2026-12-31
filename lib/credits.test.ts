@@ -256,7 +256,7 @@ test("a guest's payment counts once, for the browser that opened the checkout, w
 
 test("a guest's credits are there on return without any webhook", async () => {
   const paid = paidBy(await guestBuys());
-  expect(await back(paid, "/")).toBe("303 /?coins=added"); // only then does the page start a sprite by itself
+  expect(await back(paid, "/")).toBe("303 /?coins=added");
   expect(await creditBalance(await here())).toBe(10);
 });
 

@@ -144,7 +144,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
     clearSearch();
     if (added > 0) {
       if (paid) paidFor.current = paidAttempt;
-      setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
+      setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added }));
     } else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
       setBuying(left === 0);
@@ -153,7 +153,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
   useEffect(() => comeBack(), [credits, visitor]);
 
-  // The credits come once the payment is confirmed, and then the page goes on by itself.
+  // The credits come once the payment is confirmed.
   useLooks(awaiting && (state.step === "ready" || state.step === "error"), refresh);
 
   // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.

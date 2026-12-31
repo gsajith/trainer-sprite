@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
@@ -18,8 +18,8 @@ import type { Said } from "./machine/strip";
 import { Policies } from "./policies";
 
 export type State =
-  /** `added` is how many credits a payment just brought, and with `starts` the first of them goes to the chosen photo without a press. */
-  | { step: "ready"; added?: number; starts?: boolean }
+  /** `added` is how many credits a payment just brought. */
+  | { step: "ready"; added?: number }
   /** Back from paying, and the credits aren't there yet. */
   | { step: "unconfirmed" }
   /** The photo is on its way and is looked at. Nothing is used up yet. */
@@ -35,9 +35,6 @@ export type State =
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
 export type Checkout = { opening?: number; failed?: boolean };
-
-/** Back from paying, the visitor sees the photo and the new count for so long before the sprite starts, in milliseconds. */
-const LOOK_FIRST = 900;
 
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   // Every refusal says the same, so that nobody can try out what passes (issue #26).
@@ -147,13 +144,6 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
     setBefore(had ?? null);
     onMake();
   };
-  const starts = state.step === "ready" && !!state.starts && !!photo;
-  const start = useEffectEvent(make);
-  useEffect(() => {
-    if (!starts) return;
-    const timer = setTimeout(() => start(), LOOK_FIRST);
-    return () => clearTimeout(timer);
-  }, [starts]);
   const input = (
     <input
       ref={setPicker}

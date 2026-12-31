@@ -2,8 +2,8 @@
 // test card in a headless browser, and prints the balance before and after. Sandbox only. It prints no
 // key, cookie, address of a page or email address, because what it prints can end up in this public repo.
 //
-// `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, waits for the sprite that
-// makes itself, then signs in with the address it paid with and prints what moved. Then another browser buys as a
+// `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, checks that no sprite
+// is made before the key is pressed, makes one, then signs in with the address it paid with and prints what moved. Then another browser buys as a
 // guest, gets a refund, and backs out of a second checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
 // free sprites and a made-up access code.
 //
@@ -258,7 +258,7 @@ const payAsGuest = (page: Page, settings: NodeJS.ProcessEnv, url: string, addres
 const packKey = (page: Page, credits: number) => page.getByRole("button", { name: new RegExp(`^${credits} coins`) });
 const coinSlot = (page: Page) => page.getByRole("button", { name: /Need coins/ });
 
-/** A guest with a photo buys 30, the sprite makes itself, and they sign in with the address they paid with. */
+/** A guest with a photo buys 30, presses the key, and they sign in with the address they paid with. */
 async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.ProcessEnv) {
   const address = ownAddress();
   await visit(page, url);
@@ -270,8 +270,13 @@ async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.
   await testCheckout(page);
   if (sent) throw new Error("the photo went to the server before it was paid for");
   const checkout = await payAsGuest(page, settings, url, address);
-  await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 }); // nobody pressed anything
-  console.log(`starts after paying as a guest with a photo: ${sent}`);
+  const key = page.getByRole("button", { name: /Make my sprite/ }); // it says "Choose a photo" without one
+  await key.waitFor({ timeout: 60_000 });
+  await sleep(3000);
+  if (sent || (await guestCoins(page)) !== 30) throw new Error("a sprite was made after paying before anybody pressed the key");
+  console.log("nothing was made after paying until the key was pressed");
+  await key.click();
+  await page.getByRole("link", { name: /Save|Download/ }).first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: /New photo/ }).click();
   await page.getByRole("button", { name: "Choose a photo" }).waitFor();
   const before = await guestCoins(page);
