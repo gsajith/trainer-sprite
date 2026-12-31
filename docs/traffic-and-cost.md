@@ -13,7 +13,7 @@ For Gautham. An agent can't do these, except where it says so.
 | Deploy once more, so that `DAILY_BUDGET_USD` counts | Production is set to $20 since 2026-12-30, and until the next deploy the cap is still $2. At $20 the free sprites are gone after about 1,100 visitors, and everybody else hears that our servers are overloaded. The table under "What each daily cap allows" has other choices | At most $20 a day, so $620 in a month of 31 days |
 | Raise the gateway's team budget and the production key's budget to fit | At either one all drawing stops, paid too. They have to cover the daily cap times the days left in the month, plus about $0.75 for each pack sold | What is drawn |
 | Check that the gateway has bought credits, and whether auto top-up is on | Not known. The free tier has [only some models and lower rate limits](https://vercel.com/docs/ai-gateway/pricing). At an empty balance drawing stops too | What is drawn |
-| Check the database's plan, and leave Free if it is on it | Not known. Free stops all drawing at [5 GB sent in a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings | Launch has [no monthly minimum](https://neon.com/docs/introduction/plans#price), then [$0.106 per CU-hour](https://neon.com/docs/introduction/plans#compute) |
+| Check the database's plan, and leave Free if it is on it | Not known. Free stops all drawing at [5 GB sent in a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,700 server starts | Launch has [no monthly minimum](https://neon.com/docs/introduction/plans#price), then [$0.106 per CU-hour](https://neon.com/docs/introduction/plans#compute) |
 | Move email to Pro | Free sends and receives [100 a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits). An agent then has to raise our own cap in `lib/auth/email.ts` | [$20 a month for 50,000](https://resend.com/pricing) |
 | Look up Jev's rate limits and balance | Not known. Every drawing needs it, and it has no fallback | [Higher limits are on custom plans](https://docs.typesafe.ai/models#rate-limits), price not found |
 | Look at hosting's Spend Management | Not known. A budget that pauses takes the whole site down when it is reached, and without one nothing stops the bill | [No cost](https://vercel.com/docs/spend-management) |
@@ -83,7 +83,7 @@ Every visitor counts as new, with an address of their own. The database rows cou
 | Google sign-in, daily job | $0 | $0 | $0 |
 | Stripe's fees, out of $30, $300 and $3,000 of sales | $4.92 | $49.20 | $492.00 |
 | **First limit that breaks** | None in this table | The daily cap, at about 1,100 visitors | The same, at about 1,100 |
-| **Next** | | Our cap on sign-in mail, at 8,000 visitors, then Resend's 100 a day at 10,000 | Sign-in mail at 8,000, Resend's 100 a day at 10,000, support mail at 20,000, then the database at about 27,000 if it is on Free |
+| **Next** | | Our cap on sign-in mail, at 8,000 visitors, then Resend's 100 a day at 10,000 | Sign-in mail at 8,000, Resend's 100 a day at 10,000, support mail at 20,000 |
 
 ### If the daily cap let everybody draw
 
@@ -98,9 +98,9 @@ Every visitor counts as new, with an address of their own. The database rows cou
 | Email and Stripe | As above | As above | As above |
 | `DAILY_BUDGET_USD` it takes | $19 | $185 | $1,850 |
 | **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
-| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at about 90,000 |
+| **Next** | | Resend's 100 a day at 10,000 | Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at about 90,000 |
 
-Two limits aren't ranked in these tables. The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
+Three limits aren't ranked in these tables. What the database sends goes by server starts, not by visitors (see "Database"). The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
 
 At 100,000 visitors with everybody drawing, the busiest hour starts about 85 drawings a minute, and about 35 run at the same moment.
 
@@ -158,17 +158,15 @@ A changed setting counts [only after a redeploy](https://vercel.com/docs/environ
 
 It is Neon Postgres, bought through Vercel's marketplace. The plan, the largest size it may grow to and any spending limit are not known: check the dashboard.
 
-What a drawing takes, measured on the dev database: the example sheet is 1.24 MB, and each drawing reads it anew as text, about 1.7 MB. A finished sprite adds about 16 KB, a guest's for 30 days and an account's for good.
+What a drawing takes, measured on the dev database: one grey mannequin, about 1 KB as text. Each server also reads the example sheet (1.24 MB, 1.67 MB as text) and the reference sprites (0.19 MB as text) once, then keeps them in memory: about 1.86 MB for each server that starts. A finished sprite adds about 16 KB, a guest's for 30 days and an account's for good. Reading it back to show it sends up to about 21 KB as text each time, so up to about 0.7 GB for 34,000 sprites shown once.
 
 | | Free | Launch |
 | --- | --- | --- |
-| Data sent | [5 GB a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings. Then the database stops until the next month | [500 GB, then $0.09 per GB](https://neon.com/docs/introduction/plans#public-network-transfer). 34,000 drawings send about 58 GB |
+| Data sent | [5 GB a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,700 server starts. Then the database stops until the next month | [500 GB, then $0.09 per GB](https://neon.com/docs/introduction/plans#public-network-transfer). 34,000 drawings read about 0.03 GB of mannequins, plus 1.86 GB for every 1,000 server starts |
 | Compute | [100 CU-hours a month, up to 2 CU](https://neon.com/docs/introduction/plans#plan-overview). At 2 CU all the time that is 50 hours | [$0.106 per CU-hour, up to 16 CU](https://neon.com/docs/introduction/plans#plan-overview). A day costs $0.64 at 0.25 CU and $40.70 at 16 CU |
 | Storage | [1 GB](https://neon.com/docs/introduction/plans#storage), about 60,000 sprites. Then writes fail, so no drawing starts | [$0.35 per GB and month](https://neon.com/docs/introduction/plans#storage) |
 
 Which size a busy day needs was not measured. If the dev and production databases are in one Neon project, they share these allowances. That is not known either.
-
-Keeping the example sheet in the server's memory, as `lib/match-store.ts` already does with the reference sprites, would remove nearly all of the data sent. It is a small code change, not made here.
 
 ### Hosting
 
@@ -197,7 +195,6 @@ Whether the app is published or in testing is not known. An app in testing lets 
 | Jev's rate | [A request form](https://docs.typesafe.ai/models#rate-limits) | Not found | Not found | Gautham |
 | Sign-in and support mail | Resend Pro first, then the caps in the code | [$20 a month for 50,000, then $0.90 per 1,000 if turned on](https://resend.com/pricing) | Plan change not found. The code needs a pull request | Gautham for the plan, an agent for the code |
 | Database | Launch, in Vercel's storage settings | See "Database" | [When the database next restarts](https://neon.com/docs/introduction/plans) | Gautham |
-| Database, data sent | Keep the example sheet in memory | None | A small pull request | An agent |
 | Hosting | Raise the budget, and [resume a paused project by hand](https://vercel.com/docs/errors/deployment_paused) | The usage | A few minutes | Gautham |
 | Stripe's rate | [Ask Stripe's support](https://docs.stripe.com/rate-limits) | Not found | Not found | Gautham |
 
