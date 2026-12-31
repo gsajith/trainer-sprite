@@ -25,20 +25,23 @@ type Props = {
   /** Pressing the slot leads to more coins once none is left. */
   onEmpty?: () => void;
   emptyKey?: Ref<HTMLButtonElement>;
+  /** Coins have just been paid for: the count is on its way to this one, and a press leads on. */
+  fills?: { to: number; onPress: () => void };
   look: Look;
 };
 
 /** The coin slot, the coin and the count. The only place that shows how many are left. */
-export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
+export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
   const turning = useRef(false);
   // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
   const [step, setStep] = useState<"rest" | "gulp" | "in" | "next" | "back">("rest");
   const paid = spending && step !== "rest" && step !== "back";
   const count = left === undefined ? undefined : paid ? left - 1 : left;
-  const empty = count === 0 && !spending; // no way to more while the last one is being spent
+  const empty = count === 0 && !spending && !fills; // no way to more while the last one is being spent
   const comesBack = !spending && step === "back";
-  const coinShows = count !== 0 && step !== "in";
+  const coinShows = (count !== 0 || !!fills) && step !== "in";
+  const going = spending && step !== "next"; // the coin on its way in. The one that takes its place rests like any other.
 
   useEffect(() => {
     if (coinShows) drawCoin(coin.current!.getContext("2d")!, REST);
@@ -78,7 +81,7 @@ export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
 
   /** One turn in 16 steps, for fun. */
   function turn() {
-    if (turning.current || spending || !coinShows || isStill()) return;
+    if (turning.current || going || !coinShows || isStill()) return;
     turning.current = true;
     const start = performance.now();
     const go = () => {
@@ -95,22 +98,58 @@ export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
     go();
   }
 
+  // The resting coin turns a little to each side and back, a tenth of a turn in all. A whole turn is for the mouse.
+  useEffect(() => {
+    if (!coinShows || going || isStill()) return;
+    let frame = 0;
+    let drawn = 0;
+    const go = () => {
+      frame = requestAnimationFrame(go);
+      if (turning.current) return;
+      const at = sway();
+      const context = coin.current?.getContext("2d");
+      if (!context || at === drawn) return;
+      drawn = at;
+      drawCoin(context, REST + at);
+    };
+    frame = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(frame);
+  }, [coinShows, going]);
+
+  // Every 6 seconds the resting coin does its whole turn by itself.
+  const turnNow = useRef(turn);
+  useEffect(() => {
+    turnNow.current = turn;
+  });
+  useEffect(() => {
+    const timer = setInterval(() => turnNow.current(), 6000);
+    return () => clearInterval(timer);
+  }, []);
+
   const inside = (
     <>
       <span className={styles.hole} />
       <span className={styles.arrow} />
       <span className={styles.lane}>
-        <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" onMouseEnter={turn} />
-        {count === 0 ? (
-          <svg viewBox={`0 0 ${COIN} ${COIN}`} shapeRendering="crispEdges" fill="currentColor" className={styles.missing} aria-hidden="true">
-            <path d={MISSING.face} fillOpacity="0.3" />
-            <path d={MISSING.lines} />
-          </svg>
+        {/* Under the coin from the moment it is put in, so the coin uncovers it as it goes: the next coin, small, or the ring when this was the last one. Neither is there while a coin rests, or a turning coin would show it. */}
+        {spending && left !== undefined && left > 1 && step !== "next" ? <Spare /> : null}
+        {empty || (count === 0 && spending) || (spending && left === 1) ? (
+        <svg viewBox={`0 0 ${COIN} ${COIN}`} shapeRendering="crispEdges" fill="currentColor" className={styles.missing} aria-hidden="true">
+          <path d={MISSING.face} fillOpacity="0.3" />
+          <path d={MISSING.lines} />
+        </svg>
         ) : null}
-        {count === undefined ? null : <Count count={count} />}
+        <canvas key={String(coinShows)} ref={coin} width={COIN} height={COIN} data-next={spending && step === "next"} hidden={!coinShows} aria-hidden="true" onMouseEnter={turn} />
+        {count === undefined ? null : <Count count={count} widest={fills?.to} />}
       </span>
     </>
   );
+  if (fills)
+    return (
+      <button type="button" className={styles.slot} onClick={fills.onPress}>
+        {inside}
+      </button>
+    );
   if (empty && onEmpty)
     return (
       <button ref={emptyKey} type="button" className={styles.slot} onClick={onEmpty}>
@@ -125,11 +164,45 @@ export function Slot({ left, spending, onEmpty, emptyKey, look }: Props) {
   );
 }
 
-function Count({ count }: { count: number }) {
+/** The count, whose digits roll like a counter's: down as it gets lower, and up as a coin comes back. */
+function Count({ count, widest = count }: { count: number; /** Another count that the digits have to be small enough for. */ widest?: number }) {
+  const [shown, setShown] = useState({ count, was: count });
+  if (count !== shown.count) setShown({ count, was: shown.count });
+  const { was } = shown;
+  const places = Math.max(String(count).length, String(was).length);
+  const [now, old] = [count, was].map((one) => String(one).padStart(places));
   return (
-    <span className={styles.count} data-digits={String(count).length}>
-      <span aria-hidden="true">×{count}</span>
+    <span className={styles.count} data-digits={String(Math.max(count, widest)).length}>
+      <span aria-hidden="true">
+        ×
+        {[...now].map((digit, i) => (
+          <span key={`${places - i} ${old[i]}${digit}`} className={styles.digit} data-was={old[i] === digit ? undefined : old[i].trim()} data-up={count > was || undefined}>
+            {digit.trim()}
+          </span>
+        ))}
+      </span>
       <span className={styles.unseen}>{inCredits(count)}</span>
     </span>
   );
+}
+
+/** How far a resting coin is turned right now: a little to each side and back, a tenth of a turn in all. It goes by the clock, so the waiting coin and the one that takes its place turn as one. */
+const sway = () => Math.round(Math.sin((performance.now() / 2600) * 2 * Math.PI) * 0.05 * 64) / 64;
+
+/** The next coin, waiting small behind the one that goes in. It grows as that one leaves, and keeps turning. */
+function Spare() {
+  const coin = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const context = coin.current!.getContext("2d")!;
+    drawCoin(context, REST);
+    if (isStill()) return;
+    let frame = 0;
+    const go = () => {
+      frame = requestAnimationFrame(go);
+      drawCoin(context, REST + sway());
+    };
+    frame = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <canvas ref={coin} width={COIN} height={COIN} className={styles.spare} aria-hidden="true" />;
 }

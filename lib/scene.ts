@@ -41,9 +41,20 @@ export const least = (figure: Size, picture: Size) => Math.min(TIMES.least, pict
 /** The step that is closest, where `low` is the smallest size. */
 export const nearest = (times: number, low: number) => (times < (low + TIMES.least) / 2 ? low : Math.round(times / TIMES.step) * TIMES.step);
 
-/** The largest of the sizes at which the figure takes no more than this part of the picture's height, and fits its width. The smallest one when none does. */
-const fit = (figure: Size, picture: Size, part: number) =>
-  within(Math.floor(Math.min((picture.width * 0.86) / figure.width, (picture.height * part) / figure.height) / TIMES.step) * TIMES.step, least(figure, picture), TIMES.most);
+/** The most of a picture's height that a figure takes, so that the ground below it and its outline above it stay on the picture. */
+const MOST_HIGH = 0.88;
+/**
+ * The size at which the figure looks as large as in the tall picture, where it takes no more than this part of the height. Every shape is as wide in the
+ * page as the tall one, or as high, and a photo behind it keeps its size too. Only a picture that is too low makes the figure smaller. The smallest size when none fits.
+ */
+function fit(figure: Size, picture: Size, part: number) {
+  const { tall } = SIZES;
+  const step = (times: number, to = Math.floor) => to(times / TIMES.step) * TIMES.step;
+  const inTall = step(Math.min((tall.width * 0.86) / figure.width, (tall.height * part) / figure.height));
+  const same = step(inTall * Math.max(picture.width / tall.width, picture.height / tall.height), Math.round);
+  const most = step(Math.min((picture.width * 0.86) / figure.width, (picture.height * MOST_HIGH) / figure.height));
+  return within(Math.min(same, most), least(figure, picture), TIMES.most);
+}
 
 /** Standing near the lower edge: in the middle, or beside the person whose middle in the photo is at `person`. A group takes the middle anyway. */
 export function firstPlace(figure: Size, picture: Size, person?: number): SpritePlace {

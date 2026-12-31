@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic"; // never built ahead with the build's se
 export default function PrivacyPage() {
   return (
     <Policy title="Privacy" updated={UPDATED.privacy[groupsOn() ? "on" : "off"].date}>
-      <h2>Your photo</h2>
+      <h2 id="photo">Your photo</h2>
       <p>
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
         immediately afterwards.

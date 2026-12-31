@@ -516,6 +516,18 @@
   text-wrap: pretty;
 }
 
+/* The line about photos, a link to its part of the privacy page. */
+.privacy .photos {
+  display: block;
+  width: fit-content;
+  min-height: 2.75rem;
+  margin: 0 auto;
+  line-height: 2.75rem;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
 .privacy summary {
   width: fit-content;
   min-height: 2.75rem;
@@ -576,10 +588,32 @@
 }
 
 .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
   width: min(20rem, 100%);
   margin-bottom: 0.5rem;
+}
+
+/* What changes places in the box, laid out as the box does it. */
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.side .text:focus {
+  outline: none; /* the page moves the focus here when the form goes away, and nothing here can be pressed */
+}
+
+/* A message strip opens its gap as it opens. */
+:is(.floor, .form) > [data-fold] {
+  --lap: -0.75rem;
+}
+
+.menu > [data-fold] {
+  --lap: -0.5rem;
 }
 
 .form label {

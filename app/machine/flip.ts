@@ -1,6 +1,7 @@
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef } from "react";
 import type { Look } from "@/lib/look";
 import { useLook } from "../lineup/lineup";
+import { CHEST_GOES } from "./buy";
 import { isStill } from "./reshape";
 
 const turned = (degrees: number) => ({ transform: `perspective(700px) rotateX(${degrees}deg)`, opacity: 1 });
@@ -15,12 +16,12 @@ const flipAway = (tiles: HTMLElement[], { tileFlip, tileGap }: Look): Animation[
       : tile.animate([turned(0), { ...turned(89), offset: 0.99 }, gone], { duration: tileFlip, delay: i * tileGap, easing: "cubic-bezier(0.5, 0, 0.85, 0.45)", fill: "forwards" }),
   );
 
-/** Brings them back the same way, from the other side. */
+/** Brings them back the same way, from the other side, once the chest has mostly gone. */
 const flipBack = (tiles: HTMLElement[], { tileFlip, backGap }: Look) =>
   tiles.forEach((tile, i) =>
     isStill()
       ? tile.animate({ opacity: [0, 1] }, 200)
-      : tile.animate([gone, { ...turned(-89), offset: 0.01 }, turned(0)], { duration: tileFlip, delay: i * backGap, easing: "cubic-bezier(0.15, 0.55, 0.5, 1)", fill: "backwards" }),
+      : tile.animate([gone, { ...turned(-89), offset: 0.01 }, turned(0)], { duration: tileFlip, delay: CHEST_GOES * 0.7 + i * backGap, easing: "cubic-bezier(0.15, 0.55, 0.5, 1)", fill: "backwards" }),
   );
 
 /** Flips what is in the row away while the pack keys are out, all of it but a chosen photo. `--after` tells the styles when the chest can come, just before the last tile is gone. */

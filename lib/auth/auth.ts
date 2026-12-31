@@ -91,6 +91,7 @@ const create = () =>
     },
     plugins: [
       magicLink({
+        expiresIn: 15 * 60, // the sign-in page and the email say so too
         storeToken: { type: "custom-hasher", hash: async (token) => hashed(token) },
         sendMagicLink: ({ email, token }, ctx) => {
           const visitor = (ctx?.headers && getIP(ctx.headers, ctx.context.options)) ?? "unknown";

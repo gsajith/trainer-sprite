@@ -14,6 +14,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
   headers: async () => new Headers(),
 }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const db = new PGlite();
@@ -66,11 +67,11 @@ test("the access code still applies", async () => {
   expect(await shown(run)).toBeUndefined();
 });
 
-test("without a finished sprite there is no page", async () => {
+test("without a sprite there is no page, and one that is still drawn says so", async () => {
   for (const run of [randomUUID(), "1", "1' or true --"]) await expect(page(run)).rejects.toThrow(NOT_FOUND);
   const running = randomUUID();
   await startRun(running, browserKey("this browser"), randomUUID());
-  await expect(page(running)).rejects.toThrow(NOT_FOUND);
+  expect(await page(running)).toContain("Drawing your sprite...");
   await endRun(running, { problem: "refused", cost: 0 }, "unused");
   await expect(page(running)).rejects.toThrow(NOT_FOUND);
   const old = await drawn();

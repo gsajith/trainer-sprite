@@ -6,18 +6,22 @@ import { lay, type Layer, opaque, type pieces, type Pixels, SHADE, vector } from
 import { load } from "../lineup/figure";
 
 /** What lies behind the sprite. Without any of them the picture is clear there. */
-export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace; /** The other way round, from left to right. */ turned?: boolean } | { pixels: Pixels; unit: number } | { color: string } | undefined;
+export type Behind = { photo: HTMLCanvasElement; place: PhotoPlace; /** The other way round, from left to right. */ turned?: boolean } | { pixels: Pixels; unit: number; view?: View } | { color: string } | undefined;
+/** Which part of a meadow the pixels are, for the page alone. */
+export type View = { name: string; whole: Pixels; x: number; y: number; turned?: boolean };
 /** A sticker on the picture, in one piece and in its pieces. */
-export type Placed = { whole: Pixels; pieces: ReturnType<typeof pieces>; place: SpritePlace };
+export type Placed = { /** Tells it from the others, while they come and go on the page. */ key?: number; whole: Pixels; pieces: ReturnType<typeof pieces>; place: SpritePlace; /** How wide it is of its own width, while it turns round on the page. */ narrow?: number };
 /** Everything on it is placed as on a picture of this size. What is drawn from it can be smaller. */
 export type Picture = { size: Size; behind: Behind; /** From the back to the front. */ stickers: Placed[] };
 
+type Turning = Layer & { middle?: number; narrow?: number };
+
 /** What is made of large pixels, from the back to the front, with a single sticker in one piece unless they are to be `apart`. Layers in a list are shadows, which are laid as one. */
-function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1): (Layer | Layer[])[] {
+function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1): (Turning | Turning[])[] {
   const scenery = behind && "pixels" in behind ? [{ pixels: behind.pixels, x: 0, y: 0, times: behind.unit }] : [];
   const all = stickers.map((one) => {
     const { whole, pieces } = one;
-    const at = corner(one, size);
+    const at = { ...corner(one, size), middle: one.place.x * size.width, narrow: one.narrow };
     return { whole: { pixels: whole, ...at }, shade: { pixels: pieces.shade, ...at }, edge: { pixels: pieces.edge, ...at }, figure: { pixels: pieces.figure, ...at } };
   });
   if (!apart) return [...scenery, ...all.map((one) => one.whole)];
@@ -70,7 +74,7 @@ function drawPhoto(canvas: HTMLCanvasElement, { size, behind }: Picture, shown: 
 
 const canvases = new WeakMap<Pixels, HTMLCanvasElement>();
 /** The part of these pixels that isn't clear as a canvas, made once, which the browser draws many times faster than we lay them. */
-function drawn(pixels: Pixels, solid = false) {
+export function drawn(pixels: Pixels, solid = false) {
   const known = canvases.get(pixels);
   if (known) return known;
   const { x, y, width, height } = bounds(pixels);
@@ -80,18 +84,18 @@ function drawn(pixels: Pixels, solid = false) {
   return canvas;
 }
 
-/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or what lies behind them, which gets a frame. No file has either. */
-export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "behind") {
+/** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or what lies behind them, which gets a frame. No file has either. `out` is how far the corners still are from their place, from 1 to 0. */
+export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "behind", out = 0) {
   const context = drawPhoto(canvas, picture, shown);
   if (picture.behind && "color" in picture.behind) {
     context.fillStyle = picture.behind.color;
     context.fillRect(0, 0, shown.width, shown.height);
   }
   const [across, down] = [shown.width / picture.size.width, shown.height / picture.size.height];
-  const draw = (onto: CanvasRenderingContext2D, { pixels, x, y, times }: Layer, source = () => drawn(pixels)) => {
+  const draw = (onto: CanvasRenderingContext2D, { pixels, x, y, times, middle = 0, narrow = 1 }: Turning, source = () => drawn(pixels)) => {
     const part = bounds(pixels); // alone, so that the room for a shadow changes nothing in how the browser scales it
     if (part.width <= 0) return;
-    const [left, right] = [part.x, part.x + part.width].map((at) => Math.round((x + at * times) * across));
+    const [left, right] = [part.x, part.x + part.width].map((at) => Math.round((middle + (x + at * times - middle) * narrow) * across));
     const [top, bottom] = [part.y, part.y + part.height].map((at) => Math.round((y + at * times) * down));
     onto.imageSmoothingEnabled = false;
     onto.drawImage(source(), left, top, right - left, bottom - top);
@@ -107,7 +111,7 @@ export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: 
     }
   }
   if (marked === "behind") frame(context, shown);
-  else if (marked) mark(context, spriteBox(marked.place, body(marked), picture.size), shown, shown.width / picture.size.width);
+  else if (marked) mark(context, spriteBox(marked.place, body(marked), picture.size), shown, shown.width / picture.size.width, out);
 }
 
 /** A line along the picture's edge, in the colors of the corners. */
@@ -121,11 +125,13 @@ function frame(context: CanvasRenderingContext2D, { width, height }: Size) {
 }
 
 /** Four corners around a box, as far as it is on the picture, in the yellow of a chosen key with a dark edge. */
-function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: number) {
+function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: number, out: number) {
   const line = Math.max(2, Math.round(shown.width / 120));
+  const gap = line * 2 + Math.round(out * shown.width * 0.09);
+  context.globalAlpha = Math.min(1, 1.5 * (1 - out));
   const long = line * 6;
-  const [left, top] = [Math.max(line, Math.round(box.x * scale) - line * 2), Math.max(line, Math.round(box.y * scale) - line * 2)];
-  const [right, bottom] = [Math.min(shown.width - line, Math.round((box.x + box.width) * scale) + line * 2), Math.min(shown.height - line, Math.round((box.y + box.height) * scale) + line * 2)];
+  const [left, top] = [Math.max(line, Math.round(box.x * scale) - gap), Math.max(line, Math.round(box.y * scale) - gap)];
+  const [right, bottom] = [Math.min(shown.width - line, Math.round((box.x + box.width) * scale) + gap), Math.min(shown.height - line, Math.round((box.y + box.height) * scale) + gap)];
   for (const [color, edge] of [[PALETTES.day.rim, line], [PALETTES.day.buy, 0]] as const) {
     context.fillStyle = color;
     for (const x of [left, right - line])
@@ -134,6 +140,7 @@ function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: n
         context.fillRect(x - edge, (y === top ? top : bottom - long) - edge, line + 2 * edge, long + 2 * edge);
       }
   }
+  context.globalAlpha = 1;
 }
 
 /** The picture as a PNG file of this size. Only a photo comes from a canvas (lib/png.ts says why). */

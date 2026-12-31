@@ -6,7 +6,8 @@ import type { Account } from "../account";
 import { Coins } from "./coins";
 
 const refresh = vi.fn();
-const router = { refresh };
+const push = vi.fn();
+const router = { refresh, push, prefetch: () => {} };
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/coins", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
 const CHECKOUT = "https://checkout.example/c/1";
@@ -31,7 +32,7 @@ async function load(address: string, account: Account, credits?: number) {
 const show = (account: Account, credits?: number) => act(async () => root!.render(createElement(Coins, { account, credits })));
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
-const strip = () => body.querySelector('[data-machine] [role="alert"]:not([hidden])')?.textContent;
+const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
 const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
 const press = (coins: number) => act(async () => key(coins).click());
 
@@ -39,8 +40,9 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", reports);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: () => () => ({ data: [] }), set: () => true }) as never);
   vi.spyOn(location, "assign").mockImplementation(assign);
-  for (const mock of [assign, refresh, buyPack, reports]) mock.mockReset();
+  for (const mock of [assign, push, refresh, buyPack, reports]) mock.mockReset();
   buyPack.mockResolvedValue(CHECKOUT);
   reports.mockResolvedValue(new Response(null, { status: 204 }));
   sessionStorage.clear();
@@ -90,6 +92,20 @@ test("back from paying, the page says how many coins came, once", async () => {
   expect(location.search).toBe("");
   await load("/coins", ADA, 35);
   expect(headline()).toBe("1 coin makes 1 sprite");
+});
+
+test("after paying the slot counts up to the coins there are now, and a press leads to the home page", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=added", ADA, 35);
+  const slot = () => [...body.querySelectorAll("button")].find((one) => /\d+ coins$/.test(one.textContent!) && one.querySelector("canvas"))!;
+  expect(slot().textContent).toContain("5 coins");
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(slot().textContent).toContain("35 coins");
+  await act(async () => slot().click());
+  expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(push.mock.calls).toEqual([["/"]]);
 });
 
 test("before the payment is confirmed it says so and looks again, also after a reload, until the coins are there", async () => {

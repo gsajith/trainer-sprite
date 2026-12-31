@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Account } from "../account";
 import { CoinsView } from "../coins/coins-view";
+import { PaidScreen } from "./paid-screen";
 import { CountsView } from "../counts/counts-view";
 import { AccountDeleted, AccountView } from "../account/account-view";
 import { Lineup } from "../lineup/lineup";
@@ -12,6 +13,7 @@ import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
 import { signInProblem } from "../sign-in/problem";
 import { SignInView } from "../sign-in/sign-in-view";
+import { Drawing } from "../sprite/[run]/drawing";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import { Machine, type Sign } from "../machine/machine";
@@ -21,6 +23,12 @@ import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
 import { BuddyScreen } from "./buddy-screen";
 import { ChestScreen } from "./chest-screen";
+
+/** No email goes out from here. An address that starts with "no" fails. */
+const pretend = async (email: string) => {
+  await new Promise((done) => setTimeout(done, 600));
+  return email.startsWith("no") ? { error: { status: 500 } } : { error: null };
+};
 
 /** A photo with people low in it. */
 export type Low = { photo: string; person: Box };
@@ -99,9 +107,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "checking", name: "The photo is looked at", state: () => ({ step: "checking" }), account: guest, photo: true, left: 1 },
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
-      { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", chosen: false }), account: guest, photo: true },
+      { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", run: RUN, chosen: false }), account: guest, photo: true },
       { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true },
       { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
+      { id: "done-missing", name: "Done, the sprite didn't load", state: (sample) => ({ ...done(sample), sprite: "/not-there.png" }) as State, account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
       { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
@@ -165,11 +174,12 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
-      { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} checkout={{}} onPack={() => {}} /> },
-      { id: "coins-member", name: "Coins page, member", page: () => <CoinsView key="member" account={member(7)} checkout={{}} onPack={() => {}} /> },
+      { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} credits={0} checkout={{}} onPack={() => {}} />, live: true },
+      { id: "coins-member", name: "Coins page, member", page: () => <CoinsView key="member" account={member(7)} credits={7} checkout={{}} onPack={() => {}} />, live: true },
       { id: "coins-opening", name: "Coins page, the checkout opens", page: () => <CoinsView key="opening" account={guest} checkout={{ opening: 30 }} onPack={() => {}} /> },
       { id: "coins-failed", name: "Coins page, the checkout didn't open", page: () => <CoinsView key="failed" account={guest} checkout={{ failed: true }} onPack={() => {}} /> },
-      { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} checkout={{}} added={100} onPack={() => {}} /> },
+      { id: "coins-paid", name: "Coins page, the coins arrive", page: () => <PaidScreen key="paid" />, live: true },
+      { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} credits={107} checkout={{}} added={100} onPack={() => {}} />, live: true },
       { id: "coins-wait", name: "Coins page, not confirmed yet", page: () => <CoinsView key="wait" account={guest} checkout={{}} waits onPack={() => {}} /> },
       { id: "chest", name: "The chest", page: () => <ChestScreen key="full" />, live: true },
       { id: "chest-half", name: "The chest, half empty", page: () => <ChestScreen key="half" coins={12} />, live: true },
@@ -199,9 +209,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
   {
     name: "Sign in",
     screens: [
-      { id: "sign-in", name: "Sign in", page: () => <SignInView key="ready" open google back="/" problem={null} /> },
-      { id: "sign-in-sent", name: "Link sent", page: () => <SignInView key="sent" open google back="/" problem={null} sent={EMAIL} /> },
-      { id: "sign-in-problem", name: "Link expired", page: () => <SignInView key="problem" open google back="/" problem={signInProblem("link")} /> },
+      { id: "sign-in", name: "Sign in", live: true, page: () => <SignInView key="ready" open google back="/" problem={null} send={pretend} /> },
+      { id: "sign-in-sent", name: "Link sent", live: true, page: () => <SignInView key="sent" open google back="/" problem={null} sent={EMAIL} send={pretend} /> },
+      { id: "sign-in-problem", name: "Link expired", live: true, page: () => <SignInView key="problem" open google back="/" problem={signInProblem("link")} send={pretend} /> },
       { id: "sign-in-link", name: "Opened the link", page: () => <Confirm email={EMAIL} current={null} token="" next="/" /> },
     ],
   },
@@ -210,6 +220,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "sprite", name: "Sprite page, its maker", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine account={guest} /> },
       { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
+      { id: "sprite-drawing", name: "Sprite page, still drawn", page: () => <Drawing /> },
       { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
       { id: "account", name: "Account", page: ({ list }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made, i) => ({ run: made, sprite: list[i], made }))} /> },
       { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },

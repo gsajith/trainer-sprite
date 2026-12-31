@@ -83,5 +83,6 @@ export function Coins({ account, credits }: Props) {
     if (way) leave(way);
   }, [way]);
 
-  return <CoinsView account={account} checkout={checkout} {...bought} onPack={pay} />;
+  const goHome = useCallback(() => router.push("/"), [router]);
+  return <CoinsView account={account} credits={credits} checkout={checkout} {...bought} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
 }

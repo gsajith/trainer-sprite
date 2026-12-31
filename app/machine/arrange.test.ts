@@ -287,9 +287,33 @@ test("the keys move, scale and flip only what is selected, by hand or from the k
   expect(new Set([scene().first.whole, scene().second.whole])).toEqual(new Set([start.first.whole, start.second.whole]));
 });
 
-test("the picture says who is on it and what the keys do", async () => {
-  const [photo, clear] = [await open(0), await open(4)];
-  const both = "Trainer sprite and 1 Pokémon. The arrow keys move the one in front. Enter changes which is in front.";
-  expect(label(photo)).toBe(`${both} With Shift they move the photo. Shift and Enter selects it, and plus and minus resize it.`);
-  expect(label(clear)).toBe(both);
+test("the Tab key goes to what is behind, the sprite and each creature, and selects it where it is", async () => {
+  const place = await open(1, places);
+  const stops = [...place.querySelectorAll<HTMLElement>("button[aria-label^='Select ']")];
+  const seen = () => {
+    const [, picture, , marked] = vi.mocked(drawPicture).mock.lastCall! as [unknown, Picture, unknown, { key?: number } | "behind" | undefined];
+    return { order: picture.stickers.map(({ key }) => key), marked: marked === "behind" ? marked : marked?.key, picture };
+  };
+  const { order } = seen();
+  const names = [];
+  for (const stop of stops) {
+    await act(async () => stop.focus());
+    names.push([chosen(place), seen().marked]);
+    expect(seen().order).toEqual(order);
+  }
+  expect(names).toEqual([["Scale meadow", "behind"], ["Scale sprite", 0], ["Scale mossy pebble", 1]]);
+
+  await act(async () => stops[1].focus());
+  const at = (key: number) => seen().picture.stickers.find((one) => one.key === key)!.place;
+  const before = [at(0), at(1)];
+  for (const key of ["ArrowUp", "+", "+"]) await act(async () => void stops[1].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+  expect(at(0).y).toBeLessThan(before[0].y);
+  expect(at(0).times).toBeGreaterThan(before[0].times);
+  expect(at(1)).toEqual(before[1]);
+  await act(async () => stops[1].click());
+  expect(seen().order.at(-1)).toBe(0);
+});
+
+test("the picture says who is on it", async () => {
+  expect(label(await open(0))).toBe("Trainer sprite and 1 Pokémon");
 });

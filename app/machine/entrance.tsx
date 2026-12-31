@@ -115,7 +115,8 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     const page = document.querySelector("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
     const parts = [...page.querySelectorAll<HTMLElement>(`.${machine.new}, .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
-    const controls = parts.map((part, i) => part.animate(slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control, easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
+    const flips = (part: HTMLElement) => part.matches(`.${machine.new}, .${output.shapes}`);
+    const controls = parts.map((part, i) => part.animate(flips(part) ? FLIP : slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;
@@ -144,15 +145,16 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       const scale = to ? frameNow.width / to.size.width : 1;
       const placed = (box: Box): Box => ({ x: frameNow.x + box.x * scale, y: frameNow.y + box.y * scale, width: box.width * scale, height: box.height * scale });
 
+      const frame = to ? between(from.frame, frameNow, at) : from.frame;
+      // The dark box the sprite stood in goes back and to the left: it gets smaller as it drifts towards the photo, which grows over it.
       context.fillStyle = well;
       if (from.tile) {
-        context.globalAlpha = 1 - Math.min(time * 2.5, 1);
-        rounded(context, from.tile, 9 * zoom);
+        const box = between(from.tile, frame, at * 0.6);
+        const small = mix(1, 0.5, at);
+        rounded(context, { x: box.x + (box.width * (1 - small)) / 2, y: box.y + (box.height * (1 - small)) / 2, width: box.width * small, height: box.height * small }, 9 * zoom * small);
         context.fill();
-        context.globalAlpha = 1;
       }
 
-      const frame = to ? between(from.frame, frameNow, at) : from.frame;
       const photo = to?.behind && "photo" in to.behind ? { image: to.behind.photo, at: between(from.whole, placed(photoBox(to.behind.place, to.behind.photo, to.size)), at) } : { image: from.photo, at: from.whole };
       const radius = mix(13, 9, at) * zoom;
       context.save();
@@ -197,6 +199,13 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
 }
 
 /** How a control comes in: by turns from the right and from the left. */
+/** The two pills on the machine's upper edge are let down on ropes that lie over the machine: each comes forward flat on the machine's top, tips over the edge and slides down the front into its place. The edge is where they turn (output.module.css). */
+const FLIP: Keyframe[] = [
+  { transform: "perspective(600px) rotateX(90deg) translateY(-40px)" },
+  { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.3 },
+  { transform: "perspective(600px) rotateX(0deg) translateY(0px)" },
+];
+
 const slide = (i: number): Keyframe[] => [{ transform: `translateX(${i % 2 ? -60 : 60}%)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }];
 
 /** The place of one sticker on the picture, with the room for its outline and shadow. The last one is the sprite's, which is in front as it comes. */

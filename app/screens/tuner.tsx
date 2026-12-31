@@ -10,6 +10,7 @@ import { Tuning, useNight } from "../lineup/lineup";
 import { SpriteScreen } from "../sprite-screen";
 import { GROUPS, type Low, SCREENS, showsSprite } from "./states";
 import { stay } from "./stay";
+import { setSpeed } from "./speed";
 import styles from "./tuner.module.css";
 
 /** What only this page has: the frame around the screen, the fonts to compare, and whose sprite it shows. */
@@ -221,11 +222,20 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     return () => clearTimeout(timer);
   }, [playing, looks, values.wait]);
 
+  // How fast everything moves, for a close look. It is not part of a link.
+  const [speed, setSpeedShown] = useState(100);
+  const played = useRef(false);
   // A link with `arrive` starts at the wait, and the sprite is there a moment later. One with `jiggle` starts at the finished sprite. Each plays again after a change, and with R.
   useEffect(() => {
     if (!arrives || !ready) return;
     const first = arrives === "arrive" ? "waiting" : "done";
-    const timers = [setTimeout(() => (setRound((now) => now + 1), setId(first)), 250), setTimeout(() => setId("done"), 1500)];
+    // The first time the page already stands at the start, so nothing is drawn anew: that would play the start's own motion twice.
+    const anew = () => {
+      if (played.current) setRound((now) => now + 1);
+      played.current = true;
+      setId(first);
+    };
+    const timers = [setTimeout(anew, 250), setTimeout(() => setId("done"), 1500)];
     return () => timers.forEach(clearTimeout);
   }, [arrives, ready, values, again]);
   useEffect(() => {
@@ -288,7 +298,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   state={screen.state(sample)}
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
                   usesCredit={!!screen.usesCredit}
-                  left={screen.left}
+                  left={screen.left ?? (arrives === "arrive" ? 1 : undefined) /* the count the wait had, as on the site, where it stays until the sprite has left */}
                   sign={screen.sign}
                   mainKey={mainKey}
                   groups={screen.groups}
@@ -301,6 +311,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   onBuying={setBuying}
                   onPack={() => {}}
                   onPhoto={(file) => {
+                    if (!file.type.startsWith("image/")) return show("not-a-photo"); // as on the live page, where the photo leaves and a message says why
                     if (own) URL.revokeObjectURL(own);
                     setOwn(URL.createObjectURL(file)); // stays in the browser
                     show(typeof screen.account === "object" && screen.usesCredit ? "member-chosen" : "chosen");
@@ -335,6 +346,11 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
           </div>
           {open ? (
             <div className={styles.panel}>
+              <label className={styles.slider} data-changed={speed !== 100}>
+                <span>Animation speed</span>
+                <b>{speed}%</b>
+                <input type="range" aria-label="Animation speed" aria-valuetext={`${speed} %`} min={10} max={200} step={10} value={speed} onChange={(event) => (setSpeed(event.target.valueAsNumber / 100), setSpeedShown(event.target.valueAsNumber))} />
+              </label>
               <div className={styles.bar}>
                 <button type="button" disabled={!past.length} onClick={() => (setValues(past.at(-1)!), setPast(past.slice(0, -1)))}>
                   Undo

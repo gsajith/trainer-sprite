@@ -37,5 +37,5 @@ test("a member goes on to the page they came from, and never off the site", asyn
 });
 
 test("a sign-in that failed shows why", async () => {
-  expect(await page("/sign-in?error=link&next=/")).toContain("That link was already used or has expired.");
+  expect(await page("/sign-in?error=link&next=/")).toContain("That link has expired.");
 });

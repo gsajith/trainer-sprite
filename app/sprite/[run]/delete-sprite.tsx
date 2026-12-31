@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import styles from "@/app/lineup/lineup.module.css";
+import { Strip } from "@/app/machine/strip";
 import { deleteSprite } from "./actions";
 
 export function DeleteSprite({ run }: { run: string }) {
@@ -11,9 +12,7 @@ export function DeleteSprite({ run }: { run: string }) {
       <button className={styles.quiet} disabled={pending}>
         {pending ? "Deleting" : "Delete"}
       </button>
-      <div role="alert" className={styles.text}>
-        {error}
-      </div>
+      <Strip said={error} />
     </form>
   );
 }

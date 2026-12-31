@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState } from "react";
 import styles from "@/app/lineup/lineup.module.css";
+import { Strip } from "@/app/machine/strip";
 import { deleteAccount } from "./actions";
 import { warning } from "./warning";
 
@@ -13,9 +14,7 @@ export function DeleteAccount({ email, credits }: { email: string; credits: numb
       <button type="button" className={styles.quiet} disabled={pending} onClick={() => confirm(warning(email, credits)) && startTransition(remove)}>
         {pending ? "Deleting" : "Delete your account"}
       </button>
-      <div role="alert" className={styles.text}>
-        {error}
-      </div>
+      <Strip said={error} />
     </>
   );
 }

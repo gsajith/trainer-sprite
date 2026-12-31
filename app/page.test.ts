@@ -256,6 +256,7 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
   const member: Account = { email: "ada", credits: 9, canBuy: true };
+  expect(screen(shown({ run: "1", state: "running" }, false), { account: member })).toMatch(/Finishing your <a href="\/sprite\/1" target="_blank">earlier sprite<\/a> first\./);
   const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
   expect(done).not.toContain("blob:photo");
   expect(done).toContain("Make my sprite, 1 coin");

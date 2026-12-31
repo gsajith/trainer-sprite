@@ -48,33 +48,34 @@
   white-space: nowrap;
 }
 
-/* The clear part around it is wider than the key is high. */
-.add .icon {
-  flex: none;
-  margin: -8px -9px;
-  line-height: 0;
-  translate: 0 -1px;
-}
-
-.icon img {
-  image-rendering: pixelated;
-}
-
-/* Pictures around a middle that the script sets, the one in the middle on top. */
+/* Pictures around a middle that the script sets, the one in the middle on top. What comes and goes is cut off at the key's edge. */
 .add .stack {
   position: relative;
   flex: none;
+  align-self: stretch;
   isolation: isolate;
-  height: 26px;
   overflow: visible;
+  clip-path: inset(0 -60px);
 }
 
 .add .stack span {
   position: absolute;
-  top: 0;
+  top: calc(50% - 13px);
   left: calc(var(--middle) - 15px);
   overflow: visible;
   line-height: 0;
+}
+
+.add .stack .icon {
+  top: calc(50% - 15px);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+}
+
+.icon img {
+  image-rendering: pixelated;
 }
 
 .stack canvas {
@@ -93,18 +94,80 @@
 
 /* The added ones, all six beside each other on the smallest phone. */
 .added {
-  display: grid;
-  flex: none;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  --wide: calc((100% - 30px) / 6);
+  display: flex;
   gap: 6px;
+  min-height: 0;
   margin: 0;
-  padding: 10px 10px 0;
+  padding: 0 10px;
   list-style: none;
 }
 
 .added li {
+  flex: 0 0 var(--wide);
+  height: 80px;
+  margin-top: 10px;
+  background: var(--m-well); /* covers the slot's ball */
+  border-radius: 10px;
+}
+
+/* What comes and goes is cut off at the sheet's upper edge. */
+.slots {
   display: grid;
-  gap: 4px;
+  flex: none;
+  overflow: hidden;
+}
+
+.slots > * {
+  grid-area: 1 / 1;
+}
+
+/* The empty slots, each as large as a picture with its cross. */
+.slots > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  height: 94px;
+  padding: 10px 10px 4px;
+}
+
+.slots > div > span {
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--m-frame) 60%, transparent);
+  background: var(--m-well);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .added li[data-comes] {
+    animation: down-in var(--move) cubic-bezier(0.2, 0, 0.2, 1);
+  }
+
+  .added li[data-leaves] {
+    margin-right: calc(-1 * var(--wide) - 6px);
+    animation:
+      up-out var(--move) cubic-bezier(0.4, 0, 0.8, 1) forwards,
+      close-gap var(--move) cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+@keyframes down-in {
+  from {
+    translate: 0 -115%;
+  }
+}
+
+@keyframes up-out {
+  to {
+    translate: 0 -115%;
+  }
+}
+
+@keyframes close-gap {
+  from {
+    margin-right: 0;
+  }
 }
 
 .added button {
@@ -118,9 +181,6 @@
   text-transform: none;
 }
 
-.added .cross {
-  height: 34px;
-}
 
 /* All of the creature, as large as the key. */
 .thumb {
@@ -157,6 +217,29 @@
   height: 14px;
 }
 
+/* Under its picture, small and without a key's face. All of the slot's lower part takes the press. */
+.added .cross {
+  height: 24px;
+  margin: 0;
+  color: color-mix(in srgb, var(--m-lit) 65%, transparent);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.added .cross::before {
+  inset: 0 -3px -4px;
+}
+
+.added .cross svg {
+  width: 7px;
+  height: 7px;
+}
+
+.added .cross:hover {
+  color: var(--m-lit);
+}
+
 .add:active,
 .thumb:active,
 .cross:active,
@@ -167,6 +250,7 @@
 
 /* The list comes up from the bottom of a phone, as wide as its screen, and stands in the middle of a larger window. */
 .picker {
+  --off: 100%; /* how far down it is out of the window */
   box-sizing: border-box;
   width: 100%;
   max-width: none;
@@ -185,6 +269,17 @@
 
 .picker::backdrop {
   background: rgb(11 15 36 / 0.6);
+  animation: dim 0.22s ease-out;
+}
+
+/* It leaves the way it came, and the dark behind it goes with it. */
+.picker[data-leaves] {
+  pointer-events: none;
+  animation: down var(--down) ease-in forwards;
+}
+
+.picker[data-leaves]::backdrop {
+  animation: clear var(--down) ease-in forwards;
 }
 
 .sheet {
@@ -243,9 +338,21 @@
   height: 44px;
 }
 
-.list {
+/* The list, and over it the word that it didn't load. */
+.under {
   display: grid;
   flex: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  overflow: clip;
+}
+
+.under > * {
+  grid-area: 1 / 1;
+}
+
+.list {
+  display: grid;
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
   grid-auto-rows: 132px;
   gap: 6px;
@@ -327,11 +434,23 @@
   -webkit-line-clamp: 2;
 }
 
+/* It comes down from under the search box, a little too far and back, and leaves the same way. */
 .again {
-  align-self: center;
+  z-index: 1;
+  align-self: start;
+  justify-self: center;
   height: 48px;
   margin-top: 24px;
   padding: 0 18px;
+  transition: translate 0.32s cubic-bezier(0.3, 1.5, 0.6, 1);
+}
+
+.again[inert] {
+  visibility: hidden;
+  translate: 0 -80px;
+  transition:
+    translate 0.2s ease-in,
+    visibility 0s 0.2s;
 }
 
 .none:not(:empty) {
@@ -349,6 +468,7 @@
 
 @media (min-width: 48rem) {
   .picker {
+    --off: calc(50dvh + 50%); /* it stands in the middle */
     width: 30rem;
     margin: auto;
     border-width: 5px;
@@ -357,13 +477,36 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .picker {
+  .picker,
+  .picker::backdrop {
     animation: none;
+  }
+
+  .again.again {
+    transition: none;
   }
 }
 
 @keyframes up {
   from {
-    transform: translateY(100%);
+    transform: translateY(var(--off));
+  }
+}
+
+@keyframes down {
+  to {
+    transform: translateY(var(--off));
+  }
+}
+
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes clear {
+  to {
+    opacity: 0;
   }
 }
