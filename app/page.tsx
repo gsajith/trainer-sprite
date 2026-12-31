@@ -46,7 +46,7 @@ export default async function Home() {
   const freeForAll = credits && free && groupsOn() ? await hasFreeSprite(...whose, mostFor("more")).catch(() => undefined) : free;
   const usesCredit = !!credits && freeForAll === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
-  return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
+  return <SpriteMaker last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
 }
 
 /** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */

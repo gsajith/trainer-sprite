@@ -64,17 +64,17 @@ afterEach(async () => {
 
 const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
 const show = (state: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) =>
-  act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
+  act(async () => root.render(createElement(SpriteScreen, { state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
 const stage = () => body.querySelector("[data-machine]")!.getAttribute("data-stage");
 /** The canvas over the page. */
 const over = () => document.querySelector("body > canvas");
 const picture = () => body.querySelector<HTMLElement>("[data-finished] canvas")!;
 
-test("after the wait the sprite falls, then travels while the picture is hidden, and leaves the finished screen as it is", async () => {
-  await show({ step: "drawing", chosen: true });
+test.each([["with the photo", "blob:photo"], ["after a reload, without one", undefined]])("after the wait %s the sprite falls, then travels while the picture is hidden, and leaves the finished screen as it is", async (_, photo) => {
+  await show({ step: "drawing", chosen: true }, { photo });
   await wait(100);
   expect(over()).toBeNull();
-  await show(DONE);
+  await show(DONE, { photo });
   await wait(LOOK.pixelDrop / 2);
   expect(stage()).toBe("fall");
   expect(over()).not.toBeNull();
@@ -83,7 +83,7 @@ test("after the wait the sprite falls, then travels while the picture is hidden,
   expect(stage()).toBe("arrive");
   expect(picture().style.visibility).toBe("hidden");
   expect(moves).toHaveLength(8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts
-  await wait(50); // the photo is read
+  await wait(50); // the photo or the meadow is read
   expect(moves.every(({ played }) => played)).toBe(true);
   await wait(LOOK.travel);
   expect(picture().style.visibility).toBe("");

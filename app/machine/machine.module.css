@@ -987,6 +987,16 @@ button.frame:active .plus {
   grid-area: 1 / 2;
 }
 
+/* Without a photo, as after a reload, its spot is shut and the box has the whole width. */
+.row[data-open="true"][data-alone]:not([data-earlier]) {
+  grid-template-columns: 0 minmax(0, 1fr);
+  column-gap: 0;
+}
+
+.row[data-alone]:is([data-open="true"], [data-moving]) > .frame {
+  clip-path: inset(0);
+}
+
 .row[data-earlier] .wait,
 .row[data-earlier][data-open="true"] [data-example] {
   grid-column: 2 / -1;

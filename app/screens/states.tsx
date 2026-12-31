@@ -106,7 +106,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
       { id: "checking", name: "The photo is looked at", state: () => ({ step: "checking" }), account: guest, photo: true, left: 1 },
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
-      { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest },
+      { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest, left: 0, next: "done-reload" },
+      { id: "waiting-reload-fails", name: "Waiting, after a reload, the drawing will fail", state: drawing, account: guest, left: 0, next: "failed-reload" },
       { id: "chosen-earlier", name: "Photo chosen, an earlier one is still drawn", state: ready, account: guest, photo: true, left: 1, next: "done-earlier" },
       { id: "chosen-earlier-fails", name: "Photo chosen, an earlier one will fail", state: ready, account: guest, photo: true, left: 1, next: "failed-earlier" },
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", run: RUN, chosen: false }), account: guest, photo: true, left: 1 },
@@ -116,7 +117,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-wide", name: "Done, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: [], moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
-      { id: "done-reload", name: "Done, after a reload", state: done, account: guest },
+      { id: "done-reload", name: "Done, after a reload", state: done, account: guest, left: 0 },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
       // `data-held` tells scripts/screens.ts not to wait for the files. The sprite is an example's, so that it doesn't count as the visitor's.
       {

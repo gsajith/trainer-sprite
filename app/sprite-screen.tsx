@@ -3,10 +3,8 @@
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import type { Pair } from "@/lib/pairs";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
 import { type Account, inCredits, SignInLink } from "./account";
-import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
 import { Entrance } from "./machine/entrance";
 import { EarlierLink, Input } from "./machine/input";
@@ -44,8 +42,8 @@ const LOOK_FIRST = 900;
 const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   // Every refusal says the same, so that nobody can try out what passes (issue #26).
   refused: { title: "We couldn't use that photo", text: "Try a clear photo of one adult." },
-  failed: { title: "That didn't work" },
-  unchecked: { title: "That didn't work", text: "Please try again." },
+  failed: { title: "Failed to render the sprite.", text: "Please try again." },
+  unchecked: { title: "Failed to render the sprite.", text: "Please try again." },
   "photo-limit": { title: "No more photos right now" },
   locked: { title: "Your access has ended", text: "Enter the code again." },
   unavailable: { title: "Sprites aren't available yet" },
@@ -74,7 +72,7 @@ export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try 
 /** What the strip above the keys says. */
 function said(state: State, groups?: boolean): Said | undefined {
   if (state.step === "ready" && state.earlierFailed) return { title: "The one you started earlier didn't work." };
-  if (state.step === "done") return { title: <>Your <EarlierLink run={state.run} /> is ready.</>, done: true };
+  if (state.step === "done") return { title: <>Your <EarlierLink run={state.run} words="sprite from earlier" /> is ready.</>, done: true };
   if (state.step === "unconfirmed") return UNCONFIRMED;
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
@@ -89,7 +87,6 @@ function inWords(seconds: number): string {
 }
 
 type Props = {
-  pairs: Pair[];
   account?: Account;
   state: State;
   /** The chosen photo's address in the browser. */
@@ -109,7 +106,6 @@ type Props = {
   onPack?: (credits: number) => void;
   /** Whether group sprites are on (lib/groups.ts), which only the server knows. */
   groups?: boolean;
-  words?: RefObject<HTMLDivElement | null>;
   mainKey?: RefObject<HTMLButtonElement | null>;
   /** The key that saves the sprite. */
   saveKey?: RefObject<HTMLAnchorElement | null>;
@@ -124,7 +120,7 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
+export function SpriteScreen({ account, state, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -134,9 +130,8 @@ export function SpriteScreen({ pairs, account, state, photo, left, cameBack, for
   const checking = state.step === "checking";
   const [stage, setStage] = useMove({
     answer: state.step === "done" && state.chosen ? state : state.step === "error" || state.step === "done" || (state.step === "ready" && state.earlierFailed) ? "none" : undefined,
-    waits: drawing && !!photo,
+    waits: drawing,
     saveKey,
-    words,
     onNew,
   });
   // The coin goes in once the photo is found fine, not at the press.
@@ -200,14 +195,6 @@ export function SpriteScreen({ pairs, account, state, photo, left, cameBack, for
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
-  // Without the photo, as after a reload, the wait still has the row of people.
-  if (drawing && !stage)
-    return (
-      <Lineup pairs={pairs} you={{ busy: true }} account={account} title="Drawing your sprite..." text="About half a minute" words={words}>
-        {input}
-      </Lineup>
-    );
-
   return (
     <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
       {output && state.step === "done" ? (
@@ -237,7 +224,7 @@ export function SpriteScreen({ pairs, account, state, photo, left, cameBack, for
           old={old}
           left={had}
           earlier={earlier}
-          spending={making && !!had && !earlier}
+          spending={making && !!had && !!photo && !earlier /* after a reload it is in already */}
           buying={buying}
           onBuying={forSale ? onBuying : undefined}
           onPack={(credits) => onPack?.(credits)}

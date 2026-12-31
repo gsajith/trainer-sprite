@@ -36,7 +36,7 @@ test.each([["the machine's key", READY], ["the button after an earlier one that 
   const body = document.createElement("div");
   const root = createRoot(body);
   const show = (more: Partial<ComponentProps<typeof SpriteScreen>>) =>
-    act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
+    act(async () => root.render(createElement(SpriteScreen, { state: READY, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
   await show({ state: from, left: 1 });
   await act(async () => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith("Make my sprite"))!.click());
   await show({ state: { step: "drawing", chosen: true }, left: 0 });
@@ -49,7 +49,7 @@ test.each([["the machine's key", READY], ["the button after an earlier one that 
   expect(body.textContent).not.toContain("Costs 1 coin");
 });
 
-test.each([["is ready", EARLIER_DONE, "Your earlier sprite is ready."], ["failed", EARLIER_FAILED, "The one you started earlier didn't work."]])("a press while an earlier sprite is made uses no coin, and the machine is ready again once that one %s", async (_end, end, words) => {
+test.each([["is ready", EARLIER_DONE, "Your sprite from earlier is ready."], ["failed", EARLIER_FAILED, "The one you started earlier didn't work."]])("a press while an earlier sprite is made uses no coin, and the machine is ready again once that one %s", async (_end, end, words) => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
   const page = await open(READY);
@@ -72,13 +72,33 @@ test.each([["is ready", EARLIER_DONE, "Your earlier sprite is ready."], ["failed
   expect(page.onMake).toHaveBeenCalledTimes(2);
 });
 
+test("after a reload the wait has no way to buy or choose, and a failure leads back to the empty spot with the coin", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const more = { photo: undefined, left: 0, onBuying: () => {} };
+  const page = await open({ step: "drawing", run: "1", chosen: true }, more);
+  expect(page.stage()).toBe("waiting");
+  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(true);
+  expect(page.text()).toContain("0 coins");
+  expect(page.text()).not.toContain("Need coins?");
+
+  await page.show({ step: "error", error: "failed" }, { left: 1 });
+  expect(page.stage()).toBe("closing");
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(page.stage()).toBeNull();
+  expect(page.strip()).toBe("Failed to render the sprite.Please try again.");
+  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(false);
+  expect(page.key("Choose a photo")).toBeDefined();
+  expect(page.text()).toContain("1 coin");
+});
+
 /** The home page with a photo, one state after the other. */
 async function open(first: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) {
   const body = document.createElement("div");
   const root = createRoot(body);
   const onMake = vi.fn();
-  const show = (state: State) =>
-    act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more })));
+  const show = (state: State, now: typeof more = {}) =>
+    act(async () => root.render(createElement(SpriteScreen, { state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more, ...now })));
   await show(first);
   return {
     show,
@@ -93,7 +113,7 @@ async function open(first: State, more: Partial<ComponentProps<typeof SpriteScre
 test("of several photos, chosen or dropped, only the first goes any further", async () => {
   const body = document.createElement("div");
   const onPhoto = vi.fn();
-  await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: READY, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
+  await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: READY, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
   const files = ["first", "second", "third"].map((name) => new File([name], `${name}.jpg`, { type: "image/jpeg" }));
 
   const input = body.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -144,7 +164,7 @@ test.each<[State & { step: "warned" }, string]>([
 
 test.each<[State, string, string]>([
   [{ step: "error", error: "refused" }, "We couldn't use that photoTry a clear photo of one adult.", "Choose a photo"],
-  [{ step: "error", error: "unchecked" }, "That didn't workPlease try again.", "Make my sprite"],
+  [{ step: "error", error: "unchecked" }, "Failed to render the sprite.Please try again.", "Make my sprite"],
   [{ step: "error", error: "photo-limit", wait: 20 }, "No more photos right nowTry again in 1 minute.", "Make my sprite"],
   [{ step: "error", error: "photo-limit", wait: 700 }, "No more photos right nowTry again in 12 minutes.", "Make my sprite"],
   [{ step: "error", error: "photo-limit", wait: 3600 }, "No more photos right nowTry again in 1 hour.", "Make my sprite"],
@@ -201,7 +221,7 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));
   await isSaved(large);
 
-  const screen = createElement(SpriteScreen, { pairs: [], state: { ...EARLIER_DONE, sprite, chosen: true }, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
+  const screen = createElement(SpriteScreen, { state: { ...EARLIER_DONE, sprite, chosen: true }, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
   await act(async () => root.render(screen));
   await isSaved(large);
 
@@ -228,7 +248,7 @@ test("a chosen photo has the line that the spot's dashes grow into, and an empty
   const body = document.createElement("div");
   const root = createRoot(body);
   const lines = async (photo?: string) => {
-    await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => root.render(createElement(SpriteScreen, { state: READY, photo, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     return body.querySelectorAll("[data-photo]:not([data-leaves=true]) rect[pathLength]");
   };
   expect(await lines()).toHaveLength(0);
@@ -251,7 +271,7 @@ test("the examples on the machine have the size of their files", () => {
 test("the slot shows where a coin is missing once none is left, and already under the last one as it goes in", async () => {
   for (const [left, missing, coin] of [[0, 1, false], [1, 1, true], [2, 0, true]] as const) {
     const body = document.createElement("div");
-    await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: { step: "drawing", chosen: true }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: { step: "drawing", chosen: true }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
     expect(slot.querySelectorAll("svg")).toHaveLength(missing);
     expect([...slot.querySelectorAll("canvas")].at(-1)!.hidden).toBe(!coin);

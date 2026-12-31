@@ -165,6 +165,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
   const [buying, setBuying] = useState(false);
   const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
+  // The state after the wait. Only after a press on this page or with `play`, so that another link to a waiting state stays there.
+  const [playing, setPlaying] = useState<string>();
   const [copied, setCopied] = useState(false);
   const view = useRef<HTMLDivElement>(null);
   const system = useNight();
@@ -184,6 +186,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     setValues(read(query.get("look")));
     setBare(query.has("bare"));
     setPlays(query.has("play"));
+    const opened = SCREENS.find((one) => one.id === first);
+    if (query.has("play") && first.startsWith("waiting") && opened && "next" in opened) setPlaying(opened.next); // there is no key to press
     setFills(query.has("fill"));
     setArrives(query.has("arrive") ? "arrive" : query.has("jiggle") ? "jiggle" : undefined);
     setOpen(matchMedia("(min-width: 60rem)").matches);
@@ -207,8 +211,6 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     enlarge(sprite).then((large) => large && setScaled(large));
   }, [sprite]);
 
-  // Only after a press on this page, so that a link to a waiting state stays there.
-  const [playing, setPlaying] = useState<string>();
   const looks = id === "checking";
   useEffect(() => {
     if (!playing) return;
@@ -298,8 +300,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={`${night} ${round}`}
-                  pairs={pairs}
+                  key={`${night} ${round} ${ready}`}
                   account={screen.account}
                   state={screen.state(sample)}
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}

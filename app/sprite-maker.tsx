@@ -7,7 +7,6 @@ import type { Begin } from "@/lib/attempts";
 import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
-import type { Pair } from "@/lib/pairs";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import type { Account } from "./account";
@@ -43,10 +42,10 @@ const buyer = (account?: Account) => (typeof account === "object" ? account.emai
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
-type Props = { pairs: Pair[]; last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
+type Props = { last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
 
 /** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, forSale, groups, creatures }: Props) {
+export function SpriteMaker({ last, account, credits, usesCredit, left, forSale, groups, creatures }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   /** The visitor has seen the warning about the chosen photo and went on. */
@@ -71,7 +70,6 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const refresh = useCallback(() => startRefresh(() => router.refresh()), [router]);
-  const words = useRef<HTMLDivElement>(null);
   const mainKey = useRef<HTMLButtonElement>(null);
   const saveKey = useRef<HTMLAnchorElement>(null);
   const drawing = state.step === "drawing";
@@ -88,14 +86,10 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
   // Coins can come while the keys are out: a payment that is confirmed late, or one made in another tab.
   if (buying && left) setBuying(false);
 
-  /** Shows how a drawing went. A finished sprite's screen has no words to hold the keyboard's place, so it moves on to the first key there. */
+  /** Shows how a drawing went. */
   const settle = useCallback((next: State, coin?: typeof cameBack) => {
-    const waiting = document.activeElement === words.current;
-    flushSync(() => {
-      setState(next);
-      setCameBack(coin);
-    });
-    if (waiting) saveKey.current?.focus();
+    setState(next);
+    setCameBack(coin);
   }, []);
 
   useEffect(() => {
@@ -274,7 +268,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       setAnyway(goesOn);
       setState({ step: "checking" });
     });
-    (mainKey.current ?? words.current)?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
+    mainKey.current?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
     const next = await ask(file, nextIsCredit, goesOn, paidFor.current);
     if (next.step === "error" || ("chosen" in next && next.chosen)) paidFor.current = undefined; // a warning, or another photo's drawing that comes first, isn't the end yet
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
@@ -285,7 +279,6 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
 
   return (
     <SpriteScreen
-      pairs={pairs}
       account={account}
       state={awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
       photo={photo?.url}
@@ -298,7 +291,6 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       onBuying={showKeys}
       onPack={pay}
       groups={groups}
-      words={words}
       mainKey={mainKey}
       saveKey={saveKey}
       onNew={() => {
@@ -317,7 +309,7 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
           setState("file" in picked ? { step: "ready" } : failed(picked.error));
         });
-        (mainKey.current ?? words.current)?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
+        mainKey.current?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
       }}
       onMake={() => photo && make(photo.file)}
     />

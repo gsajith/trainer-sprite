@@ -48,7 +48,7 @@ async function load(address: string, account: Account, credits: number) {
   root = createRoot(body);
   const page = address.startsWith(COINS_PAGE)
     ? createElement(Coins, { account, credits })
-    : createElement(SpriteMaker, { pairs: [], forSale: true, account, credits, usesCredit: credits > 0, left: credits });
+    : createElement(SpriteMaker, { forSale: true, account, credits, usesCredit: credits > 0, left: credits });
   await act(async () => root.render(page));
 }
 

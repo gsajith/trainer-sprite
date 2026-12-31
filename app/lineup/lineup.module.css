@@ -283,10 +283,6 @@
   padding: calc(4 * var(--px)) calc(4 * var(--px)) calc(11 * var(--px));
 }
 
-.photo[data-opens="true"] {
-  cursor: pointer;
-}
-
 /* Always its full height. A wide photo loses its sides, and a very narrow one gets plain sides. */
 .print {
   position: relative;

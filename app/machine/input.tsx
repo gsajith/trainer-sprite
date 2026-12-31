@@ -72,6 +72,7 @@ export function Input({ sign, stage, photo, old, left, earlier, spending, buying
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
   const making = isMaking(stage);
+  const [first] = useState(open); // from the server on, and `reshape` changes it
   const backKey = useRef<HTMLButtonElement>(null);
   const slotKey = useRef<HTMLButtonElement>(null);
   const fromSlot = useRef(false);
@@ -107,7 +108,7 @@ export function Input({ sign, stage, photo, old, left, earlier, spending, buying
       buying={buying}
       thanks={!!coins?.added}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying} data-earlier={!!earlier || undefined}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-earlier={!!earlier || undefined}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples holds={busy || buying || !!stage} />
           {buying || chestGoes ? <OutOfCoins wide={!photo} leaves={!buying} coins={coins} back={backKey} onBack={() => onBuying?.(false)} /> : null}
@@ -137,11 +138,12 @@ export function Input({ sign, stage, photo, old, left, earlier, spending, buying
                   left={left}
                   spending={spending}
                   onEmpty={
-                    onBuying &&
-                    (() => {
-                      fromSlot.current = true;
-                      onBuying(true, "coin slot");
-                    })
+                    onBuying && !making
+                      ? () => {
+                          fromSlot.current = true;
+                          onBuying(true, "coin slot");
+                        }
+                      : undefined
                   }
                   emptyKey={slotKey}
                   look={look}
@@ -183,14 +185,14 @@ function Wait({ closing, earlier }: { closing: boolean; earlier?: Props["earlier
   );
 }
 
-/** In a tab of its own, because the chosen photo is only on this page. */
-export const EarlierLink = ({ run }: { run?: string }) =>
+/** Leads to that sprite's page, in a tab of its own, because the chosen photo is only on this page. */
+export const EarlierLink = ({ run, words = "earlier sprite" }: { run?: string; words?: string }) =>
   run ? (
     <a href={`/sprite/${run}`} target="_blank">
-      earlier sprite
+      {words}
     </a>
   ) : (
-    "earlier sprite"
+    words
   );
 
 /** The second key, a way out. It comes and goes the way the box above the keys does. */
@@ -222,7 +224,7 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
   }
   if (!photo)
     return (
-      <button type="button" className={styles.frame} data-part data-flips inert={away} onClick={onPick}>
+      <button type="button" className={styles.frame} data-part data-flips inert={away || busy} onClick={onPick}>
         <span className={styles.under}>
           <Blank />
         </span>

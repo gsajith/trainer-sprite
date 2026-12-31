@@ -35,7 +35,7 @@ const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 /** The home page with a chosen photo, which only a browser can have. */
 const screen = (state: State, more: Partial<Parameters<typeof SpriteScreen>[0]>) =>
-  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
+  renderToStaticMarkup(createElement(SpriteScreen, { state, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
 const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
 
 beforeEach(async () => {
@@ -86,7 +86,7 @@ test("a reload shows the run in progress, then its sprite, then still its sprite
   expect(await page()).toMatch(BUTTON);
   const run = randomUUID();
   await startRun(run, browserKey("this browser"), randomUUID());
-  expect(await page()).toContain("About half a minute");
+  expect(await page()).toContain("20-30");
   await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
   for (let visit = 0; visit < 2; visit++) {
     vi.mocked(Output).mockClear();
@@ -232,11 +232,11 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
-  const LINK = '<a href="/sprite/1" target="_blank">earlier sprite</a>';
+  const link = (words: string) => `<a href="/sprite/1" target="_blank">${words}</a>`;
   const waits = screen(shown({ run: "1", state: "running" }, false), { left: 9 });
-  expect(waits).toContain(`Finishing your ${LINK} first.`);
+  expect(waits).toContain(`Finishing your ${link("earlier sprite")} first.`);
   expect(vi.mocked(Input).mock.lastCall![0]).toMatchObject({ photo: "blob:photo", spending: false });
-  const ends = { [`Your ${LINK} is ready.`]: { run: "1", state: "done", sprite: "data:,", scaled: "data:," }, "The one you started earlier didn&#x27;t work.": { run: "1", state: "failed", error: "refused" } } as const;
+  const ends = { [`Your ${link("sprite from earlier")} is ready.`]: { run: "1", state: "done", sprite: "data:,", scaled: "data:," }, "The one you started earlier didn&#x27;t work.": { run: "1", state: "failed", error: "refused" } } as const;
   for (const [words, reply] of Object.entries(ends)) {
     const onMake = vi.fn();
     const html = screen(shown(reply, false), { left: 9, onMake });
@@ -247,4 +247,12 @@ test("a drawing started earlier isn't taken for the chosen photo's, which can st
     expect(onMake).toHaveBeenCalledOnce();
   }
   expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
+});
+
+test("after a reload during a drawing the page comes from the server with the machine already waiting", () => {
+  const html = screen(shown({ run: "1", state: "running" }), { photo: undefined, left: 2 });
+  expect(html).toMatch(/data-machine="true" data-stage="waiting"/);
+  expect(html).toMatch(/data-screen="true"[^>]* data-open="true" data-alone="true"/);
+  expect(html).toContain("20-30");
+  expect(vi.mocked(Input).mock.lastCall![0].spending).toBe(false); // the coin went in before the reload
 });

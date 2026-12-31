@@ -70,15 +70,14 @@ export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
 type Props = {
   /** Undefined until it is known. */
   answer?: Answer;
-  /** Whether a drawing runs without a stage, as when /screens opens on the wait. */
+  /** Whether a drawing runs without a stage, as when the page opens on the wait. */
   waits: boolean;
   saveKey?: RefObject<HTMLAnchorElement | null>;
-  words?: RefObject<HTMLDivElement | null>;
   onNew: () => void;
 };
 
 /** Takes the machine from stage to stage. */
-export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
+export function useMove({ answer, waits, saveKey, onNew }: Props) {
   const { look } = useLook();
   const [stage, setStage] = useState<Stage | undefined>(waits ? "waiting" : undefined);
   if (waits && !stage) setStage("waiting");
@@ -92,7 +91,7 @@ export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
       if (stage === "unturn") onNew();
     });
     // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key.
-    if (!focused?.isConnected) (saveKey?.current ?? words?.current)?.focus({ preventScroll: true });
+    if (!focused?.isConnected) saveKey?.current?.focus({ preventScroll: true });
   });
   useEffect(() => {
     if (!stage || stage === "waiting") return;

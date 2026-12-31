@@ -140,12 +140,12 @@ A changed setting counts [only after a redeploy](https://vercel.com/docs/environ
 
 | Service | Limit on today's plan | At the limit |
 | --- | --- | --- |
-| Gateway, budgets | Set, amount kept off this page. The gateway answers [402 until the period resets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) | **Closed**, paid too. "That didn't work", and the credit or free sprite comes back (to one address only a few times a day). A new photo's check fails already, with nearly the same words and nothing taken |
+| Gateway, budgets | Set, amount kept off this page. The gateway answers [402 until the period resets](https://vercel.com/docs/ai-gateway/observability-and-spend/budgets) | **Closed**, paid too. "Failed to render the sprite. Please try again.", and the credit or free sprite comes back (to one address only a few times a day). A new photo's check fails already, with nearly the same words and nothing taken |
 | Gateway, credits | Balance and auto top-up not known | **Closed**, the same way |
 | Gateway, rate | The free tier has [lower limits per model](https://vercel.com/docs/ai-gateway/rate-limits), numbers not found. With bought credits only the provider's limits apply | **Slow**. A 429 fails that drawing, and our code doesn't try again |
 | Picture model | OpenAI's limits [vary by tier and account](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst). What the gateway gets is not found | **Slow**, the same way |
 | Trait model | Not found for calls through the gateway | **Slow**, the same way. Without the list nothing is drawn |
-| Safety check | OpenAI's own customers get [250 to 5,000 requests a minute](https://developers.openai.com/api/docs/models/omni-moderation-latest) by tier. What the gateway gets is not found | **Slow**: "That didn't work. Please try again." **Closed** if there is a daily limit |
+| Safety check | OpenAI's own customers get [250 to 5,000 requests a minute](https://developers.openai.com/api/docs/models/omni-moderation-latest) by tier. What the gateway gets is not found | **Slow**: "Failed to render the sprite. Please try again." **Closed** if there is a daily limit |
 | Jev | Requests and tokens per second, [shown in its console only](https://docs.typesafe.ai/models#rate-limits). Not known. Balance, recharge and spend limit not known | **Slow** at the rate, **closed** without credit. Our code doesn't try again |
 | Stripe | [100 requests a second, 25 per endpoint](https://docs.stripe.com/rate-limits). A purchase takes about two | "Checkout didn't open. Try again." Drawing goes on. A webhook that fails is [sent again for up to three days](https://docs.stripe.com/webhooks) |
 | Email | [100 a day and 3,000 a month, sent and received together, and 10 requests a second](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Sign-in links don't come, and the page doesn't say so. Drawing goes on |

@@ -77,7 +77,7 @@ type Home = Pick<ComponentProps<typeof SpriteMaker>, "usesCredit" | "left">;
 async function open(home: Home) {
   const root = createRoot(document.createElement("div"));
   pages.push(root);
-  const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
+  const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { forSale: true, ...now })));
   const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
   await show(home);
   const choose = () => act(async () => screen().onPhoto(photo));
@@ -283,7 +283,7 @@ type Arrival = Home & { credits?: number; account?: Account };
 async function arrive(home: Arrival) {
   const root = createRoot(document.createElement("div"));
   pages.push(root);
-  const show = (now: Arrival) => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, ...now })));
+  const show = (now: Arrival) => act(async () => root.render(createElement(SpriteMaker, { forSale: true, ...now })));
   await show(home);
   return { root, show, screen: () => vi.mocked(SpriteScreen).mock.lastCall![0] };
 }
@@ -533,7 +533,7 @@ test("the browser leaves only once the page that a guest's answer brings is all 
     bring = (next) => startTransition(() => setPage(next));
     if (page) use(page);
     const known = page ? undefined : 0; // the database doesn't answer for the page that comes
-    return createElement(SpriteMaker, { pairs: [], forSale: true, usesCredit: false, left: known, credits: known, account: "guest" });
+    return createElement(SpriteMaker, { forSale: true, usesCredit: false, left: known, credits: known, account: "guest" });
   };
   buyPack.mockImplementationOnce(async () => {
     bring(new Promise((resolve) => (arrives = resolve)));

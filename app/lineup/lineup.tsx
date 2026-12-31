@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, type CSSProperties, type DragEvent, type ReactNode, type RefObject, useContext, useSyncExternalStore } from "react";
+import { createContext, type CSSProperties, type DragEvent, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { LOOK, type Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { both, PALETTES } from "@/lib/palette";
@@ -24,11 +24,6 @@ type Props = {
   account?: Account;
   title: string;
   text?: ReactNode;
-  /** Takes the focus when the button that had it goes away. */
-  words?: RefObject<HTMLDivElement | null>;
-  /** Opens the photo picker from the empty frame. The button below does the same for the keyboard. */
-  onFrame?: () => void;
-  onDrop?: (file: File | undefined) => void;
   /** How tall the box can get, for a page where all of it has to show at once. The sky makes room, and the title has one line. */
   box?: `${number}rem`;
   children?: ReactNode;
@@ -61,7 +56,7 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
   };
 
 /** Every screen of the site but the machine's, which are the home page and a sprite's own: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, box, children }: Props) {
+export function Lineup({ pairs = [], you, account, title, text, box, children }: Props) {
   const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
@@ -73,14 +68,14 @@ export function Lineup({ pairs = [], you, account, title, text, words, onFrame, 
   return (
     <>
       <Scene night={night} />
-      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box} {...dropsOn(onDrop)}>
+      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box}>
         <header className={styles.header}>
           <Link href="/" className={styles.name}>
             SpriteBooth
           </Link>
           {account ? <AccountMenu account={account} /> : null}
         </header>
-        <div ref={words} tabIndex={words && -1} className={styles.words} aria-live="polite">
+        <div className={styles.words} aria-live="polite">
           <h1 data-long={title.length > 30}>{title}</h1>
         </div>
         <div className={styles.row}>
@@ -90,7 +85,7 @@ export function Lineup({ pairs = [], you, account, title, text, words, onFrame, 
               {you.photo ? (
                 <Photo src={you.photo} alt="Your photo" />
               ) : (
-                <div className={styles.photo} onClick={onFrame} data-opens={!!onFrame}>
+                <div className={styles.photo}>
                   <span className={styles.print}>
                     <Art name="camera" />
                   </span>
