@@ -10,7 +10,7 @@ import { SpinScreen } from "./spin-screen";
 // The demo take on the real editor. In spin-screen.test.ts a stand-in takes the editor's place, and says yes to any press.
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 // They paint on a canvas, which the fake DOM doesn't have.
-vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("i") }));
+vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("img") }));
 vi.mock("../../machine/slot", () => ({ Slot: () => createElement("i") }));
 vi.mock("../../machine/entrance", async (load) => ({ ...(await load<object>()), Entrance: () => null }));
 vi.mock("./soft", () => ({ soften: () => {} }));

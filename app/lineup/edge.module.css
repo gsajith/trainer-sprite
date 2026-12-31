@@ -14,3 +14,8 @@
 .edge[data-shadow="true"] {
   filter: drop-shadow(var(--art) calc(2 * var(--art)) 0 var(--cast));
 }
+
+.waits,
+.waits ~ img {
+  visibility: hidden;
+}
