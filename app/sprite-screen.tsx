@@ -1,20 +1,18 @@
 "use client";
 
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
-import { type Account, inCredits, SignInLink } from "./account";
+import { type Account, inCredits } from "./account";
 import styles from "./lineup/lineup.module.css";
 import { type Kept, SpritesBox } from "./machine/box";
 import { Entrance } from "./machine/entrance";
 import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
-import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { type Arranged, Output } from "./machine/output";
 import type { Picture } from "./machine/picture";
-import { isStill } from "./machine/reshape";
 import type { Said } from "./machine/strip";
 import { Policies } from "./policies";
 import { Below } from "./sprite/[run]/below";
@@ -32,7 +30,7 @@ export type State =
   // `mine` means that it is of a press on this page.
   // `person` is where the chosen photo's nearest person is, when that is known.
   | { step: "drawing"; run?: string; mine?: boolean; person?: Box }
-  | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes. */ until: string; saved: boolean; person?: Box }
+  | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes, if it goes. */ until?: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
@@ -180,7 +178,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
     if (checking || state.step === "unconfirmed") return { label: "One moment..." };
-    const draw = { label: state.step === "warned" ? "Continue anyway" : "Make my sprite", costs: !!had, press: make };
+    const draw = { label: state.step === "warned" ? "Continue anyway" : "Make my sprite", long: state.step === "warned", costs: !!had, press: make };
     if (error === "unavailable" || error === "too-many-failed") return undefined;
     return photo && !(error && PHOTO_PROBLEMS.includes(error)) ? draw : { label: "Choose a photo", press: pick };
   };
@@ -215,7 +213,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           arranged={arranged}
           drawnRef={drawn}
         >
-          <Below run={state.run} until={state.until} theirs={theirs} />
+          <Below run={state.run} until={state.until} theirs={theirs} account={account} />
         </Output>
       ) : (
         <Input
@@ -233,16 +231,11 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           opening={checkout?.opening}
           problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
           main={main()}
-          other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
           mainKey={mainKey}
           onPick={pick}
           box={sprites?.length ? <SpritesBox sprites={sprites} /> : null}
         >
-          <Privacy>
-            <Line here={buying && account === "guest"}>
-              Coins stay in this browser. <SignInLink /> to use them everywhere.
-            </Line>
-          </Privacy>
+          <Privacy />
         </Input>
       )}
       {state.step === "done" && (stage === "fall" || stage === "arrive") ? <Entrance stage={stage} sprite={state.sprite} drawnRef={drawn} /> : null}
@@ -251,26 +244,11 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   );
 }
 
-/** A line that slides up as it comes, and back down before it goes. */
-export function Line({ here, children }: { here: boolean; children: ReactNode }) {
-  const [stays, setStays] = useState(here);
-  if (here !== stays && (here || isStill())) setStays(here);
-  if (!stays) return null;
-  return (
-    <p className={machine.browser} data-leaves={!here || undefined} inert={!here} onAnimationEnd={() => setStays(here)}>
-      {children}
-    </p>
-  );
-}
-
-/** The children stand in a line that keeps its room without them. So the page stays as tall as it was, and the machine, which it centers, where it was. */
-export function Privacy({ children }: { children?: ReactNode }) {
+/** The links under the machine, below an empty line. The machine is centered with it, so without that line it would move. */
+export function Privacy() {
   return (
     <div className={styles.privacy}>
-      <div className={machine.shared}>
-        <span className={styles.photos} aria-hidden="true" />
-        {children}
-      </div>
+      <span className={styles.photos} aria-hidden="true" />
       <Policies />
     </div>
   );

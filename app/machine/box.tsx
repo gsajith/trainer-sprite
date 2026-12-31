@@ -15,13 +15,15 @@ export type Kept = { run: string; sprite?: string; size?: Size; /** How many min
 
 export const withPicture = (one: OwnSprite): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` });
 
-/** Short enough for a phone's wells. A sprite is gone after 30 days. */
+/** Short enough for a phone's wells. Only a member's sprite gets older than 30 days. */
 export function ago(minutes: number): string {
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${Math.floor(minutes)} min ago`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} hr ago`;
   const days = Math.floor(minutes / (24 * 60));
-  return `${days} ${days === 1 ? "day" : "days"} ago`;
+  if (days < 30) return `${days} ${days === 1 ? "day" : "days"} ago`;
+  if (days < 365) return `${Math.floor(days / 30)} mo ago`;
+  return `${Math.floor(days / 365)} yr ago`;
 }
 
 /** Lets a mouse pull a row sideways, as a finger does. Let go, it glides on to the sprite it was headed for. A pull is no press on what is under it. */

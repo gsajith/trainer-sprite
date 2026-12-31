@@ -47,9 +47,10 @@ function usePage(): string | null {
   return query ? `${path}?${query}` : path;
 }
 
-/** Leads back to the page it is on. */
-export function SignInLink({ className }: { className?: string }) {
-  const page = usePage();
+/** Leads back to the page it is on, or `to` another. */
+export function SignInLink({ className, to }: { className?: string; to?: string }) {
+  const here = usePage();
+  const page = to ?? here;
   if (!page) return null;
   return (
     <Link href={`/sign-in?next=${encodeURIComponent(page)}`} className={className}>

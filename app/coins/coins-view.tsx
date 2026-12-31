@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { OwnSprite } from "@/lib/runs";
-import { type Account, SignInLink } from "../account";
+import type { Account } from "../account";
 import { useLook } from "../lineup/lineup";
 import { GoBack } from "../go-back";
 import { SpritesBox, withPicture } from "../machine/box";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
-import { type Checkout, Line, Privacy, UNOPENED } from "../sprite-screen";
+import { type Checkout, Privacy, UNOPENED } from "../sprite-screen";
 
 type Props = {
   account: Account;
@@ -55,11 +55,7 @@ export function CoinsView({ account, left, checkout, sprites, added, onPack, onH
         onPick={() => onHome?.()}
         box={sprites?.length ? <SpritesBox sprites={sprites.map(withPicture)} /> : null}
       >
-        <Privacy>
-          <Line here={here && account === "guest"}>
-            Coins stay in this browser. <SignInLink /> to use them everywhere.
-          </Line>
-        </Privacy>
+        <Privacy />
       </Input>
     </Machine>
   );

@@ -7,7 +7,7 @@ export const visitorCookieSettings = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const, // with strict, a visitor who follows a link here would look new and get a new value
-  maxAge: 60 * 60 * 24 * VISITOR_COOKIE_DAYS, // from the last visit, so it outlasts every sprite, which goes after 30 days. A browser away for longer counts as new for the free sprite (docs/spend-paths.md)
+  maxAge: 60 * 60 * 24 * VISITOR_COOKIE_DAYS, // from the last visit, so it outlasts every guest's sprite, which goes after 30 days. A member's has no end and is found by their account. A browser away for longer counts as new for the free sprite (docs/spend-paths.md)
 });
 
 /** The cookies of a request, as Next.js gives them. */

@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { setQuery } from "@/lib/match-store";
-import { endRun, startRun } from "@/lib/runs";
+import { claimSprites, endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
 import { deleteAccount } from "./actions";
 import AccountPage from "./page";
@@ -71,9 +71,9 @@ test("the page says how many coins are left, and has no sprites, which are on th
 });
 
 test("the confirmation says what is lost", () => {
-  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and the sprites you made while signed in.");
-  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and the sprites you made while signed in");
-  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose the sprites you made while signed in.");
+  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and the sprites in your account.");
+  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and the sprites in your account");
+  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose the sprites in your account.");
 });
 
 test("a guest is sent to sign in, and can't delete anything", async () => {
@@ -106,6 +106,18 @@ test("deleting leaves nothing of the member but bare runs and a bare pack, and e
   expect(JSON.stringify(left)).not.toMatch(/\bada\b/i); // a random id can have these letters in it
   expect(signOut).toHaveBeenCalled();
   for (const run of runs) await expect(startRun(run, "another browser", randomUUID())).rejects.toThrow("the run could not start");
+});
+
+test("deleting takes the sprites with it that were made as a guest and taken over, finished or not, and leaves a guest's", async () => {
+  const [finished, running, others] = [await draw(), await start(), await draw()];
+  for (const run of [finished, running]) await claimSprites("ada", `browser of ${run}`);
+  expect(await query("select id from sprite_runs where made_by = 'ada'", [])).toHaveLength(2);
+  await goneTo(deleteAccount(ADA.email, 10));
+  await endRun(running, PICTURE, "a fingerprint");
+  const rows = await query("select id, visitor, made_by, sprite, scaled, fingerprint from sprite_runs where id = any($1)", [[finished, running]]);
+  expect(rows).toHaveLength(2);
+  for (const row of rows) expect(row).toMatchObject({ visitor: null, made_by: null, sprite: null, scaled: null, fingerprint: null });
+  expect(await query("select id from sprite_runs where id = $1 and sprite is not null", [others])).toHaveLength(1);
 });
 
 test("deleting forgets the address on what they bought as a guest too, and leaves those credits in their browser", async () => {

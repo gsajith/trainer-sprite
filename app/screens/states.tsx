@@ -55,7 +55,7 @@ const problem = (error: SpriteError) => (): State => ({ step: "error", error });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
 /** In minutes, one for each way to say it. */
-const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 7, 11, 16, 23, 29].map((days) => days * 24 * 60)];
+const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 11, 23, 29, 70, 500].map((days) => days * 24 * 60)];
 /** So many finished sprites for the box on the home page. */
 const kept = (many: number, newest = 0) => ({ list }: Sample): Kept[] => list.slice(0, many).map((sprite, i) => ({ run: `made-${i}`, sprite, minutes: AGES[newest + i] }));
 const making: Kept = { run: "being-made", minutes: 0 };
@@ -175,7 +175,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-998", name: "Member, 998 left", state: ready, account: member(998), photo: true, left: 998, next: "member-done" },
       { id: "member-1010", name: "Member, 1010 left", state: ready, account: member(1010), photo: true, left: 1010, next: "member-done" },
       { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
-      { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, next: "member-done" },
+      { id: "member-done", name: "Member, done", state: (sample) => ({ ...done(sample), until: undefined }) as State, account: member(9), photo: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
       { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} left={0} checkout={{}} onPack={() => {}} />, live: true },

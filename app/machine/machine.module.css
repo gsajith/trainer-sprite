@@ -623,16 +623,6 @@ button.frame > .under {
   order: 2;
 }
 
-/* The second key stands in such a row too. The row takes the gap above it along, so nothing is left of it when it is shut. */
-.keys > .fold.fold {
-  margin-top: -14px;
-}
-
-.fold:not([hidden]) > .other {
-  margin-top: 14px;
-  overflow: hidden;
-}
-
 .keys {
   display: grid;
   gap: 14px;
@@ -667,7 +657,7 @@ button.frame > .under {
   box-shadow: 0 7px 0 var(--m-rim);
 }
 
-/* The way out beside the main key. */
+/* A key beside the main one. */
 .other {
   min-height: 50px;
   font-size: 1.0625rem;
@@ -872,34 +862,8 @@ button.frame:active .plus {
   background: var(--m-leaf);
 }
 
-/* One place for the part about photos and for the line that covers it. */
-.shared {
-  display: grid;
-}
-
-.shared > * {
-  grid-area: 1 / 1;
-}
-
-.shared > [inert] {
-  visibility: hidden;
-}
-
-.browser {
-  align-self: center;
-  margin: 0;
-  font: 500 0.9375rem/1.4 var(--label-font);
-  text-align: center;
-  text-wrap: balance;
-}
-
-[open] + .browser {
-  align-self: start;
-}
-
-.browser a {
+.below div > a {
   color: inherit;
-  white-space: nowrap;
 }
 
 .unseen {
@@ -1460,10 +1424,6 @@ button.frame:active .plus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .browser {
-    animation: come-up 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
-  }
-
   .headline > [data-comes] {
     animation: come-up 0.4s 0.12s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
   }
@@ -1471,23 +1431,12 @@ button.frame:active .plus {
   .headline > [data-leaves] {
     animation: go-up 0.2s ease-in forwards;
   }
-
-  .browser[data-leaves] {
-    animation: go-down 0.25s ease-in forwards;
-  }
 }
 
 @keyframes go-up {
   to {
     opacity: 0;
     translate: 0 -10px;
-  }
-}
-
-@keyframes go-down {
-  to {
-    opacity: 0;
-    translate: 0 10px;
   }
 }
 
@@ -1606,10 +1555,6 @@ button.frame:active .plus {
     margin-bottom: 7px; /* its shadow */
   }
 
-  .makes > .fold {
-    grid-area: 2 / 1 / auto / -1;
-  }
-
   .makes > .slot {
     grid-area: 1 / 2;
     height: auto;
@@ -1620,9 +1565,9 @@ button.frame:active .plus {
   }
 }
 
-/* "Continue anyway", the longest words on the main key, come with a second key. */
+/* "Continue anyway", the longest words on the main key. */
 @container (max-width: 26.9rem) {
-  .makes:has(> .fold:not([hidden])) > .key {
+  .makes > .key[data-long="true"] {
     font-size: min(4.85cqi, 1.3125rem);
     letter-spacing: 0;
     white-space: nowrap;

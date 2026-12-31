@@ -353,8 +353,10 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       placed.current = named;
       return history.replaceState(null, "", SPRITES + named);
     }
-    if (!here.startsWith(SPRITES) || here === SPRITES + named) return;
-    placed.current = undefined;
+    if (!here.startsWith(SPRITES)) return;
+    // Also back at it by Forward, before the page that Back led to was there.
+    placed.current = here === SPRITES + named ? named : undefined;
+    if (placed.current) return;
     if (here === SPRITES + lost.current) {
       history.replaceState(null, "", homeAddress());
       return refresh(); // for the credits
