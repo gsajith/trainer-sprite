@@ -935,6 +935,23 @@ test("with none left the slot brings out the pack keys and no dialog", async () 
   expect(screen()).toMatchObject({ buying: true, dialog: false });
 });
 
+test.each<[string, Arrival]>([["the dialog", SOME], ["the pack keys", NO_COINS]])("a checkout from %s is off when somebody else is here by the time it opens", async (_from, home) => {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const as = (email: string): Arrival => ({ ...home, account: { email, credits: home.credits!, canBuy: true } });
+  const { screen, show } = await arrive(as("ada@example.com"));
+  let opens!: (address: string) => void;
+  buyPack.mockReturnValueOnce(new Promise((resolve) => (opens = resolve)));
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => screen().onBuying!(true, "coin slot"));
+  await act(async () => screen().onPack!(10));
+  await show(as("bob@example.com"));
+  await act(async () => opens("https://checkout.stripe.com/c/1"));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(assign).not.toHaveBeenCalled();
+  assign.mockRestore();
+  expect(Object.keys(sessionStorage)).toEqual([]);
+});
+
 test("closing the dialog ends its checkout, and a photo that can't be read closes it", async () => {
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const { screen } = await arrive(SOME);

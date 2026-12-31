@@ -60,8 +60,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   /** The packs are out: as the machine's keys, or with coins left in a dialog. And what came of a press on one. */
   const [packs, setPacks] = useState<"keys" | "dialog">();
   const [checkout, setCheckout] = useState<Checkout>({});
-  /** The last press on a pack, until the packs go away. It `leaves` once the browser is on its way to Stripe's page. */
-  const press = useRef<{ leaves?: boolean }>(undefined);
+  /** The last press on a pack, until the packs go away. `by` is who pressed, whose photo goes along. It `leaves` once the browser is on its way to Stripe's page. */
+  const press = useRef<{ by: string; leaves?: boolean }>(undefined);
   /** The attempt that the open pack keys started, until a press on one of them. */
   const fresh = useRef<Begin>(undefined);
   /** The attempt that paid for the chosen photo's sprite, until that is made or turned down. */
@@ -276,7 +276,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
   async function pay(pack: number) {
     if (credits === undefined) return;
-    const mine: typeof press.current = (press.current = {});
+    const mine: typeof press.current = (press.current = { by: visitor });
     setCheckout({ opening: pack });
     // An attempt ends with its checkout, so the next press from the same keys starts another.
     const begin = fresh.current ?? newAttempt("again", !!photo);
@@ -301,6 +301,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
 
   const leave = useEffectEvent(async ({ press: mine, attempt, address, photo: small, had }: NonNullable<typeof way>) => {
     if (!mine || press.current !== mine) return;
+    if (mine.by !== visitor) return setCheckout({}); // somebody else is here now
     sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
     sessionStorage.setItem(LEFT, attempt);
