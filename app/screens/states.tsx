@@ -39,7 +39,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For th
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; checkout?: Checkout; arranged?: Arranged }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; usesCredit?: boolean; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged }
 );
 
 const EMAIL = "ada@example.com";
@@ -101,7 +101,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true, left: 1 },
       { id: "chosen-fails", name: "Photo chosen, the drawing will fail", state: ready, account: guest, photo: true, left: 1, next: "failed" },
       { id: "empty-none", name: "Empty, none left, guest", state: ready, account: guest, left: 0 },
-      { id: "chosen-none", name: "Photo chosen, none left, guest", state: ready, account: guest, photo: true, left: 0, next: "free-used" },
+      { id: "chosen-none", name: "Photo chosen, none left, guest", state: ready, account: guest, photo: true, left: 0 },
+      { id: "chosen-used", name: "Photo chosen, the free sprite goes meanwhile", state: ready, account: guest, photo: true, left: 1, next: "out-chosen" },
       { id: "empty-unknown", name: "Empty, the database doesn't answer", state: ready, account: guest },
       { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
       { id: "checking", name: "The photo is looked at", state: () => ({ step: "checking" }), account: guest, photo: true, left: 1 },
@@ -167,8 +168,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "bought-failed", name: "Paid, and the drawing failed", state: problem("failed", true), account: guest, photo: true, usesCredit: true, left: 30, next: "guest-done" },
       { id: "bought-refused", name: "Paid, and the photo is turned down", state: problem("refused"), account: guest, photo: true, usesCredit: true, left: 30 },
       { id: "guest-done", name: "Paid, done", state: done, account: guest, photo: true, usesCredit: true, left: 29 },
-      { id: "free-used", name: "Guest, free sprite used", state: problem("free-used"), account: guest, photo: true, left: 0 },
-      { id: "no-credits", name: "Member, no coins", state: problem("free-used"), account: member(0), photo: true, left: 0 },
+      { id: "free-used", name: "Free sprite used up, coins left", state: problem("free-used"), account: guest, photo: true, usesCredit: true, left: 10, next: "guest-done" },
+      { id: "free-used-unsold", name: "Free sprite used up, no coins for sale", state: problem("free-used"), account: guest, photo: true, left: 0, unsold: true },
       { id: "bought", name: "Back from paying", state: () => ({ step: "ready", added: 10 }), account: member(10), usesCredit: true, left: 10 },
       { id: "guest-coins", name: "Guest with coins, photo chosen", state: ready, account: guest, photo: true, usesCredit: true, left: 10 },
       { id: "member-chosen", name: "Member, photo chosen", state: ready, account: member(10), photo: true, usesCredit: true, left: 10, next: "member-done" },

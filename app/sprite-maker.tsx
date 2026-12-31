@@ -85,6 +85,8 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
 
   // Coins can come while the keys are out: a payment that is confirmed late, or one made in another tab.
   if (buying && left) setBuying(false);
+  // The free sprite went after the page was read, and there are no coins either. So the pack keys come out by themselves.
+  const nothingLeft = state.step === "error" && state.error === "free-used" && forSale && credits === 0 && !left;
 
   /** Shows how a drawing went. */
   const settle = useCallback((next: State, coin?: typeof cameBack) => {
@@ -196,6 +198,15 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
     setBuying(open);
   }
 
+  const goBuy = useEffectEvent(() => {
+    setState({ step: "ready" });
+    showKeys(true, "make key"); // the press that found nothing left
+  });
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- it also reports the attempt, which a render can't do
+    if (nothingLeft) goBuy();
+  }, [nothingLeft]);
+
   /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
   async function pay(pack: number) {
     if (credits === undefined) return;
@@ -271,8 +282,14 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
     mainKey.current?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
     const next = await ask(file, nextIsCredit, goesOn, paidFor.current);
     if (next.step === "error" || ("chosen" in next && next.chosen)) paidFor.current = undefined; // a warning, or another photo's drawing that comes first, isn't the end yet
+    // The page's count still has that free sprite. The answer shows together with the new count, which says what comes next.
+    if (next.step === "error" && next.error === "free-used")
+      return startRefresh(() => {
+        settle(next);
+        return router.refresh();
+      });
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
-    const gone = next.step === "drawing" || (next.step === "error" && (next.error === "free-used" || next.error === "too-many"));
+    const gone = next.step === "drawing" || (next.step === "error" && next.error === "too-many");
     settle(next.step === "drawing" ? { ...next, paid: next.chosen ? nextIsCredit : undefined } : next, gone ? undefined : returned);
     refresh(); // the start can have used a credit
   }
@@ -280,7 +297,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   return (
     <SpriteScreen
       account={account}
-      state={awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
+      state={nothingLeft ? { step: "ready" } : awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
       photo={photo?.url}
       left={left}
       cameBack={!!returned}

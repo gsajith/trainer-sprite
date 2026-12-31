@@ -167,6 +167,7 @@ test.each<SpriteError>(["free-used", "too-many"])("a start that is refused after
   expect(page.screen().cameBack).toBe(true);
   answer = () => ({ error });
   await page.press();
+  await page.refresh({ usesCredit: true, left: 1 });
   expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error } });
 });
 
@@ -570,6 +571,60 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
     { attempt, stage: "start", detail: by, photo: chooses, pack: 30 }, // the whole of it, in case the first is lost
   ]);
   expect(buyPack).toHaveBeenCalledWith("/", true, 30, { attempt, detail: by, photo: chooses });
+});
+
+/** Presses for a sprite and hears that the free one is used up. The page still shows the count from before until `refreshed`. */
+async function late(before: Arrival, after: Arrival, forSale = true) {
+  answer = () => ({ error: "free-used" });
+  const page = await arrive({ ...before, forSale } as Arrival);
+  await act(async () => page.screen().onPhoto(photo));
+  await act(async () => page.screen().onMake());
+  expect(page.screen()).toMatchObject({ buying: false, state: { step: "checking" } }); // nothing is said from the old count
+  await page.show({ ...after, forSale } as Arrival);
+  await act(refreshed);
+  return page;
+}
+const FREE: Arrival = { ...NO_COINS, left: 1 };
+const MEMBER: Account = { email: "ada@example.com", credits: 0, canBuy: true };
+
+test.each<[string, Arrival, Arrival]>([
+  ["a guest", FREE, NO_COINS],
+  ["a member", { ...FREE, account: MEMBER }, { ...NO_COINS, account: MEMBER }],
+  ["somebody whose count wasn't known", { ...NO_COINS, left: undefined, credits: undefined }, NO_COINS],
+  ["somebody whose free sprite still isn't known", { ...NO_COINS, left: undefined }, { ...NO_COINS, left: undefined }],
+  ["somebody whose coins went in another tab", { ...NO_COINS, usesCredit: true, left: 3, credits: 3 }, NO_COINS],
+])("when the free sprite has gone meanwhile, the pack keys come out by themselves for %s", async (_who, before, after) => {
+  const { screen, show } = await late(before, after);
+  expect(screen()).toMatchObject({ buying: true, photo: expect.any(String), left: after.left, state: { step: "ready" } });
+  await show(after);
+  expect(reports()).toMatchObject([{ stage: "start", detail: "make key", photo: true }]);
+  await act(async () => screen().onBuying!(false));
+  expect(screen()).toMatchObject({ buying: false, photo: expect.any(String), state: { step: "ready" } }); // and they stay away
+});
+
+test("a pack bought after the free sprite has gone brings the photo back and starts it, as one attempt", async () => {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const { screen } = await late(FREE, NO_COINS);
+  await act(async () => screen().onPack!(30));
+  await until(() => assign.mock.calls.length > 0);
+  assign.mockRestore();
+  expect(new Set(reports().map(({ attempt }) => attempt)).size).toBe(1);
+  at("/?coins=added");
+  const back = await arrive({ usesCredit: true, left: 30, credits: 30, account: "guest" });
+  expect(back.screen()).toMatchObject({ photo: expect.any(String), state: { step: "ready", added: 30, starts: true } });
+});
+
+test.each<[string, Arrival, boolean]>([
+  ["there are coins, which the next press spends", { ...NO_COINS, usesCredit: true, left: 5, credits: 5 }, true],
+  ["nothing is for sale", NO_COINS, false],
+  ["nobody knows the coins", { ...NO_COINS, left: undefined, credits: undefined }, true],
+])("when the free sprite has gone meanwhile and %s, the page says so", async (_why, after, forSale) => {
+  const { screen } = await late({ ...after, usesCredit: false, left: (after.credits ?? 0) + 1 }, after, forSale);
+  expect(screen()).toMatchObject({ buying: false, left: after.left, state: { step: "error", error: "free-used" } });
+  expect(reports()).toEqual([]);
+  answer = started;
+  await act(async () => screen().onMake());
+  expect(starts()).toEqual([null, after.credits ? "1" : null]);
 });
 
 test("each time the keys come out is an attempt of its own, and so is a press after a checkout that didn't open", async () => {

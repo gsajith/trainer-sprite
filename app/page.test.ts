@@ -217,7 +217,7 @@ test("without sprites left the coin slot leads to more, for a guest too, and onl
   const SLOT = /<button type="button" class="[^"]*slot[^"]*">.*0 coins<\/span>.*Need coins\?/;
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) {
     expect(none(account)).toMatch(SLOT);
-    expect(none(account)).toContain("You&#x27;ve already used your free sprite.");
+    expect(none(account)).toContain("The free sprite is used up.</b></div>");
     expect(none(account, { forSale: false })).not.toMatch(SLOT);
     expect(none(account, { left: 1 })).not.toMatch(SLOT);
   }

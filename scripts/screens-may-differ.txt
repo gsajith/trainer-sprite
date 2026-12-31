@@ -17,3 +17,4 @@ failed-reload # new words (#321)
 unchecked # new words (#321)
 bought-failed # new words (#321)
 photo-limit # new words, in the pull request for #320 and #321
+free-used # new words, and now with coins, in the pull request for #320 and #321

@@ -49,7 +49,7 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   unavailable: { title: "Sprites aren't available yet" },
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
   "not-a-photo": { title: "That file isn't a photo", text: "Try a JPEG or PNG." },
-  "free-used": { title: "You've already used your free sprite." },
+  "free-used": { title: "The free sprite is used up." },
   "too-many": { title: "Free sprites are gone for today.", text: "Try again tomorrow, or use coins." },
   "too-many-failed": { title: "We can't draw more for you today.", text: "Please try again tomorrow." },
 };
@@ -69,8 +69,8 @@ const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn."
 export const UNCONFIRMED: { title: string; text?: string } = { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
 export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try again." };
 
-/** What the strip above the keys says. */
-function said(state: State, groups?: boolean): Said | undefined {
+/** What the strip above the keys says. `left` is the count beside the coin. */
+function said(state: State, left?: number, groups?: boolean): Said | undefined {
   if (state.step === "ready" && state.earlierFailed) return { title: "The one you started earlier didn't work." };
   if (state.step === "done") return { title: <>Your <EarlierLink run={state.run} words="sprite from earlier" /> is ready.</>, done: true };
   if (state.step === "unconfirmed") return UNCONFIRMED;
@@ -78,7 +78,7 @@ function said(state: State, groups?: boolean): Said | undefined {
   if (state.step !== "error") return undefined;
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
   const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: WITH_GROUPS.refused } : problem;
-  return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
+  return { title, text: [text, state.error === "free-used" && !!left && "This one costs 1 coin.", state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
 }
 
 function inWords(seconds: number): string {
@@ -230,7 +230,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
           onPack={(credits) => onPack?.(credits)}
           busy={checking || making}
           opening={checkout?.opening}
-          problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
+          problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, had, groups)}
           main={main()}
           other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
           mainKey={mainKey}
