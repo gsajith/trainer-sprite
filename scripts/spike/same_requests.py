@@ -182,7 +182,7 @@ def self_test():
         assert said.splitlines() == [f"{count} people: 1 trait lists on magenta, 1 on green" for count in COUNTS], said
 
         # One word in a prompt: for one person, for groups, and in the first request.
-        for file, word, names in (("trainer.v5", "Hair:", ("001", "005")), ("group.v1", "photo", ("002", "003", "004", "006", "007", "008")), ("traits.v3", "photo", ("001", "005"))):
+        for file, word, names in (("trainer.v6", "Hair:", ("001", "005")), ("group.v2", "photo", ("002", "003", "004", "006", "007", "008")), ("traits.v4", "photo", ("001", "005"))):
             other = changed(file, f"prompts/{file}.txt", lambda text: text.replace(word, "Changed", 1))
             said = stopped(HERE, other)
             assert f"differ for {len(names)} of 8" in said and [line[:3] for line in said.splitlines()[:-1]] == list(names), said
@@ -204,7 +204,7 @@ def self_test():
             said = stopped(HERE, HERE, {name: case for name, case in cases.items() if name != left_out})
             assert f"no trait list for {count} people gets a {key} background" in said, said
         # Unless the run is for other numbers. It leaves the rest out, so a changed group prompt doesn't stop it.
-        said = compare(HERE, tmp / "group.v1", folder, cases, tmp / "single", (1,))
+        said = compare(HERE, tmp / "group.v2", folder, cases, tmp / "single", (1,))
         assert said == "1 people: 1 trait lists on magenta, 1 on green", said
         assert "no traits-*.json in" in ended(lambda: found(photos, [lists, tmp / "mistyped"], folder))
 

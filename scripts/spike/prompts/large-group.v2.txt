@@ -1,0 +1,36 @@
+Create one original pixel-art game picture of {everybody}, drawn the way the examples in image 2 were made from their photos. It will be used as a full-body group sprite on the battle screen of a handheld role-playing game (32-bit handheld, 2001 to 2004).
+
+Image 1 is a photo of a large group. Keep its arrangement: the same rows, the same order from left to right in each row, who stands, sits or kneels, who carries, holds or stands in front of whom, and which body covers which. Do not spread several rows out into one. Take each person's hair, face, skin, clothes and pose from it too, except an arm that holds up a phone. Do not copy its framing, lighting or background.
+
+A phone is never drawn. If somebody in image 1 holds one, as in a mirror selfie, leave it out and let the arm that held it hang relaxed at the side, with an empty hand below the waist. Do not copy the raised arm from the photo: no empty hand is held up, near a face or in front of the chest. If the phone covers part of a face, draw the whole face, plainly, to match the part that shows. Everything else that people hold stays in their hands.
+
+Image 2 is a sheet of three finished examples, one per row. Each row shows a photo on the left and, on the right, the sprite that was made from that photo. Compare the two in each row to see the change: the head gets much larger against the body, the legs get shorter, details become a few flat blocks, and a dark outline goes around everything. Make the same change to every person in image 1. Copy the change in proportions and the drawing style: outline, shading and level of detail. Do not copy the clothes, pose, face, hair, props, logo, symbol or background of any example. Draw one group, not a sheet, and no photo.
+
+Image 3 shows one grey standing adult on the canvas you draw on. It is only there for the size of the blocks and the largest size an adult may have. It says nothing about how many people there are or where they are. Do not draw the grey figure.
+
+Canvas and size:
+- Draw on a canvas {columns} pixels wide and {rows} pixels high, enlarged with no smoothing. It fills the {width} by {height} picture you return: each sprite pixel is a {block} by {block} block. Every block is one flat colour with hard edges. In image 2 each sprite pixel is a 7 by 7 block, so draw yours larger than those.
+- Everybody is inside the picture, with at least 2 blocks of background on every side of the group. Nobody is cut off by an edge.
+- A standing adult is 76 blocks tall, from the top of the hair or hat to the soles of the shoes, as long as everybody fits side by side in their rows at that size, with about 24 blocks of width for each person. If they do not fit, draw everybody smaller, all by the same amount, until they do. Do not leave anybody out to make room.
+- A standing adult is 4 heads tall. Keep the heads that large when everybody gets smaller, so that both eyes can be seen on each face.
+- People in the back stand higher in the picture, so that their faces show above the ones in front. The lowest feet are 2 blocks above the bottom edge.
+- Children are clearly smaller than the adults, as in the photo, with rounder faces and shorter bodies.
+- Every person is complete. If the photo cuts off or hides legs or feet of somebody in the front, draw them to suit the outfit. What another body covers in the photo stays covered. No face is covered by another person.
+- Every arm and leg clearly belongs to one person: a dark outline runs where two people touch.
+- Leave out furniture, boxes, toys and anything else around them. Where the photo has people on steps, keep their rows and leave out the steps. People who sit or crouch do so on the ground.
+
+Background:
+- Ignore whatever is behind the people in image 1, and the streets, trees and paving in the photos of image 2. None of it, and none of its colours, appears in your picture.
+- Fill the whole background, edge to edge and between the people, with one flat colour: {background}
+
+How they are arranged: {arrangement}
+
+{traits}
+
+View:
+- Everybody faces the viewer. A slight turn of the body is fine, but both eyes or both lenses of the glasses show on each face, even if the photo shows a face from the side.
+- Flat and two-dimensional, at eye level, with no perspective.
+
+Colour: at most 15 flat colours for each person, with hard edges between tones. Shading is flat: at most 3 tones per colour, no gradients, no dithering, no anti-aliasing.
+
+Leave out: logos, symbols, lettering, text, numbers, watermarks, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, furniture, walls, steps, and passers-by. {draw} Everybody is fully clothed and family-friendly.

@@ -95,7 +95,7 @@ OUTPUT_TOKENS = {
     "2304x1152": 1109,  # billed
     "1536x1536": 2073,  # billed
 }
-ONE_PERSON = "30479ea6c43453bc81e8c7752fdf9078ce3c0e4516914f918ac7170ca32f11bc"
+ONE_PERSON = "683554822bc6109e6130f29d3d4bed0facbf2097434d7182450251ee84f2f312"
 
 
 # Replies of the trait model that something else than itself or the reply limit ended, or that say nothing.
@@ -120,6 +120,13 @@ def unseen(ask, body, *words):
     """The site's answer to a drawing that goes wrong, which leaves nothing behind either."""
     with leaves_nothing(*words):
         return ask(body)
+
+
+def no_phone(asked, prompt):
+    """A mirror selfie is drawn without its phone (issue #133): the list doesn't name it, and the picture leaves it out and lowers the arm."""
+    assert re.search(r"carried object[^:]* no phone|carried object other than a phone", asked), "the trait list may name a phone"
+    assert "A phone is never drawn." in prompt and "let the arm that held it hang relaxed at the side" in prompt, "a phone may be drawn"
+    assert "except an arm that holds up a phone" in prompt, "the arm that holds a phone is copied from the photo"
 
 
 def group_test(ask, fake, body):
@@ -151,6 +158,7 @@ def group_test(ask, fake, body):
         assert path == "/images/edits" and asked["max_tokens"] == group.LONGEST_REPLY
         words, seen = asked["messages"][0]["content"]
         assert f"the {len(people)} people" in words["text"]
+        no_phone(words["text"], image["prompt"])
         key = g.GREEN if pink else g.MAGENTA
         assert [seen["image_url"]["url"], *(one["image_url"] for one in image["images"][:2])] == [photo, photo, g.on_key(sheet, key)]
         assert len(image["images"]) == 3
@@ -347,6 +355,7 @@ def large_group_test(ask, fake, body):
         photo = g.shrink(io.BytesIO(photo))
         assert [seen["image_url"]["url"], *(one["image_url"] for one in image["images"][:2])] == [photo, photo, sheets[key]], "the photo or the example sheet of a large group wasn't sent"
         prompt = image["prompt"]
+        no_phone(words["text"], prompt)
         wide = shape[0] > shape[1]
         size, columns, rows, block = ("2304x1152", 256, 128, 9) if wide else ("1536x1536", 192, 192, 8)
         assert image["size"] == size and f"{columns} pixels wide and {rows} pixels high" in prompt and f"a {block} by {block} block" in prompt, image["size"]
@@ -532,6 +541,7 @@ def self_test():
         (_, listing), (_, drawing) = site
         sent = [listing["messages"][0]["content"][1]["image_url"]["url"], *(one["image_url"] for one in drawing["images"][:2])]
         photo = g.shrink(home / "photo.jpg")
+        no_phone(listing["messages"][0]["content"][0]["text"], drawing["prompt"])
         assert sent == [photo, photo, g.on_key(sheet, g.MAGENTA)], "one person's photo or example sheet wasn't sent"
 
     # What one person's requests say, the pictures aside. A changed hash means that every sprite of one person is drawn from

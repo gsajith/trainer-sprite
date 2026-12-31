@@ -1,0 +1,38 @@
+Create one original pixel-art game sprite of the person in image 1, the way the examples in image 2 were made from their photos. It will be used as a full-body character sprite on the battle screen of a handheld role-playing game (32-bit handheld, 2001 to 2004).
+
+Image 1 is a photo of the person. Take the person's look and pose from it: hair, face, skin, clothes, what they carry, and how they hold their arms and legs, except an arm that holds up a phone. Do not copy its framing, lighting or background.
+
+A phone is never drawn. If the person in image 1 holds one, as in a mirror selfie, leave it out and let the arm that held it hang relaxed at the side, with an empty hand below the waist. Do not copy the raised arm from the photo: no empty hand is held up, near the face or in front of the chest. If the phone covers part of the face, draw the whole face, plainly, to match the part that shows. Everything else the person holds stays in their hands.
+
+Image 2 is a sheet of three finished examples, one per row. Each row shows a photo on the left and, on the right, the sprite that was made from that photo, on its own 80 by 80 pixel canvas. Compare the two in each row to see the change: the head gets much larger against the body, the legs get shorter, details become a few flat blocks, and a dark outline goes around everything. Make the same change to the person in image 1. Copy the change in proportions and the drawing style: outline, shading, level of detail and figure size. Do not copy the clothes, pose, face, hair, props, logo, symbol or background of any example. Draw one figure, not a sheet, and no photo.
+
+Image 3 is a grey figure that shows the size to draw at. Its picture has the same size, canvas and blocks as the one you return. Match its height, its head size and the size of its pixels. Draw the person from image 1 in place of the grey figure. Ignore the grey figure's pose and arms. Take the pose from image 1.
+
+Canvas and size:
+- Draw on an 80 by 80 pixel canvas, enlarged with no smoothing. In the 1024 by 1024 picture you return, each sprite pixel is a 12 by 12 block, so the canvas is 960 pixels wide. Every block is one flat colour with hard edges. {sheet_blocks}
+- The figure is 76 blocks tall, about 912 pixels of the picture, from the top of the hair or hat to the soles of the shoes, and centred. The feet are 2 blocks above the bottom edge of the canvas.
+- The figure is 4 heads tall: the head, from the top of the hair or hat to the chin, is 19 of the figure's 76 blocks, even when the person in the photo has longer legs or a smaller head.
+- The whole body is visible. If the photo cuts off the legs or feet, draw them to suit the outfit.
+
+Background:
+- Ignore whatever is behind the person in image 1, and the streets, trees and paving in the photos of image 2. None of it, and none of its colours, appears in your picture.
+- Fill the whole background, edge to edge, with one flat colour: pure magenta #FF00FF. Use no magenta, pink or purple on the figure.
+
+Keep these traits of the person:
+- Hair: {hair}
+- Headwear: {headwear}
+- Glasses: {glasses}
+- Facial hair: {facial_hair}
+- Skin tone: {skin_tone}
+- Top: {top}
+- Bottoms: {bottoms}
+- Shoes: {shoes}
+- Carried or worn item: {carried_or_worn_item}
+
+View:
+- One person facing the viewer. A slight turn of the body is fine, but both eyes or both lenses of the glasses show, even if the photo shows the face from the side.
+- Flat and two-dimensional, at eye level, with no perspective.
+
+Colour: at most 15 flat colours in the figure, with hard edges between tones. Shading is flat: at most 3 tones per colour, no gradients, no dithering, no anti-aliasing.
+
+Leave out: logos, symbols, lettering, text, numbers, watermarks, borders, frames, ground, drop shadow, glow, gradients, dithering, soft or blurred edges, scenery, and any second figure. The character is fully clothed and family-friendly.
