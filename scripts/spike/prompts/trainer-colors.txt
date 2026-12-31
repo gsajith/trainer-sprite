@@ -1,0 +1,6 @@
+{list}
+
+Colours measured in the photo, the main one of each part:
+{colors}
+
+Keep the hue of each measured colour. How bright and how saturated you draw it is up to you. Where a colour word in the list of traits disagrees with a measured colour, the measured one is right. A part with no measured colour keeps the colour in the list.
