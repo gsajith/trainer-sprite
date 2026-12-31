@@ -16,11 +16,11 @@ A visit is one page load. Its ids are only in the page's memory, so a visitor wh
 | `first press` | The first press on a key, a link, a field or the finished picture, or the first dropped file. `seconds` counts from the start of the page load |
 | `photo chooser opened` | A key opened the device's photo chooser. Missing for a dropped photo |
 | `photo chosen` | A photo that can be used was chosen or dropped. Any other file leads to the screen `problem` |
-| `photo checked` | The check's `outcome`: `passed`, `warned` or `refused`, never why. Missing when the start failed for another reason, when the photo's sprite was there already, and for a photo that the visitor sends after a warning |
-| `make pressed` | Each press of the make key. `leads_to` is `drawing` when the photo was sent, `packs` when there was no coin, and `nothing` while a photo is checked or drawn, or when no sprite can be made |
+| `photo checked` | The check's `outcome`: `passed`, `warned` or `refused`, never why. `refused` also stands for a photo that the page itself found too small or too narrow to send. Missing when the start failed for another reason, when the photo's sprite was there already, and for a photo that the visitor sends after a warning |
+| `make pressed` | Each press of the make key. `leads_to` is `drawing` when it asked for a drawing, also when the page or the check then turned the photo down, `packs` when there was no coin, and `nothing` while a photo is checked or drawn, or when no sprite can be made |
 | `sprite edited` | The finished picture was changed. `edit` says what: `shape`, `scene`, `color`, `move`, `size`, `flip`, `outline`, `shadow`, `buddy` or `reset`. Each counts once for a finished sprite |
 | `sprite saved` | A press downloaded the picture. `file` is `png` or `vector`. The page can't see whether the download worked |
-| `share sheet opened` | "Save as image" opened the share sheet, on an iPhone or iPad. `sprite shared` follows unless it was closed again |
+| `share sheet opened` | A press on "Save as image" asked for the share sheet, on an iPhone or iPad. `sprite shared` follows once it took the picture. A press while it is still open counts again |
 | `make another pressed` | "New photo" on the finished screen |
 | `sign-in asked` | The emailed link was sent, or the browser is on its way to Google. `by` is `email` or `google` |
 | `sign-in finished` | A page shows a member after that, with the same `by`. Whoever was signed in already and uses a link isn't counted |
@@ -35,6 +35,8 @@ No key copies a link, so no event has that.
 | `packs`, `packs dialog`, `waiting for coins` | The packs on the home page, the same over it for somebody with coins left, and a payment that isn't confirmed |
 | `packs page`, `coins added`, `prices` | `/coins`, the same after paying, and `/pricing` |
 | `sign-in`, `sign-in email`, `sign-in link sent` | The sign-in page, its email field, and the word that the link is on its way |
+
+`photo` can show once more for a moment between `checking` and `packs`, when the server finds the free sprite used. So count visits for each screen, not events.
 
 The account, the page that an emailed link opens, and the policies have only their `$pageview`.
 
@@ -101,7 +103,7 @@ select properties.utm_source as source, properties.utm_content as content,
   uniqIf(distinct_id, event = 'make pressed') as make,
   uniqIf(distinct_id, event = 'sprite made' and properties.landing_path is not null) as made,
   uniqIf(distinct_id, event in ('sprite saved', 'sprite shared')) as saved,
-  uniqIf(distinct_id, event = 'screen seen' and properties.screen = 'sign-in') as sign_in_opened,
+  uniqIf(distinct_id, event = 'screen seen' and properties.screen in ('sign-in', 'sign-in email')) as sign_in_opened,
   uniqIf(distinct_id, event = 'sign-in asked') as sign_in_asked,
   uniqIf(distinct_id, event = 'sign-in finished') as sign_in_finished,
   uniqIf(distinct_id, event = 'screen seen' and properties.screen in ('packs', 'packs dialog', 'packs page', 'prices')) as packs_seen,
@@ -162,10 +164,11 @@ select properties.version as version, properties.screen as screen, uniq(distinct
 from events where event = 'screen seen' and timestamp > now() - interval 7 day group by version, screen order by version, visits desc
 ```
 
-Whether drawings stop while visitors press the make key, by the hour. Count only `drawing`: the other presses never ask for one.
+Whether drawings stop while visitors press the make key, by the hour. Count only `drawing`: the other presses never ask for one. A photo that was refused or got a warning is a press without a drawing too, so it is taken off. In a quiet hour one press can still stand alone, such as one at a limit, so an alert needs a least number of them:
 
 ```sql
-select toStartOfHour(timestamp) as hour, countIf(event = 'make pressed' and properties.leads_to = 'drawing') as presses, countIf(event = 'drawing made') as made
+select toStartOfHour(timestamp) as hour, countIf(event = 'make pressed' and properties.leads_to = 'drawing') as presses,
+  presses - countIf(event = 'photo checked' and properties.outcome in ('refused', 'warned')) as expected, countIf(event = 'drawing made') as made
 from events where timestamp > now() - interval 1 day group by hour order by hour
 ```
 
