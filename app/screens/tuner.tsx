@@ -214,7 +214,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     if (!playing) return;
     const timer = setTimeout(
       () => {
-        if (looks) return setId("waiting");
+        if (looks) return setId(playing.endsWith("-earlier") ? "waiting-earlier" : "waiting");
         setPlaying(undefined);
         setId(playing);
       },
@@ -303,7 +303,6 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   account={screen.account}
                   state={screen.state(sample)}
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
-                  usesCredit={!!screen.usesCredit}
                   left={screen.left ?? (arrives === "arrive" ? 1 : undefined) /* the count the wait had, as on the site, where it stays until the sprite has left */}
                   sign={screen.sign}
                   mainKey={mainKey}

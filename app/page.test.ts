@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
@@ -12,7 +12,6 @@ import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
 import { type Account } from "./account";
-import { Lineup } from "./lineup/lineup";
 import { Input } from "./machine/input";
 import { Output } from "./machine/output";
 import PrivacyPage from "./privacy/page";
@@ -31,21 +30,13 @@ vi.mock("next/navigation", async (original) => ({ ...(await original<object>()),
 // The real ones, which also tell what the screen gave them.
 vi.mock("./machine/input", async (original) => ({ ...(await original<object>()), Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
 vi.mock("./machine/output", async (original) => ({ ...(await original<object>()), Output: vi.fn((await original<typeof import("./machine/output")>()).Output) }));
-vi.mock("./lineup/lineup", async (original) => ({ ...(await original<object>()), Lineup: vi.fn((await original<typeof import("./lineup/lineup")>()).Lineup) }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 /** The home page with a chosen photo, which only a browser can have. */
 const screen = (state: State, more: Partial<Parameters<typeof SpriteScreen>[0]>) =>
-  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
+  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
 const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
-/** The buttons in there, each with its label and its press. */
-const buttons = (node: ReactNode): [string, () => void][] =>
-  Children.toArray(node).flatMap((one) => {
-    if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(one)) return [];
-    const { children, onClick } = one.props;
-    return one.type === "button" && onClick ? [[String(children), onClick]] : buttons(children);
-  });
 
 beforeEach(async () => {
   await db.exec(SCHEMA);
@@ -221,19 +212,6 @@ test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left
   expect(onMake).toHaveBeenCalledTimes(left === 0 ? 0 : 2); // with none left the press opens the pack keys
 });
 
-test.each([true, false])("on the other screens a button that draws names the credit: %s", (usesCredit) => {
-  const onMake = vi.fn();
-  const member: Account = { email: "ada", credits: 9, canBuy: true };
-  const earlier: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
-  for (const state of [earlier, { step: "ready", earlierFailed: true }] as State[]) {
-    screen(state, { usesCredit, left: 9, account: member, onMake });
-    const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
-    press();
-    expect(label.endsWith(", 1 coin")).toBe(usesCredit);
-  }
-  expect(onMake).toHaveBeenCalledTimes(2);
-});
-
 test("without sprites left the coin slot leads to more, for a guest too, and only where they are for sale", () => {
   const none = (account: Account, more = {}) => screen({ step: "error", error: "free-used" }, { account, left: 0, onBuying: () => {}, ...more });
   const SLOT = /<button type="button" class="[^"]*slot[^"]*">.*0 coins<\/span>.*Need coins\?/;
@@ -254,14 +232,19 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
 });
 
 test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
-  const member: Account = { email: "ada", credits: 9, canBuy: true };
-  expect(screen(shown({ run: "1", state: "running" }, false), { account: member })).toMatch(/Finishing your <a href="\/sprite\/1" target="_blank">earlier sprite<\/a> first\./);
-  const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
-  expect(done).not.toContain("blob:photo");
-  expect(done).toContain("Make my sprite, 1 coin");
-  const failed = screen(shown({ run: "1", state: "failed", error: "refused" }, false), { account: member, usesCredit: true });
-  expect(failed).not.toContain("use that photo");
-  expect(failed).toContain("blob:photo");
-  expect(failed).toContain("Make my sprite, 1 coin");
+  const LINK = '<a href="/sprite/1" target="_blank">earlier sprite</a>';
+  const waits = screen(shown({ run: "1", state: "running" }, false), { left: 9 });
+  expect(waits).toContain(`Finishing your ${LINK} first.`);
+  expect(vi.mocked(Input).mock.lastCall![0]).toMatchObject({ photo: "blob:photo", spending: false });
+  const ends = { [`Your ${LINK} is ready.`]: { run: "1", state: "done", sprite: "data:,", scaled: "data:," }, "The one you started earlier didn&#x27;t work.": { run: "1", state: "failed", error: "refused" } } as const;
+  for (const [words, reply] of Object.entries(ends)) {
+    const onMake = vi.fn();
+    const html = screen(shown(reply, false), { left: 9, onMake });
+    expect(html).toContain(words);
+    expect(html).toContain("blob:photo");
+    expect(html).not.toContain("use that photo");
+    vi.mocked(Input).mock.lastCall![0].main!.press!();
+    expect(onMake).toHaveBeenCalledOnce();
+  }
   expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
 });

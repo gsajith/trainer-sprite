@@ -109,7 +109,7 @@ async function recordedWith(person: Box) {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false, person } as const;
-  await act(async () => root.render(createElement(SpriteScreen, { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
+  await act(async () => root.render(createElement(SpriteScreen, { pairs: [], forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
   /** Until the files are there, which a recording shows: the keys are off without them. */
   const ready = () => vi.waitFor(() => expect(host.querySelector("a[download]")!.getAttribute("aria-disabled")).toBe("false"), 10_000);
   await ready();

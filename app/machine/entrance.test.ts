@@ -64,7 +64,7 @@ afterEach(async () => {
 
 const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
 const show = (state: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) =>
-  act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
+  act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
 const stage = () => body.querySelector("[data-machine]")!.getAttribute("data-stage");
 /** The canvas over the page. */
 const over = () => document.querySelector("body > canvas");

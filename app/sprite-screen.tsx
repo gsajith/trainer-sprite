@@ -1,23 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import type { Pair } from "@/lib/pairs";
 import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
-import { spriteSize } from "@/lib/sprite-size";
 import { type Account, inCredits, SignInLink } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
 import { Entrance } from "./machine/entrance";
-import { Input } from "./machine/input";
+import { EarlierLink, Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
 import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { type Arranged, Output } from "./machine/output";
 import type { Picture } from "./machine/picture";
 import { isStill } from "./machine/reshape";
+import type { Said } from "./machine/strip";
 import { Policies } from "./policies";
 
 export type State =
@@ -73,7 +72,9 @@ export const UNCONFIRMED: { title: string; text?: string } = { title: "Your coin
 export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try again." };
 
 /** What the strip above the keys says. */
-function said(state: State, groups?: boolean): { title: string; text?: string; warns?: boolean } | undefined {
+function said(state: State, groups?: boolean): Said | undefined {
+  if (state.step === "ready" && state.earlierFailed) return { title: "The one you started earlier didn't work." };
+  if (state.step === "done") return { title: <>Your <EarlierLink run={state.run} /> is ready.</>, done: true };
   if (state.step === "unconfirmed") return UNCONFIRMED;
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
@@ -93,8 +94,6 @@ type Props = {
   state: State;
   /** The chosen photo's address in the browser. */
   photo?: string;
-  /** Whether the next drawing uses a credit that somebody bought. */
-  usesCredit: boolean;
   /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
   left?: number;
   /** The last drawing failed and gave its credit or free sprite back, which `left` doesn't count yet. */
@@ -125,18 +124,17 @@ type Props = {
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
-  const picker = useRef<HTMLInputElement>(null);
+  const [picker, setPicker] = useState<HTMLInputElement | null>(null);
   const drawn = useRef<Picture>(undefined); // on the finished screen
   const drawing = state.step === "drawing";
   const checking = state.step === "checking";
-  const ours = (state.step === "drawing" || state.step === "done") && state.chosen; // a drawing of the chosen photo
   const [stage, setStage] = useMove({
-    answer: state.step === "error" ? "failed" : state.step !== "drawing" && state.step !== "done" ? undefined : !state.chosen ? "earlier" : state.step === "done" ? state : undefined,
-    waits: drawing && state.chosen && !!photo,
+    answer: state.step === "done" && state.chosen ? state : state.step === "error" || state.step === "done" || (state.step === "ready" && state.earlierFailed) ? "none" : undefined,
+    waits: drawing && !!photo,
     saveKey,
     words,
     onNew,
@@ -145,11 +143,14 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const [step, setStep] = useState(state.step);
   if (step !== state.step) {
     setStep(state.step);
-    if (step === "checking" && ours) setStage("pressed");
+    if (step === "checking" && (drawing || state.step === "done")) setStage(state.chosen ? "pressed" : "blank"); // no coin goes in for a photo that has to wait
   }
+  // The drawing on screen is of a photo from before this one. Kept until the machine has closed again.
+  const [earlier, setEarlier] = useState<{ run?: string }>();
+  if (drawing && (state.chosen ? earlier : !earlier || earlier.run !== state.run)) setEarlier(state.chosen ? undefined : { run: state.run });
   // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
   const another = state.step === "done" && !state.chosen && !!photo;
-  const pick = () => picker.current?.click();
+  const pick = () => picker?.click();
   const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto(file);
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
@@ -165,62 +166,9 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
     const timer = setTimeout(() => start(), LOOK_FIRST);
     return () => clearTimeout(timer);
   }, [starts]);
-  const makes = usesCredit ? "Make my sprite, 1 coin" : "Make my sprite";
-  const button = (label: string, onClick: () => void, className = styles.primary) => (
-    <button key={label} type="button" className={className} onClick={onClick}>
-      {label}
-    </button>
-  );
-  const quiet = (label: string, onClick: () => void) => button(label, onClick, styles.quiet);
-
-  let title = photo ? "Ready when you are" : "There's a spot for you";
-  let text: ReactNode = null;
-  if (state.step === "ready" && state.earlierFailed) text = "The one you started earlier didn't work.";
-  let actions: ReactNode = (
-    <>
-      {photo ? button(makes, make) : button("Choose a photo", pick)}
-      {photo ? quiet("Change photo", pick) : null}
-      <Privacy />
-    </>
-  );
-  if (state.step === "drawing") {
-    title = "Drawing your sprite...";
-    // In a tab of its own, because the chosen photo is only on this page.
-    const earlier = state.run ? (
-      <a href={`/sprite/${state.run}`} target="_blank">
-        earlier sprite
-      </a>
-    ) : (
-      "earlier sprite"
-    );
-    text = state.chosen ? "About half a minute" : <>Finishing your {earlier} first.</>;
-    actions = null;
-  } else if (state.step === "done") {
-    const { width, height } = spriteSize(state.sprite);
-    title = "There you are";
-    text = "You started this one earlier. Your new photo is next.";
-    actions = (
-      <>
-        <a href={state.scaled} download="sprite-large.png" className={styles.primary}>
-          Download
-        </a>
-        {button(makes, make, styles.second)}
-        <div className={styles.also}>
-          <a href={state.sprite} download="sprite.png" className={styles.quiet}>
-            {`${width} x ${height}`}
-          </a>
-          {quiet("New photo", pick)}
-          <Link href={`/sprite/${state.run}`} className={styles.quiet}>
-            Its page
-          </Link>
-        </div>
-      </>
-    );
-  }
-
   const input = (
     <input
-      ref={picker}
+      ref={setPicker}
       type="file"
       accept="image/*"
       multiple // only so that an iPhone's gallery has checkmarks, and a photo can be unselected. The first one is used
@@ -247,77 +195,70 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   let news: string | undefined;
   if (buying) news = "You're out of coins!";
   else if (checking) news = "One moment...";
+  else if (making && earlier) news = "Finishing your earlier sprite first.";
   else if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
-  if (stage || output || checking || buying || state.step === "unconfirmed" || state.step === "warned" || state.step === "error" || (state.step === "ready" && !state.earlierFailed))
+  // Without the photo, as after a reload, the wait still has the row of people.
+  if (drawing && !stage)
     return (
-      <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
-        {output && state.step === "done" ? (
-          <Output
-            sign={sign}
-            stage={stage}
-            photo={photo}
-            person={state.person}
-            sprite={state.sprite}
-            run={state.run}
-            saved={state.saved}
-            mainKey={saveKey}
-            onNew={() => {
-              if (!photo) return onNew();
-              setOld(photo);
-              setStage("unturn");
-            }}
-            creatures={creatures}
-            arranged={arranged}
-            drawnRef={drawn}
-          />
-        ) : (
-          <Input
-            sign={sign}
-            stage={stage}
-            photo={photo}
-            old={old}
-            left={had}
-            spending={making && !!had}
-            buying={buying}
-            onBuying={forSale ? onBuying : undefined}
-            onPack={(credits) => onPack?.(credits)}
-            busy={checking || making}
-            opening={checkout?.opening}
-            problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
-            main={main()}
-            other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
-            mainKey={mainKey}
-            onPick={pick}
-          >
-            <Privacy>
-              <Line here={buying && account === "guest"}>
-                Coins stay in this browser. <SignInLink /> to use them everywhere.
-              </Line>
-            </Privacy>
-          </Input>
-        )}
-        {state.step === "done" && (stage === "fall" || stage === "arrive") ? <Entrance stage={stage} sprite={state.sprite} drawnRef={drawn} /> : null}
+      <Lineup pairs={pairs} you={{ busy: true }} account={account} title="Drawing your sprite..." text="About half a minute" words={words}>
         {input}
-      </Machine>
+      </Lineup>
     );
 
   return (
-    <Lineup
-      pairs={pairs}
-      you={{ photo: another ? undefined : photo, sprite: state.step === "done" ? state.sprite : undefined, busy: drawing }}
-      account={account}
-      title={title}
-      text={text}
-      words={words}
-      onFrame={drawing ? undefined : pick}
-      onDrop={take}
-    >
-      {actions}
+    <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
+      {output && state.step === "done" ? (
+        <Output
+          sign={sign}
+          stage={stage}
+          photo={photo}
+          person={state.person}
+          sprite={state.sprite}
+          run={state.run}
+          saved={state.saved}
+          mainKey={saveKey}
+          onNew={() => {
+            if (!photo) return onNew();
+            setOld(photo);
+            setStage("unturn");
+          }}
+          creatures={creatures}
+          arranged={arranged}
+          drawnRef={drawn}
+        />
+      ) : (
+        <Input
+          sign={sign}
+          stage={stage}
+          photo={photo}
+          old={old}
+          left={had}
+          earlier={earlier}
+          spending={making && !!had && !earlier}
+          buying={buying}
+          onBuying={forSale ? onBuying : undefined}
+          onPack={(credits) => onPack?.(credits)}
+          busy={checking || making}
+          opening={checkout?.opening}
+          problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
+          main={main()}
+          other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
+          mainKey={mainKey}
+          onPick={pick}
+        >
+          <Privacy>
+            <Line here={buying && account === "guest"}>
+              Coins stay in this browser. <SignInLink /> to use them everywhere.
+            </Line>
+          </Privacy>
+        </Input>
+      )}
+      {state.step === "done" && (stage === "fall" || stage === "arrive") ? <Entrance stage={stage} sprite={state.sprite} drawnRef={drawn} /> : null}
       {input}
-    </Lineup>
+    </Machine>
   );
 }
 

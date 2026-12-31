@@ -289,7 +289,6 @@ export function SpriteMaker({ pairs, last, account, credits, usesCredit, left, f
       account={account}
       state={awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
       photo={photo?.url}
-      usesCredit={nextIsCredit}
       left={left}
       cameBack={!!returned}
       forSale={forSale}

@@ -10,7 +10,7 @@ import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { Cabinet, type Sign } from "./machine";
 import strip from "./strip.module.css";
-import { Strip } from "./strip";
+import { type Said, Strip } from "./strip";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
 import { isStill, reshape } from "./reshape";
@@ -39,6 +39,8 @@ type Props = {
   old?: string;
   /** How many sprites this visitor can still make. Unknown when the database didn't answer. */
   left?: number;
+  /** What is drawn is a photo from before, by its run. The chosen one waits in its spot. */
+  earlier?: { run?: string };
   /** One of them goes into the slot. */
   spending: boolean;
   /** The pack keys are out, and the chest stands where the examples were. */
@@ -52,8 +54,8 @@ type Props = {
   opening?: number;
   /** The photo is looked at or drawn, so it can't be changed. */
   busy: boolean;
-  /** What went wrong, or with `warns` what may. */
-  problem?: { title: string; text?: string; warns?: boolean };
+  /** What went wrong, with `warns` what may, or with `done` good news. */
+  problem?: Said;
   /** What the main key does. Without it the key is off. */
   main?: { label: string; press?: () => void; costs?: boolean };
   /** A second key, for a way out. */
@@ -64,7 +66,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, children }: Props) {
+export function Input({ sign, stage, photo, old, left, earlier, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
@@ -105,11 +107,11 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
       buying={buying}
       thanks={!!coins?.added}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying} data-earlier={!!earlier || undefined}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples holds={busy || buying || !!stage} />
           {buying || chestGoes ? <OutOfCoins wide={!photo} leaves={!buying} coins={coins} back={backKey} onBack={() => onBuying?.(false)} /> : null}
-          {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} /> : null}
+          {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} earlier={earlier} /> : null}
         </div>
       }
       keys={
@@ -156,7 +158,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
 }
 
 /** The words in the empty box. They go once the sprite falls into it, or as the machine closes after a failed drawing. */
-function Wait({ closing }: { closing: boolean }) {
+function Wait({ closing, earlier }: { closing: boolean; earlier?: Props["earlier"] }) {
   const words = useRef<HTMLDivElement>(null);
   const place = useRef("");
   // The box is gone as it closes, so they stay where they were.
@@ -167,13 +169,29 @@ function Wait({ closing }: { closing: boolean }) {
   }, [closing]);
   return (
     <div ref={words} className={styles.wait}>
-      <span>
-        Takes <span className={styles.whole}>20-30</span> seconds...
-      </span>
+      {earlier ? (
+        <span>
+          Finishing your <EarlierLink run={earlier.run} /> first.
+        </span>
+      ) : (
+        <span>
+          Takes <span className={styles.whole}>20-30</span> seconds...
+        </span>
+      )}
       <span className={styles.squares} />
     </div>
   );
 }
+
+/** In a tab of its own, because the chosen photo is only on this page. */
+export const EarlierLink = ({ run }: { run?: string }) =>
+  run ? (
+    <a href={`/sprite/${run}`} target="_blank">
+      earlier sprite
+    </a>
+  ) : (
+    "earlier sprite"
+  );
 
 /** The second key, a way out. It comes and goes the way the box above the keys does. */
 function Other({ other }: { other: Props["other"] }) {

@@ -4,7 +4,7 @@ export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
   // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones. `gold` is the lower edge of its yellow letters.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "fault" | "off" | "onOff" | "blocked" | "wrong" | "gold" | "link",
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "done" | "fault" | "off" | "onOff" | "blocked" | "wrong" | "gold" | "link",
   string
 >;
 
@@ -46,6 +46,7 @@ const DAY: Palette = {
   signGlow: "#3c8dff",
   buy: "#ffd23f",
   warn: "#ffedae",
+  done: "#2f7f4a",
   fault: "#ffd9de",
   off: "#b9b3a4",
   onOff: "#3f3b31",
@@ -93,6 +94,7 @@ const NIGHT: Palette = {
   signGlow: "#3c8dff",
   buy: "#ffe27a",
   warn: "#ffedae",
+  done: "#2f7f4a",
   fault: "#ffd9de",
   off: "#2a2f66",
   onOff: "#b4b6e6",

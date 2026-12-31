@@ -16,7 +16,7 @@ export type Stage =
   // After "New photo":
   | "unturn" // the controls and the keys go
   | "unarrive" // the picture becomes the small photo again, and the machine closes round it (back.ts)
-  // After a failed drawing:
+  // After a drawing without a sprite for the chosen photo:
   | "closing";
 
 export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
@@ -44,21 +44,20 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   closing: (look) => (look.grow * look.back) / 100,
 };
 
-/** How the drawing went: its sprite's address, or that it failed. Or that an earlier drawing comes first, which this machine doesn't show. */
-export type Answer = { sprite: string } | "failed" | "earlier";
+/** How the drawing went: its sprite's address, or that there is none for the chosen photo, because it failed or was of an earlier one. */
+export type Answer = { sprite: string } | "none";
 
 /** The stage after this one. An answer that comes early waits for the machine to be ready for it, but one without a sprite keeps it from growing at all. */
 export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
-  if (isMaking(stage) && answer === "earlier") return undefined;
   switch (stage) {
     case "pressed":
-      return answer === "failed" ? undefined : "blank";
+      return answer === "none" ? undefined : "blank";
     case "blank":
-      return answer === "failed" ? undefined : "opening";
+      return answer === "none" ? undefined : "opening";
     case "opening":
       return "waiting";
     case "waiting":
-      return !answer ? "waiting" : answer === "failed" ? "closing" : "fall";
+      return !answer ? "waiting" : answer === "none" ? "closing" : "fall";
     case "fall":
       return "arrive";
     case "unturn":
@@ -92,7 +91,7 @@ export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
       setStage(next);
       if (stage === "unturn") onNew();
     });
-    // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key, or to the words about an earlier drawing.
+    // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key.
     if (!focused?.isConnected) (saveKey?.current ?? words?.current)?.focus({ preventScroll: true });
   });
   useEffect(() => {
