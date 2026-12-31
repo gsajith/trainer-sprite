@@ -1,20 +1,6 @@
 /* The site's one look: a scene of sky and grass with a row of people, and a box of paper below it for the words and buttons.
    Every line and corner is made of --px, the size of one drawn pixel. */
 
-/* Registered, so that they can move: the scale of a pair's sprite, */
-@property --size {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 2;
-}
-
-/* and how large the pair is, next to its size in the row. */
-@property --grown {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
-
 .page {
   /* A headline's size is rounded to steps of this. */
   --step: calc(1px / var(--dots));
@@ -53,26 +39,13 @@
   --gap: var(--gap-s);
   --photo: var(--photo-s);
   --mini: var(--mini-s);
-  --yours: var(--yours-s);
-  --others-size: var(--others-s);
-  --away: var(--away-s);
   --title: round(min(var(--title-s), 11.5cqi), var(--step));
   --row: calc(max(var(--photo), var(--mini) * var(--rows) * 1px) + var(--drop));
   --px: calc(var(--mini) * 1px);
   /* A frame's width for its height, so that a small phone keeps the full height. */
   --shape: 0.65;
-  /* What the layout leaves below the sky, around the row and around the finished pair. */
+  /* What the layout leaves below the sky, around the row. */
   --rest: 21.25rem;
-  --foot: 10rem;
-}
-
-/* A group's sprite is larger, so it grows less. */
-.page[data-group="true"] :is(.words, .row) {
-  --yours: var(--group-s);
-  /* The most one of its pixels can be: the window's width without a margin, shared by its columns, its edge and its shadow. */
-  --most: max(var(--step), round(down, (100cqi - 1rem) / (var(--columns) + 4), var(--step)));
-  /* As tall as the sprite is once it has grown. */
-  --row: calc(max(var(--photo), min(var(--mini) * 1px, var(--most) * var(--mini) / var(--yours)) * var(--rows)) + var(--drop));
 }
 
 .header {
@@ -112,7 +85,7 @@
 
 /* The headline stays near the row. On a tall screen the rest goes to the sky above it, and some to the grass. */
 .words {
-  /* Room for this many, so the row stays put from state to state. */
+  /* Room for this many, whatever the title. */
   --lines: 2;
   --free: calc(100dvh - var(--row) - var(--rest));
   --near: round(clamp(2.5rem, (var(--free) - var(--title) * var(--lines)) / 2, 6.5rem), 1px);
@@ -124,28 +97,11 @@
   text-align: center;
 }
 
-.words:focus {
-  outline: none; /* the page moves the focus here when a button goes away, and nothing here can be pressed */
-}
-
-/* Headline, pair and buttons are one block in the middle of the screen. */
-.page[data-done="true"] .words {
-  --tall: calc(var(--row) * var(--yours) / var(--mini));
-  min-height: round(max(0px, (100dvh + var(--title) + var(--under) - var(--tall) - var(--foot)) / 2 - 3.75rem - var(--under)), 1px);
-  padding-bottom: var(--under);
-}
-
 .words h1 {
   margin: 0;
   font-size: var(--title);
   line-height: round(up, 1em, 1px);
   text-wrap: balance;
-}
-
-/* A whole sentence. */
-.words h1[data-long="true"] {
-  font-size: round(var(--title) * 0.64, var(--step));
-  line-height: round(up, 1.15em, 1px);
 }
 
 .row {
@@ -155,12 +111,8 @@
   justify-content: center;
   gap: var(--gap);
   min-width: 0;
-  min-height: calc(var(--row) * var(--grown));
+  min-height: var(--row);
   overflow-x: clip; /* only sideways: a sticker edge goes on below the feet */
-}
-
-.page[data-done="true"] .row {
-  --grown: calc(var(--yours) / var(--mini));
 }
 
 /* Two pairs fill the width, so the photos shrink until they fit. */
@@ -197,11 +149,7 @@
 
 /* A sprite's figure takes about half of its columns, so its box hangs over by a quarter on each side. */
 .pair {
-  --size: var(--mini);
-  /* A whole number all through a move. It goes up as the photo arrives, so the sprite never covers a face on the way. */
-  --whole: round(down, var(--size) + 0.1, 1);
-  --figure: calc(var(--whole) * var(--columns) / 2 * 1px);
-  --grown: 1;
+  --figure: calc(var(--mini) * var(--columns) / 2 * 1px);
   display: flex;
   flex: none;
   align-items: flex-end;
@@ -209,22 +157,6 @@
 
 .you {
   z-index: 1;
-}
-
-.page[data-done="true"] .you {
-  --size: var(--yours);
-  --grown: calc(var(--yours) / var(--mini));
-}
-
-/* Their feet stay in line with the pair in the middle. */
-.page[data-done="true"] .people {
-  padding-bottom: calc(var(--drop) * var(--yours) / var(--mini));
-}
-
-.page[data-done="true"] .people .pair {
-  --size: var(--others-size);
-  --grown: var(--others);
-  margin-bottom: round(var(--drop) * var(--grown) * -1, 1px);
 }
 
 /* A box of paper: a dark outline with stepped corners and a hard shadow. */
@@ -267,14 +199,13 @@
   background: var(--paper);
 }
 
-/* A photo in a frame, wider below. It grows with its pair, and its lines grow in whole pixels. */
+/* A photo in a frame, wider below. */
 .photo {
-  --px: max(1px, round(var(--mini) * var(--grown) * 1px, 1px));
-  --tall: round(var(--photo) * var(--grown), 2px);
+  --tall: round(var(--photo), 2px);
   flex: none;
   width: calc(round((var(--tall) - 15 * var(--px)) * 2 / 3, 2px) + 8 * var(--px));
   height: var(--tall);
-  margin-bottom: round(var(--drop) * var(--grown), 1px);
+  margin-bottom: var(--drop);
   padding: calc(4 * var(--px)) calc(4 * var(--px)) calc(11 * var(--px));
 }
 
@@ -299,13 +230,13 @@
   position: relative;
   flex: none;
   width: var(--figure);
-  height: calc(var(--whole) * var(--rows) * 1px);
+  height: calc(var(--mini) * var(--rows) * 1px);
   margin-left: calc(var(--figure) * -1 * var(--overlap));
 }
 
 .sprite > * {
   /* A scaled sprite's pixels end on the screen's own, or on halves of a pixel where the screen has only whole ones. */
-  --art: round(var(--whole) * var(--scale, 1) * 1px, 1px / max(var(--dots), 2));
+  --art: round(var(--mini) * var(--scale, 1) * 1px, 1px / max(var(--dots), 2));
   --wide: calc(var(--art) * var(--columns));
   position: absolute;
   bottom: 0;
@@ -318,17 +249,6 @@
   image-rendering: pixelated;
 }
 
-/* A group's is as large as the window has room for. */
-.page[data-group="true"] .you .sprite {
-  --own: min(var(--whole) * 1px, var(--most));
-  width: calc(var(--own) * var(--columns) / 2);
-  height: calc(var(--own) * var(--rows));
-}
-
-.page[data-group="true"] .you .sprite > * {
-  --art: min(round(var(--whole) * 1px, 1px / max(var(--dots), 2)), var(--most));
-}
-
 .sprite > .spot {
   left: calc(var(--px) * 6);
   display: grid;
@@ -337,28 +257,6 @@
   gap: calc(var(--px) * 3);
   width: auto;
   margin: 0;
-}
-
-/* After a reload there is no photo, so the sprite stands alone. */
-.you[data-alone="true"] .photo {
-  display: none;
-}
-
-.you[data-alone="true"] .sprite {
-  margin: 0;
-}
-
-/* From waiting to done, all of it as one move, once the blocks have become the sprite. */
-.words,
-.row,
-.row > *,
-.pair {
-  transition: var(--move) var(--moves);
-  transition-property: min-height, padding, margin, transform, --size, --grown;
-}
-
-.page[data-done="true"] :is(.words, .row, .row > *, .pair) {
-  transition-delay: var(--reveal);
 }
 
 /* The box under the scene. */
@@ -374,10 +272,6 @@
   min-height: 13.5rem;
   margin: calc(var(--px) * 12) 0 calc(1.25rem + env(safe-area-inset-bottom));
   padding: 1.125rem 1rem 0.625rem;
-}
-
-.page[data-done="true"] .floor {
-  min-height: 0;
 }
 
 /* Only words, or nothing at all. */
@@ -489,16 +383,6 @@
   outline-offset: 3px;
 }
 
-.also {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.also .quiet {
-  padding: 0 0.625rem;
-}
-
 .privacy {
   max-width: 34rem;
   font-size: 0.875rem;
@@ -546,7 +430,7 @@
 }
 
 /* A message strip opens its gap as it opens. */
-:is(.floor, .form) > [data-fold] {
+.form > [data-fold] {
   --lap: -0.75rem;
 }
 
@@ -598,39 +482,14 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .page[data-hop="true"] .people .sprite {
-    animation: hop var(--hop) steps(2, jump-none) infinite;
-    animation-delay: calc(var(--hop) / 8 * (var(--turn) + 4));
-  }
-
   .spot > :first-child {
     animation: bob 3s steps(1) infinite;
-  }
-}
-
-@keyframes hop {
-  0%,
-  12%,
-  100% {
-    transform: none;
-  }
-  6% {
-    transform: translateY(-12px);
   }
 }
 
 @keyframes bob {
   50% {
     transform: translateY(calc(var(--px) * 2));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .words,
-  .row,
-  .row > *,
-  .pair {
-    transition: none;
   }
 }
 
@@ -642,14 +501,7 @@
     --gap: var(--gap-w);
     --photo: var(--photo-w);
     --mini: var(--mini-w);
-    --yours: var(--yours-w);
-    --others-size: var(--others-w);
-    --away: var(--away-w);
     --title: round(var(--title-w), var(--step));
-  }
-
-  .page[data-group="true"] :is(.words, .row) {
-    --yours: var(--group-w);
   }
 
   .header {
@@ -659,12 +511,4 @@
   .words {
     --lines: 1;
   }
-}
-
-.page[data-done="true"] .row > .people {
-  transform: translateX(calc(var(--away) - var(--gap)));
-}
-
-.page[data-done="true"] .row > .people[data-left="true"] {
-  transform: translateX(calc(var(--gap) - var(--away)));
 }

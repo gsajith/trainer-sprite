@@ -20,7 +20,7 @@ export default async function Home() {
   const request = await headers(); // read first, so the page is never built ahead with the build's settings
   // These people's photos may not be public, so only a dev server with PAIRS_FOLDER has them.
   const pairs = await rowPairs(request);
-  if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
+  if (!siteGenerator()) return <Lineup pairs={pairs} you title="Sprites aren't available yet" />;
   const [sprites, { account, credits, left }] = await Promise.all([spritesHere(), whoCanMake()]);
   return <SpriteMaker sprites={sprites} account={account} credits={credits} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
 }
