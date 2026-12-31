@@ -1128,8 +1128,9 @@ button.frame:active .plus {
   z-index: 4;
 }
 
-/* The set of keys that slides out in the page's own way (swap.tsx) was another one on the last page, and that one is over it. */
-.machine[data-moves="keys"] [data-moves] > [inert] {
+/* The set of keys that slides out in the page's own way (swap.tsx) was another one on the last page, and that one is over it. Until that starts it stands there. */
+.machine[data-moves="keys"] [data-moves] > [inert],
+.machine[data-moves="keys"]:has([data-starts]) > [data-second] > * {
   visibility: hidden;
 }
 

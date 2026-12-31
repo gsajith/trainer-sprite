@@ -6,6 +6,7 @@ import { Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
 import { lastSaid, openedFromBox } from "./hand-over";
+import { CHEST_GOES } from "./buy";
 import { Input } from "./input";
 import { Cabinet, Machine } from "./machine";
 import styles from "./machine.module.css";
@@ -53,8 +54,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const input = (buying: boolean) =>
-  createElement(Input, { box: createElement(SpritesBox, { sprites: [{ run: "one", minutes: 5 }] }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
+const input = (buying: boolean, photo?: string) =>
+  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: [{ run: "one", minutes: 5 }] }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
 const folded = createElement("p", { hidden: true, "data-screen": "" }, "The link works for 15 minutes");
 const PAGES: Record<string, () => React.ReactNode> = {
   "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", {}, folded, createElement("button", {}, "Google")), keys: null }),
@@ -144,6 +145,21 @@ test("the part of the sign-in page that is folded away is not shown as the page 
   expect(faded.textContent).toContain("Google");
   expect(faded.querySelector("p")!.hidden).toBe(true);
   expect(moves.filter(({ part }) => part.matches("p[data-screen]"))).toEqual([]);
+});
+
+test("a chosen photo flips in where the chest was, once that has gone, and doesn't grow there", async () => {
+  const [, home] = [await go("/coins"), PAGES["/"]];
+  PAGES["/"] = () => input(false, "blob:photo");
+  try {
+    await go("/");
+    await act(() => new Promise((done) => setTimeout(done, 20))); // it stands as the page of packs did for one frame
+  } finally {
+    PAGES["/"] = home;
+  }
+  const photo = document.querySelector("div[data-part]:has(> [data-photo])")!;
+  const flips = moves.filter(({ part }) => part === photo);
+  expect(flips.map(({ how }) => how.delay)).toEqual([CHEST_GOES]);
+  expect(photo.hasAttribute("data-enters")).toBe(false);
 });
 
 test("only a sprite in the box under the machine in view opens from there", async () => {

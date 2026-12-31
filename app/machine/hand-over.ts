@@ -87,6 +87,7 @@ function copyOf(part: HTMLElement): HTMLElement {
     // A copied canvas is empty, and a slider stands where it began.
     if (one instanceof HTMLCanvasElement && one.width && one.height) (like as HTMLCanvasElement).getContext("2d")?.drawImage(one, 0, 0);
     if (one instanceof HTMLInputElement) (like as HTMLInputElement).value = one.value;
+    if (one instanceof HTMLImageElement) (like as HTMLImageElement).decoding = "sync"; // or it's blank for a frame
     // These have their look from the page around them, which is another one now.
     if (one.matches("[data-flips]")) Object.assign(like.style, { transform: getComputedStyle(one).transform, transition: "none" });
     if (one.matches("[data-finished] > *, [data-finished] canvas")) Object.assign(like.style, { width: px(one.offsetWidth), height: px(one.offsetHeight), boxSizing: "border-box" });
@@ -506,7 +507,10 @@ function take(from: Left, { stage, path }: Standing) {
       spots.filter((part) => !part.querySelector("[data-photo]") || screen.querySelector("[data-photo]")).forEach((part) => (part.style.display = "none"));
       copy.querySelectorAll<HTMLElement>(`.${styles.offer}`).forEach((part) => (part.style.display = "none"));
       const photo = spots.find((part) => part.style.display !== "none");
-      if (photo) own(photo, FLIPS_AWAY, { duration: LOOK.tileFlip, easing: AWAY, fill: "forwards" });
+      if (photo) {
+        own(photo, FLIPS_AWAY, { duration: LOOK.tileFlip, easing: AWAY, fill: "forwards" });
+        screen.querySelector<HTMLElement>("button[data-flips]")!.style.opacity = "0"; // or it flips behind the photo. The page of packs never shows it again
+      }
     } else {
       film(copy, (at) => ({ top: px(top - rises * way(at)), clipPath: `inset(0 0 ${px(Math.max(shrinksBy * way(at), 0))})` }));
       // Each new part comes as soon as its own spot is free.
@@ -653,12 +657,12 @@ function take(from: Left, { stage, path }: Standing) {
   let land = () => {};
   const hide = (path: string) => from.box?.copy.querySelector<HTMLElement>(`a[href="${path}"] [data-sprite]`)?.style.setProperty("visibility", "hidden");
   const clock = () => Number(all[0].currentTime ?? 0) / time;
-  if (arrives) hide(path);
   const lift = () => {
     show();
     const shown = picture && pictureOn(picture);
     if (arrives && shown?.stickers.length) {
       const { image } = onPicture(shown, rect(picture));
+      hide(path); // not before, because the picture can take a moment
       land = fly({ image, from: from.flies ? from.sprite!.at : onTile(image, leftTile!.at, leftTile!.columns), to: () => placeOn(shown, rect(picture)), time, clock, open: opens, row: from.flies ? undefined : from.row, back: false });
     } else if (returns) {
       const { sprite, at, columns } = end.tile!;

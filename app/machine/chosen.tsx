@@ -12,7 +12,7 @@ type Props = {
   /** The one before, on its way out of an empty spot. */
   old?: boolean;
   leaves?: boolean;
-  /** It was on screen just before, so it must not come in late. */
+  /** It was on screen just before, or moves from its first frame on, so it must not come in late. */
   sync?: boolean;
 };
 
