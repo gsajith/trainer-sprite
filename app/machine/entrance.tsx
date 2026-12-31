@@ -18,7 +18,7 @@ export type Start = {
   sprite: Box;
   /** The sprite with its outline and shadow, as the finished screen has it too. */
   image?: HTMLCanvasElement;
-  /** The box behind the sprite, which fades as it leaves. */
+  /** The box behind the sprite, which shrinks away as it leaves. */
   tile?: Box;
   /** After a reload there is none, and the box itself becomes the picture. */
   photo?: HTMLImageElement;
@@ -37,6 +37,9 @@ type Props = {
   /** For the video on /screens: the sprite is there already and only travels, from here. */
   from?: Start;
 };
+
+/** The part of the sprite's travel in which the box behind it goes. */
+const TILE_GONE = 0.5;
 
 type Fall = { image: HTMLCanvasElement; figure: Box; pixels: { x: number; y: number; color: string; from: number }[] };
 
@@ -149,12 +152,12 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       const placed = (box: Box): Box => ({ x: frameNow.x + box.x * scale, y: frameNow.y + box.y * scale, width: box.width * scale, height: box.height * scale });
 
       const frame = to ? between(from.frame, frameNow, at) : from.frame;
-      // The dark box the sprite stood in goes back and to the left: it gets smaller as it drifts towards the photo, which grows over it.
+      // The dark box the sprite stood in stays where it was and shrinks away, before the photo gets there.
       context.fillStyle = well;
-      if (from.tile) {
-        const box = between(from.tile, frame, at * 0.6);
-        const small = mix(1, 0.5, at);
-        rounded(context, { x: box.x + (box.width * (1 - small)) / 2, y: box.y + (box.height * (1 - small)) / 2, width: box.width * small, height: box.height * small }, 9 * zoom * small);
+      const left = 1 - smooth(Math.min(time / TILE_GONE, 1));
+      if (from.tile && left) {
+        const { x, y, width, height } = from.tile;
+        rounded(context, { x: x + (width * (1 - left)) / 2, y: y + (height * (1 - left)) / 2, width: width * left, height: height * left }, 9 * zoom * left);
         context.fill();
       }
 
