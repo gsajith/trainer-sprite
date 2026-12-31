@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { PACKS, saved } from "@/lib/pack";
 import CoinsPage from "./page";
@@ -22,13 +21,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 const page = async () => renderToStaticMarkup(await CoinsPage());
-const SETTINGS = ["DATABASE_URL", "TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_ID", "STRIPE_PRICE_ID_30", "STRIPE_PRICE_ID_100"];
+const SETTINGS = ["DATABASE_URL", "TYPESAFE_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_ID", "STRIPE_PRICE_ID_30", "STRIPE_PRICE_ID_100"];
 
 beforeEach(() => {
   for (const name of SETTINGS) vi.stubEnv(name, "set");
   setQuery(async () => [{ balance: 7 }]);
   jar.clear();
-  jar.set(ACCESS_COOKIE, accessToken());
   signedIn = null;
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -76,11 +74,10 @@ test("no outside service is named", async () => {
   expect(await page()).not.toMatch(/stripe|google|resend/i);
 });
 
-test("who can't buy goes to the home page: a guest without access, and everybody while nothing is for sale", async () => {
-  jar.clear();
-  await expect(page()).rejects.toThrow("redirect to /");
-  signedIn = { id: "ada", email: "ada@example.com" };
-  expect(await page()).toContain("30 coins"); // a member needs no access code to buy
+test("while nothing is for sale everybody goes to the home page", async () => {
   vi.stubEnv("STRIPE_PRICE_ID_100", "");
-  await expect(page()).rejects.toThrow("redirect to /");
+  for (const who of [null, { id: "ada", email: "ada@example.com" }]) {
+    signedIn = who;
+    await expect(page()).rejects.toThrow("redirect to /");
+  }
 });

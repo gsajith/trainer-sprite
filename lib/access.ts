@@ -8,9 +8,11 @@ export const ACCESS_COOKIE = "match-access";
 /** A random value that tells browsers apart, set by proxy.ts. */
 export const VISITOR_COOKIE = "visitor";
 
-/** False while the tab lacks any of its settings. */
-export const isSetUp = () =>
-  !!process.env.MATCH_ACCESS_CODE && !!process.env.TYPESAFE_API_KEY && !!process.env.DATABASE_URL;
+/** Whether the server has the key for the hashes below and a database. No page can draw or count a limit without them. */
+export const hasBasics = () => !!process.env.TYPESAFE_API_KEY && !!process.env.DATABASE_URL;
+
+/** False while the Match tab lacks any of its settings. The rest of the site needs no access code. */
+export const isSetUp = () => hasBasics() && !!process.env.MATCH_ACCESS_CODE;
 
 // The access code is short enough to guess, so it can't be the key for a hash. The API key can: it
 // is long and random, and a hash doesn't give it away.
