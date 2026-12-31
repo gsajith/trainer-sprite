@@ -56,17 +56,6 @@
   min-height: 0;
 }
 
-/* Cut off under the title, with the words' last line first. */
-.fold[data-from="above"] {
-  align-content: end;
-  clip-path: inset(0 -8px 0);
-}
-
-.fold[data-from="above"] > * {
-  display: grid;
-  align-content: end;
-}
-
 .field {
   display: grid;
   gap: 7px;
@@ -124,9 +113,13 @@
   background: var(--m-pill);
 }
 
+/* The key's whole face, so that a new color rolls in with its words. */
 .label {
-  grid-area: 1 / 1;
-  align-self: center;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--m-coral);
   font-size: min(6.6cqi, 1.3125rem); /* the longest on one line on the smallest phone */
   color: var(--m-lit);
 }
@@ -134,6 +127,7 @@
 .label[data-light="true"] {
   font-size: 1.0625rem;
   color: var(--m-ink);
+  background: var(--m-pill);
 }
 
 .label[data-old] {
@@ -176,21 +170,9 @@
     transition: grid-template-rows var(--time) var(--ease);
   }
 
-  /* No edge to come out from under, so it gets clear on the way. */
-  .fold[data-from="above"] > * {
-    opacity: 0;
-    transition: opacity 0.25s ease-out;
-  }
-
-  .fold[data-from="above"][data-open="true"] > * {
-    opacity: 1;
-    transition: opacity 0.3s 0.15s ease-out;
-  }
-
   .main.main {
     transition:
       min-height var(--time) var(--ease),
-      background-color 0.15s ease-out,
       transform 0.08s,
       box-shadow 0.08s;
   }
@@ -206,7 +188,7 @@
 
 @keyframes roll-in {
   from {
-    transform: translateY(56px);
+    transform: translateY(100%);
   }
 }
 
@@ -217,7 +199,7 @@
 
   to {
     visibility: visible;
-    transform: translateY(-56px);
+    transform: translateY(-100%);
   }
 }
 

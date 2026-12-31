@@ -48,19 +48,31 @@
       grid-template-rows 0.2s var(--smooth),
       margin-bottom 0.2s var(--smooth),
       display 0.2s allow-discrete;
-    animation: open 0.2s var(--smooth);
   }
 
   .fold > * {
     transition:
-      scale 0.2s ease-in,
+      scale 0.32s cubic-bezier(0.3, 1.6, 0.5, 1),
       min-height 0.2s var(--smooth),
       margin-top 0.2s var(--smooth),
-      padding-block 0.2s var(--smooth),
+      padding 0.2s var(--smooth), /* Safari leaves out `padding-block` */
       border-width 0.2s var(--smooth);
-    animation:
-      popin 0.32s cubic-bezier(0.3, 1.6, 0.5, 1),
-      room 0.2s var(--smooth);
+  }
+
+  /* Where it opens from. A transition and no animation, so that one that comes back while it shuts turns round where it is. */
+  @starting-style {
+    .fold {
+      grid-template-rows: 0fr;
+      margin-bottom: var(--lap, 0px);
+    }
+
+    .fold > * {
+      min-height: 0;
+      padding-block: 0;
+      margin-top: 0;
+      border-block-width: 0;
+      scale: 0.6;
+    }
   }
 
   /* The mark keeps swinging for a moment after the pop. */
@@ -69,11 +81,16 @@
     animation: wobble 0.5s 0.22s ease-out;
   }
 
+  /* Keys that change places under it go first, so that they go straight and not down as well. */
+  .fold:has(+ [data-moves]),
+  .fold:has(+ [data-moves]) > * {
+    transition-delay: 0.4s; /* just after SWAP in swap.tsx */
+  }
+
   .fold[hidden] {
     display: none;
     grid-template-rows: 0fr;
     margin-bottom: var(--lap, 0px); /* takes back the gap of the box it stands in */
-    animation: none;
   }
 
   .fold[hidden] > * {
@@ -82,23 +99,8 @@
     margin-top: 0;
     border-block-width: 0;
     scale: 0.6;
-    animation: none;
-  }
-}
-
-@keyframes popin {
-  from {
-    scale: 0.6;
-  }
-}
-
-/* As softly as the row, because what is under it moves along. */
-@keyframes room {
-  from {
-    min-height: 0;
-    margin-top: 0;
-    padding-block: 0;
-    border-block-width: 0;
+    transition-timing-function: ease-in, var(--smooth), var(--smooth), var(--smooth), var(--smooth);
+    transition-duration: 0.2s;
   }
 }
 
@@ -117,12 +119,5 @@
 
   88% {
     rotate: 2deg;
-  }
-}
-
-@keyframes open {
-  from {
-    grid-template-rows: 0fr;
-    margin-bottom: var(--lap, 0px);
   }
 }

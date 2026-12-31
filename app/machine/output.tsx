@@ -83,6 +83,7 @@ type Props = {
 export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onNew, opened = false, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
+  const [renews] = useState(!!onNew); // the key shrinks away from who signs out
   const [next, setNext] = useState(arranged?.to); // a shape that /screens asks for, until everything is loaded
   const [stroke, setStroke] = useState(1);
   const [shadow, setShadow] = useState(true);
@@ -484,8 +485,8 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
         <>
           {opened ? (
             <GoBack />
-          ) : onNew ? (
-            <Pill back onClick={onNew}>
+          ) : renews ? (
+            <Pill back gone={!onNew} onClick={onNew}>
               New photo
             </Pill>
           ) : null}

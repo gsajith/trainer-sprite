@@ -19,8 +19,10 @@ export const wasShown = () => shown;
 
 /** The way led here through the browser's history, until the next page is there. What comes before this page is not known then, and can be the payment page. */
 let traveled = false;
-/** Whether a link on another page of the site led to the page that is coming in. Asked in its layout effects. */
-export const cameByLink = () => loaded && !traveled;
+/** The page before. */
+let last = "";
+/** Whether a link on another page of the site led to the page that is coming in, and leads back. Signing in doesn't: its pages send somebody who is signed in on to here again. Asked in its layout effects. */
+export const cameByLink = () => loaded && !traveled && !(last.startsWith("/sign-in") && location.pathname === "/account");
 
 /** Set for a policy page that lies over another page. */
 const Lies = createContext(false);
@@ -39,18 +41,16 @@ export function Page({ children }: { children: ReactNode }) {
     return () => removeEventListener("popstate", hear);
   }, []);
   const path = usePathname();
-  useEffect(() => void (traveled = false), [path]); // after the new page's own layout effects
+  useEffect(() => {
+    // After the new page's own layout effects.
+    traveled = false;
+    last = path;
+  }, [path]);
   return <div id={PAGE} className={styles.page}>{children}</div>;
 }
 
 /** A policy page over the page whose link led to it. That page stays as it is, with its photo and its drawing, and is there again on the way back. */
-export function Over({ path, children }: { path: string; children: ReactNode }) {
-  // Next.js leaves this up when a link in it leads elsewhere.
-  if (usePathname() !== path) return null;
-  return <Layer>{children}</Layer>;
-}
-
-function Layer({ children }: { children: ReactNode }) {
+export function Over({ children }: { children: ReactNode }) {
   const layer = useRef<HTMLDivElement>(null);
   const came = useRef(false);
   useLayoutEffect(() => {

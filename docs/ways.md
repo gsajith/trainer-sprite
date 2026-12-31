@@ -28,7 +28,7 @@ Every page for visitors shows one machine. These are the states it can stand in,
 | sending | `/sign-in` | Title: Sign in | as typing, with the key off |  | Back | narrow |  |
 | link sent | `/sign-in` | Title: Link sent | words, the key for another email and Google's |  | Back | narrow |  |
 | link opened | `/sign-in/link` | Title: Sign in | words | Sign in |  | narrow |  |
-| account | `/account` | Title: Your account | the address and the coins | Buy more coins |  | narrow |  |
+| account | `/account` | Title: Your account | the address and the coins | Buy more coins | Back | narrow |  |
 | deleted | `/account/deleted` | Title: Your account is deleted | the key Make a sprite |  |  | narrow |  |
 | privacy | `/privacy` | Title: Privacy | text |  | Back | wide |  |
 | terms | `/terms` | Title: Terms | text |  | Back | wide |  |
@@ -46,7 +46,7 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | chest | The chest and its words grow where they stand once the tiles have gone, or shrink away before the tiles come. | `buy.tsx` |
 | slide | Keys and controls slide out to one side, cut off 8 px inside the machine's border, and the next ones slide in. | `hand-over.ts` |
 | controls | The controls of a finished sprite and its keys come in from past both ends, and go out there again. | `entrance.tsx` |
-| swap | One set of keys goes out to the left as the other comes in from the right. | `swap.tsx` |
+| swap | One set of keys goes out to the left as the other comes in from the right, and so do the email field and the words after it. | `swap.tsx` |
 | rise | The page of text comes up from the machine's lower edge, or goes down behind it. | `hand-over.ts` |
 | body | The machine goes from its old place and size to the new one. The site's name and the box keep their distance to it. | `hand-over.ts` |
 | grow | The machine gets taller or shorter with its screen, on one page. | `reshape.ts` |
@@ -61,7 +61,7 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | coin | The coin goes into its slot. | `slot.tsx` |
 | strip | The strip with a warning or a problem unfolds, or folds shut. | `strip.tsx` |
 | words | A key's words change at once, or roll over. | `input.tsx` |
-| fold | The field or the words unfold, or fold shut, and what is under them moves along. | `../sign-in/sign-in-form.tsx` |
+| fold | The email field unfolds, and what is under it moves along. | `../sign-in/sign-in-form.tsx` |
 
 ## Ways
 
@@ -87,8 +87,8 @@ A way with something in the last column runs backwards from there. The browser's
 | chosen, warned, photo refused, drawing failed | empty | Sign out | photo, strip, words, pill |  |
 | making on its page | finished | the sprite is there | fall, controls, grow, merge, pill, tuck |  |
 | making on its page | somebody else's | the sprite is there | fall, controls, grow, merge, tuck |  |
-| making on its page | gone | somebody else's drawing ends without a sprite | title, words, pill, body |  |
-| finished | gone | Delete | slide, title, pill, body |  |
+| making on its page | gone | somebody else's drawing ends without a sprite | flip, turn, slide, pill, body |  |
+| finished | gone | Delete | controls, tuck, flip, turn, title, slide, pill, body |  |
 | finished | somebody else's | Sign out | pill |  |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | finished | a sprite in the box | travel, box, flip, title, slide, pill, body | Back, on the machine or in the browser |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | making on its page | a sprite in the box that is still made | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
@@ -103,9 +103,9 @@ A way with something in the last column runs backwards from there. The browser's
 | making on its page, finished, somebody else's, gone, privacy, terms | sign in | Sign in | slide, rise, title, pill, body | Back, on the machine or in the browser |
 | sign in | typing | Sign in with your email | fold, words |  |
 | typing | sending | Email me a link | words |  |
-| sending | link sent | the email is on its way | fold, words, title |  |
+| sending | link sent | the email is on its way | swap, words, title |  |
 | sending | typing | the email couldn't be sent | strip, words |  |
-| link sent | typing | Use a different email | fold, words, title |  |
+| link sent | typing | Use a different email | swap, words, title |  |
 | typing, sending, link sent | empty, chosen, packs | Back, on the machine or in the browser | slide, title, box, flip, pill, body |  |
 | typing, sending, link sent | making on its page, finished, somebody else's, gone, privacy, terms | Back, on the machine or in the browser | slide, title, rise, pill, body |  |
 | sign in, typing, sending, link sent | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
@@ -114,9 +114,9 @@ A way with something in the last column runs backwards from there. The browser's
 | link opened | making on its page, finished, somebody else's, gone, account, privacy, terms | Sign in, when it was asked for there | slide, title, rise, pill, body |  |
 | link opened | typing | Sign in, with a link that was used or is too old | slide, title, strip, pill, body |  |
 | account | sign in | Sign out | slide, title, pill, body |  |
-| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | account | the address in the menu | box, flip, title, slide, pill, body | the browser's Back |
-| making on its page, finished, somebody else's, gone, privacy, terms | account | the address in the menu | slide, rise, title, pill, body | the browser's Back |
-| account | deleted | Delete your account | slide, title, body |  |
+| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | account | the address in the menu | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
+| making on its page, finished, somebody else's, gone, privacy, terms | account | the address in the menu | slide, rise, title, pill, body | Back, on the machine or in the browser |
+| account | deleted | Delete your account | slide, title, pill, body |  |
 | account | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
 | deleted | empty | Make a sprite, or the site's name | slide, title, box, flip, body | the browser's Back |
 | deleted | sign in | the browser's Back | slide, title, pill, body |  |

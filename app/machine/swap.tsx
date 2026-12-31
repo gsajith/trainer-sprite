@@ -1,8 +1,9 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { isStill } from "./reshape";
 import styles from "./swap.module.css";
+import { useGlide } from "./use-glide";
 
 /** How long the two take to change places, in milliseconds. */
 export const SWAP = 380;
@@ -15,14 +16,9 @@ export function Swap({ second, first, next }: { /** The next one is there. */ se
     setShown(second);
     setMoves(!isStill());
   }
-  const place = useRef<HTMLDivElement>(null);
-  const high = useRef(0);
-  useLayoutEffect(() => {
-    // One of the two can be taller.
-    const [before, now] = [high.current, place.current!.querySelector<HTMLElement>(":scope > :not([inert])")!.offsetHeight];
-    high.current = now;
+  const place = useGlide<HTMLDivElement>(SWAP, [second]); // one of the two can be taller
+  useEffect(() => {
     if (!moves) return;
-    if (before !== now) place.current!.animate({ height: [`${before}px`, `${now}px`] }, { duration: SWAP, easing: "ease-in-out" });
     const timer = setTimeout(() => setMoves(false), SWAP);
     return () => clearTimeout(timer);
   }, [second, moves]);

@@ -399,6 +399,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       groups={groups}
       mainKey={mainKey}
       saveKey={saveKey}
+      onLeave={leaveSprite} // at the press, because a link can be pressed before the sprite has gone, and this address would win over that one
       onNew={() => {
         flushSync(startOver);
         mainKey.current?.focus();

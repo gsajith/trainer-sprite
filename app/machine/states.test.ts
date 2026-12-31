@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import { APART, doc, LEFT_OUT, MOTIONS, type Name, shows, STATES, WAYS } from "./states";
 
 const NAMES = Object.keys(STATES) as Name[];
-/** The addresses in `app`. A page in a slot stands at the same address as the one it lies over: "@policy/(.)privacy" is "/privacy". */
-const PAGES = [...new Set(globSync("app/**/{page,not-found}.tsx").map((file) => `/${file.split("/").slice(1, -1).filter((part) => !part.startsWith("@")).map((part) => part.replace(/^\(\.\)/, "")).join("/")}`))].sort();
+/** The addresses in `app`. A page in a slot stands at the same address as the one it lies over: "@policy/(.)privacy" is "/privacy". One that empties its slot is no page. */
+const PAGES = [...new Set(globSync("app/**/{page,not-found}.tsx").filter((file) => file !== "app/@policy/[...rest]/page.tsx").map((file) => `/${file.split("/").slice(1, -1).filter((part) => !part.startsWith("@")).map((part) => part.replace(/^\(\.\)/, "")).join("/")}`))].sort();
 
 test("every page for visitors has a state, and every state a page", () => {
   const has = new Set(NAMES.flatMap((name) => shows(name).pages));

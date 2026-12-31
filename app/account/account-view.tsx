@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { inCredits } from "@/app/account";
+import { GoBack } from "@/app/go-back";
 import { useLook } from "@/app/lineup/lineup";
 import { COIN, drawCoin, REST } from "@/app/machine/coin";
 import { Cabinet, Machine } from "@/app/machine/machine";
@@ -19,6 +20,7 @@ export function AccountView({ email, credits, canBuy }: Props) {
   return (
     <Machine face="input" narrow account={{ email, credits, canBuy }} counted>
       <Cabinet
+        head={<GoBack />}
         title="Your account"
         screen={
           <div className={styles.about} data-screen>

@@ -106,7 +106,7 @@ const partsOf = (stage: HTMLElement) => {
   const machine = stage.querySelector<HTMLElement>("[data-machine]")!;
   const next = machine.nextElementSibling as HTMLElement | null;
   const all = [...machine.children] as HTMLElement[];
-  const screen = all.find((one) => one.matches("[data-screen], :has([data-screen])"))!; // while signing in, only a folded part of it has the mark
+  const screen = all.find((one) => one.matches("[data-screen]"))!;
   return {
     machine,
     screen,
@@ -197,9 +197,12 @@ function ask() {
     const to = inView();
     last = undefined;
     if (!from || from.stage === to?.stage) return;
+    // It came in under a policy page, whose address it saw then.
+    if (to && to.path === from.path) to.path = location.pathname;
     if (to && under?.from === to.path && under.to === from.path && moves()) return under.back(to.stage);
     stop();
-    if (to && from.path !== to.path && moves()) take(from, to);
+    // A sprite that is deleted is gone at the same address. Any other new machine there, such as the home page's after signing out, is just there.
+    if (to && (from.path !== to.path || to.stage.querySelector("[data-empties]")) && moves()) take(from, to);
   });
 }
 
@@ -212,8 +215,9 @@ export const lastSaid = () => (standing.length && moves() ? inView()?.said.curre
 /** How the machine in view stands, for the next page's: with the pack keys or without them, and with which examples. The next one starts like that and changes as it would on one page. */
 export function startsAs(): { buying: boolean; coins?: Coins; first: number } | undefined {
   const screen = standing.length && moves() ? inView()?.stage.querySelector<HTMLElement>("[data-buying]") : null;
-  if (!screen || screen.dataset.open === "true" || screen.dataset.coins === "added") return undefined;
-  return { buying: screen.dataset.buying === "true", coins: screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
+  const buying = screen?.dataset.buying === "true";
+  if (!screen || screen.dataset.open === "true" || (buying && screen.dataset.coins === "added")) return undefined;
+  return { buying, coins: buying && screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
 }
 
 /** How long a way takes, in milliseconds: between two pages, between two that have the same machine, and with a sprite that travels. */
@@ -225,6 +229,8 @@ const WAITS = 600;
 const PAST = 48;
 /** What slides is cut off so far inside the machine's border. */
 const CLEAR = 8;
+/** What goes behind the shadow under the machine is cut off this far below that, because its edge can lie between two pixels. */
+export const CUT = 1;
 /** How round the dark screen's corners are, and how deep a machine's shadow is. */
 const [ROUND, SHADOW] = [18, 10];
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
@@ -308,6 +314,9 @@ const inTurn = (places: Rect[]) => {
 
 /** The machine on `stage` takes over from the one that was there. */
 function take(from: Left, { stage, path }: Standing) {
+  // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
+  const strips = stage.querySelectorAll<HTMLElement>("[data-machine] [data-fold]");
+  strips.forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => (move instanceof CSSAnimation || move instanceof CSSTransition) && move.finish()));
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   const starts = "starts" in screen.dataset;
   const line = machine.clientTop; // how thick it is
@@ -331,7 +340,7 @@ function take(from: Left, { stage, path }: Standing) {
   const flies = from.flies?.path === (tile ? from.path : path) ? from.flies : undefined; // another one that was in the air is back in its tile
   const arrives = both && !!picture && !!(flies ? from.sprite : leftTile);
   const returns = both && !!from.sprite && !!tile;
-  const time = starts ? SAME : arrives || returns ? TRAVELS : PAGES;
+  const time = starts ? SAME : arrives || returns || (both && !!picture && !from.picture /* its controls come where the tiles stood */) ? TRAVELS : PAGES;
 
   const all: Animation[] = [];
   const undo: (() => void)[] = [];
@@ -358,6 +367,9 @@ function take(from: Left, { stage, path }: Standing) {
   };
   const layer = (name: string) => add(machine, Object.assign(document.createElement("div"), { className: name, ariaHidden: "true" }));
 
+  // One that has nothing to say yet waits until the machine has arrived, and so does any where the keys change first.
+  for (const strip of strips) if (starts || strip.hidden) set(strip, { transition: "none", display: "none" });
+
   // Everything is measured before anything moves. Of a machine that is taller than the window only the part in view counts.
   const units = both && !starts ? unitsOf(screen).map((part) => ({ part, high: part.offsetHeight, at: rect(part) })) : [];
   const end = { machine: rect(machine), screen: rect(screen), logo: logoAt(logo), tail: tail.map(rect), sign: rect(sign), box: box && rect(box), pill: pill && rect(pill), words: words && rect(words), hangs: hangs && rect(hangs), tile: tile && { ...tile, at: rect(tile.sprite) }, row: box && rect(box.querySelector("ul")!) };
@@ -370,20 +382,22 @@ function take(from: Left, { stage, path }: Standing) {
 
   // Where one dark screen becomes the other, the keys under it have to be out of the way before it grows, and the new ones wait until it has shrunk.
   // And a machine that goes up is there before its sign comes down, or that would lie over the new screen.
-  const [taller, higher] = [last.height - start.height, start.y - last.y];
-  const goesFirst = both ? taller < -12 : higher > 12;
-  const way = starts ? within(0, 1) : goesFirst ? within(0, both ? 0.7 : 0.8) : both && taller > 12 ? within(0.3, 1) : within(0, 1);
+  const foots = [[from.machine, from.screen.at], [end.machine, end.screen]].map(([machine, screen]) => screen.y + screen.height - machine.y);
+  const [lower, higher] = [foots[1] - foots[0], start.y - last.y];
+  const goesFirst = both ? lower < -12 : higher > 12;
+  const way = starts ? within(0.05, 0.05 + SWAP / SAME) /* as this page's own keys change places */ : goesFirst ? within(0, both ? 0.7 : 0.8) : both && lower > 12 ? within(0.3, 1) : within(0, 1);
   const body = (at: number): Rect => between(start, last, way(at));
   /** How far the machine is from its place. */
   const off = (at: number) => ({ x: body(at).x - last.x, y: body(at).y - last.y });
 
-  // The body. Its margin makes up for the height, so that nothing else on the page moves with it.
-  const below = parseFloat(getComputedStyle(machine).marginBottom);
+  // The body. Its margin makes up for the height, so that nothing else on the page moves with it. Where this page's own keys change next, their height comes on top.
+  const [below, pads] = [getComputedStyle(machine).marginBottom, getComputedStyle(machine).paddingBottom].map(parseFloat);
   const [resizes, widens] = [Math.abs(start.height - rest) > 0.5, Math.abs(start.width - last.width) > 0.5];
   film(machine, (at) => ({
     left: px(off(at).x),
     top: px(off(at).y),
-    ...(resizes && { height: px(body(at).height), marginBottom: px(below + rest - body(at).height) }),
+    ...(resizes && (starts ? { paddingBottom: px(Math.max(pads + body(at).height - last.height, 0)) } : { height: px(body(at).height) })),
+    ...(resizes && { marginBottom: px(below + (starts ? last.height : rest) - body(at).height) }),
     ...(widens && { width: px(body(at).width) }),
   }));
   loose(logo);
@@ -419,7 +433,7 @@ function take(from: Left, { stage, path }: Standing) {
   // A page of text comes up from below and goes there again. One that follows another pushes that up.
   const text = "text" in screen.dataset;
   const wasText = "text" in from.screen.node.dataset;
-  const [goesBy, comesFrom] = both ? [taller > 12 ? 0.32 : 0.38, goesFirst ? 0.58 : 0.42] : [0.6, 0.12];
+  const [goesBy, comesFrom] = both ? [lower > 12 ? 0.32 : 0.38, goesFirst ? 0.58 : 0.42] : [text ? 0.4 : 0.6 /* or the text comes up over the keys */, goesFirst ? 0.2 /* the old title is as wide as the machine */ : 0.12];
 
   /** An old part leaves on one axis as seen in the window, whatever its machine does. */
   const goes = (part: Part, i: number) => {
@@ -457,7 +471,7 @@ function take(from: Left, { stage, path }: Standing) {
   };
 
   // One sign turns to the other by itself (sign.ts). Where a title or nothing stands in for one of the two, the old one goes up behind the machine's edge, and the new one comes down from there.
-  const shows = getComputedStyle(sign).visibility !== "hidden";
+  const shows = getComputedStyle(sign).visibility !== "hidden" || !!machine.querySelector(`:scope > .${styles.block}`); // which hides it as it turns
   const turns = shows && [from.sign?.node, sign].every((one) => one?.matches(`.${styles.sign}`));
   const withScreen = both && !turns; // a phone's finished screen has no sign and stands higher
   if (from.sign && !turns) {
@@ -581,7 +595,13 @@ function take(from: Left, { stage, path }: Standing) {
   const screwless = [from.pill && from.sign?.node, pill && sign].map((one) => !!one && one.matches(`.${styles.title}`));
   if (screwless[1]) own(machine, screwless[0] ? { scale: [0, 0] } : SHRINK, { ...shrinks, fill: "forwards", pseudoElement: "::before" });
   else if (screwless[0]) own(machine, GROW, { ...grows, pseudoElement: "::before" });
-  if (pill && !from.pill) own(pill, GROW, { ...grows, delay: time / 2 });
+  if (pill && !from.pill) {
+    // On a phone the sign goes up over the pill's place as the finished screen comes. The pill waits until the sign's lower edge has passed there.
+    const low = from.sign && withScreen ? from.sign.at.y + from.sign.at.height - start.y - line : 0;
+    const passed = (low - (end.pill!.y - last.y - line)) / (low - CLEAR);
+    const free = low ? Array.from({ length: steps }, (_, i) => i / steps).find((at) => way(at) >= passed) ?? 1 : 0;
+    own(pill, GROW, { ...grows, delay: Math.max(1 / 2, free) * time });
+  }
   if (from.pill && !pill) {
     place(from.pill, machine, from.machine.x + line, from.machine.y + line);
     own(from.pill.copy, SHRINK, { ...shrinks, fill: "forwards" });
@@ -648,7 +668,7 @@ function take(from: Left, { stage, path }: Standing) {
       const up = stands.y + stands.height - machine.y - machine.height - SHADOW - low;
       film(part, (at) => {
         const y = stands.y + edge(at) - SHADOW - machine.y - machine.height - up * out(at);
-        return { top: px(base + y - stands.y), clipPath: `inset(${px(Math.max(edge(at) + low - y, 0))} 0 0)` };
+        return { top: px(base + y - stands.y), clipPath: `inset(${px(Math.max(edge(at) + low + CUT - y, 0))} 0 0)` };
       });
     };
     if (from.words) {
@@ -702,7 +722,7 @@ function take(from: Left, { stage, path }: Standing) {
   /** How far the way is once it has been turned round, in milliseconds, and how fast it goes. */
   let [at, speed] = [-1, 1];
   // This page goes on showing the way, now the other way round and over the page that it leads to, which takes the presses.
-  if (!starts)
+  if (!starts && path !== from.path)
     under = {
       from: from.path,
       to: path,

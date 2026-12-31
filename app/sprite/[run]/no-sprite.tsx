@@ -19,7 +19,7 @@ export function NoSprite({ account }: { account?: Account }) {
       <Cabinet
         says="No sprite here"
         screen={
-          <div data-screen className={`${styles.screen} ${styles.row}`} data-open data-alone>
+          <div data-screen className={`${styles.screen} ${styles.row}`} data-open data-alone data-empties>
             <div className={`${styles.wait} ${styles.gone}`}>It has been deleted.</div>
           </div>
         }

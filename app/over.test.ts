@@ -19,15 +19,15 @@ const Home = () => {
   const [photo, setPhoto] = useState("none");
   return createElement("main", { id: "home" }, createElement("button", { onClick: () => setPhoto("chosen") }, photo));
 };
-const policy = (name: string) => createElement(Over as ComponentType<{ path: string }>, { key: name, path: `/${name}` }, createElement("main", { id: name }, createElement(GoBack)));
+const policy = (name: string) => createElement(Over as ComponentType, { key: name }, createElement("main", { id: name }, createElement(GoBack)));
 
 async function site() {
   const body = document.body.appendChild(document.createElement("div"));
   const root = createRoot(body);
-  /** The site as it is at that address. Next.js leaves the last policy page in its slot on the way home. */
-  const go = async (to: string, slot = to) => {
+  /** The site as it is at that address. */
+  const go = async (to: string) => {
     path = to;
-    await act(async () => root.render([createElement(Page as ComponentType, { key: "page" }, createElement(Home)), createElement("div", { key: "policy" }, slot === "/" ? null : policy(slot.slice(1)))]));
+    await act(async () => root.render([createElement(Page as ComponentType, { key: "page" }, createElement(Home)), createElement("div", { key: "policy" }, to === "/" ? null : policy(to.slice(1)))]));
     return { covered: "covered" in document.getElementById("page")!.dataset, inert: document.getElementById("page")!.inert, over: [...body.querySelectorAll("main")].map(({ id }) => id).filter((id) => id !== "home") };
   };
   await go("/");
@@ -42,7 +42,7 @@ test("a policy page lies over the page, which keeps its photo and gets its focus
   expect(document.activeElement).not.toBe(photo);
   expect(await go("/terms")).toMatchObject({ covered: true, over: ["terms"] });
   expect(await go("/privacy")).toMatchObject({ covered: true, over: ["privacy"] });
-  expect(await go("/", "/privacy")).toEqual({ covered: false, inert: false, over: [] });
+  expect(await go("/")).toEqual({ covered: false, inert: false, over: [] });
   expect([photo.isConnected, photo.textContent, document.activeElement]).toEqual([true, "chosen", photo]);
 });
 
@@ -64,7 +64,7 @@ test("the Back key goes back once, however often it is pressed", async () => {
 });
 
 /** The site on its own pages, each with the Back key. `how` is what led to the last one. */
-async function backAfter(how: "link" | "history" | "straight") {
+async function backAfter(how: "link" | "history" | "straight", from = "/account", to = "/coins") {
   // Strict, because the dev server runs every effect twice.
   vi.resetModules(); // as a full load, such as the one after the checkout
   const [{ Page: NewPage }, { GoBack: Key }] = [await import("./over"), await import("./go-back")];
@@ -72,11 +72,12 @@ async function backAfter(how: "link" | "history" | "straight") {
   const root = createRoot(body);
   const go = async (to: string) => {
     path = to;
+    history.replaceState(null, "", to);
     await act(async () => root.render(createElement(StrictMode, null, createElement(NewPage as ComponentType, null, createElement("main", { key: to }, createElement(Key))))));
   };
-  if (how !== "straight") await go("/account");
+  if (how !== "straight") await go(from);
   if (how === "history") window.dispatchEvent(new PopStateEvent("popstate"));
-  await go("/coins");
+  await go(to);
   let home = false;
   body.addEventListener("click", (event) => {
     home = !event.defaultPrevented;
@@ -90,6 +91,11 @@ async function backAfter(how: "link" | "history" | "straight") {
 
 test("from the account page to the coins page, Back leads to the account page", async () => {
   expect(await backAfter("link")).toEqual({ steps: 1, home: false });
+});
+
+test("from the account page Back leads home after signing in, whose pages would lead to the account again", async () => {
+  expect(await backAfter("link", "/sign-in/link", "/account")).toEqual({ steps: 0, home: true });
+  expect(await backAfter("link", "/sprite/one", "/account")).toEqual({ steps: 1, home: false });
 });
 
 test.each(["straight", "history"] as const)("Back never leads to the payment page: it goes home when the page before isn't known (%s)", async (how) => {

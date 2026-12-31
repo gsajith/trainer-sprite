@@ -50,7 +50,7 @@ export const STATES = {
   sending: { ...SIGN_IN, screen: "as typing, with the key off" },
   "link sent": { ...SIGN_IN, title: "Link sent", screen: "words, the key for another email and Google's" },
   "link opened": { pages: ["/sign-in/link"], title: "Sign in", screen: "words", keys: "Sign in", narrow: true },
-  account: { pages: ["/account"], title: "Your account", screen: "the address and the coins", keys: "Buy more coins", narrow: true },
+  account: { pages: ["/account"], title: "Your account", screen: "the address and the coins", keys: "Buy more coins", narrow: true, pill: "Back" },
   deleted: { pages: ["/account/deleted"], title: "Your account is deleted", screen: "the key Make a sprite", narrow: true },
   privacy: { pages: ["/privacy"], title: "Privacy", screen: "text", pill: "Back" },
   terms: { pages: ["/terms"], title: "Terms", screen: "text", pill: "Back" },
@@ -88,7 +88,7 @@ export const MOTIONS = {
   chest: { does: "The chest and its words grow where they stand once the tiles have gone, or shrink away before the tiles come.", file: "buy.tsx" },
   slide: { does: "Keys and controls slide out to one side, cut off 8 px inside the machine's border, and the next ones slide in.", file: "hand-over.ts" },
   controls: { does: "The controls of a finished sprite and its keys come in from past both ends, and go out there again.", file: "entrance.tsx" },
-  swap: { does: "One set of keys goes out to the left as the other comes in from the right.", file: "swap.tsx" },
+  swap: { does: "One set of keys goes out to the left as the other comes in from the right, and so do the email field and the words after it.", file: "swap.tsx" },
   rise: { does: "The page of text comes up from the machine's lower edge, or goes down behind it.", file: "hand-over.ts" },
   body: { does: "The machine goes from its old place and size to the new one. The site's name and the box keep their distance to it.", file: "hand-over.ts" },
   grow: { does: "The machine gets taller or shorter with its screen, on one page.", file: "reshape.ts" },
@@ -103,7 +103,7 @@ export const MOTIONS = {
   coin: { does: "The coin goes into its slot.", file: "slot.tsx" },
   strip: { does: "The strip with a warning or a problem unfolds, or folds shut.", file: "strip.tsx" },
   words: { does: "A key's words change at once, or roll over.", file: "input.tsx" },
-  fold: { does: "The field or the words unfold, or fold shut, and what is under them moves along.", file: "../sign-in/sign-in-form.tsx" },
+  fold: { does: "The email field unfolds, and what is under it moves along.", file: "../sign-in/sign-in-form.tsx" },
 } satisfies Record<string, { does: string; file: string }>;
 export type Motion = keyof typeof MOTIONS;
 
@@ -150,8 +150,8 @@ export const WAYS: Way[] = [
   // Inside a sprite's page.
   { from: ["making on its page"], to: ["finished"], by: "the sprite is there", motions: ["fall", "controls", "grow", "merge", "pill", "tuck"] },
   { from: ["making on its page"], to: ["somebody else's"], by: "the sprite is there", motions: ["fall", "controls", "grow", "merge", "tuck"] },
-  { from: ["making on its page"], to: ["gone"], by: "somebody else's drawing ends without a sprite", motions: ["title", "words", "pill", "body"] },
-  { from: ["finished"], to: ["gone"], by: "Delete", motions: ["slide", "title", "pill", "body"] },
+  { from: ["making on its page"], to: ["gone"], by: "somebody else's drawing ends without a sprite", motions: ["flip", "turn", "slide", "pill", "body"] },
+  { from: ["finished"], to: ["gone"], by: "Delete", motions: ["controls", "tuck", "flip", "turn", "title", "slide", "pill", "body"] },
   { from: ["finished"], to: ["somebody else's"], by: "Sign out", motions: ["pill"] },
 
   // From the home page and the coins page to a sprite.
@@ -172,9 +172,9 @@ export const WAYS: Way[] = [
   { from: [...SPRITES, ...TEXT], to: ["sign in"], by: "Sign in", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
   { from: ["sign in"], to: ["typing"], by: "Sign in with your email", motions: ["fold", "words"] },
   { from: ["typing"], to: ["sending"], by: "Email me a link", motions: ["words"] },
-  { from: ["sending"], to: ["link sent"], by: "the email is on its way", motions: ["fold", "words", "title"] },
+  { from: ["sending"], to: ["link sent"], by: "the email is on its way", motions: ["swap", "words", "title"] },
   { from: ["sending"], to: ["typing"], by: "the email couldn't be sent", motions: ["strip", "words"] },
-  { from: ["link sent"], to: ["typing"], by: "Use a different email", motions: ["fold", "words", "title"] },
+  { from: ["link sent"], to: ["typing"], by: "Use a different email", motions: ["swap", "words", "title"] },
   { from: ["typing", "sending", "link sent"], to: [...HOME_AGAIN, "packs"], by: BACK, motions: ["slide", "title", "box", "flip", "pill", "body"] },
   { from: ["typing", "sending", "link sent"], to: [...SPRITES, ...TEXT], by: BACK, motions: ["slide", "title", "rise", "pill", "body"] },
   { from: SIGNING_IN, to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
@@ -185,9 +185,9 @@ export const WAYS: Way[] = [
   { from: ["account"], to: ["sign in"], by: "Sign out", motions: ["slide", "title", "pill", "body"] },
 
   // The account.
-  { from: [...ANY_HOME, ...COINS], to: ["account"], by: "the address in the menu", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BROWSER },
-  { from: [...SPRITES, ...TEXT], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body"], back: BROWSER },
-  { from: ["account"], to: ["deleted"], by: "Delete your account", motions: ["slide", "title", "body"] },
+  { from: [...ANY_HOME, ...COINS], to: ["account"], by: "the address in the menu", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
+  { from: [...SPRITES, ...TEXT], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
+  { from: ["account"], to: ["deleted"], by: "Delete your account", motions: ["slide", "title", "pill", "body"] },
   { from: ["account"], to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
   { from: ["deleted"], to: ["empty"], by: "Make a sprite, or the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
   { from: ["deleted"], to: ["sign in"], by: BROWSER, motions: ["slide", "title", "pill", "body"] },

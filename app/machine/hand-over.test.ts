@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, cloneElement, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Over, Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
-import { lastSaid, openedFromBox } from "./hand-over";
+import { lastSaid, openedFromBox, startsAs } from "./hand-over";
 import { CHEST_GOES } from "./buy";
 import { Input } from "./input";
 import { Cabinet, Machine } from "./machine";
@@ -67,13 +67,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const input = (buying: boolean, photo?: string) =>
-  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
-const folded = createElement("p", { hidden: true, "data-screen": "" }, "The link works for 15 minutes");
+const input = (buying: boolean, photo?: string, coins: object | undefined = buying ? {} : undefined) =>
+  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
 const PAGES: Record<string, () => React.ReactNode> = {
-  "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", {}, folded, createElement("button", {}, "Google")), keys: null }),
+  "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", { "data-screen": "" }, createElement("button", {}, "Google")), keys: null }),
   "/": () => input(false),
   "/coins": () => input(true),
+  "/warned": () => cloneElement(input(false), { problem: { title: "No photo" } }),
   ...Object.fromEntries(["/sprite/one", "/sprite/two"].map((path) => [path, () => createElement(Cabinet, { title: "Done", head: createElement(GoBack), screen: createElement("div", { className: styles.screen, "data-screen": "", "data-finished": "" }, createElement("canvas", { role: "img" })), keys: null })])),
   "/privacy": () => createElement(Cabinet, { title: "Privacy", head: createElement(GoBack), screen: createElement("div", { "data-screen": "" }), keys: null }),
 };
@@ -83,7 +83,7 @@ async function go(path: string, shown = false, /** The page that a policy page l
   history.replaceState(null, "", path);
   if (shown) dispatchEvent(Object.assign(new Event("popstate"), { hasUAVisualTransition: true }));
   moves = [];
-  await act(async () => root.render(createElement(Page as React.ComponentType, null, standsAt(under), under === path ? null : createElement(Over as React.ComponentType<{ path: string }>, { path }, standsAt(path)))));
+  await act(async () => root.render(createElement(Page as React.ComponentType, null, standsAt(under), under === path ? null : createElement(Over as React.ComponentType, null, standsAt(path)))));
 }
 /** Where the machine starts, seen from its own place, and where it ends. */
 const body = () => {
@@ -122,6 +122,25 @@ test("the coins page starts as the home page's machine and then changes", async 
   await vi.waitFor(() => act(async () => expect(document.querySelector("[data-buying]")!.getAttribute("data-buying")).toBe("true")));
   watch.disconnect();
   expect(seen[0]).toBe("false");
+});
+
+test("the home page starts as the page of packs that already looks like it, also after paying", async () => {
+  await go("/coins");
+  expect(startsAs()).toEqual({ buying: true, coins: {}, first: 0 });
+  const paid = async (buying: boolean) => act(async () => root.render(createElement("div", {}, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, input(buying, undefined, { added: 30 })))));
+  await paid(true);
+  expect(startsAs()).toBeUndefined();
+  await paid(false);
+  expect(startsAs()).toEqual({ buying: false, coins: undefined, first: 0 });
+});
+
+test("a strip on a page that starts as the last one opens once the machine has arrived", async () => {
+  await go("/coins");
+  await go("/warned");
+  const strip = () => document.querySelector<HTMLElement>("[data-fold]")!;
+  expect([strip().hidden, strip().style.display]).toEqual([false, "none"]);
+  await arrive();
+  expect(strip().style.display).toBe("");
 });
 
 test("a chest that still pops in as the page changes goes on from there on the next one", async () => {
@@ -168,13 +187,28 @@ test("the box stays on the way to another page that has it, and only goes with t
   expect(boxMoves().map(({ part, frames }) => [part.localName, Object.keys(frames[0])])).toEqual([["section", ["left", "top", "width"]]]);
 });
 
-test("the part of the sign-in page that is folded away is not shown as the page goes", async () => {
-  await go("/sign-in");
+test("a page that is empty at the same address comes in with the same moves, and any other machine there is just there", async () => {
+  const deleted = (empties: boolean) => createElement(Cabinet, { title: "No sprite here", screen: createElement("div", { "data-screen": "", ...(empties && { "data-empties": "" }) }), keys: null });
+  const shown = PAGES["/sprite/one"];
+  for (const empties of [false, true]) {
+    await go("/sprite/one");
+    await arrive();
+    moves = [];
+    PAGES["/sprite/one"] = () => deleted(empties);
+    await act(async () => root.render(createElement(Page as React.ComponentType, null, createElement("div", { key: `${empties}`, "data-stands": "/sprite/one" }, standsAt("/sprite/one")))));
+    expect([!!body(), extra() > 0]).toEqual([empties, empties]);
+    PAGES["/sprite/one"] = shown;
+    await arrive();
+  }
+});
+
+test("the sign turns over to the words of a page without a sprite", async () => {
   await go("/");
-  const faded = document.querySelector(`.${styles.old}`)!;
-  expect(faded.textContent).toContain("Google");
-  expect(faded.querySelector("p")!.hidden).toBe(true);
-  expect(moves.filter(({ part }) => part.matches("p[data-screen]"))).toEqual([]);
+  const shown = PAGES["/sprite/one"];
+  PAGES["/sprite/one"] = () => createElement(Cabinet, { says: "No sprite here", screen: createElement("div", { "data-screen": "" }), keys: null });
+  await go("/sprite/one");
+  PAGES["/sprite/one"] = shown;
+  expect(document.querySelector(`.${styles.block}`)?.textContent).toBe("Trainer spriteNo sprite here");
 });
 
 test("a chosen photo flips in where the chest was, once that has gone, and doesn't grow there", async () => {
@@ -242,6 +276,15 @@ test("a page under a policy page is still there, as it was, after the way back t
   await arrive();
   expect([...document.querySelectorAll("main")]).toEqual([home]);
   expect([home.getAttribute("style"), home.inert, home.closest("[inert]")]).toEqual([look, false, null]);
+});
+
+test("a page that came in together with the policy page over it still comes in with moves once that goes", async () => {
+  await go("/sign-in");
+  await go("/privacy", false, "/"); // Back, to both at once
+  expect(body()).toEqual(["140px", "0px"]);
+  await arrive();
+  await go("/");
+  expect(body()).toEqual(["-40px", "0px"]);
 });
 
 test("a sprite that is opened while another one flies home starts from its own tile", async () => {

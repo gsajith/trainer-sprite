@@ -131,22 +131,54 @@
 }
 
 .title {
+  --title-up: 6px; /* from its upper edge to where it is cut off */
+  display: grid;
   margin: 0.375rem 0 0.75rem;
   font: 800 1.625rem/1.1 var(--label-font);
   color: var(--ink);
   text-align: center;
 }
 
+.title > * {
+  grid-area: 1 / 1;
+}
+
+.title > [data-leaves] {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .title[data-new="true"] {
-    animation: title-in 0.3s ease-out;
+  .title > [data-leaves] {
+    animation: title-out 0.25s cubic-bezier(0.45, 0, 0.55, 1);
+  }
+
+  .title > [data-comes] {
+    animation: title-in 0.3s 0.2s cubic-bezier(0.45, 0, 0.55, 1) backwards;
   }
 }
 
+/* Cut off 8px inside the machine's border. */
 @keyframes title-in {
   from {
-    opacity: 0;
-    transform: translateY(-10px);
+    clip-path: inset(100% 0 -100%);
+    transform: translateY(calc(-100% - var(--title-up)));
+  }
+
+  to {
+    clip-path: inset(calc(-1 * var(--title-up)) 0 -100%);
+  }
+}
+
+@keyframes title-out {
+  from {
+    visibility: visible;
+    clip-path: inset(calc(-1 * var(--title-up)) 0 -100%);
+  }
+
+  to {
+    visibility: visible;
+    clip-path: inset(100% 0 -100%);
+    transform: translateY(calc(-100% - var(--title-up)));
   }
 }
 
@@ -725,7 +757,6 @@ button.frame:active .plus {
   background: var(--m-rim);
   border-radius: 8px;
   box-shadow: 0 0 0 4px var(--ring);
-  transition: box-shadow 0.15s;
 }
 
 .slot[data-gulp="true"] .hole {
@@ -869,11 +900,25 @@ button.frame:active .plus {
   text-align: center;
   margin-top: 1rem;
   padding: 0.25rem 0.75rem 0;
-  background: var(--m-leaf);
+  /* An edge in the grass's color keeps the letters clear of what grows there. A patch of grass behind them all would go along with them. */
+  text-shadow:
+    2px 0 var(--m-leaf),
+    -2px 0 var(--m-leaf),
+    0 2px var(--m-leaf),
+    0 -2px var(--m-leaf),
+    1.5px 1.5px var(--m-leaf),
+    -1.5px 1.5px var(--m-leaf),
+    1.5px -1.5px var(--m-leaf),
+    -1.5px -1.5px var(--m-leaf);
+}
+
+.below [data-fold] {
+  text-shadow: none;
 }
 
 .below div > a {
   color: inherit;
+  text-underline-offset: 0.25em; /* clear of the letters' edge */
 }
 
 .unseen {
@@ -1727,6 +1772,7 @@ button.frame:active .plus {
   }
 
   .title:has(+ .pill) {
+    --title-up: 0px;
     margin-top: -12px;
   }
 

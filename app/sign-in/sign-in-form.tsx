@@ -7,6 +7,7 @@ import { GoBack } from "../go-back";
 import { Cabinet } from "../machine/machine";
 import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
+import { Swap } from "../machine/swap";
 import google from "./google.png";
 import styles from "./sign-in.module.css";
 
@@ -93,22 +94,27 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
       head={<GoBack />}
       title={isSent ? "Link sent" : "Sign in"}
       screen={
-        <div className={styles.panel}>
+        <div className={styles.panel} data-screen>
           <Strip id="sign-in-error" said={message} />
-          <Fold open={isSent} from="above">
-            <div ref={words} tabIndex={-1} className={styles.words} data-screen>
-              Check <strong>{sentTo}</strong> for a link. It expires in 15 minutes.
-            </div>
-          </Fold>
           <form onSubmit={sendLink}>
-            <Fold open={fieldOut}>
-              <div className={styles.field}>
-                <label htmlFor="email">Email</label>
-                <input ref={field} id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(event) => {
-                  deaf.current = 0;
-                  setEmail(event.target.value);
-                }} aria-describedby="sign-in-error" />
-              </div>
+            <Fold open={fieldOut || isSent}>
+              <Swap
+                second={isSent}
+                first={
+                  <div className={styles.field}>
+                    <label htmlFor="email">Email</label>
+                    <input ref={field} id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(event) => {
+                      deaf.current = 0;
+                      setEmail(event.target.value);
+                    }} aria-describedby="sign-in-error" />
+                  </div>
+                }
+                next={
+                  <div ref={words} tabIndex={-1} className={styles.words}>
+                    Check <strong>{sentTo}</strong> for a link. It expires in 15 minutes.
+                  </div>
+                }
+              />
             </Fold>
             <button className={`${machine.key} ${styles.main}`} data-light={isSent} aria-disabled={busy} onClick={press}>
               <Label light={isSent}>{says}</Label>
@@ -128,10 +134,10 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   );
 }
 
-/** Opens and shuts by its height, and all below it moves along. What is in it is uncovered by the key below, or comes down out of the sign with `from`. */
-function Fold({ open, from, children }: { open: boolean; from?: "above"; children: ReactNode }) {
+/** Opens and shuts by its height, and all below it moves along. What is in it is uncovered by the key below. */
+function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div className={styles.fold} data-open={open} data-from={from} inert={!open}>
+    <div className={styles.fold} data-open={open} inert={!open}>
       <div>{children}</div>
     </div>
   );

@@ -74,12 +74,12 @@ type Props = {
   waits: boolean;
   saveKey?: RefObject<HTMLAnchorElement | null>;
   onNew: () => void;
-  /** The machine has closed round the last photo. */
-  onBack: () => void;
+  /** The machine is at rest again after its last stage. */
+  onRest: (last: Stage) => void;
 };
 
 /** Takes the machine from stage to stage. */
-export function useMove({ answer, waits, saveKey, onNew, onBack }: Props) {
+export function useMove({ answer, waits, saveKey, onNew, onRest }: Props) {
   const { look } = useLook();
   const [stage, setStage] = useState<Stage | undefined>(waits ? "waiting" : undefined);
   if (waits && !stage) setStage("waiting");
@@ -91,7 +91,7 @@ export function useMove({ answer, waits, saveKey, onNew, onBack }: Props) {
     flushSync(() => {
       setStage(next);
       if (stage === "unturn") onNew();
-      if (stage === "unarrive") onBack();
+      if (!next) onRest(stage!);
     });
     // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key.
     if (!focused?.isConnected) saveKey?.current?.focus({ preventScroll: true });

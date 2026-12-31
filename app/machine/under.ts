@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { useLook } from "../lineup/lineup";
-import { closes } from "./hand-over";
+import { closes, CUT } from "./hand-over";
 import styles from "./machine.module.css";
 import type { Stage } from "./move";
 import { isStill, settle } from "./reshape";
@@ -55,6 +55,6 @@ function tuck(words: HTMLElement, machine: HTMLElement): Keyframe[] {
   return Array.from({ length: steps + 1 }, (_, i) => {
     const at = i / steps;
     const up = (own.height + gap) * at * at * (3 - 2 * at);
-    return { transform: `translateY(${-up}px)`, clipPath: `inset(${Math.max(up - gap, 0)}px 0 0)` };
+    return { transform: `translateY(${-up}px)`, clipPath: `inset(${Math.max(up - gap + CUT, 0)}px 0 0)` };
   });
 }
