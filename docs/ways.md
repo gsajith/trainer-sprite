@@ -82,18 +82,19 @@ A way with something in the last column runs backwards from there. The browser's
 | finished | chosen, photo refused | a file dropped on the page | slide, photo, grow, merge, strip, pill, box |  |
 | payment open | empty, chosen | the payment is confirmed | strip, words |  |
 | chosen, warned, photo refused, drawing failed | empty | Sign out | photo, strip, words, pill |  |
-| making on its page | finished, somebody else's | the sprite is there | fall, slide, grow, merge |  |
+| making on its page | finished | the sprite is there | fall, slide, grow, merge, pill |  |
+| making on its page | somebody else's | the sprite is there | fall, slide, grow, merge |  |
 | making on its page | gone | somebody else's drawing ends without a sprite | title, words, pill, body |  |
 | finished | gone | Delete | slide, title, pill, body |  |
 | finished | somebody else's | Sign out | pill |  |
-| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | finished | a sprite in the box | travel, box, flip, title, slide, pill, body | Back, on the machine or in the browser |
-| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | making on its page | a sprite in the box that is still made | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
-| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | gone | a sprite in the box that was deleted elsewhere | box, flip, title, slide, pill, body | the browser's Back |
-| making on its page, finished, somebody else's, gone | empty | New photo, Make your own, Make a sprite or the site's name | box, slide, title, flip, pill, body | the browser's Back |
+| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | finished | a sprite in the box | travel, box, flip, title, slide, pill, body | Back, on the machine or in the browser |
+| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | making on its page | a sprite in the box that is still made | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
+| empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | gone | a sprite in the box that was deleted elsewhere | box, flip, title, slide, pill, body | the browser's Back |
+| making on its page, finished, somebody else's, gone | empty, chosen | New photo, Make your own, Make a sprite or the site's name | box, slide, title, flip, pill, body | the browser's Back |
 | making on its page | drawing failed | there is no sprite | box, grow, flip, turn, strip, pill |  |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making | packs | Buy more coins in the menu | flip, chest, turn, swap, box, pill, body | Back, on the machine or in the browser |
 | packs | empty, chosen | the site's name | chest, flip, turn, swap, pill, body | the browser's Back |
-| paid | empty, chosen | Back to home, or the coin slot | chest, flip, turn, swap, pill, body | the browser's Back |
+| paid | empty | Back to home, or the coin slot | chest, flip, turn, swap, pill, body | the browser's Back |
 | making on its page, finished, somebody else's, gone, account | packs | Buy more coins | box, slide, title, flip, pill, body | Back, on the machine or in the browser |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | sign in | Sign in | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
 | making on its page, finished, somebody else's, gone, privacy, terms | sign in | Sign in | slide, rise, title, pill, body | Back, on the machine or in the browser |
@@ -104,7 +105,8 @@ A way with something in the last column runs backwards from there. The browser's
 | link sent | typing | Use a different email | fold, words, title |  |
 | typing, sending, link sent | empty, chosen, packs | Back, on the machine or in the browser | slide, title, box, flip, pill, body |  |
 | typing, sending, link sent | making on its page, finished, somebody else's, gone, privacy, terms | Back, on the machine or in the browser | slide, title, rise, pill, body |  |
-| sign in, typing, sending, link sent, link opened | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
+| sign in, typing, sending, link sent | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
+| link opened | empty | the site's name | slide, title, box, flip, body | the browser's Back |
 | link opened | empty, packs | Sign in | slide, title, box, flip, pill, body |  |
 | link opened | making on its page, finished, somebody else's, gone, account, privacy, terms | Sign in, when it was asked for there | slide, title, rise, pill, body |  |
 | link opened | typing | Sign in, with a link that was used or is too old | slide, title, strip, pill, body |  |
@@ -112,7 +114,8 @@ A way with something in the last column runs backwards from there. The browser's
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | account | the address in the menu | box, flip, title, slide, pill, body | the browser's Back |
 | making on its page, finished, somebody else's, gone, privacy, terms | account | the address in the menu | slide, rise, title, pill, body | the browser's Back |
 | account | deleted | Delete your account | slide, title, body |  |
-| deleted, account | empty | Make a sprite, or the site's name | slide, title, box, flip, body | the browser's Back |
+| account | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
+| deleted | empty | Make a sprite, or the site's name | slide, title, box, flip, body | the browser's Back |
 | deleted | sign in | the browser's Back | slide, title, pill, body |  |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | privacy, terms | Privacy or Terms in the corner | push, flip, slide, title, rise, pill, body | Back, on the machine or in the browser |
 | making on its page, finished, somebody else's | privacy, terms | Privacy or Terms in the corner | slide, title, rise, pill, body | Back, on the machine or in the browser |

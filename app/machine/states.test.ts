@@ -30,7 +30,9 @@ test("only the home page and the coins page have the box, and not while a sprite
 });
 
 test("the motions of a way fit what its two states show", () => {
-  const always = (pill?: string) => !!pill && !pill.includes("when");
+  const always = (pill?: string) => !!pill && !pill.includes(", when");
+  /** Whether there is one hangs on the photo, and a way that changes that names the photo. */
+  const withPhoto = (pill?: string) => !!pill?.includes(", when there is a photo");
   const wrong = WAYS.flatMap(({ from, to, motions }) =>
     from.flatMap((a) =>
       to.flatMap((b) => {
@@ -38,7 +40,7 @@ test("the motions of a way fit what its two states show", () => {
         const has = (...any: (keyof typeof MOTIONS)[]) => motions.some((motion) => any.includes(motion));
         const says = [
           !one.box !== !other.box && !has("box", "push") && "the box comes or goes",
-          ((always(one.pill) && !other.pill) || (always(other.pill) && !one.pill)) && !has("pill") && "the pill comes or goes",
+          always(one.pill) !== always(other.pill) && !(withPhoto(one.pill) && other.pill) && !(withPhoto(other.pill) && one.pill) && !has("pill") && "the pill comes or goes",
           !one.title !== !other.title && !has("title") && "a sign becomes a title",
           !!one.sign && !!other.sign && one.sign !== other.sign && !has("turn", "title", "merge") && "the sign says something else",
           !!one.title && !!other.title && one.title !== other.title && !has("title") && "the title says something else",

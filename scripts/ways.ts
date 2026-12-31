@@ -264,8 +264,8 @@ function visitor(address: string, key: string, sprites: number) {
 const sayable = (error: unknown) => {
   if (error instanceof CouldNotRunError) return error.message;
   if (process.env.WAYS_ALL && process.stdout.isTTY) return error instanceof Error ? error.stack : String(error);
-  const name = error instanceof Error && /^[A-Za-z]+$/.test(error.name) ? error.name : "unknown"; // a browser takes the start of a thrown text for the name
-  return `an error (${name}). In a terminal WAYS_ALL=1 shows it`;
+  const name = ["Error", "TypeError", "ReferenceError", "RangeError", "TimeoutError", "NeonDbError"].find((one) => error instanceof Error && error.name === one); // a browser takes the start of a thrown text for the name
+  return `an error (${name ?? "unknown"}). In a terminal WAYS_ALL=1 shows it`;
 };
 
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */

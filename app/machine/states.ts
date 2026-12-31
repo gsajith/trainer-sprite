@@ -15,7 +15,7 @@ type Shows = {
   title?: string;
   screen: string;
   keys?: string;
-  /** With "when" it isn't always there. */
+  /** One that isn't always there says so after ", when". */
   pill?: string;
   /** The machine is narrower on a wide window. */
   narrow?: true;
@@ -113,8 +113,9 @@ export type Way = {
   back?: string;
 };
 
-/** The home page as somebody can leave it. */
-const AT_HOME = ["empty", "chosen", "checking", "warned", "photo refused", "drawing failed", "payment open", "out of coins", "making"] as const;
+/** The home page with the box in view. A drawing hides it. */
+const AT_HOME = ["empty", "chosen", "checking", "warned", "photo refused", "drawing failed", "payment open", "out of coins"] as const;
+const ANY_HOME = [...AT_HOME, "making"] as const;
 /** What is there again on the way back to it, which loads it anew: a chosen photo, but not what was said of it. */
 const HOME_AGAIN = ["empty", "chosen"] as const;
 const COINS = ["packs", "paid"] as const;
@@ -144,7 +145,8 @@ export const WAYS: Way[] = [
   { from: ["chosen", "warned", "photo refused", "drawing failed"], to: ["empty"], by: "Sign out", motions: ["photo", "strip", "words", "pill"] },
 
   // Inside a sprite's page.
-  { from: ["making on its page"], to: ["finished", "somebody else's"], by: "the sprite is there", motions: ["fall", "slide", "grow", "merge"] },
+  { from: ["making on its page"], to: ["finished"], by: "the sprite is there", motions: ["fall", "slide", "grow", "merge", "pill"] },
+  { from: ["making on its page"], to: ["somebody else's"], by: "the sprite is there", motions: ["fall", "slide", "grow", "merge"] },
   { from: ["making on its page"], to: ["gone"], by: "somebody else's drawing ends without a sprite", motions: ["title", "words", "pill", "body"] },
   { from: ["finished"], to: ["gone"], by: "Delete", motions: ["slide", "title", "pill", "body"] },
   { from: ["finished"], to: ["somebody else's"], by: "Sign out", motions: ["pill"] },
@@ -153,17 +155,17 @@ export const WAYS: Way[] = [
   { from: [...AT_HOME, ...COINS], to: ["finished"], by: "a sprite in the box", motions: ["travel", "box", "flip", "title", "slide", "pill", "body"], back: BACK },
   { from: [...AT_HOME, ...COINS], to: ["making on its page"], by: "a sprite in the box that is still made", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
   { from: [...AT_HOME, ...COINS], to: ["gone"], by: "a sprite in the box that was deleted elsewhere", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BROWSER },
-  { from: SPRITES, to: ["empty"], by: "New photo, Make your own, Make a sprite or the site's name", motions: ["box", "slide", "title", "flip", "pill", "body"], back: BROWSER },
+  { from: SPRITES, to: HOME_AGAIN, by: "New photo, Make your own, Make a sprite or the site's name", motions: ["box", "slide", "title", "flip", "pill", "body"], back: BROWSER },
   { from: ["making on its page"], to: ["drawing failed"], by: "there is no sprite", motions: ["box", "grow", "flip", "turn", "strip", "pill"] },
 
   // To the coins and back.
-  { from: AT_HOME, to: ["packs"], by: "Buy more coins in the menu", motions: ["flip", "chest", "turn", "swap", "box", "pill", "body"], back: BACK },
+  { from: ANY_HOME, to: ["packs"], by: "Buy more coins in the menu", motions: ["flip", "chest", "turn", "swap", "box", "pill", "body"], back: BACK },
   { from: ["packs"], to: HOME_AGAIN, by: "the site's name", motions: ["chest", "flip", "turn", "swap", "pill", "body"], back: BROWSER },
-  { from: ["paid"], to: HOME_AGAIN, by: "Back to home, or the coin slot", motions: ["chest", "flip", "turn", "swap", "pill", "body"], back: BROWSER },
+  { from: ["paid"], to: ["empty"], by: "Back to home, or the coin slot", motions: ["chest", "flip", "turn", "swap", "pill", "body"], back: BROWSER },
   { from: [...SPRITES, "account"], to: ["packs"], by: "Buy more coins", motions: ["box", "slide", "title", "flip", "pill", "body"], back: BACK },
 
   // Signing in.
-  { from: [...AT_HOME, ...COINS], to: ["sign in"], by: "Sign in", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
+  { from: [...ANY_HOME, ...COINS], to: ["sign in"], by: "Sign in", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
   { from: [...SPRITES, ...TEXT], to: ["sign in"], by: "Sign in", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
   { from: ["sign in"], to: ["typing"], by: "Sign in with your email", motions: ["fold", "words"] },
   { from: ["typing"], to: ["sending"], by: "Email me a link", motions: ["words"] },
@@ -172,25 +174,27 @@ export const WAYS: Way[] = [
   { from: ["link sent"], to: ["typing"], by: "Use a different email", motions: ["fold", "words", "title"] },
   { from: ["typing", "sending", "link sent"], to: [...HOME_AGAIN, "packs"], by: BACK, motions: ["slide", "title", "box", "flip", "pill", "body"] },
   { from: ["typing", "sending", "link sent"], to: [...SPRITES, ...TEXT], by: BACK, motions: ["slide", "title", "rise", "pill", "body"] },
-  { from: [...SIGNING_IN, "link opened"], to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
+  { from: SIGNING_IN, to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
+  { from: ["link opened"], to: ["empty"], by: "the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
   { from: ["link opened"], to: ["empty", "packs"], by: "Sign in", motions: ["slide", "title", "box", "flip", "pill", "body"] },
   { from: ["link opened"], to: [...SPRITES, "account", ...TEXT], by: "Sign in, when it was asked for there", motions: ["slide", "title", "rise", "pill", "body"] },
   { from: ["link opened"], to: ["typing"], by: "Sign in, with a link that was used or is too old", motions: ["slide", "title", "strip", "pill", "body"] },
   { from: ["account"], to: ["sign in"], by: "Sign out", motions: ["slide", "title", "pill", "body"] },
 
   // The account.
-  { from: [...AT_HOME, ...COINS], to: ["account"], by: "the address in the menu", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BROWSER },
+  { from: [...ANY_HOME, ...COINS], to: ["account"], by: "the address in the menu", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BROWSER },
   { from: [...SPRITES, ...TEXT], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body"], back: BROWSER },
   { from: ["account"], to: ["deleted"], by: "Delete your account", motions: ["slide", "title", "body"] },
-  { from: ["deleted", "account"], to: ["empty"], by: "Make a sprite, or the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
+  { from: ["account"], to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
+  { from: ["deleted"], to: ["empty"], by: "Make a sprite, or the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
   { from: ["deleted"], to: ["sign in"], by: BROWSER, motions: ["slide", "title", "pill", "body"] },
 
   // The pages of text lie over the page that led there, which stays as it is.
-  { from: [...AT_HOME, ...COINS], to: TEXT, by: "Privacy or Terms in the corner", motions: ["push", "flip", "slide", "title", "rise", "pill", "body"], back: BACK },
+  { from: [...ANY_HOME, ...COINS], to: TEXT, by: "Privacy or Terms in the corner", motions: ["push", "flip", "slide", "title", "rise", "pill", "body"], back: BACK },
   { from: ["making on its page", "finished", "somebody else's"], to: TEXT, by: "Privacy or Terms in the corner", motions: ["slide", "title", "rise", "pill", "body"], back: BACK },
   { from: ["privacy"], to: ["terms"], by: "a link in the text", motions: ["rise", "title", "body"], back: BACK },
   { from: ["terms"], to: ["privacy"], by: "a link in the text", motions: ["rise", "title", "body"], back: BACK },
-  { from: TEXT, to: AT_HOME, by: "the site's name, or Make a sprite", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BROWSER },
+  { from: TEXT, to: ANY_HOME, by: "the site's name, or Make a sprite", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BROWSER },
   { from: TEXT, to: ["packs"], by: "Buy more coins in the menu", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BACK },
 ];
 
