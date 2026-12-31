@@ -6,5 +6,15 @@ if (key) {
   try {
     startVisit();
   } catch {} // an old browser can lack what it reads with, and the page has to start all the same
-  import("./lib/posthog").then(({ startPostHog }) => startPostHog(key)).catch(() => {}); // the site works the same without it
+  // An error while the page starts comes before PostHog does.
+  const errors: unknown[] = [];
+  const hear = (event: ErrorEvent | PromiseRejectionEvent) => void (errors.length < 10 && errors.push("reason" in event ? event.reason : (event.error ?? event.message)));
+  addEventListener("error", hear);
+  addEventListener("unhandledrejection", hear);
+  const early = () => {
+    removeEventListener("error", hear);
+    removeEventListener("unhandledrejection", hear);
+    return errors;
+  };
+  import("./lib/posthog").then(({ startPostHog }) => startPostHog(key, early)).catch(() => {}); // the site works the same without it
 }

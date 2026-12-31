@@ -64,6 +64,103 @@ function cleanProperties(properties: Record<string, unknown>) {
   );
 }
 
+/** The pages with heatmaps and scroll depth. PostHog's free plan takes three. */
+const WATCHED = ["/", "/coins", "/sign-in"];
+/** PostHog also notes where the mouse rests. The privacy page doesn't say so, and that is left out. */
+const CLICKS = ["click", "rageclick", "deadclick"];
+type Point = { x: number; y: number; target_fixed: boolean; type: string };
+
+/** Where was clicked, by the page's address. Nothing when no click was on one of those pages. */
+function cleanHeatmap(pages: Record<string, Point[]>) {
+  const kept: Record<string, Point[]> = {};
+  for (const [address, points] of Object.entries(pages)) {
+    const page = cleanAddress(address);
+    if (!WATCHED.some((path) => page === location.origin + path)) continue;
+    const clicks = points.filter(({ type }) => CLICKS.includes(type)).map(({ x, y, target_fixed, type }) => ({ x: Math.round(x), y: Math.round(y), target_fixed, type }));
+    if (clicks.length) kept[page] = [...(kept[page] ?? []), ...clicks]; // two addresses can differ in their query only
+  }
+  return Object.keys(kept).length ? { $heatmap_data: kept } : null;
+}
+
+/** The words that browsers, React and this site make errors of. */
+const KNOWN = new Set(
+  (
+    "a abort aborted access add after all allowed already an and another any argument arguments array as assign assignment async at attempt attempted available " +
+    "bad be because been before bigint body boolean broken browser but by call called can can't cancelled cannot canvas child circular class client close closed code component connection " +
+    "constant constructor content context convert could couldn't create cross-origin data database decode decoded defined delete denied destructure detached did document does doesn't due during " +
+    "element empty end error errors evaluating exceeded execute expected expression extensible fail failed fetch file find for found from function get getting given has have hook hydration " +
+    "identifier image import in index initialization initialize initialized input insecure instance instanceof insert interrupted into invalid is it iterable iterate iterator its json " +
+    "large length limit load loaded loading loop maximum memory method minified missing module more must name network new next no node non-iterable non-object not null number " +
+    "object of on only open operation operator or origin out parameter parent parse permission play position prevented private promise properties property prototype provided " +
+    "quota range react read read-only reading readonly receiver recursion redeclaration reference rejected rejection removed render rendered request required resource response result return " +
+    "same script security server set setting source stack start state storage string strict such supported suspended symbol syntax target that the this threw timed timeout to token too type " +
+    "unable undefined unexpected unknown unsupported unterminated update url use used user valid value values variable visit was when while window with without worker write " +
+    "addeventlistener appendchild arraybuffer blob canvasrenderingcontext2d childnodes classlist clipboard createimagebitmap createobjecturl drawimage filereader foreach getattribute getcontext getimagedata " +
+    "getitem htmlcanvaselement htmlimageelement height imagebitmap indexeddb insertbefore join localstorage map navigator queryselector removechild replace replacestate requestanimationframe resizeobserver " +
+    "sessionstorage setitem share size slice split style textcontent then toblob todataurl width"
+  ).split(" "),
+);
+
+/**
+ * The words of an error, each only when it is a known one. An error can quote anything, such as what a visitor typed, a file's name, an address
+ * or a token, and no rule finds all of that. The number of a React error stays.
+ */
+export function cleanWords(words: unknown): string {
+  if (typeof words !== "string") return "";
+  const ofReact = words.startsWith("Minified React error #");
+  return words
+    .slice(0, 500)
+    .replace(/\S+/g, (word) => {
+      const bare = word.replace(/^[("'`[{]+|[)"'`\]},.;:!?]+$/g, "");
+      return KNOWN.has(bare.toLowerCase()) || (ofReact && /^#\d{1,4}$/.test(bare)) ? word : "***";
+    })
+    .replace(/\*{3}(?:\s+\*{3})+/g, "***");
+}
+
+type Frame = { filename?: unknown; function?: unknown; lineno?: unknown; colno?: unknown; in_app?: unknown };
+type PageError = { type?: unknown; value?: unknown; mechanism?: { handled?: unknown; synthetic?: unknown }; stacktrace?: { frames?: Frame[] } };
+/** What an error can be. Any other is "Error". */
+const KINDS = new Set(
+  (
+    "Error AggregateError EvalError RangeError ReferenceError SyntaxError TypeError URIError UnhandledRejection ChunkLoadError DOMException AbortError ConstraintError DataCloneError DataError EncodingError " +
+    "HierarchyRequestError IndexSizeError InvalidAccessError InvalidCharacterError InvalidModificationError InvalidNodeTypeError InvalidStateError NamespaceError NetworkError NoModificationAllowedError NotAllowedError " +
+    "NotFoundError NotReadableError NotSupportedError OperationError QuotaExceededError ReadOnlyError SecurityError TimeoutError TransactionInactiveError UnknownError VersionError WrongDocumentError"
+  ).split(" "),
+);
+/** Whether a place in the code is in a script that this site's build made. PostHog finds the places by reading the whole error, its words too, so any other can be something quoted. */
+const ofBuild = ({ filename }: Frame) => typeof filename === "string" && filename.startsWith(`${location.origin}/_next/static/`);
+const numberOf = (value: unknown) => (typeof value === "number" ? value : undefined);
+
+/** An error made anew from what is known of it, so that nothing else PostHog adds gets through: its kind, its words and the places in the code. */
+const cleanError = ({ type, value, mechanism, stacktrace }: PageError) => ({
+  type: typeof type === "string" && KINDS.has(type) ? type : "Error",
+  value: cleanWords(value),
+  mechanism: { handled: mechanism?.handled === true, synthetic: mechanism?.synthetic === true },
+  ...(stacktrace?.frames && {
+    stacktrace: {
+      type: "raw",
+      frames: stacktrace.frames.filter(ofBuild).map((frame) => ({
+        platform: "web:javascript",
+        filename: cleanAddress(String(frame.filename)),
+        function: typeof frame.function === "string" && /^[\w$.<>]{1,40}$/.test(frame.function) ? frame.function : "?",
+        lineno: numberOf(frame.lineno),
+        colno: numberOf(frame.colno),
+        in_app: frame.in_app === true,
+      })),
+    },
+  }),
+});
+
+const VITALS = ["LCP", "FCP", "CLS", "INP"].map((name) => `$web_vitals_${name}_value`);
+const SCROLLED = ["$prev_pageview_max_scroll", "$prev_pageview_max_scroll_percentage", "$prev_pageview_max_content_percentage"];
+
+/** The fields that only this event has, for the events whose fields hold more than a word or a number. Null when nothing of it may go. */
+function ownFields({ event, properties }: CaptureResult): Record<string, unknown> | null {
+  if (event === "$$heatmap") return cleanHeatmap(properties.$heatmap_data ?? {});
+  if (event === "$exception") return properties.$exception_list?.length ? { $exception_list: properties.$exception_list.slice(0, 5).map(cleanError), $exception_level: "error" } : null;
+  return {};
+}
+
 /** The events that leave the page, besides recordings, each with the fields of its own (lib/visit.ts). */
 const OWN: Record<VisitEvent, string[]> = {
   "screen seen": ["screen", "seconds"],
@@ -81,7 +178,7 @@ const OWN: Record<VisitEvent, string[]> = {
   "sign-in asked": ["by"],
   "sign-in finished": ["by"],
 };
-const EVENTS = new Map<string, string[]>(Object.entries({ $pageview: [], $pageleave: [], ...OWN }));
+const EVENTS = new Map<string, string[]>(Object.entries({ $pageview: SCROLLED, $pageleave: SCROLLED, $$heatmap: [], $exception: [], $web_vitals: VITALS, ...OWN }));
 /** Which of PostHog's own fields they keep. It adds many more, such as the query of the address and the browser's full name. */
 const FIELDS = new Set([
   "token", "distinct_id", "$session_id", "$window_id", "$pageview_id", "$insert_id", "$time", "$lib", "$lib_version", "$process_person_profile",
@@ -125,13 +222,18 @@ export function cleanEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null;
   const $geoip_disable = true; // the relay hides the visitor's address, so a place would be the server's
   if (event.event === "$snapshot") return { ...event, properties: { ...cleanProperties(event.properties), $geoip_disable } };
-  const own = EVENTS.get(event.event);
-  if (!own) return null;
+  let own = EVENTS.get(event.event);
+  const fields = own && ownFields(event);
+  if (!own || !fields) return null;
+  if (own === SCROLLED && !WATCHED.includes(event.properties.$prev_pageview_pathname)) own = [];
   const kept = Object.fromEntries(Object.entries(event.properties).filter(([name]) => FIELDS.has(name) || own.includes(name)));
-  return { uuid: event.uuid, event: event.event, timestamp: timeOf(event), properties: { ...(cleanProperties(kept) as typeof event.properties), ...visitProperties(), $geoip_disable } };
+  return { uuid: event.uuid, event: event.event, timestamp: timeOf(event), properties: { ...(cleanProperties(kept) as typeof event.properties), ...fields, ...visitProperties(), $geoip_disable } };
 }
 
-/** Autocapture, heatmaps, surveys and the like aren't in the build that `startPostHog` loads, so PostHog's own settings can't turn them on either. */
+/**
+ * Click capture, surveys and the like aren't in the build that `startPostHog` loads, so PostHog's own settings can't turn them on either.
+ * The project's settings turn recordings and heatmaps on. Page errors and web vitals are on here.
+ */
 export const settings = {
   api_host: RELAY,
   ui_host: "https://us.posthog.com",
@@ -140,7 +242,8 @@ export const settings = {
   person_profiles: "never",
   capture_pageview: "history_change", // also when the page changes its own address
   capture_pageleave: true,
-  capture_performance: false,
+  capture_performance: { network_timing: false, web_vitals: true, web_vitals_attribution: false }, // the last would name parts of the page
+  capture_exceptions: { capture_unhandled_errors: true, capture_unhandled_rejections: true, capture_console_errors: false },
   advanced_disable_feature_flags: true,
   advanced_disable_feature_flags_on_first_load: true,
   enable_recording_console_log: false,
@@ -158,7 +261,8 @@ export const settings = {
 /** The entry with which PostHog tries out localStorage, even with its ids in memory. It takes it away again at once. */
 const TRIAL = "__mplssupport__";
 
-export async function startPostHog(key: string) {
+/** `early` gives the errors from before PostHog was there, and ends their being kept. */
+export async function startPostHog(key: string, early: () => unknown[] = () => []) {
   // Refused its trial, PostHog does without localStorage. So nothing of it is ever written there.
   const write = Storage.prototype.setItem;
   Storage.prototype.setItem = function (name, value) {
@@ -166,13 +270,17 @@ export async function startPostHog(key: string) {
     write.call(this, name, value);
   };
   try {
-    const [{ default: posthog }, { AnalyticsExtensions, SessionReplayExtensions }] = await Promise.all([
+    const [{ default: posthog }, { AnalyticsExtensions, ErrorTrackingExtensions, SessionReplayExtensions }] = await Promise.all([
       import("posthog-js/dist/module.slim.no-external"),
       import("posthog-js/dist/extension-bundles"),
       import("posthog-js/dist/posthog-recorder"),
+      import("posthog-js/dist/dead-clicks-autocapture"), // for heatmaps
+      import("posthog-js/dist/web-vitals"),
       findCountry().catch(() => {}),
     ]);
-    posthog.init(key, { ...settings, extensionClasses: { ...SessionReplayExtensions, historyAutocapture: AnalyticsExtensions.historyAutocapture } });
+    const { historyAutocapture, heatmaps, webVitalsAutocapture } = AnalyticsExtensions;
+    posthog.init(key, { ...settings, extensionClasses: { ...SessionReplayExtensions, ...ErrorTrackingExtensions, historyAutocapture, heatmaps, webVitalsAutocapture } });
+    for (const error of early()) posthog.captureException(error);
     readWith(() => posthog.get_session_id());
     sendWith((event, about, timestamp) => void posthog.capture(event, about, { timestamp }));
   } finally {
