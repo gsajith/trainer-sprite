@@ -336,7 +336,7 @@ function signer(address: string, key: string) {
 
 /** Errors in the page, and what the browser itself says is wrong, such as a shape with NaN in it. A page of a sprite that is gone answers 404, which is no fault. */
 function collect(page: Page, errors: (string | undefined)[]) {
-  page.on("pageerror", (error) => errors.push(sayable(error)));
+  page.on("pageerror", (error) => error.message !== "Load failed" && errors.push(sayable(error))); // WebKit says that of a request that an address opened anew cuts off
   page.on("console", (said) => said.type() === "error" && !said.text().startsWith("Failed to load resource") && errors.push(sayable(new Error(said.text()))));
 }
 
@@ -375,6 +375,8 @@ const BUYS: [step: string, shows: string][] = [
   // From these two to every other page and back. The other states of the home page have the same parts.
   ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["the coin slot", "out of coins"], [to, ""], ["Back", ""], ...(to === "/privacy" ? [["Back", "trainer sprite"] as [string, string]] : [])]),
   ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["no photo", "isn't a photo"], [to, ""], ["Back", ""]]),
+  // The home page says so again after the way back.
+  ...["sprite", "/coins"].flatMap((to): [string, string][] => [["load a payment that isn't confirmed", "aren't here yet"], [to, ""], ["Back", "aren't here yet"]]),
   ["load a payment that isn't confirmed", "aren't here yet"],
   ["no photo", "isn't a photo"],
   ["a photo", "aren't here yet"],

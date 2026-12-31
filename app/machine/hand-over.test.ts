@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
+import { act, cloneElement, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Over, Page } from "../over";
@@ -73,6 +73,7 @@ const PAGES: Record<string, () => React.ReactNode> = {
   "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", { "data-screen": "" }, createElement("button", {}, "Google")), keys: null }),
   "/": () => input(false),
   "/coins": () => input(true),
+  "/warned": () => cloneElement(input(false), { problem: { title: "No photo" } }),
   ...Object.fromEntries(["/sprite/one", "/sprite/two"].map((path) => [path, () => createElement(Cabinet, { title: "Done", head: createElement(GoBack), screen: createElement("div", { className: styles.screen, "data-screen": "", "data-finished": "" }, createElement("canvas", { role: "img" })), keys: null })])),
   "/privacy": () => createElement(Cabinet, { title: "Privacy", head: createElement(GoBack), screen: createElement("div", { "data-screen": "" }), keys: null }),
 };
@@ -131,6 +132,15 @@ test("the home page starts as the page of packs that already looks like it, also
   expect(startsAs()).toBeUndefined();
   await paid(false);
   expect(startsAs()).toEqual({ buying: false, coins: undefined, first: 0 });
+});
+
+test("a strip on a page that starts as the last one opens once the machine has arrived", async () => {
+  await go("/coins");
+  await go("/warned");
+  const strip = () => document.querySelector<HTMLElement>("[data-fold]")!;
+  expect([strip().hidden, strip().style.display]).toEqual([false, "none"]);
+  await arrive();
+  expect(strip().style.display).toBe("");
 });
 
 test("a chest that still pops in as the page changes goes on from there on the next one", async () => {

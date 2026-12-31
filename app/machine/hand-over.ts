@@ -314,6 +314,9 @@ const inTurn = (places: Rect[]) => {
 
 /** The machine on `stage` takes over from the one that was there. */
 function take(from: Left, { stage, path }: Standing) {
+  // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
+  const strips = stage.querySelectorAll<HTMLElement>("[data-machine] [data-fold]");
+  strips.forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => (move instanceof CSSAnimation || move instanceof CSSTransition) && move.finish()));
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   const starts = "starts" in screen.dataset;
   const line = machine.clientTop; // how thick it is
@@ -327,9 +330,6 @@ function take(from: Left, { stage, path }: Standing) {
       move.currentTime = endOf(move) - from.pops[i];
     });
   }
-
-  // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
-  machine.querySelectorAll("[data-fold]").forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => (move instanceof CSSAnimation || move instanceof CSSTransition) && move.finish()));
 
   const dark = screen.matches(`.${styles.screen}`);
   const both = dark && from.dark;
@@ -366,6 +366,9 @@ function take(from: Left, { stage, path }: Standing) {
     return part;
   };
   const layer = (name: string) => add(machine, Object.assign(document.createElement("div"), { className: name, ariaHidden: "true" }));
+
+  // One that has nothing to say yet waits until the machine has arrived, and so does any where the keys change first.
+  for (const strip of strips) if (starts || strip.hidden) set(strip, { transition: "none", display: "none" });
 
   // Everything is measured before anything moves. Of a machine that is taller than the window only the part in view counts.
   const units = both && !starts ? unitsOf(screen).map((part) => ({ part, high: part.offsetHeight, at: rect(part) })) : [];
