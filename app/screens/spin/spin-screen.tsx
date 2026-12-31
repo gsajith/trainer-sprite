@@ -273,7 +273,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
                     </div>
                   }
                   keys={
-                    <div className={machine.keys}>
+                    <div className={`${machine.keys} ${machine.makes}`}>
                       <button ref={key} type="button" className={machine.key} aria-disabled={drawing} onClick={() => replay()}>
                         {drawing ? "Making..." : part === "empty" ? "Choose a photo" : "Make my sprite"}
                         {part === "photo" || part === "landed" || part === "leaves" ? <small>Costs 1 coin</small> : null}
