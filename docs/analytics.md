@@ -38,7 +38,7 @@ Every event has the same `distinct_id`, `server`, so none belongs to a visitor a
 | | `site limit` | The day's emails for the whole site are used up |
 | | `email service`, `database` | What refused or didn't answer |
 
-`free sprite used` and `daily cap` are far lower than the number of visitors who meet these limits. While packs are for sale, the page of a visitor with nothing left opens the packs at the make key and asks the server for nothing. Those presses are the stage `start` with the detail `make key`. The event comes only from a page that was opened while something was left, or while no packs are for sale.
+`free sprite used` and `daily cap` are far lower than the number of visitors who meet these limits. While packs are for sale, the page of a visitor with nothing left opens the packs at the make key and asks the server for nothing. Those presses are the stage `start` with the detail `make key`. The event comes only from a page that was opened while something was left, or while no packs are for sale. A press that gets `free sprite used` there and then opens the packs has both, so don't add the two.
 
 One visitor who tries five times can be five events. Read the counts as a trend, not as exact totals. Only drawings that ran are all counted.
 
