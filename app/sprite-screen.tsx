@@ -44,7 +44,7 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   refused: { title: "We couldn't use that photo", text: "Try a clear photo of one adult." },
   failed: { title: "Failed to render the sprite.", text: "Please try again." },
   unchecked: { title: "Failed to render the sprite.", text: "Please try again." },
-  "photo-limit": { title: "No more photos right now" },
+  "photo-limit": { title: "Too many photos at once." },
   locked: { title: "Your access has ended", text: "Enter the code again." },
   unavailable: { title: "Sprites aren't available yet" },
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },

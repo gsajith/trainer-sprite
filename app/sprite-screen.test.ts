@@ -165,10 +165,10 @@ test.each<[State & { step: "warned" }, string]>([
 test.each<[State, string, string]>([
   [{ step: "error", error: "refused" }, "We couldn't use that photoTry a clear photo of one adult.", "Choose a photo"],
   [{ step: "error", error: "unchecked" }, "Failed to render the sprite.Please try again.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 20 }, "No more photos right nowTry again in 1 minute.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 700 }, "No more photos right nowTry again in 12 minutes.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 3600 }, "No more photos right nowTry again in 1 hour.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 3700 }, "No more photos right nowTry again in 2 hours.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 20 }, "Too many photos at once.Try again in 1 minute.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 700 }, "Too many photos at once.Try again in 12 minutes.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3600 }, "Too many photos at once.Try again in 1 hour.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3700 }, "Too many photos at once.Try again in 2 hours.", "Make my sprite"],
 ])("%o says %s", async (state, words, key) => {
   const page = await open({ step: "checking" });
   await page.show(state);

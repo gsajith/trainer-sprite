@@ -124,7 +124,7 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
 | Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Free sprites are gone for today." Paid drawings go on |
-| Photo checks a day | 40,000 unless set | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
+| Photo checks a day | 40,000 unless set | `DAILY_CHECKS` | "Too many photos at once.", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
 | Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
 | Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |
 | Matches on the private tab | 500 a day | The code, `app/api/match/route.ts` | "That's the limit for now. Try again later." |
