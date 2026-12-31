@@ -65,10 +65,13 @@ test("a travelling sprite that jumps is a fault too, by its own clock", () => {
   expect(faults(way((frame, time) => (frame.travels = [fly(time, time > 340 ? 30 : 0)]))).join()).toContain("the sprite jumps");
 });
 
-test("a browser that draws only a few frames of a way still shows that it moves", () => {
+test("few frames are enough for a short way, and not for a long one, where they would hide a jump", () => {
   const few = way().filter(({ time }, i) => !(i % 13) || time > 700);
   expect(few.filter(({ moving }) => moving)).toHaveLength(3);
-  expect(faults(few)).toEqual([]);
+  expect(faults(few)).toEqual(["only 3 frames show it moving, too few to tell"]);
+  // A strip's change of height: a little way in 200 ms.
+  const short = few.map((frame) => ({ ...frame, time: frame.time * 0.3, parts: [], machine: { ...frame.machine, y: 100, height: 400 - (frame.machine.y - 100) * 0.05 }, name: { ...frame.name, y: 40 }, boxes: [] }));
+  expect(faults(short)).toEqual([]);
 });
 
 test("a way on which nothing moves can't pass", () => {
