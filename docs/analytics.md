@@ -1,6 +1,6 @@
 # Analytics
 
-What PostHog gets besides recordings: visits and their steps from the page (`lib/posthog.ts`), the stages of buying a pack (`lib/posthog-stages.ts`) and the site's health from the server (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages get there.
+What PostHog gets besides recordings: visits, their steps, heatmaps, page errors and loading times from the page (`lib/posthog.ts`), the stages of buying a pack (`lib/posthog-stages.ts`) and the site's health from the server (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages get there.
 
 ## Visits
 
@@ -26,6 +26,14 @@ A visit is one page load. Its ids are only in the page's memory, so a visitor wh
 | `sign-in finished` | A page shows a member after that, with the same `by`. Whoever was signed in already and uses a link isn't counted |
 
 No key copies a link, so no event has that.
+
+Three more events come from PostHog's own library. `lib/posthog.ts` makes each anew from the fields below.
+
+| Event | Sent when |
+| --- | --- |
+| `$$heatmap` | Somebody clicked on `/`, `/coins` or `/sign-in`. See Heatmaps |
+| `$exception` | An error or a refused promise that no code caught, also from while the page started, up to 10 of those. See Page errors |
+| `$web_vitals` | The loading times are known, or the page was left. `$web_vitals_LCP_value` and `$web_vitals_FCP_value` are milliseconds until the largest and the first part showed, `$web_vitals_INP_value` until the page answered a press, and `$web_vitals_CLS_value` is how much it jumped. Not which part of the page it was |
 
 | `screen` | What the visitor sees |
 | --- | --- |
@@ -61,6 +69,38 @@ The page drops any other event, and any field that isn't listed here or in `FIEL
 The labels, the site and the landing page are those the visit began with, so no event has to be joined to the first.
 
 A visit that begins on a sprite's page counts as shared: `utm_source` is `share`, `utm_medium` is `product` and `utm_content` is `link`. A link with labels of its own keeps those. It isn't one when the sprite is the visitor's own, when the page is only loaded anew, or when they come from this site.
+
+## Heatmaps
+
+`$heatmap_data` has the place of each click on `/`, `/coins` and `/sign-in`, and its `type`: `click`, `rageclick` for clicks repeated on one spot, or `deadclick` when nothing followed. Any other page is dropped in the browser, and a sprite has an address of its own. PostHog's library also notes where the mouse rests. That is dropped too, because the privacy page names only clicks and scrolling.
+
+Scroll depth comes with the `$pageview` or `$pageleave` that ends the stay on one of those pages. `$prev_pageview_max_scroll` is in pixels. `$prev_pageview_max_scroll_percentage` and `$prev_pageview_max_content_percentage` go from 0 to 1.
+
+Click capture is off, so PostHog's clickmap and its toolbar's click counts stay empty. It would send the text and the attributes of what was clicked.
+
+The project's settings turn heatmaps on. The free plan takes three pages and needs them as a list of full addresses. A page has a heatmap only when it is in that list and in `WATCHED` in `lib/posthog.ts`.
+
+## Page errors
+
+An `$exception` has the error's kind, which is `Error` when it isn't on the list `KINDS`, its words, and for each place in this site's own built scripts the script's address, the function, the line and the column.
+
+The words can quote anything, so each goes only when it is on the list `KNOWN` in `lib/posthog.ts`, which has what browsers and React make errors of. Any other becomes `***`, and so does a part of the code that isn't listed. The place in the code tells which it was. After 500 characters the rest is dropped.
+
+Errors of browser extensions are left out by PostHog's library. It also stops after a burst of the same kind. What a script writes to the console isn't sent. The scripts are minified and their maps aren't uploaded, so a place in the code is one in the built file.
+
+The errors of the last 7 days, by the version of the page:
+
+```sql
+select properties.version as version, properties.$exception_list[1].type as kind, properties.$exception_list[1].value as words, count() as errors, uniq(distinct_id) as visits
+from events where event = '$exception' and timestamp > now() - interval 7 day group by version, kind, words order by visits desc
+```
+
+The loading times that three of four visits stay under:
+
+```sql
+select properties.$current_url as page, quantile(0.75)(toFloat(properties.$web_vitals_LCP_value)) as largest, quantile(0.75)(toFloat(properties.$web_vitals_INP_value)) as answer, quantile(0.75)(toFloat(properties.$web_vitals_CLS_value)) as jumped
+from events where event = '$web_vitals' and timestamp > now() - interval 7 day group by page
+```
 
 ## Sales
 
@@ -215,3 +255,21 @@ Every event of this part has the same `distinct_id`, `server`, so none belongs t
 One visitor who tries five times can be five events. Read the counts as a trend, not as exact totals. Only drawings that ran are all counted. Of any other event with one value, 250 in 24 hours means "250 or more", and `never ended` counts paid and free apart. The 24 hours begin with the first event, not at midnight, so on a chart by day the 250 can be spread over two days.
 
 A failed checkout is counted twice under two names: `checkout failed` is the stage of an attempt, once per attempt and for the funnel, and `checkout not opened` can come again at each press, with the reason.
+
+## Dashboards and alerts
+
+They are set up in PostHog, not in this repo.
+
+| Dashboard | What it shows |
+| --- | --- |
+| SpriteBooth health | How drawings end, problems, costs, limits |
+| SpriteBooth funnel | Visits at each step, the time to the first press, visits that press nothing, screens, presses on a finished sprite, the photo check, from packs to coins |
+| SpriteBooth marketing | Visits, sprites and sales by source and content, money in and drawing cost by source, referring sites, first pages, devices, countries |
+
+Alerts are sent by email. Their limits are in PostHog only.
+
+- A drawing failed.
+- The payment page or a sign-in email failed. Both are in one alert.
+- People press the make key and no drawing ends.
+- Today's free sprites are used up.
+- Drawings cost more than expected this month.
