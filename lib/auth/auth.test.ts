@@ -7,7 +7,7 @@ import { GET as dailyJob } from "@/app/api/cron/expired-sprites/route";
 import { POST as makeSprite } from "@/app/api/sprite/route";
 import { openLink } from "@/app/sign-in/link/actions";
 import LinkPage from "@/app/sign-in/link/page";
-import { ACCESS_COOKIE, accessToken, visitorKey } from "@/lib/access";
+import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { claimPacks, creditBalance } from "@/lib/credits";
 import { setQuery } from "@/lib/match-store";
 import { startRun } from "@/lib/runs";
@@ -76,7 +76,7 @@ const emailedLink = async (email = ADA) => {
 };
 
 /** Through the redirect to Google and back, as whoever Google says it is. */
-async function withGoogle(claims: object = {}): Promise<Response> {
+async function withGoogle(claims: object = {}, cookie = ""): Promise<Response> {
   const start = await post("/sign-in/social", { provider: "google", callbackURL: "/match?a=1", errorCallbackURL: "/sign-in?error=google" });
   const google = new URL((await start.json()).url);
   expect(google.searchParams.get("redirect_uri")).toBe(`${SITE}/api/auth/callback/google`);
@@ -85,7 +85,7 @@ async function withGoogle(claims: object = {}): Promise<Response> {
   network.mockResolvedValueOnce(
     Response.json({ access_token: "secret-access", refresh_token: "secret-refresh", expires_in: 3600, token_type: "Bearer", scope: "openid email", id_token: `${part({ alg: "RS256" })}.${part(person)}.sig` }),
   );
-  return GET(new Request(`${SITE}/api/auth/callback/google?code=code&state=${google.searchParams.get("state")}`, { headers: { cookie: cookiesOf(start) } }));
+  return GET(new Request(`${SITE}/api/auth/callback/google?code=code&state=${google.searchParams.get("state")}`, { headers: { cookie: [cookiesOf(start), cookie].filter(Boolean).join("; ") } }));
 }
 
 beforeEach(async () => {
@@ -401,10 +401,80 @@ test("a sign-in goes on when its credits can't be moved, and the next one moves 
   expect(await rows("credit_purchases")).toMatchObject([{ browser: null }]);
 });
 
+/** The sprites and runs of some days ago, by their names, which stand in for the picture. */
+async function madeBefore() {
+  await db.exec(`insert into members (id, name, email, "emailVerified") values ('bob', '', 'bob@example.com', true)`);
+  const add = (name: string, days: number, { browser = "this browser", member = null as string | null, problem = null as string | null, sprite = true } = {}) =>
+    db.query(
+      `insert into sprite_runs (id, visitor, made_by, problem, sprite, started, kind) values (gen_random_uuid(), $1, $2, $3, $4, now() - $5 * interval '1 day', $6)`,
+      [browserKey(browser), member, problem, sprite ? Buffer.from("png") : null, days, name],
+    );
+  await add("29 days", 29);
+  await add("new", 0);
+  await add("being made", 0, { sprite: false });
+  await add("past its time", 31);
+  await add("failed", 0, { sprite: false, problem: "failed" });
+  await add("bob's", 40, { member: "bob" });
+  await add("another browser's", 1, { browser: "another browser" });
+  await db.exec("insert into sprite_runs (id, problem, kind) values (gen_random_uuid(), 'gone', 'deleted')");
+}
+const owners = async () => Object.fromEntries((await db.query<{ kind: string; email: string | null }>("select kind, email from sprite_runs left join members on members.id = made_by")).rows.map(({ kind, email }) => [kind, email]));
+const HERE = `${VISITOR_COOKIE}=this%20browser`;
+
+test.each<[string, () => Promise<void>]>([
+  ["the emailed link", async () => ((browser = { cookie: HERE }), void (await click(await emailedLink())))],
+  ["Google", async () => void (await withGoogle({}, HERE))],
+])("signing in with %s takes over what this browser made as a guest and is still there, and nothing else", async (_, signsIn) => {
+  await madeBefore();
+  await signsIn();
+  const after = { "29 days": ADA, new: ADA, "being made": ADA, "past its time": null, failed: null, "bob's": "bob@example.com", "another browser's": null, deleted: null };
+  expect(await owners()).toEqual(after);
+  // Two days on, the daily job keeps the one that was 29 days old.
+  await db.exec("update sprite_runs set started = started - interval '2 days'");
+  vi.stubEnv("CRON_SECRET", "the-cron-secret");
+  await dailyJob(new Request(SITE, { headers: { authorization: "Bearer the-cron-secret" } }));
+  expect((await db.query<{ kind: string }>("select kind from sprite_runs where sprite is not null order by kind")).rows.map(({ kind }) => kind)).toEqual(["29 days", "another browser's", "bob's", "new"]);
+});
+
+test("somebody else who signs in later in the same browser gets none of the sprites it made before", async () => {
+  await madeBefore();
+  browser = { cookie: HERE };
+  await click(await emailedLink());
+  const after = await owners();
+  await click(await emailedLink("carol@example.com"));
+  expect(await owners()).toEqual(after);
+});
+
+test("without the browser's cookie a sign-in takes over nothing, and asking for a link or opening it doesn't either", async () => {
+  await madeBefore();
+  const before = await owners();
+  await click(await emailedLink());
+  browser = { cookie: HERE };
+  await look(await emailedLink());
+  await withGoogle({ email_verified: false }, HERE);
+  expect(await owners()).toEqual(before);
+});
+
+test("a sign-in goes on when its sprites can't be moved, and the next one moves them", async () => {
+  await madeBefore();
+  browser = { cookie: HERE };
+  setQuery(async (text, values) => {
+    if (text.includes("made_by")) throw new Error(`lost ${ADA}`);
+    return (await db.query<Record<string, unknown>>(text, values)).rows;
+  });
+  expect(await click(await emailedLink())).toBe("/match?a=1");
+  expect(consoleError.mock.calls).toEqual([["sprites made as a guest not moved: no answer from the database"]]);
+  setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
+  await click(await emailedLink());
+  expect((await owners())["29 days"]).toBe(ADA);
+});
+
 test("signing in gives no second allowance of sprites", async () => {
   const from = { "x-forwarded-for": "203.0.113.1" };
-  await startRun("00000000-0000-4000-8000-000000000001", "a browser", visitorKey(new Headers(from)));
+  await startRun("00000000-0000-4000-8000-000000000001", browserKey("this browser"), visitorKey(new Headers(from)));
+  browser = { cookie: HERE };
   const cookie = cookiesOf(await signIn(await emailedLink()));
+  expect(await rows("sprite_runs")).toMatchObject([{ made_by: expect.any(String), free_slot: 1 }]); // it moved, and still counts
   const body = new Uint8Array(await (await import("sharp")).default({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer());
   const response = await makeSprite(new Request(`${SITE}/api/sprite`, { method: "POST", body, headers: { ...from, cookie, host: "localhost:3000", origin: SITE, "x-run": "00000000-0000-4000-8000-000000000000" } }));
   expect(await response.json()).toEqual({ error: "free-used" });

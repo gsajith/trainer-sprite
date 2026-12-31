@@ -11,7 +11,7 @@ function fromCron(headers: Headers): boolean {
   return !!secret && timingSafeEqual(digest(headers.get("authorization") ?? ""), digest(`Bearer ${secret}`));
 }
 
-/** The daily job (vercel.json): deletes sprites after 30 days, with their fingerprints, and failed runs after a day. It also forgets addresses within 90 days, and deletes expired sign-ins. */
+/** The daily job (vercel.json): deletes guests' sprites after 30 days, with their fingerprints, and failed runs after a day. An account's sprites stay. It also forgets addresses within 90 days, and deletes expired sign-ins. */
 export async function GET(request: Request) {
   if (!fromCron(request.headers)) return new Response(null, { status: 401 });
   try {

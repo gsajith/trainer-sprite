@@ -55,7 +55,7 @@ const problem = (error: SpriteError) => (): State => ({ step: "error", error });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
 /** In minutes, one for each way to say it. */
-const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 7, 11, 16, 23, 29].map((days) => days * 24 * 60)];
+const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 11, 23, 29, 70, 500].map((days) => days * 24 * 60)];
 /** So many finished sprites for the box on the home page. */
 const kept = (many: number, newest = 0) => ({ list }: Sample): Kept[] => list.slice(0, many).map((sprite, i) => ({ run: `made-${i}`, sprite, minutes: AGES[newest + i] }));
 const making: Kept = { run: "being-made", minutes: 0 };

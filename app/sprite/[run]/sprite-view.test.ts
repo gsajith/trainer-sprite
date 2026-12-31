@@ -64,11 +64,23 @@ test("a failed drawing leads its maker home with the message, and anybody else t
   expect(router.refresh).toHaveBeenCalledOnce();
 });
 
-test.each([[false, "Delete"], [true, "Make your own"]])("under a finished sprite stand the day it goes and one way on, for somebody else: %s", async (theirs, way) => {
+const MEMBER = { email: "ada@example.com", credits: 0, canBuy: true };
+const DATE = `This sprite is saved until ${UNTIL}.`;
+const SIGN_IN = "Sign in to save it to your account.";
+test.each<[string, ComponentProps<typeof Below>, string[]]>([
+  ["a guest who made it", { run: "1", until: UNTIL, account: "guest" }, [DATE, SIGN_IN, "Delete"]],
+  ["a guest who didn't", { run: "1", until: UNTIL, account: "guest", theirs: true }, [DATE, "Make your own"]],
+  ["a member who made it", { run: "1", account: MEMBER }, ["Delete"]],
+  ["a member with a guest's", { run: "1", until: UNTIL, account: MEMBER, theirs: true }, ["Make your own"]],
+  ["a guest with an account's", { run: "1", account: "guest", theirs: true }, ["Make your own"]],
+  ["its maker, signed out", { run: "1", account: "guest" }, ["Delete"]],
+  ["its maker where nobody can sign in", { run: "1", until: UNTIL }, [DATE, "Delete"]],
+])("under a finished sprite %s reads what is true for them", async (_, props, lines) => {
   await open({ sprite: "data:," });
-  const html = renderToStaticMarkup(createElement(Below, { run: "1", until: UNTIL, theirs }));
-  expect(html).toContain(`This sprite is saved until ${UNTIL}.`);
-  expect(["Delete", "Make your own", "Sign in"].filter((words) => html.includes(words))).toEqual([way]);
+  const html = renderToStaticMarkup(createElement(Below, props));
+  const text = html.replace(/<script.*?<\/script>|<\/a>(?= to)/g, "").replace(/<[^>]+>/g, "\n").replaceAll("Sign in\n", "Sign in");
+  expect(text.split("\n").filter(Boolean)).toEqual(lines);
+  if (lines.includes(SIGN_IN)) expect(html).toContain('<a href="/sign-in?next=%2Fsprite%2F1">Sign in</a>'); // back to this sprite
 });
 
 test("the way home keeps the word about a payment that is still waited for", async () => {

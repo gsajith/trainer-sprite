@@ -4,8 +4,8 @@ import { emptyRunsOf } from "./runs";
 
 /**
  * Deletes the member with their sessions, Google account and emailed links, and empties their runs and packs. The bare rows of
- * those stay, so that no run id and no payment works twice, and so does the count of the address's and the browser's free sprite. Sprites this browser made
- * as a guest aren't the member's and stay too, and so do packs that a browser still holds.
+ * those stay, so that no run id and no payment works twice, and so does the count of the address's and the browser's free sprite. Sprites that a browser made
+ * as a guest became the member's when they signed in there (claimSprites). Any others aren't theirs and stay, and so do packs that a browser still holds.
  */
 export const eraseMember = ({ id, email }: { id: string; email: string }) =>
   runTogether([

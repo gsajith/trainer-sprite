@@ -23,7 +23,7 @@ export default function PrivacyPage() {
       <h2>What we keep</h2>
       <ul>
         <li>
-          <b>Your sprite.</b> We keep it for 30 days and then delete it. While we draw your sprite, and for as long as we keep it, we also keep a code that recognizes the same photo file but can&apos;t show the photo.
+          <b>Your sprite.</b> If you&apos;re signed in, we keep it until you delete it or your account. If you&apos;re not, we delete it after 30 days. While we draw your sprite, and for as long as we keep it, we also keep a code that recognizes the same photo file but can&apos;t show the photo.
         </li>
         <li>
           <b>A basic record of each drawing.</b> It says things like when it was made and what it cost us, and it stays after the sprite is deleted.
@@ -86,11 +86,11 @@ export default function PrivacyPage() {
 
       <h2 id="delete">Delete a sprite or your account</h2>
       <p>
-        To delete a sprite, open its page in the browser you made it with and press Delete. If that doesn&apos;t work, email us the page&apos;s link.
+        To delete a sprite, open its page in the browser you made it with, or while signed in to its account, and press Delete. If that doesn&apos;t work, email us the page&apos;s link.
       </p>
       <p>
         To delete your account, open <Link href="/account">your account</Link> and press &quot;Delete your account&quot;. That deletes your email address and
-        every sprite you made while signed in, and takes your account off your purchase records. You lose any unused coins.
+        every sprite in your account, and takes your account off your purchase records. You lose any unused coins.
       </p>
       <p>
         The basic record of each drawing stays, and so does a payment code for each purchase, so that no payment counts twice. The protection against abuse runs

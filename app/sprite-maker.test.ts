@@ -970,6 +970,23 @@ test("Back to an earlier sprite reads its page, and starts nothing", async () =>
   expect(starts()).toBe(0);
 });
 
+test("Back and then Forward before the other sprite's page is there leave the site's name working", async () => {
+  outcome = finished;
+  const page = await open({ left: 1 });
+  await page.press();
+  await page.hear();
+  const address = location.pathname;
+  history.replaceState(null, "", "/sprite/earlier"); // Back
+  await page.refresh({ left: 1 });
+  history.replaceState(null, "", address); // Forward, and the page that Back asked for never came
+  await page.refresh({ left: 1 });
+  expect(page.screen().state).toMatchObject({ step: "done" });
+  history.pushState(null, "", "/"); // the site's name
+  await page.refresh({ left: 0 });
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: undefined, state: { step: "ready" } });
+});
+
 test("a photo dropped on the finished sprite leaves its address, and its drawing gets one of its own", async () => {
   outcome = finished;
   const page = await open({ left: 2 });

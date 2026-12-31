@@ -17,9 +17,12 @@ const TRIES = 10;
 const RUNNING = "sprite is null and problem is null";
 // The route's maxDuration is 5 minutes, so its server has stopped by then. Only then may the next drawing be paid for.
 const DEAD = `${RUNNING} and started < now() - interval '6 minutes'`;
-const KEPT = "case when sprite is null then interval '1 day' else interval '30 days' end";
-const LIVE = `visitor is not null and started >= now() - ${KEPT}`;
-/** The day a sprite goes, in words. */
+/** Whoever may delete a sprite: the browser that made it ($2), also after signing out there, and the member whose it is ($3), in any browser. */
+const MINE = "(visitor = $2::text or made_by = $3::text)";
+/** Null, so no end, for an account's sprite: that stays until its maker deletes it or the account. */
+const KEPT = "case when sprite is null then interval '1 day' when made_by is null then interval '30 days' end";
+const LIVE = `visitor is not null and coalesce(started >= now() - ${KEPT}, true)`;
+/** The day a sprite goes, in words. Null for one that stays. */
 const UNTIL = `to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until`;
 // What stays is the id, so that nobody can use it again, and whose free sprite or credit it was: the address and the browser, or the pack.
 const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null";
@@ -184,19 +187,27 @@ const going = (id: string, visitor: string, fingerprint?: string) =>
 /** Whoever knows a run's id may see it: the id can't be guessed. */
 export const findRun = (id: string) => first("id = $1", [id]);
 
-/** What a sprite's page shows, which has no `sprite` yet while that is drawn. It is mine when this visitor made it, and it goes on the day `until`. */
-export async function findSprite(id: string, visitor = ""): Promise<{ sprite?: string; mine: boolean; until: string } | undefined> {
+/** What a sprite's page shows, which has no `sprite` yet while that is drawn. It is mine when this visitor may delete it, and it goes on the day `until`, if it goes. */
+export async function findSprite(id: string, visitor = "", member?: string): Promise<{ sprite?: string; mine: boolean; until?: string } | undefined> {
   const [row] = await sql(
-    `select encode(sprite, 'base64') as sprite, visitor = $2 as mine, ${UNTIL}
+    `select encode(sprite, 'base64') as sprite, ${MINE} as mine, ${UNTIL}
      from sprite_runs where id = $1 and problem is null and not (${DEAD}) and ${LIVE}`,
-    [id, visitor],
+    [id, visitor, member ?? null],
   );
-  return row && { ...(row.sprite !== null && { sprite: dataUrl(row.sprite) }), mine: row.mine === true, until: String(row.until) };
+  return row && { ...(row.sprite !== null && { sprite: dataUrl(row.sprite) }), mine: row.mine === true, until: day(row.until) };
 }
 
 /** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing of its photo. */
-export const deleteOwnSprite = (id: string, visitor: string) =>
-  sql(`update sprite_runs set ${EMPTIED} where id = $1 and visitor = $2 and sprite is not null`, [id, visitor]);
+export const deleteOwnSprite = (id: string, visitor = "", member?: string) =>
+  sql(`update sprite_runs set ${EMPTIED} where id = $1 and ${MINE} and sprite is not null`, [id, visitor, member ?? null]);
+
+/** Gives a member who signs in the sprites that this browser made as a guest and that are still there, and what it is making. Another member's are never a guest's. */
+export const claimSprites = (member: string, visitor: string) =>
+  sql(
+    `with m as (select id from members where id = $1 for key share) -- waits for an account that is being deleted, and then finds none
+     update sprite_runs set made_by = m.id from m where made_by is null and visitor = $2 and problem is null and ${LIVE}`,
+    [member, visitor],
+  );
 
 /** One of a visitor's sprites, without its picture. It has no `size` while it is being made. */
 export type OwnSprite = { run: string; size?: Size; /** How many minutes ago it was started. */ minutes: number };
@@ -257,9 +268,11 @@ async function first(where: string, values: unknown[]): Promise<SpriteRun | unde
   );
   if (!row) return undefined;
   const run = String(row.id);
-  if (row.sprite) return { run, state: "done", sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled), until: String(row.until) };
+  if (row.sprite) return { run, state: "done", sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled), until: day(row.until) };
   return row.problem ? { run, state: "failed", error: row.problem as SpriteProblem } : { run, state: "running" };
 }
+
+const day = (until: unknown) => (until === null ? undefined : String(until));
 
 // Postgres breaks base64 into lines.
 const dataUrl = (png: unknown) => `data:image/png;base64,${String(png).replaceAll("\n", "")}`;

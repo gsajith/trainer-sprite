@@ -32,7 +32,7 @@ export type State =
   // `mine` means that it is of a press on this page.
   // `person` is where the chosen photo's nearest person is, when that is known.
   | { step: "drawing"; run?: string; mine?: boolean; person?: Box }
-  | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes. */ until: string; saved: boolean; person?: Box }
+  | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes, if it goes. */ until?: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
@@ -215,7 +215,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           arranged={arranged}
           drawnRef={drawn}
         >
-          <Below run={state.run} until={state.until} theirs={theirs} />
+          <Below run={state.run} until={state.until} theirs={theirs} account={account} />
         </Output>
       ) : (
         <Input

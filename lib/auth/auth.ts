@@ -6,8 +6,10 @@ import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { after } from "next/server";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { noteSignIn } from "@/lib/attempts";
 import { claimPacks } from "@/lib/credits";
+import { claimSprites } from "@/lib/runs";
 import { canEmail, sendSignInEmail } from "./email";
 import { safeNext } from "./safe-next";
 
@@ -61,9 +63,15 @@ const create = () =>
             await ctx?.context.adapter.deleteMany({ model: "session", where: [{ field: "expiresAt", operator: "lt", value: new Date() }] });
             return { data: { ...session, ipAddress: null, userAgent: null } };
           },
-          // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits, and the next one tries again.
-          after: async ({ userId }) => {
+          // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits or the sprites, and the next one tries again.
+          after: async ({ userId }, ctx) => {
             await claimPacks(userId).then(noteSignIn).catch(() => console.error("credits bought as a guest not moved: no answer from the database"));
+            try {
+              const browser = ctx?.getCookie(VISITOR_COOKIE);
+              if (browser) await claimSprites(userId, browserKey(browser));
+            } catch {
+              console.error("sprites made as a guest not moved: no answer from the database");
+            }
           },
         },
       },

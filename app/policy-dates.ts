@@ -3,11 +3,11 @@ type Version = { date: string; /** A hash of the page's words without the date. 
 /** When what a policy page says last changed, without and with group sprites (lib/groups.ts). New words need a new date and a new hash. */
 export const UPDATED = {
   terms: {
-    off: { date: "December 27, 2026", words: "c3fdf6766026" },
-    on: { date: "December 29, 2026", words: "65fa6d7d8f39" },
+    off: { date: "December 31, 2026", words: "944baa6110c9" },
+    on: { date: "December 31, 2026", words: "438986105797" },
   },
   privacy: {
-    off: { date: "December 31, 2026", words: "7682a98e6018" },
-    on: { date: "December 31, 2026", words: "13551f3883ac" },
+    off: { date: "December 31, 2026", words: "59cc2ce65b27" },
+    on: { date: "December 31, 2026", words: "e5957252c771" },
   },
 } satisfies Record<string, Record<"off" | "on", Version>>;

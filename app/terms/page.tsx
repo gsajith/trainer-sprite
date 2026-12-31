@@ -39,7 +39,7 @@ export default function TermsPage() {
       <h2>Your sprite</h2>
       <p>
         You can save, share and post your sprite, and we claim no rights in it. It is generated from your photo, so we can&apos;t promise how closely it will resemble you, or
-        that nobody else gets a similar one. Some photos are refused. We keep a sprite for 30 days, so save the ones you like.
+        that nobody else gets a similar one. Some photos are refused. Without an account, we keep a sprite for 30 days, so save the ones you like.
       </p>
 
       <h2>Free sprites</h2>
