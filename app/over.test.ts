@@ -64,7 +64,7 @@ test("the Back key goes back once, however often it is pressed", async () => {
 });
 
 /** The site on its own pages, each with the Back key. `how` is what led to the last one. */
-async function backAfter(how: "link" | "history" | "straight") {
+async function backAfter(how: "link" | "history" | "straight", from = "/account", to = "/coins") {
   // Strict, because the dev server runs every effect twice.
   vi.resetModules(); // as a full load, such as the one after the checkout
   const [{ Page: NewPage }, { GoBack: Key }] = [await import("./over"), await import("./go-back")];
@@ -72,11 +72,12 @@ async function backAfter(how: "link" | "history" | "straight") {
   const root = createRoot(body);
   const go = async (to: string) => {
     path = to;
+    history.replaceState(null, "", to);
     await act(async () => root.render(createElement(StrictMode, null, createElement(NewPage as ComponentType, null, createElement("main", { key: to }, createElement(Key))))));
   };
-  if (how !== "straight") await go("/account");
+  if (how !== "straight") await go(from);
   if (how === "history") window.dispatchEvent(new PopStateEvent("popstate"));
-  await go("/coins");
+  await go(to);
   let home = false;
   body.addEventListener("click", (event) => {
     home = !event.defaultPrevented;
@@ -90,6 +91,11 @@ async function backAfter(how: "link" | "history" | "straight") {
 
 test("from the account page to the coins page, Back leads to the account page", async () => {
   expect(await backAfter("link")).toEqual({ steps: 1, home: false });
+});
+
+test("from the account page Back leads home after signing in, whose pages would lead to the account again", async () => {
+  expect(await backAfter("link", "/sign-in/link", "/account")).toEqual({ steps: 0, home: true });
+  expect(await backAfter("link", "/sprite/one", "/account")).toEqual({ steps: 1, home: false });
 });
 
 test.each(["straight", "history"] as const)("Back never leads to the payment page: it goes home when the page before isn't known (%s)", async (how) => {

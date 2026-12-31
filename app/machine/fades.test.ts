@@ -14,9 +14,6 @@ function moving(file: string) {
   return css;
 }
 
-/** Still to go with #360's second part. */
-const LEFT = ["app/machine/machine.module.css: title-in", "app/sign-in/sign-in.module.css: transition"];
-
 test("nothing on the site fades between two states, but for somebody who asked for less motion", () => {
   const files = globSync("app/**/*.css").filter((file) => !LEFT_OUT.some((page) => file.startsWith(`app${page}/`)));
   const fades = files.flatMap((file) => {
@@ -25,5 +22,5 @@ test("nothing on the site fades between two states, but for somebody who asked f
     const turns = [...css.matchAll(/transition(?:-property)?:([^;}]*)/g)].filter(([, what]) => /\bopacity\b/.test(what)).map(() => "transition");
     return [...new Set([...names, ...turns])].map((one) => `${file}: ${one}`);
   });
-  expect(fades.sort()).toEqual(LEFT);
+  expect(fades).toEqual([]);
 });

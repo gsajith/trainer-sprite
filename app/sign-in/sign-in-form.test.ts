@@ -25,6 +25,7 @@ const open = (more: { problem?: string; typing?: boolean } = {}) => act(async ()
 const field = () => body.querySelector<HTMLInputElement>("#email")!;
 const [main, google] = [() => body.querySelectorAll("form button")[0] as HTMLButtonElement, () => body.querySelectorAll("form button")[1] as HTMLButtonElement];
 const says = () => main().querySelector("span:not([aria-hidden])")!.textContent;
+const title = () => body.querySelector("h2 span:not([aria-hidden])")!.textContent;
 const problem = () => body.querySelector("#sign-in-error")?.textContent;
 const press = (key: HTMLButtonElement) => act(async () => key.click());
 async function type(email: string) {
@@ -50,8 +51,10 @@ test("one button opens the field, sends the link and leads back to the field, wi
   expect(magicLink.mock.calls).toEqual([[{ email: "ada@example.com", callbackURL: "/match?a=1" }]]);
   expect(document.activeElement?.textContent).toBe("Check ada@example.com for a link. It expires in 15 minutes.");
   expect(field().closest("[inert]")).not.toBeNull();
+  expect(title()).toBe("Link sent");
 
   await press(button);
+  expect(title()).toBe("Sign in");
   expect(main()).toBe(button);
   expect(says()).toBe("Email me a link");
   expect(document.activeElement).toBe(field());
