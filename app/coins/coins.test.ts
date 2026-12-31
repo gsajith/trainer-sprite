@@ -41,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", reports);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: () => () => ({ data: [] }), set: () => true }) as never);
+  vi.spyOn(Element.prototype, "animate").mockImplementation(() => ({ cancel: () => {}, finish: () => {} }) as never); // the real one here rejects a promise nobody asked for when it is cancelled, which a browser keeps quiet about
   vi.spyOn(location, "assign").mockImplementation(assign);
   for (const mock of [assign, push, refresh, buyPack, reports]) mock.mockReset();
   buyPack.mockResolvedValue(CHECKOUT);

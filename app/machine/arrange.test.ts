@@ -144,6 +144,7 @@ test("the sprite starts anew in every shape until it is moved, and a creature ke
 });
 
 test("in another shape a creature that wasn't moved gives way to one that was, and a press on the same shape moves nobody", async () => {
+  Object.assign(sizes, { sprite: [40, 72], creature: [28, 48] });
   const place = await open(0, undefined, ["mossy pebble", "sunny acorn"]);
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click());
   const stickers = () => (vi.mocked(drawPicture).mock.lastCall![1] as Picture).stickers.map(({ place }) => place);
@@ -200,7 +201,7 @@ const shapesOf = ({ group }: Row) => (group ? [...SHAPES, "Picture in the photo'
 
 test.each(ROWS.flatMap((row) => shapesOf(row).map((shape) => ({ shape, ...row }))))("everybody stands as they should with $who $how in the $shape, there and in every other shape", async ({ shape, ...row }) => {
   const { touched, buddies, to, up = 0, group } = row;
-  Object.assign(sizes, { sprite: [40, 72], creature: [56, 48] }, group && { sprite: [256, 128], photo: [900, 1600] }); // only the wide picture has room for three of them
+  Object.assign(sizes, { sprite: [40, 72], creature: [28, 48] }, group && { sprite: [256, 128], photo: [900, 1600] }); // only the wide picture has room for three of them
   const place = await open(0, undefined, ["mossy pebble", "sunny acorn"].slice(0, buddies));
   const press = (name: string) => act(async () => place.querySelector<HTMLElement>(`[aria-label="${name}"]`)!.click());
   const key = (key: string) => act(async () => void place.querySelector("canvas[role=img]")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
