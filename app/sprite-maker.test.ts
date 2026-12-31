@@ -485,6 +485,17 @@ test("a chosen photo is still there after a visit to the sign-in page, for the s
   expect(await visit("ada@example.com")).toBeFalsy();
 });
 
+test("a member's chosen photo goes when they sign out, and isn't there for the next guest", async () => {
+  const guest = { left: 1, account: "guest" as const };
+  const { root, show, screen } = await arrive({ left: 1, account: { email: "ada@example.com", credits: 0, canBuy: true } });
+  await act(async () => screen().onPhoto!(photo));
+  expect(screen().photo).toMatch(/^blob:/);
+  await show(guest);
+  expect(screen().photo).toBeUndefined();
+  await act(async () => root.unmount());
+  expect((await arrive(guest)).screen().photo).toBeUndefined();
+});
+
 test("a payment that is confirmed under a policy page is there on the way back, with the photo", async () => {
   await (await pays()).leave();
   at("/?coins=wait");

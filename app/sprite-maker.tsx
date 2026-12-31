@@ -48,7 +48,7 @@ let waiting: { file: File; by: string } | undefined;
 
 /** Photo in, sprite out. It always opens ready for a photo. What was made before, or is still being made, is in the box under the machine. */
 export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, groups, creatures }: Props) {
-  const [photo, setPhoto] = useState<{ file: File; url: string } | null>(() => (waiting && waiting.by === buyer(account) ? { file: waiting.file, url: URL.createObjectURL(waiting.file) } : null));
+  const [photo, setPhoto] = useState<{ file: File; url: string; /** Who chose it. */ by: string } | null>(() => (waiting && waiting.by === buyer(account) ? { ...waiting, url: URL.createObjectURL(waiting.file) } : null));
   const [state, setState] = useState<State>({ step: "ready" });
   /** The visitor has seen the warning about the chosen photo and went on. */
   const [anyway, setAnyway] = useState(false);
@@ -73,6 +73,11 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   /** What this page drew last. The machine shows it, so the box doesn't until the machine is free again. */
   const [own, setOwn] = useState<string>();
   const visitor = buyer(account);
+  // Somebody else is here now, such as a guest after a member has signed out. The photo wasn't theirs. A drawing or a sprite on the screen stays until it ends or is left.
+  if (photo && photo.by !== visitor && ["ready", "warned", "error"].includes(state.step)) {
+    setPhoto(null);
+    setState({ step: "ready" });
+  }
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const path = usePathname();
@@ -116,7 +121,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     };
   }, [photo]);
   const keep = useEffectEvent(() => {
-    if (photo && (state.step === "ready" || state.step === "warned")) waiting = { file: photo.file, by: visitor };
+    if (photo && (state.step === "ready" || state.step === "warned")) waiting = { file: photo.file, by: photo.by };
   });
   useEffect(() => {
     waiting = undefined;
@@ -187,7 +192,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       return clearWord("/");
     }
     if (kept) {
-      setPhoto({ file: kept, url: URL.createObjectURL(kept) });
+      setPhoto({ file: kept, url: URL.createObjectURL(kept), by: visitor });
       setState({ step: "ready" }); // a drawing that runs is another tab's
     }
     const added = credits - Number(had);
@@ -414,7 +419,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
         flushSync(() => {
           leaveSprite(); // a photo can be dropped on the finished sprite
           setAnyway(false);
-          setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
+          setPhoto("file" in picked ? { file, url: URL.createObjectURL(file), by: visitor } : null);
           setState("file" in picked ? { step: "ready" } : failed(picked.error));
         });
         mainKey.current?.focus(); // the pressed button can go away, so on to the next thing to press, or to what went wrong
