@@ -6,6 +6,7 @@
   --photo-ease: cubic-bezier(0.5, 0, 0.2, 1);
   /* The two halves of a flip: away, and round to the other side. */
   --smooth: cubic-bezier(0.45, 0, 0.55, 1);
+  --soft: cubic-bezier(0.4, 0, 0.2, 1);
   --away: cubic-bezier(0.11, 0, 0.5, 0);
   --round: cubic-bezier(0.5, 1, 0.89, 1);
   grid-template-rows: 1fr;
@@ -69,7 +70,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .header.header {
-    transition: min-height var(--travel) ease-out;
+    transition: min-height var(--travel) var(--soft);
   }
 }
 
@@ -919,7 +920,6 @@ button.frame:active .plus {
   color: var(--m-lit);
   text-align: center;
   text-wrap: balance;
-  animation: come-up 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 /* A sprite that isn't there: the same box, with one key under it. */
@@ -927,7 +927,6 @@ button.frame:active .plus {
   align-self: stretch;
   background: var(--m-well);
   border-radius: 12px;
-  animation: none;
 }
 
 .keys > a.key:only-child {
@@ -1000,13 +999,28 @@ button.frame:active .plus {
   pointer-events: none;
 }
 
-/* The sprite's pixels fall into the box, and the words go down and out of sight under them. */
-.machine:is([data-stage="fall"], [data-stage="closing"]) .wait {
-  opacity: 0;
-  translate: 0 10px;
-  transition:
-    opacity 0.25s ease-in,
-    translate 0.25s ease-in;
+/* The words come up from the box's lower edge. The sprite's pixels fall into it, and they go down behind that edge again. As the machine closes, its lower edge comes up, so there they go up. */
+.wait:not(.gone) {
+  container-type: size;
+  overflow: clip;
+}
+
+.machine[data-stage="fall"] .wait > * {
+  translate: 0 100cqh;
+}
+
+.machine[data-stage="closing"] .wait > * {
+  translate: 0 -100cqh;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wait[data-comes] > * {
+    animation: come-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .machine:is([data-stage="fall"], [data-stage="closing"]) .wait > * {
+    transition: translate 0.25s ease-in;
+  }
 }
 
 /* Just before the sprite leaves. */
@@ -1023,29 +1037,6 @@ button.frame:active .plus {
 
 .machine[data-stage="unarrive"] .keys > * {
   animation: key-round var(--half) var(--round);
-}
-
-.machine[data-stage="unturn"] :is(.options, .pill) {
-  opacity: 0;
-  transition: opacity var(--half);
-}
-
-/* The links below the machine sink away with the one machine, and the other's come up in their place. */
-@media (prefers-reduced-motion: no-preference) {
-  .machine[data-stage="unturn"] ~ .below > * {
-    animation: linksout var(--half) ease-in forwards;
-  }
-
-  .machine[data-stage="unarrive"] ~ .below > * {
-    animation: linksout var(--half) var(--half) ease-out reverse backwards;
-  }
-}
-
-@keyframes linksout {
-  to {
-    opacity: 0;
-    transform: translateY(12px);
-  }
 }
 
 .chosen[data-old] {
@@ -1253,12 +1244,6 @@ button.frame:active .plus {
 }
 
 /* The parts of the out of coins screen come one after the other, once the tiles are gone. */
-.chest,
-.gold,
-.how {
-  animation: appear 0.26s calc(var(--after) + var(--at, 0ms)) ease-out backwards;
-}
-
 .gold {
   --at: var(--words-at);
 }
@@ -1268,23 +1253,17 @@ button.frame:active .plus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* The plus button's colour grows as a circle until it fills the spot, its sign fades, and the photo fades in inside that same circle. */
-  div.frame[data-enters] > .under {
+  /* The plus button grows as a circle until it fills the spot, and the photo grows in the same circle inside it. */
+  div.frame[data-enters="grows"] > .under {
     animation: stay var(--photo-in);
   }
 
-  div.frame[data-enters] > .under .plus {
+  div.frame[data-enters="grows"] > .under .plus {
     animation: swell var(--photo-in) var(--photo-ease) both;
   }
 
-  div.frame[data-enters] > .under .word {
-    animation: sink calc(var(--photo-in) * 0.4) var(--photo-ease) both;
-  }
-
   .frame[data-enters] > .chosen:not([data-old]) .photo {
-    animation:
-      reveal var(--photo-in) var(--photo-ease),
-      show calc(var(--photo-in) * 0.8) ease-out both;
+    animation: reveal var(--photo-in) var(--photo-ease);
   }
 
   /* The same way back. The spot's own dashes wait until the line has become them again. */
@@ -1293,9 +1272,7 @@ button.frame:active .plus {
   }
 
   .chosen[data-leaves="true"] .photo {
-    animation:
-      reveal var(--photo-in) var(--photo-ease) reverse both,
-      show calc(var(--photo-in) * 0.8) calc(var(--photo-in) * 0.2) ease-in reverse both;
+    animation: reveal var(--photo-in) var(--photo-ease) reverse both;
   }
 
   .chosen[data-leaves="true"] rect {
@@ -1315,11 +1292,7 @@ button.frame:active .plus {
     animation: swell var(--photo-in) var(--photo-ease) reverse both;
   }
 
-  .frame:has(> .chosen[data-leaves="true"]) > .under .word {
-    animation: sink calc(var(--photo-in) * 0.4) calc(var(--photo-in) * 0.6) var(--photo-ease) reverse both;
-  }
-
-  .frame[data-enters] > .chosen:not([data-old]) rect {
+  .frame[data-enters="grows"] > .chosen:not([data-old]) rect {
     animation: join 0.55s cubic-bezier(0.3, 0, 0.2, 1);
   }
 
@@ -1328,21 +1301,11 @@ button.frame:active .plus {
     animation: nextcoin 0.42s 0.5s cubic-bezier(0.3, 1.9, 0.5, 1) both;
   }
 
-  /* The chest grows out of the ground, and shrinks back into it when it goes (buy.tsx). */
-  .chest {
-    animation: chest var(--pop) var(--after) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
-  }
-
+  /* The chest grows out of the ground, and shrinks back into it when it goes (buy.tsx). The words do the same. */
+  .chest,
+  .gold,
   .how {
-    animation:
-      appear 0.26s calc(var(--after) + var(--at)) ease-out backwards,
-      rise 0.3s calc(var(--after) + var(--at)) ease-out backwards;
-  }
-
-  .gold {
-    animation:
-      appear 0.26s calc(var(--after) + var(--at)) ease-out backwards,
-      rise 0.3s calc(var(--after) + var(--at)) ease-out backwards;
+    animation: chest var(--pop) calc(var(--after) + var(--at, 0ms)) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
 
   .bar span[data-next="true"] {
@@ -1357,12 +1320,28 @@ button.frame:active .plus {
     transition: none;
   }
 
-  .wait {
-    animation-name: appear;
+  .chest,
+  .gold,
+  .how {
+    animation: appear 0.26s calc(var(--after) + var(--at, 0ms)) ease-out backwards;
   }
 
-  .machine[data-stage] .wait {
+  .wait > * {
+    animation: appear 0.4s ease-out;
+  }
+
+  .machine:is([data-stage="fall"], [data-stage="closing"]) .wait {
+    opacity: 0;
+    transition: opacity 0.25s ease-in;
+  }
+
+  .page .machine[data-stage] .wait > * {
     translate: none;
+  }
+
+  .machine[data-stage="unturn"] :is(.options, .pill) {
+    opacity: 0;
+    transition: opacity var(--half);
   }
 
   /* Nothing turns: one side fades out over the other. */
@@ -1435,25 +1414,17 @@ button.frame:active .plus {
 
 @media (prefers-reduced-motion: no-preference) {
   .headline > [data-comes] {
-    animation: come-up 0.4s 0.12s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+    animation: chest 0.4s 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   }
 
   .headline > [data-leaves] {
-    animation: go-up 0.2s ease-in forwards;
-  }
-}
-
-@keyframes go-up {
-  to {
-    opacity: 0;
-    translate: 0 -10px;
+    animation: chest 0.2s cubic-bezier(0.5, 1.4, 0.2, 1) reverse forwards;
   }
 }
 
 @keyframes come-up {
   from {
-    opacity: 0;
-    translate: 0 10px;
+    translate: 0 100cqh;
   }
 }
 
@@ -1463,39 +1434,21 @@ button.frame:active .plus {
   }
 }
 
-/* The round button, 44px wide, grows 8 times, past the spot's corners. Its sign is gone early. */
+/* The round button, 44px wide, grows 8 times, past the spot's corners. */
 @keyframes swell {
-  25% {
-    color: transparent;
-  }
-
   to {
-    color: transparent;
     scale: 8;
   }
 }
 
-/* The photo shows only inside the growing button's face: the same 8 times, from just inside its rim. */
+/* The photo starts as a dot in the button's middle, and stays inside its rim. */
 @keyframes reveal {
   from {
-    clip-path: circle(19px at 50% calc(50% - 6px - 0.55em));
+    clip-path: circle(0px at 50% calc(50% - 6px - 0.55em));
   }
 
   to {
     clip-path: circle(152px at 50% calc(50% - 6px - 0.55em));
-  }
-}
-
-@keyframes sink {
-  to {
-    opacity: 0;
-    translate: 0 10px;
-  }
-}
-
-@keyframes show {
-  from {
-    opacity: 0;
   }
 }
 
@@ -1523,12 +1476,6 @@ button.frame:active .plus {
     rx: calc(14px - var(--line) / 2);
     stroke-width: var(--line);
     stroke-dasharray: 1 1;
-  }
-}
-
-@keyframes rise {
-  from {
-    transform: translateY(10px);
   }
 }
 

@@ -40,7 +40,7 @@ beforeEach(() => {
   pointer.length = 0;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-  Object.assign(HTMLElement.prototype, { animate: () => ({}), getAnimations: () => [] });
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
   Object.assign(HTMLImageElement.prototype, { decode: async () => {} });
   body = document.body.appendChild(document.createElement("div"));
   root = createRoot(body);

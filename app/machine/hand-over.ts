@@ -5,6 +5,7 @@ import { FLIP } from "./entrance";
 import { AWAY, BACK, FLIPS_AWAY, FLIPS_IN } from "./flip";
 import styles from "./machine.module.css";
 import output from "./output.module.css";
+import { controlsOf, slit } from "./parts";
 import { drawPicture, type Picture, pictureOn } from "./picture";
 import { GROW, grows, reword, SHRINK, shrinks } from "./pill";
 import { isStill } from "./reshape";
@@ -108,7 +109,7 @@ const partsOf = (stage: HTMLElement) => {
     sign: machine.firstElementChild as HTMLElement,
     tail: all.slice(all.indexOf(screen) + 1).filter((one) => !one.ariaHidden && one.offsetHeight), // not what a move has added
     pill: machine.querySelector<HTMLElement>(":scope > [data-pill]:not([data-gone])"),
-    box: next?.matches("section") && !next.ariaHidden ? next : null, // not the last page's, on its way out
+    box: next?.matches("section") && !next.ariaHidden && getComputedStyle(next).visibility !== "hidden" ? next : null, // not the last page's, on its way out, nor one that is away while a sprite is drawn
     logo: stage.querySelector("h1")!,
     hangs: machine.querySelector<HTMLElement>("[data-hangs]"),
     words: [...stage.querySelectorAll<HTMLElement>(`:scope > .${styles.below}`)].find((one) => !one.ariaHidden && !one.querySelector("nav")) ?? null, // the links to the policies stand in the page's corner
@@ -253,12 +254,12 @@ function cover(box: HTMLElement, { node, copy }: Part) {
 const LOW = 48;
 /**
  * The box closes in `time`: its tiles flip away as on the machine, the words go up, and its lower edge comes up until only a bar is left, which shrinks away.
- * Meanwhile the box itself can move sideways and get narrower. What is in it doesn't. With `opens` it is the same backwards, at the end of the `whole` time that the machine moves.
+ * Meanwhile the box itself can move sideways and get narrower. What is in it doesn't. With `opens` it is the same backwards, at the end of the `whole` time that the machine moves. Each part ends with that, so that all of them can be turned round at once.
  */
-function closes(box: HTMLElement, opens: boolean, time: number, whole: number): Animation[] {
+export function closes(box: HTMLElement, opens: boolean, time: number, whole: number): Animation[] {
   const [title, hint, row] = box.querySelectorAll<HTMLElement>(":scope > :is(h2, p, ul)");
   const run = (part: HTMLElement, frames: Keyframe[], delay: number, duration: number, easing: string) =>
-    part.animate(frames, { duration, delay: opens ? whole - delay - duration : delay, easing, direction: opens ? "reverse" : "normal", fill: "both" });
+    part.animate(frames, { duration, delay: opens ? whole - delay - duration : delay, endDelay: opens ? delay : whole - delay - duration, easing, direction: opens ? "reverse" : "normal", fill: "both" });
   const [flip, gap] = [LOOK.flip, LOOK.flipGap].map((one) => (one * LOOK.back) / 100);
   const [left, right] = [rect(row).x, rect(row).x + rect(row).width];
   const tiles = ([...row.children] as HTMLElement[]).filter((tile) => rect(tile).x < right && rect(tile).x + rect(tile).width > left);
@@ -297,18 +298,6 @@ const inTurn = (places: Rect[]) => {
   });
   return turns;
 };
-
-/** The lines of controls of a finished picture and the side that each goes to: by turns, or all to the right where they stand beside the picture. */
-const controlsOf = (screen: HTMLElement) => {
-  const picture = screen.querySelector("canvas[role=img]");
-  return [...screen.querySelectorAll<HTMLElement>("[data-controls] > *")].map((part, i) => {
-    const beside = !!picture && rect(part).x >= rect(picture).x + rect(picture).width;
-    return { part, side: !beside && i % 2 ? -1 : 1 };
-  });
-};
-
-/** The scene of a finished picture shows as far as a slit across its middle is `open`, with the line around it. */
-const slit = (open: number) => `inset(calc(${((1 - open) * 50).toFixed(2)}% - ${open ? 2 : 0}px) -2px round 11px)`;
 
 /** The machine on `stage` takes over from the one that was there. */
 function take(from: Left, { stage, path }: Standing) {

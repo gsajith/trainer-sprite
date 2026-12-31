@@ -4,6 +4,19 @@ import type { Box } from "@/lib/scene";
 const SMOOTH = "cubic-bezier(0.45, 0, 0.55, 1)";
 export const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** How the machine goes from the wait to the finished sprite and back. The styles have it as `--soft`. */
+export const SOFT = "cubic-bezier(0.4, 0, 0.2, 1)";
+
+/** Moves a part to where it stands. Safari can show a move that has just ended as it began, for one frame. So this one holds its end until it is taken away. */
+export function settle(part: HTMLElement, frames: Keyframe[] | PropertyIndexedKeyframes, how: KeyframeAnimationOptions): Animation {
+  const move = part.animate(frames, { ...how, fill: "both" });
+  move.finished.then(
+    () => move.cancel(),
+    () => {}, // it was taken away before
+  );
+  return move;
+}
+
 const box = (part: HTMLElement) => ({
   left: `${part.offsetLeft}px`,
   top: `${part.offsetTop}px`,

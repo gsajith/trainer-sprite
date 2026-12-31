@@ -43,18 +43,21 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | turn | The sign turns over to its new words. | `sign.ts` |
 | merge | On a phone the sign goes into the screen of a finished sprite, and comes out of it again. | `sign.ts` |
 | flip | Tiles flip away one after another, and the next ones flip in. | `flip.ts` |
-| chest | The chest and its words come as the tiles have gone, or go before the tiles come. | `buy.tsx` |
+| chest | The chest and its words grow where they stand once the tiles have gone, or shrink away before the tiles come. | `buy.tsx` |
 | slide | Keys and controls slide out to one side, cut off 8 px inside the machine's border, and the next ones slide in. | `hand-over.ts` |
+| controls | The controls of a finished sprite and its keys come in from past both ends, and go out there again. | `entrance.tsx` |
 | swap | One set of keys goes out to the left as the other comes in from the right. | `swap.tsx` |
 | rise | The page of text comes up from the machine's lower edge, or goes down behind it. | `hand-over.ts` |
 | body | The machine goes from its old place and size to the new one. The site's name and the box keep their distance to it. | `hand-over.ts` |
 | grow | The machine gets taller or shorter with its screen, on one page. | `reshape.ts` |
 | pill | The pill grows or shrinks where it stands, or changes its words. | `pill.tsx` |
 | box | The box closes until it has shrunk away, or opens. | `hand-over.ts` |
+| shut | On the home page the box closes as a drawing starts, and opens once the machine has come back. | `under.ts` |
+| tuck | The words on the grass come down from behind the machine's lower edge, or go up there. | `under.ts` |
 | push | The machine pushes the box out of the window, or lets it in again. | `hand-over.ts` |
 | travel | The sprite goes from its tile in the box to its place on the picture, or back. | `travel.ts` |
 | fall | The new sprite falls into its box and travels to its place on the picture. | `entrance.tsx` |
-| photo | The photo grows into its spot, or the picture shrinks into it. | `back.ts` |
+| photo | The photo grows into its spot, also over another photo, or the picture shrinks into it. | `back.ts` |
 | coin | The coin goes into its slot. | `slot.tsx` |
 | strip | The strip with a warning or a problem unfolds, or folds shut. | `strip.tsx` |
 | words | A key's words change at once, or roll over. | `input.tsx` |
@@ -75,15 +78,15 @@ A way with something in the last column runs backwards from there. The browser's
 | empty, chosen, warned, photo refused, drawing failed, payment open | out of coins | the key or the coin slot, with no coins left | flip, chest, turn, swap, strip, pill | Back, or coins that come |
 | checking | out of coins | the free sprite turns out to be used | flip, chest, turn, swap, pill |  |
 | out of coins | photo refused | a pack, with a photo that can't be read | chest, flip, turn, swap, strip, pill |  |
-| checking | making | the drawing starts | coin, turn, flip, grow, box |  |
-| making | finished | the sprite is there | fall, slide, grow, pill, merge |  |
-| making | drawing failed | there is no sprite | grow, flip, turn, strip, box |  |
-| finished | empty | New photo | slide, photo, grow, merge, pill, box |  |
-| finished | chosen, photo refused | a file dropped on the page | slide, photo, grow, merge, strip, pill, box |  |
+| checking | making | the drawing starts | coin, turn, flip, grow, shut |  |
+| making | finished | the sprite is there | fall, controls, grow, pill, merge, tuck |  |
+| making | drawing failed | there is no sprite | grow, flip, turn, strip, shut |  |
+| finished | empty | New photo | controls, tuck, photo, grow, merge, pill, shut |  |
+| finished | chosen, photo refused | a file dropped on the page. The machine goes back as after New photo, and then takes the file | controls, tuck, photo, grow, merge, strip, pill, shut |  |
 | payment open | empty, chosen | the payment is confirmed | strip, words |  |
 | chosen, warned, photo refused, drawing failed | empty | Sign out | photo, strip, words, pill |  |
-| making on its page | finished | the sprite is there | fall, slide, grow, merge, pill |  |
-| making on its page | somebody else's | the sprite is there | fall, slide, grow, merge |  |
+| making on its page | finished | the sprite is there | fall, controls, grow, merge, pill, tuck |  |
+| making on its page | somebody else's | the sprite is there | fall, controls, grow, merge, tuck |  |
 | making on its page | gone | somebody else's drawing ends without a sprite | title, words, pill, body |  |
 | finished | gone | Delete | slide, title, pill, body |  |
 | finished | somebody else's | Sign out | pill |  |

@@ -1,5 +1,6 @@
 import type { Box } from "@/lib/scene";
-import { boxIn } from "./reshape";
+import { slit } from "./parts";
+import { boxIn, settle } from "./reshape";
 import { emerge } from "./sign";
 
 /** The finished picture as it stood, in the machine's pixels. */
@@ -10,7 +11,7 @@ const at = ({ x, y, width, height }: Box) => ({ left: px(x), top: px(y), width: 
 
 /**
  * After "New photo": the finished picture becomes the small photo of the home screen, in the same time and pace as the machine closes round it.
- * It is measured before anything moves, and only the photo's spot moves: the photo on it goes from its crop on the picture to the spot's own, and the sprite, which lies on it, fades on the way.
+ * It is measured before anything moves, and only the photo's spot moves: the photo on it goes from its crop on the picture to the spot's own, and the picture with the sprite closes over it to a slit.
  */
 export function comeBack(machine: HTMLElement, screen: HTMLElement, left: Left): ((how: KeyframeAnimationOptions) => void) | undefined {
   const spot = screen.querySelector<HTMLElement>("[data-part]");
@@ -34,13 +35,13 @@ export function comeBack(machine: HTMLElement, screen: HTMLElement, left: Left):
   const whole = photo ? { x: photo.to.x - (x * photo.to.width) / width, y: photo.to.y - (y * photo.to.height) / height, width: photo.to.width / width, height: photo.to.height / height } : cover(start.width, start.height);
 
   return (how) => {
-    spot.animate({ translate: [`${start.x - end.x}px ${start.y - end.y - higher}px`, "0 0"], width: [px(start.width), px(end.width)], height: [px(start.height), px(end.height)], zIndex: [5, 5] }, how);
+    settle(spot, { translate: [`${start.x - end.x}px ${start.y - end.y - higher}px`, "0 0"], width: [px(start.width), px(end.width)], height: [px(start.height), px(end.height)], zIndex: [5, 5] }, how);
     // The sign comes out of the screen as fast as its room opens.
     if (higher < 0) {
-      sign.animate({ marginBottom: [px(room + higher), px(room)] }, how);
+      settle(sign, { marginBottom: [px(room + higher), px(room)] }, how);
       emerge(sign, -higher, Number(how.duration));
     }
-    tiles.forEach(([tile, high]) => tile.animate({ height: [high, high] }, how)); // they don't stretch with the screen
+    tiles.forEach(([tile, high]) => settle(tile, { height: [high, high], scale: [0, 1] }, how)); // they grow in their places, and don't stretch with the screen
     old.querySelector("svg")!.animate({ opacity: [0.45, 1] }, how); // the picture's own line is as faint
 
     const over = document.createElement("span");
@@ -63,7 +64,7 @@ export function comeBack(machine: HTMLElement, screen: HTMLElement, left: Left):
     canvas.style.cssText = "position:absolute;max-width:none";
     inner.append(canvas);
     canvas.animate([at({ x: 0, y: 0, width: start.width, height: start.height }), at(whole)], { ...how, fill: "forwards" });
-    canvas.animate({ opacity: [1, 0] }, { ...how, easing: "linear", fill: "forwards" });
+    canvas.animate([{ clipPath: slit(1) }, { clipPath: slit(0), offset: 0.7 }, { clipPath: slit(0) }], { ...how, easing: "linear", fill: "forwards" });
     image.after(over);
 
     // The home screen's keys are taller than the finished one's: they come up from inside the machine, not from under it.

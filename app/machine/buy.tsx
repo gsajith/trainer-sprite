@@ -34,12 +34,7 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
   // Each part goes from where it is, because Back can be pressed before they are all there.
   useLayoutEffect(() => {
     if (!leaves) return;
-    const [chest, ...words] = offer.current!.children;
-    const how: KeyframeAnimationOptions = { duration: CHEST_GOES, fill: "forwards" };
-    const moves = [
-      chest.animate({ transform: [getComputedStyle(chest).transform, "scale(0)"] }, { ...how, easing: "cubic-bezier(0.5, -0.4, 0.8, 0.5)" }),
-      ...words.map((part) => part.animate({ transform: [getComputedStyle(part).transform, "translateY(10px)"], opacity: [getComputedStyle(part).opacity, "0"] }, { ...how, duration: CHEST_GOES * 0.7, easing: "ease-in" })),
-    ];
+    const moves = [...offer.current!.children].map((part) => part.animate({ transform: [getComputedStyle(part).transform, "scale(0)"] }, { duration: CHEST_GOES, easing: "cubic-bezier(0.5, -0.4, 0.8, 0.5)", fill: "forwards" }));
     return () => moves.forEach((move) => move.cancel());
   }, [leaves]);
   return (
@@ -76,7 +71,7 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
   );
 }
 
-/** The gold words. New ones slide up into the place of the old ones, which go up and out. */
+/** The gold words. Old ones shrink away, and new ones grow in their place. */
 function Headline({ name, children }: { name: "added" | "tells"; children: ReactNode }) {
   const [shown, setShown] = useState({ name, children });
   const [old, setOld] = useState<typeof shown>();

@@ -13,7 +13,8 @@ import { comeBack, type Left } from "./back";
 import { lastSaid, stand } from "./hand-over";
 import { LastPill } from "./pill";
 import { isMaking, type Stage } from "./move";
-import { boxIn, isStill } from "./reshape";
+import { boxIn, isStill, settle, SOFT } from "./reshape";
+import { useUnder } from "./under";
 import { fuse, sink, turn } from "./sign";
 
 /** What the sign says for each kind of sprite. Only the trainer exists, so the sign doesn't switch yet. */
@@ -64,18 +65,18 @@ export function Machine({ account, counted, news, face, stage, roomy, narrow, on
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
-    // On the way back everything goes in the one time and pace, so that nothing gets ahead of what it stands in.
-    const how = stage === "arrive" ? { duration: look.travel, easing: "ease-out" } : { duration: look.swap, easing: "cubic-bezier(0.4, 0, 0.2, 1)" };
+    // Everything goes in the one time and pace, so that nothing gets ahead of what it stands in.
+    const how = { duration: stage === "arrive" ? look.travel : look.swap, easing: SOFT };
     const goBack = stage === "unarrive" && before.picture ? comeBack(machine, screen, before.picture) : undefined;
-    machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
-    screen.animate({ height: [`${before.screen}px`, `${now.screen}px`], boxSizing: ["border-box", "border-box"] }, how);
+    settle(machine, { height: [`${before.height}px`, `${now.height}px`] }, how);
+    settle(screen, { height: [`${before.screen}px`, `${now.screen}px`], boxSizing: ["border-box", "border-box"] }, how);
     goBack?.(how);
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const { top: moved, width } = machine.getBoundingClientRect();
     const [top, scale] = [moved + scrollY, width / machine.offsetWidth]; // the video on /screens draws the page larger
     // The site's name can have another size on each of the two, and its place is measured from the machine, which starts where it was.
-    logo.animate({ translate: [`${before.logo.x - now.logo.x}px ${before.logo.y - now.logo.y}px`, "none"], scale: [before.logo.wide / now.logo.wide, 1], rotate: [before.logo.tilt, now.logo.tilt] }, how);
-    place.current!.animate({ transform: [`translateY(${(before.top - top) / scale}px)`, "none"] }, how);
+    settle(logo, { translate: [`${before.logo.x - now.logo.x}px ${before.logo.y - now.logo.y}px`, "none"], scale: [before.logo.wide / now.logo.wide, 1], rotate: [before.logo.tilt, now.logo.tilt] }, how);
+    settle(place.current!, { transform: [`translateY(${(before.top - top) / scale}px)`, "none"] }, how);
   });
 
   return (
@@ -124,9 +125,11 @@ type CabinetProps = {
 
 /** The machine's body with its sign. */
 export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen, keys, box, children }: CabinetProps) {
+  const place = useRef<HTMLDivElement>(null);
+  useUnder(place, stage);
   return (
     <>
-      <div className={styles.machine} data-machine data-stage={stage}>
+      <div ref={place} className={styles.machine} data-machine data-stage={stage}>
         {title ? (
           <Title>{title}</Title>
         ) : (
@@ -206,7 +209,7 @@ function Bar({ full }: { full: boolean }) {
   );
 }
 
-/** For the styles, which do the flips and the fades. */
+/** For the styles, which do the flips and some of the other motions. */
 const times = ({ flip, flipGap, swap, optionsAt, options, back, fall, rest, travel, header, headerWide, headerGap }: Look) =>
   ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--fall": `${fall + rest}ms`, "--travel": `${travel}ms`, "--name": header / 54, "--name-wide": headerWide / 73, "--name-gap": `${headerGap}px`, "--back": back / 100 }) as CSSProperties;
 

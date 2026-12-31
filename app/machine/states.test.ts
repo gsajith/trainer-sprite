@@ -39,7 +39,7 @@ test("the motions of a way fit what its two states show", () => {
         const [one, other] = [shows(a), shows(b)];
         const has = (...any: (keyof typeof MOTIONS)[]) => motions.some((motion) => any.includes(motion));
         const says = [
-          !one.box !== !other.box && !has("box", "push") && "the box comes or goes",
+          !one.box !== !other.box && !has("box", "shut", "push") && "the box comes or goes",
           always(one.pill) !== always(other.pill) && !(withPhoto(one.pill) && other.pill) && !(withPhoto(other.pill) && one.pill) && !has("pill") && "the pill comes or goes",
           !one.title !== !other.title && !has("title") && "a sign becomes a title",
           !!one.sign && !!other.sign && one.sign !== other.sign && !has("turn", "title", "merge") && "the sign says something else",

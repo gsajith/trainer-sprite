@@ -140,34 +140,9 @@
   image-rendering: auto;
 }
 
-/* It leaves while the machine makes a sprite, and comes back up with the machine that takes the next photo. Its room stays, so nothing moves up. */
-:global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box:not([aria-hidden]) {
+/* It has closed while the machine makes a sprite, and opens again with the machine that takes the next photo (under.ts). Its room stays, so nothing moves up. */
+:global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box:not([aria-hidden], [data-shuts]) {
   visibility: hidden;
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .box.box {
-    transition:
-      opacity 0.25s ease-out,
-      translate 0.25s ease-out,
-      visibility 0.25s;
-  }
-
-  :global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box:not([aria-hidden]) {
-    translate: 0 24px;
-  }
-
-  :global([data-machine][data-stage="unarrive"]) ~ .box.box {
-    animation: come var(--half) var(--half) ease-out backwards;
-  }
-}
-
-@keyframes come {
-  from {
-    opacity: 0;
-    translate: 0 24px;
-  }
 }
 
 /* Like the machine's keys under a mouse. */

@@ -4,8 +4,9 @@ import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
+import { LOOK } from "@/lib/look";
 import { spriteSize } from "@/lib/sprite-size";
-import { SpritesBox } from "./machine/box";
+import { type Kept, SpritesBox } from "./machine/box";
 import { dashes } from "./machine/chosen";
 import { EXAMPLES } from "./machine/input";
 import { SpriteView } from "./sprite/[run]/sprite-view";
@@ -89,7 +90,9 @@ async function open(first: State, more: Partial<ComponentProps<typeof SpriteScre
     act(async () => root.render(createElement(SpriteScreen, { state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more, ...now })));
   await show(first);
   return {
+    body,
     show,
+    drop: (file: File) => act(async () => void body.querySelector("main")!.dispatchEvent(Object.assign(new Event("drop", { bubbles: true }), { dataTransfer: { files: [file] } }))),
     onMake,
     key: (label: string) => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith(label)),
     text: () => body.querySelector("[data-machine]")!.textContent,
@@ -112,6 +115,70 @@ test("of several photos, chosen or dropped, only the first goes any further", as
 
   await act(async () => body.querySelector("main")!.dispatchEvent(Object.assign(new Event("drop", { bubbles: true }), { dataTransfer: { files } })));
   expect(onPhoto.mock.calls).toEqual([[files[0]], [files[0]]]);
+});
+
+test("a photo dropped on a finished sprite waits until the machine has gone back to the last one, and only the first counts", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const [onPhoto, onNew] = [vi.fn(), vi.fn()];
+  const page = await open(DONE, { onPhoto, onNew });
+  const [file, late] = ["next", "late"].map((name) => new File([name], `${name}.jpg`, { type: "image/jpeg" }));
+  await page.drop(file);
+  expect([page.stage(), onPhoto.mock.calls]).toEqual(["unturn", []]);
+  await page.drop(late);
+  await act(() => vi.advanceTimersByTimeAsync(LOOK.swap / 2));
+  expect([page.stage(), onNew.mock.calls.length, onPhoto.mock.calls]).toEqual(["unarrive", 1, []]);
+  await act(() => vi.advanceTimersByTimeAsync(LOOK.swap));
+  expect([page.stage(), onPhoto.mock.calls]).toEqual([null, [[file]]]);
+});
+
+test("New photo hands on no photo, also after one was dropped before", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const onPhoto = vi.fn();
+  const page = await open(DONE, { onPhoto });
+  await page.drop(new File(["next"], "next.jpg", { type: "image/jpeg" }));
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  await act(async () => page.key("‹New photo")!.click());
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(onPhoto).toHaveBeenCalledTimes(1);
+});
+
+test("another photo grows over the one before, which stays under it until then", async () => {
+  const page = await open(READY);
+  await page.show(READY, { photo: "blob:another" });
+  const photos = () => [...page.body.querySelectorAll("[data-enters] [data-photo] img")].map((one) => one.getAttribute("src"));
+  expect(photos()).toEqual(["blob:photo", "blob:another"]);
+  await act(async () => page.body.querySelector("[data-enters]")!.dispatchEvent(new Event("animationend", { bubbles: true })));
+  expect(photos()).toEqual(["blob:another"]);
+});
+
+test("the box closes as a drawing starts, turns round when the drawing fails meanwhile, and is not moved with reduced motion", async () => {
+  for (const still of [false, true]) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: still && query.includes("reduce"), addEventListener: () => {}, removeEventListener: () => {} }));
+    const moved: { part: Element; reverse: ReturnType<typeof vi.fn> }[] = [];
+    Object.assign(HTMLElement.prototype, {
+      animate(this: Element) {
+        const reverse = vi.fn();
+        moved.push({ part: this, reverse });
+        return { cancel: () => {}, finish: () => {}, finished: new Promise(() => {}), reverse, effect: {} };
+      },
+      getAnimations: () => [],
+    });
+    const sprites: Kept[] = [{ run: "2", minutes: 0 }];
+    const page = await open(READY, { sprites });
+    const box = () => moved.filter(({ part }) => part.closest("section"));
+    await act(async () => page.key("Make my sprite")!.click());
+    await page.show({ step: "checking" }, { sprites });
+    await page.show({ step: "drawing" }, { sprites });
+    expect([page.stage(), box().length]).toEqual(["pressed", 0]);
+    await act(() => vi.advanceTimersByTimeAsync(LOOK.signAt));
+    expect([page.stage(), box().length > 0]).toEqual(["blank", !still]);
+    const closing = box();
+    await page.show({ step: "error", error: "failed" }, { sprites });
+    await act(() => vi.advanceTimersByTimeAsync(LOOK.growAt));
+    expect(page.stage()).toBeNull();
+    expect(box()).toHaveLength(closing.length); // no second set over the first
+    for (const { reverse } of closing) expect(reverse).toHaveBeenCalledOnce();
+  }
 });
 
 test("the coin goes in once the photo is found fine, not while it is looked at", async () => {
@@ -262,7 +329,7 @@ test("the slot shows where a coin is missing once none is left, and already unde
 });
 
 test("with nothing left the make key opens the pack keys and sends nothing, and Back returns to it", async () => {
-  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {} }) });
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }) });
   const onBuying = vi.fn();
   const page = await open(READY, { left: 0, onBuying });
   await act(async () => page.key("Make my sprite")!.click());
