@@ -131,7 +131,7 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 | Tries at the access code | 100 in 24 hours, right ones too | The code, `app/match/actions.ts` | "Too many tries. Try again later." Only the Match tab asks for it |
 | Events about the site's health, without a drawing that ran | 250 in 24 hours of each of 21 kinds | The code, `lib/health.ts` | Nothing. PostHog hears no more of that kind |
 
-Those events are at most 5,250 a day, so about 163,000 in a month of 31 days. PostHog's free plan takes [1 million events a month](https://posthog.com/pricing), and the rest is for drawings that ran, the stages of buying a pack and what the pages send. `docs/analytics.md` lists the kinds.
+While the database answers, those events are at most 5,250 a day, so about 163,000 in a month of 31 days. PostHog's free plan takes [1 million events a month](https://posthog.com/pricing), and the rest is for drawings that ran, the stages of buying a pack and what the pages send. `docs/analytics.md` lists the kinds, with `never ended` once for paid and once for free.
 
 With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 20 support messages that each count as received and as sent. That is more than the free plan's 100, so the last ones fail.
 
