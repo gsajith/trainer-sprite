@@ -516,7 +516,11 @@ async function buys(browser: Browser, engine: string, url: string, viewport: (ty
   const loads = watchLoads(page, `${viewport.width} px in ${engine}`);
   let answer: object = {};
   // A GET asks whether the drawing in the box has ended. An answer that says yes makes the page read itself again every 4 seconds, together with the wait for a payment, and Next.js then loads it anew.
-  await page.route((to) => to.pathname === "/api/sprite", (route) => route.fulfill({ json: route.request().method() === "GET" ? { state: "running" } : answer }));
+  await page.route((to) => to.pathname === "/api/sprite", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { state: "running" } });
+    await sleep(600); // about as a server would. An answer within the 200 ms in which the strip folds shut makes the machine jump (useGlide)
+    await route.fulfill({ json: answer });
+  });
   await page.route((to) => to.pathname === "/api/credits/stage", (route) => route.fulfill({ status: 204 })); // what it notes stays in the database
   await openTwice(() => loads.open(url));
   await page.waitForTimeout(1500);
