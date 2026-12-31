@@ -42,7 +42,7 @@ type Props = {
 type Said = { name: string; side: HTMLElement; hidden: boolean };
 const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined });
 
-/** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
+/** The home page, a sprite's own and signing in: the field, and the machine that stands in it. It stays while one machine becomes the other. */
 export function Machine({ account, counted, news, face, stage, roomy, narrow, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);

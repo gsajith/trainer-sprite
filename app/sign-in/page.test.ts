@@ -25,7 +25,7 @@ beforeEach(() => {
 test("a guest can sign in there and buys nothing, also by a link from when it was the way to a pack", async () => {
   for (const address of ["/sign-in?next=/", "/sign-in?buy=1&next=/"]) {
     const html = await page(address);
-    expect(html).toMatch(/>Email me a link<.*Continue with Google/);
+    expect(html).toMatch(/>Sign in with your email<.*Sign in with Google/);
     expect(html).not.toMatch(/guest|coins/i);
   }
 });
@@ -36,6 +36,11 @@ test("a member goes on to the page they came from, and never off the site", asyn
   expect(await goneTo("/sign-in?next=%2F%2Fevil.example")).toBe("redirect to /");
 });
 
-test("a sign-in that failed shows why", async () => {
-  expect(await page("/sign-in?error=link&next=/")).toContain("That link has expired.");
+test("a sign-in that failed shows why, with the field out for a new link but not after Google", async () => {
+  const link = await page("/sign-in?error=link&next=/");
+  expect(link).toContain("That link has expired.");
+  expect(link).toMatch(/>Email me a link</);
+  const google = await page("/sign-in?error=google&next=/");
+  expect(google).toContain("Google sign-in didn&#x27;t finish.");
+  expect(google).toMatch(/>Sign in with your email</);
 });
