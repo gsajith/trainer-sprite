@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { counts, faults, type Frame, type Part } from "./ways.ts";
 
 test("the ways are filmed for what moves the machine, not for other files", () => {
-  for (const file of ["app/machine/hand-over.ts", "app/machine/travel.ts", "app/machine/box.module.css", "app/policy.tsx", "app/sprite-screen.tsx", "lib/look.ts", "scripts/ways.ts"]) expect(counts(file), file).toBe(true);
-  for (const file of ["README.md", "app/machine/hand-over.test.ts", "app/page.tsx", "lib/credits.ts"]) expect(counts(file), file).toBe(false);
+  for (const file of ["app/machine/hand-over.ts", "app/machine/travel.ts", "app/machine/box.module.css", "app/policy.tsx", "app/sprite-screen.tsx", "app/sign-in/sign-in-form.tsx", "app/account/account.module.css", "lib/look.ts", "scripts/ways.ts"]) expect(counts(file), file).toBe(true);
+  for (const file of ["README.md", "app/machine/hand-over.test.ts", "app/page.tsx", "app/sign-in/sign-in-form.test.ts", "lib/credits.ts"]) expect(counts(file), file).toBe(false);
 });
 
 const part = (id: number, name: string, of: Part["of"], x: number, y = 300): Part => {

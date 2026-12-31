@@ -15,10 +15,13 @@
 // It also goes through a drawing on the home page, from the photo to the finished sprite and back, and to one that fails. It answers for the server there, so
 // that none is asked for or paid. WAYS_ONLY=draw does only this part, in half a minute.
 //
-// The sprites are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
+// And it deletes a sprite, signs in with an emailed link, goes to the account and back, and watches somebody else's drawing end without a sprite. No email is
+// sent: it answers for the server there too, and puts the link into the dev database itself. WAYS_ONLY=sign does only this part.
+//
+// The sprites and the accounts are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
 // key: it starts a server of its own with one, or takes one from the environment for the server that .dev-url names.
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
@@ -27,7 +30,7 @@ import { type Browser, chromium, type Page, webkit } from "playwright-core";
 import { applies } from "./outline-check.ts";
 import { checkDatabase, CouldNotRunError, exitCode, openTwice } from "./preflight.ts";
 
-const PATHS = [/^app\/machine\/(?!.*\.test\.)/, /^app\/(go-back|over|policy|sprite-screen)\.tsx$/, /^app\/(globals|policy\.module)\.css$/, /^lib\/look\.ts$/, /^scripts\/(ways|outline-check|preflight)\.ts$/];
+const PATHS = [/^app\/machine\/(?!.*\.test\.)/, /^app\/(go-back|over|policy|sprite-screen|sprite\/\[run\]\/no-sprite)\.tsx$/, /^app\/(sign-in|account)\/[^.]*\.(module\.css|tsx)$/, /^app\/(globals|policy\.module)\.css$/, /^lib\/look\.ts$/, /^scripts\/(ways|outline-check|preflight)\.ts$/];
 /** Whether a change to this file can change a way. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
 
@@ -166,9 +169,9 @@ function watch() {
     }
     if (getComputedStyle(one).visibility === "hidden") shows = { ...shows, width: 0, height: 0 };
     // Of words only what they fill counts, and of a page of text as far as its last line that isn't hidden.
-    if (one.matches("h2, p")) {
+    if (one.matches("h2, h2 > span, p")) {
       const words = document.createRange();
-      words.selectNodeContents(one);
+      words.selectNodeContents(one.matches("h2") ? (one.firstElementChild ?? one) : one);
       shows = cross(shows, rectOf(words as unknown as Element));
     }
     if (one.matches("[data-text]")) {
@@ -202,18 +205,24 @@ function watch() {
       }
     };
     const old = machine.querySelector(":scope > [data-old]");
+    // Signing in changes what is on one machine: the title, the field and the words after it.
+    const signs = !old && !("moves" in machine.dataset) && !!machine.querySelector("[data-screen] form");
     // One dark screen that stays has the last one's parts on a copy without a background.
     const inside = !old && !!machine.dataset.stage; // on its way inside one page
     const stays = inside || (!!old && [...old.children].some((one) => (one as HTMLElement).style.borderColor === "transparent"));
     lay(machine.children, "new", stays);
     if (old) lay(old.children, "old", stays);
+    if (signs) {
+      parts.length = 0;
+      for (const one of machine.querySelectorAll<HTMLElement>("h2 > span, [data-open] [data-second] > div, form button")) if (one.offsetWidth) parts.push(partOf(one, "stays"));
+    }
     // A dark screen lies under its own parts.
     const boxes = seen(stage.querySelectorAll<HTMLElement>(":scope > section")).filter((one) => getComputedStyle(one).visibility !== "hidden").map(rectOf).filter(({ width }) => width > 1);
     return {
       window: innerHeight,
       time,
       // A drawing goes from stage to stage, the box closes and opens, and a photo grows into its spot.
-      moving: "moves" in machine.dataset || (!!machine.dataset.stage && machine.dataset.stage !== "waiting") || !!stage.querySelector("[data-shuts]") || [...machine.querySelectorAll("[data-photo]")].some((one) => one.getAnimations({ subtree: true }).some((move) => move.playState === "running")),
+      moving: "moves" in machine.dataset || (signs && machine.getAnimations({ subtree: true }).some((move) => move.playState === "running" && move.effect?.getComputedTiming().endTime !== Infinity)) || (!!machine.dataset.stage && machine.dataset.stage !== "waiting") || !!stage.querySelector("[data-shuts]") || [...machine.querySelectorAll("[data-photo]")].some((one) => one.getAnimations({ subtree: true }).some((move) => move.playState === "running")),
       machines: machines.length,
       names: seen(document.querySelectorAll("h1")).length,
       machine: rectOf(machine),
@@ -265,7 +274,32 @@ function visitor(address: string, key: string, sprites: number) {
     await sql.query("insert into sprite_runs (id, visitor, started, sprite, scaled) select id, $1, now() - n * interval '40 minutes', decode($3, 'base64'), decode($3, 'base64') from unnest($2::uuid[]) with ordinality as all_runs (id, n)", [who, runs, image]);
     await sql.query("insert into sprite_runs (id, visitor, started) values ($1, $2, now())", [making, who]);
   };
-  return { cookie, runs, making, add, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
+  const fail = async () => {
+    await sql.query("delete from sprite_runs where id = $1", [making]);
+  };
+  const clear = async () => {
+    await sql.query("delete from sprite_runs where visitor = $1", [who]);
+  };
+  return { cookie, runs, making, add, fail, clear };
+}
+type Visitor = ReturnType<typeof visitor>;
+
+/** A visitor who signs in with an emailed link that is there already, and somebody else whose drawing they watch. */
+function signer(address: string, key: string) {
+  const sql = neon(address);
+  const [own, other] = [visitor(address, key, 1), visitor(address, key, 0)];
+  const [token, old, email] = [randomUUID(), randomUUID(), `ways-${randomUUID()}@example.com`];
+  const [link, used] = [token, old].map((one) => `magic-link:${createHash("sha256").update(one).digest("hex")}`); // as linkEmail in lib/auth/auth.ts
+  const add = async () => {
+    await Promise.all([own.add(), other.add()]);
+    await sql.query("insert into verifications (id, identifier, value, \"expiresAt\") select one, one, $2, now() + interval '15 minutes' from unnest($1::text[]) as links (one)", [[link, used], JSON.stringify({ type: "magic-link", email })]); // as Better Auth stores it
+  };
+  const spend = async (links: string[]) => void (await sql.query("delete from verifications where identifier = any($1)", [links]));
+  const clear = async () => {
+    const all = await Promise.allSettled([own.clear(), other.clear(), spend([link, used]), sql.query("delete from members where email = $1", [email])]); // its session goes with it
+    for (const one of all) if (one.status === "rejected") throw one.reason;
+  };
+  return { ...own, other, link: `/sign-in/link?token=${token}`, old: `/sign-in/link?token=${old}`, spend: () => spend([used]), add, clear };
 }
 
 /** Errors in the page, and what the browser itself says is wrong, such as a shape with NaN in it. A page of a sprite that is gone answers 404, which is no fault. */
@@ -284,8 +318,12 @@ const sayable = (error: unknown) => {
 
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
 const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back, then browser forward halfway", "Back", "Back"];
+/** Of a guest who signs in. "load" opens an address anew, which is no way. */
+const SIGNS = ["sprite", "Delete", "Make a sprite", "/sign-in", "Sign in with your email", "Email me a link", "Use a different email", "Back", "load an old link", "Sign in, used elsewhere", "load the link", "Sign in", "/account", "Back", "load the drawing", "no sprite"];
+/** Those that stay on the page. */
+const INSIDE = ["Sign in with your email", "Email me a link", "Use a different email"];
 /** The same without another page: a photo and its drawing, which this script answers itself, so that none is asked for or paid. */
-const DRAWS = ["a photo", "another photo", "Make my sprite", "the sprite", "New photo", "a photo", "Make my sprite", "the sprite", "a photo", "Make my sprite", "the sprite, then New photo halfway", "another photo", "Make my sprite", "no sprite"];
+const DRAWS = ["a photo", "another photo", "Make my sprite", "the sprite", "New photo", "a photo", "Make my sprite", "the sprite", "a photo", "Make my sprite", "the sprite, then New photo halfway", "another photo", "Make my sprite", "the sprite, then a photo halfway", "Make my sprite", "no sprite"];
 /** Until when each of them moves. */
 const OVER: Record<string, string> = { "Make my sprite": "waiting" };
 const WINDOWS = [
@@ -293,20 +331,33 @@ const WINDOWS = [
   { width: 1000, height: 900 },
 ];
 
-async function round(browser: Browser, engine: string, url: string, viewport: (typeof WINDOWS)[number], { cookie, runs, making }: { cookie: string; runs: string[]; making: string }, only?: string): Promise<boolean> {
+async function round(browser: Browser, engine: string, url: string, viewport: (typeof WINDOWS)[number], { cookie, runs, making, ...more }: Visitor & { other?: Visitor; link?: string; old?: string; spend?: () => Promise<void> }, only?: string): Promise<boolean> {
   const context = await browser.newContext({ viewport, colorScheme: "dark" });
   await context.addCookies([{ name: "visitor", value: cookie, url }]);
   const page = await context.newPage();
   const errors: (string | undefined)[] = [];
   collect(page, errors);
   await page.addInitScript(watch);
+  page.on("dialog", (one) => one.accept()); // whether to delete it
+  let failed = false;
+  if (more.other) {
+    await page.route((to) => to.pathname.startsWith("/api/auth/sign-in"), (route) => route.fulfill({ json: { status: true } }));
+    await page.route((to) => to.pathname === "/api/sprite", (route) => route.fulfill({ json: { run: more.other!.making, ...(failed ? { state: "failed", error: "failed" } : { state: "running" }) } }));
+  }
   await openTwice(() => page.goto(url));
   await page.waitForTimeout(1500);
   const sprite = `/sprite/${runs[Math.min(1, runs.length - 1)]}`;
   let good = true;
   let from = "/";
-  const tour = runs.length > 1 ? TOUR : TOUR.slice(0, 2); // the box is the only difference
+  const tour = more.other ? SIGNS : runs.length > 1 ? TOUR : TOUR.slice(0, 2); // the box is the only difference
   for (const step of tour) {
+    if (step.startsWith("load")) {
+      await page.goto(url + (step === "load the link" ? more.link : step === "load an old link" ? more.old : `/sprite/${more.other!.making}`));
+      from = new URL(page.url()).pathname.replace(/\/sprite\/.*/, "a drawing");
+      await page.waitForTimeout(1500);
+      continue;
+    }
+    if (step === "Email me a link") await page.fill("#email", "somebody@example.com");
     await page.evaluate(() => {
       const row = document.querySelector("section ul");
       if (row) row.scrollLeft = 60;
@@ -316,8 +367,12 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
     await page.waitForTimeout(60);
     const [first, second] = step.split(", then ");
     const start = new URL(page.url()).pathname;
-    await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first);
-    await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
+    if (step === "Sign in, used elsewhere") await more.spend!();
+    if (step === "no sprite") {
+      await more.other!.fail();
+      failed = true;
+    } else await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first.replace(", used elsewhere", ""));
+    if (!INSIDE.includes(step)) await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
     if (second) {
       await page.waitForTimeout(450);
       await press(page, second.replace(" halfway", ""));
@@ -336,7 +391,7 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   }
   for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
   await context.close();
-  if (good) console.log(`${engine} at ${viewport.width} px with ${runs.length} in the box: all ${tour.length} ways are good`);
+  if (good) console.log(`${engine} at ${viewport.width} px with ${runs.length} in the box: all ${tour.filter((step) => !step.startsWith("load")).length} ways${more.other ? " of signing in and of a sprite that is gone" : ""} are good`);
   return good && !errors.length;
 }
 
@@ -373,7 +428,8 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
     if (step.endsWith("halfway")) {
       await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage === "arrive");
       await page.waitForTimeout(1000); // the controls slide in then
-      await page.getByRole("button", { name: "New photo" }).click();
+      if (step.includes("a photo")) await choose("jersey");
+      else await page.getByRole("button", { name: "New photo" }).click();
     }
     await page.waitForFunction((end) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") === end, OVER[step] ?? "", { timeout: 9000 });
     await page.waitForTimeout(800);
@@ -390,6 +446,7 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
 async function press(page: Page, what: string) {
   if (what === "browser back") return void (await page.evaluate(() => history.back()));
   if (what === "browser forward") return void (await page.evaluate(() => history.forward()));
+  if ([...INSIDE, "Delete", "Sign in", "Make a sprite"].includes(what)) return page.getByRole(what === "Make a sprite" ? "link" : "button", { name: what, exact: true }).last().evaluate((one: HTMLElement) => one.click());
   await page.evaluate((what) => {
     const all = [...document.querySelectorAll<HTMLElement>(what === "Back" ? "[data-machine] > [data-pill]" : `a[href="${what}"]`)].filter((one) => !one.closest("[data-covered], [inert]"));
     const next = (window as unknown as { next: { router: { push: (to: string) => void } } }).next;
@@ -425,17 +482,21 @@ async function main() {
   await checkDatabase(settings.DATABASE_URL);
   const { url, key, child } = await server(process.env.TYPESAFE_API_KEY ?? settings.TYPESAFE_API_KEY, settings.DATABASE_URL!);
   const all = [1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites));
+  const signers = [chromium, webkit].map(() => WINDOWS.map(() => signer(settings.DATABASE_URL!, key)));
+  const made = [...all, ...signers.flat()];
+  const does = (part: string) => (process.env.WAYS_ONLY ?? part) === part;
   try {
-    const added = await Promise.allSettled(all.map((one) => one.add())); // both have ended before anything is cleared
+    const added = await Promise.allSettled(made.map((one) => one.add())); // both have ended before anything is cleared
     if (added.some((one) => one.status === "rejected")) throw new CouldNotRunError("could not run: the dev database refused the made-up sprites");
-    for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
+    for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/sign-in/link", "/account", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
     const results = await Promise.all(
-      Object.entries({ chromium, webkit }).flatMap(([engine, kind]) => WINDOWS.map(async (viewport) => {
+      Object.entries({ chromium, webkit }).flatMap(([engine, kind], i) => WINDOWS.map(async (viewport, j) => {
         const browser = await kind.launch({ headless: true });
         const good = [];
         try {
-          if (process.env.WAYS_ONLY !== "draw") for (const one of all) good.push(await round(browser, engine, url, viewport, one, process.env.WAYS_ALL));
-          good.push(await draw(browser, engine, url, viewport, all[1], process.env.WAYS_ALL));
+          if (does("round")) for (const one of all) good.push(await round(browser, engine, url, viewport, one, process.env.WAYS_ALL));
+          if (does("sign")) good.push(await round(browser, engine, url, viewport, signers[i][j], process.env.WAYS_ALL));
+          if (does("draw")) good.push(await draw(browser, engine, url, viewport, all[1], process.env.WAYS_ALL));
         } finally {
           await browser.close();
         }
@@ -445,9 +506,9 @@ async function main() {
     if (results.flat().includes(false)) process.exitCode = 1;
   } finally {
     child?.kill();
-    const cleared = await Promise.allSettled(all.map((one) => one.clear())); // what stopped the run is what counts, so nothing is thrown here
+    const cleared = await Promise.allSettled(made.map((one) => one.clear())); // what stopped the run is what counts, so nothing is thrown here
     if (cleared.some(({ status }) => status === "rejected")) {
-      console.error("ways: the made-up sprites could not be taken away");
+      console.error("ways: the made-up sprites or accounts could not be taken away");
       process.exitCode = 1;
     }
   }
