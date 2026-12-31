@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 const input = (buying: boolean) =>
-  createElement(Input, { box: buying ? null : createElement(SpritesBox, { sprites: [{ run: "one", minutes: 5 }] }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
+  createElement(Input, { box: createElement(SpritesBox, { sprites: [{ run: "one", minutes: 5 }] }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
 const folded = createElement("p", { hidden: true, "data-screen": "" }, "The link works for 15 minutes");
 const PAGES: Record<string, () => React.ReactNode> = {
   "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", {}, folded, createElement("button", {}, "Google")), keys: null }),
@@ -68,18 +68,18 @@ async function go(path: string, shown = false) {
   moves = [];
   await act(async () => root.render(createElement(Page as React.ComponentType, null, createElement("div", { key: path, "data-stands": path }, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, PAGES[path]())))));
 }
-const body = () => moves.find(({ part }) => part.matches("[data-machine]"))?.frames.translate;
+const body = () => moves.find(({ part }) => part.matches("[data-machine]"))?.frames.top;
 const extra = () => document.querySelectorAll(`[data-machine] > .${styles.old}`).length;
 
 test("the next page's machine starts where the last one stood", async () => {
   await go("/");
   expect(body()).toBeUndefined();
   await go("/coins");
-  expect(body()).toEqual(["0px -80px", "0px 0px"]);
+  expect(body()).toEqual(["-80px", "0px"]);
   await go("/privacy");
-  expect(body()).toEqual(["0px 120px", "0px 0px"]);
+  expect(body()).toEqual(["120px", "0px"]);
   await go("/");
-  expect(body()).toEqual(["0px -40px", "0px 0px"]);
+  expect(body()).toEqual(["-40px", "0px"]);
 });
 
 test("what was on the last machine is gone once the next one has arrived", async () => {
@@ -101,15 +101,25 @@ test("the coins page starts as the home page's machine and then changes", async 
   expect(seen[0]).toBe("false");
 });
 
-test("the box empties and then closes where it stands, in the time that the machine moves, and opens the other way round", async () => {
-  const box = () => moves.filter(({ part }) => part.closest("section")).map(({ part, how }) => [part.localName, how.direction, how.delay, how.duration]);
+const boxMoves = () => moves.filter(({ part }) => part.closest("section") && !part.matches("[data-machine]"));
+const ends = ({ how }: (typeof moves)[number]) => Number(how.delay ?? 0) + Number(how.duration);
+
+test("the box closes on the way to a page without it, without a fade and in the time that the machine moves, and opens the other way round", async () => {
   await go("/");
   await go("/sign-in");
   const { duration } = moves.find(({ part }) => part.matches("[data-machine]"))!.how as { duration: number };
-  const [out, close] = [duration * 0.4, duration * 0.6];
-  expect(box()).toEqual([...["h2", "p", "ul"].map((one) => [one, "normal", 0, out]), ["section", "normal", out, close], ["section", "normal", out, close]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"]]);
+  expect(Math.max(...boxMoves().map(ends))).toBe(duration);
+  expect(JSON.stringify(boxMoves().map(({ frames }) => frames))).not.toContain("opacity");
   await go("/");
-  expect(box()).toEqual([...["h2", "p", "ul"].map((one) => [one, "reverse", close, out]), ["section", "reverse", 0, close], ["section", "reverse", 0, close]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"]]);
+  expect(Math.max(...boxMoves().map(ends))).toBe(duration);
+});
+
+test("the box stays on the way to another page that has it, and only goes with the machine", async () => {
+  await go("/");
+  await go("/coins");
+  expect(boxMoves().map(({ part, frames }) => [part.localName, Object.keys(frames)])).toEqual([["section", ["left", "top", "width"]]]);
 });
 
 test("the part of the sign-in page that is folded away is not shown as the page goes", async () => {

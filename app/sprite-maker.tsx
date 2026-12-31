@@ -14,7 +14,7 @@ import type { Account } from "./account";
 import { buyPack } from "./actions";
 import { BEFORE_BUYING, forgetBuying, FROM_KEYS, homeAddress, LEFT, LEFT_PACKS, PAID, toldHome, waitForPacks } from "./checkout-notes";
 import { clearWord } from "./clear-word";
-import type { Kept } from "./machine/box";
+import { withPicture } from "./machine/box";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
 import { failed, look, shown, useEnd } from "./run-end";
@@ -154,7 +154,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     };
   }, [others, named, refresh]);
   const busy = drawing || state.step === "done";
-  const box = sprites.filter((one) => one.run !== own || (!busy && one.size)).map((one): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` }));
+  const box = sprites.filter((one) => one.run !== own || (!busy && one.size)).map(withPicture);
 
   /** Not while a policy page lies over this one: the address is that page's then, and says nothing of a payment. */
   const uncovered = path === "/";

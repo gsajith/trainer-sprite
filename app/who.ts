@@ -4,7 +4,7 @@ import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn, member } from "@/lib/auth/auth";
 import { canBuy, creditBalance } from "@/lib/credits";
 import { guestKey } from "@/lib/guest";
-import { hasFreeSprite } from "@/lib/runs";
+import { hasFreeSprite, type OwnSprite, ownSprites } from "@/lib/runs";
 import type { Account } from "./account";
 
 /** The member who is signed in, looked up once for a page. */
@@ -44,4 +44,16 @@ async function balance(...holders: (string | undefined)[]): Promise<number | und
     console.error("credits not shown: no answer from the database");
     return undefined;
   });
+}
+
+/** For the box under the machine. Without an answer from the database the page still works. */
+export async function spritesHere(): Promise<OwnSprite[]> {
+  const browser = (await cookies()).get(VISITOR_COOKIE)?.value;
+  try {
+    const who = canSignIn() ? await signedIn() : null;
+    return await ownSprites(browser && browserKey(browser), who?.id);
+  } catch {
+    console.error("sprites not shown: no answer from the database");
+    return [];
+  }
 }

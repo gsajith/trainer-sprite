@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canBuy } from "@/lib/credits";
 import { hasFreeSprite } from "@/lib/runs";
-import { guestCredits, whoIsHere } from "../who";
+import { guestCredits, spritesHere, whoIsHere } from "../who";
 import { Coins } from "./coins";
 
 export const metadata: Metadata = { title: "Buy more coins" };
@@ -14,9 +14,10 @@ export default async function CoinsPage() {
   const account = await whoIsHere();
   if (!canBuy() || !account) redirect("/");
   const browser = (await cookies()).get(VISITOR_COOKIE)?.value;
-  const [credits, free] = await Promise.all([
+  const [credits, free, sprites] = await Promise.all([
     account === "guest" ? guestCredits() : account.credits,
     hasFreeSprite(freeSpriteKey(browser ?? "", await headers()), browser && browserKey(browser)).catch(() => false), // the coins are what counts here
+    spritesHere(),
   ]);
-  return <Coins account={account} credits={credits} free={free} />;
+  return <Coins account={account} credits={credits} free={free} sprites={sprites} />;
 }

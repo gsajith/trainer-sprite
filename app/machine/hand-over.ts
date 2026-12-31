@@ -2,6 +2,7 @@ import { LOOK } from "@/lib/look";
 import { wasShown } from "../over";
 import type { Coins } from "./buy";
 import styles from "./machine.module.css";
+import { FLIPS_AWAY } from "./flip";
 import { GROW, grows, reword, SHRINK, shrinks } from "./pill";
 import { isStill } from "./reshape";
 
@@ -14,7 +15,7 @@ import { isStill } from "./reshape";
 type Standing = { stage: HTMLElement; path: string; said: { current: unknown } };
 type Rect = { x: number; y: number; width: number; height: number };
 type Part = { node: HTMLElement; copy: HTMLElement; at: Rect };
-type Left = { stage: HTMLElement; path: string; machine: Rect; screen: Part; dark: boolean; sign?: Part; tail: Part[]; pill?: Part; box?: Part & { scrolled: number }; logo: Logo };
+type Left = { stage: HTMLElement; path: string; machine: Rect; screen: Part; dark: boolean; sign?: Part; tail: Part[]; pill?: Part; box?: Part; logo: Logo };
 type Logo = { x: number; y: number; wide: number; tilt: string };
 
 /** The machines on the page, the one in view last: a policy page's lies over the one below. */
@@ -23,6 +24,8 @@ const standing: Standing[] = [];
 let last: Left | undefined;
 const inView = () => standing.findLast(({ stage }) => stage.isConnected);
 let asked = false;
+/** How far the row in the box was scrolled when that was last in view. */
+let scrolled = 0;
 /** Undoes what still moves. */
 let stop = () => {};
 
@@ -43,8 +46,8 @@ function copyOf(part: HTMLElement): HTMLElement {
     const { target, pseudoElement } = move.effect as KeyframeEffect;
     const at = pseudoElement ? -1 : from.indexOf(target as HTMLElement);
     if (at < 0) continue;
-    const { transform, translate, scale, opacity, visibility, clipPath, height, paddingBlock } = getComputedStyle(from[at]);
-    Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, paddingBlock, animation: "none", transition: "none" });
+    const { transform, translate, scale, opacity, visibility, clipPath, height } = getComputedStyle(from[at]);
+    Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, animation: "none", transition: "none" });
   }
   // A copied canvas is empty.
   from.forEach((one, i) => one instanceof HTMLCanvasElement && one.width && one.height && (to[i] as unknown as HTMLCanvasElement).getContext("2d")?.drawImage(one, 0, 0));
@@ -64,7 +67,7 @@ const partsOf = (stage: HTMLElement) => {
     sign: machine.firstElementChild as HTMLElement,
     tail: all.slice(all.indexOf(screen) + 1).filter((one) => !one.ariaHidden && one.offsetHeight), // not what a move has added
     pill: machine.querySelector<HTMLElement>(":scope > [data-pill]:not([data-gone])"),
-    box: next?.matches("section") && !next.ariaHidden ? next : null, // not the copy of one that still closes
+    box: next?.matches("section") && !next.ariaHidden ? next : null, // not the last page's, on its way out
     logo: stage.querySelector("h1")!,
   };
 };
@@ -77,6 +80,7 @@ const logoAt = (logo: HTMLElement): Logo => {
 
 function leave({ stage, path }: Standing): Left {
   const { machine, screen, sign, tail, pill, box, logo } = partsOf(stage);
+  if (box) scrolled = box.querySelector("ul")!.scrollLeft;
   const part = (node: HTMLElement): Part => ({ node, copy: copyOf(node), at: rect(node) });
   return {
     stage,
@@ -87,7 +91,7 @@ function leave({ stage, path }: Standing): Left {
     sign: getComputedStyle(sign).visibility === "hidden" ? undefined : part(sign),
     tail: tail.map(part),
     pill: pill ? part(pill) : undefined,
-    box: box ? { ...part(box), scrolled: box.querySelector("ul")!.scrollLeft } : undefined,
+    box: box ? part(box) : undefined,
     logo: logoAt(logo),
   };
 }
@@ -133,9 +137,51 @@ export function startsAs(): { buying: boolean; coins?: Coins; first: number } | 
 
 /** The machine's border, and how far past the window's edge a machine that is taller counts. */
 const [BORDER, PAST] = [5, 48];
-/** How tall the box is once it is closed: its border, and it is gone by then. */
-const SHUT = 12;
 const px = (value: number) => `${value}px`;
+
+/** The new box's pictures take a moment, so the old box lies on it until they are there. One that doesn't load holds it for 3 seconds. */
+function cover(box: HTMLElement, { node, copy }: Part) {
+  const old = node.isConnected ? copy : node; // its own pictures are drawn already
+  old.querySelector(":scope > section")?.remove(); // one that lay on that
+  Object.assign(old.style, { position: "absolute", inset: "calc(-1 * var(--border))", margin: "0" });
+  old.inert = true;
+  old.ariaHidden = "true";
+  box.append(old);
+  old.querySelector("ul")!.scrollLeft = scrolled;
+  const until = performance.now() + 3000;
+  const beside = (one: Rect, other: Rect) => one.x > other.x + other.width || one.x + one.width < other.x;
+  const shows = (picture: HTMLImageElement) => old.contains(picture) || beside(rect(picture), rect(box)) || (picture.complete && getComputedStyle(picture).visibility !== "hidden");
+  const look = () => {
+    if (box.isConnected && performance.now() < until && ![...box.querySelectorAll("img")].every(shows)) return void requestAnimationFrame(look);
+    old.remove();
+  };
+  requestAnimationFrame(look);
+}
+
+/** How low the box is when its line and its shadow start to go too, so that nothing of it is left. */
+const LOW = 40;
+/** The box closes within `time`: its tiles flip away as on the machine, the words go up behind its upper edge, and its lower edge comes up to that. With `opens` it is the same backwards. */
+function closes(box: HTMLElement, time: number, opens = false): Animation[] {
+  const [title, hint, row] = box.querySelectorAll<HTMLElement>(":scope > :is(h2, p, ul)");
+  const run = (part: HTMLElement, frames: Keyframe[], delay: number, duration: number, easing: string) =>
+    part.animate(frames, { duration, delay: opens ? time - delay - duration : delay, easing, direction: opens ? "reverse" : "normal", fill: "both" });
+  const [flip, gap] = [LOOK.flip, LOOK.flipGap].map((one) => (one * LOOK.back) / 100);
+  const [left, right] = [rect(row).x, rect(row).x + rect(row).width];
+  const tiles = ([...row.children] as HTMLElement[]).filter((tile) => rect(tile).x < right && rect(tile).x + rect(tile).width > left);
+
+  box.style.overflow = "clip";
+  const tall = box.offsetHeight;
+  const { marginBottom, paddingTop, paddingBottom, borderTopWidth, boxShadow } = getComputedStyle(box);
+  const low = Math.max(1 - LOW / tall, 0);
+  // Its margin makes up for the height, so that nothing else on the page moves with it.
+  const at = (height: number, more: Keyframe): Keyframe => ({ height: px(height), marginBottom: px(parseFloat(marginBottom) + tall - height), ...more });
+  const line = { paddingTop, borderBlockWidth: borderTopWidth, boxShadow };
+  return [
+    ...tiles.map((tile, i) => run(tile, FLIPS_AWAY, i * gap, flip, "cubic-bezier(0.5, 0, 0.85, 0.45)")),
+    ...[title, hint].map((words) => run(words, [{ translate: "0px 0px" }, { translate: `0px ${-row.offsetTop}px` }], 0, flip, "ease-in")),
+    run(box, [at(tall, { ...line, paddingBottom }), at(tall * (1 - low), { ...line, paddingBottom: "0px", offset: low }), at(0, { paddingTop: "0px", paddingBottom: "0px", borderBlockWidth: "0px", boxShadow: boxShadow.replace(/-?[\d.]+px/g, "0px") })], time * 0.4, time * 0.6, "cubic-bezier(0.45, 0, 0.55, 1)"),
+  ];
+}
 
 /** The machine on `stage` takes over from the one that was there. */
 function take(from: Left, stage: HTMLElement) {
@@ -164,7 +210,8 @@ function take(from: Left, stage: HTMLElement) {
   const below = parseFloat(getComputedStyle(machine).marginBottom);
   const rest = end.machine.height;
   move(machine, {
-    translate: [`${x}px ${y}px`, "0px 0px"],
+    left: [px(x), "0px"], // not `translate`, which Safari moves on a clock of its own: the box below would come loose
+    top: [px(y), "0px"],
     ...(Math.abs(start.height - rest) > 0.5 && { height: [px(start.height), px(high)], marginBottom: [px(below + rest - start.height), px(below + rest - high)] }),
     ...(Math.abs(start.width - end.machine.width) > 0.5 && { width: [px(start.width), px(end.machine.width)] }),
   });
@@ -234,32 +281,35 @@ function take(from: Left, stage: HTMLElement) {
   const words = stage.querySelector<HTMLElement>(`.${styles.below}`);
   if (words && ((from.box && !box) || start.height > rest + 1)) move(words, { opacity: [0, 1] }, { duration: time * 0.4, delay: time * 0.7, fill: "backwards" });
 
-  // The box has a way of its own, the same to every page: what is in it slides out, and then it closes where it stands. It opens the other way round. A machine that is still on its way goes over it.
-  const closes = (part: HTMLElement, tall: number, comesIn: boolean) => {
-    const { marginTop, marginBottom, paddingTop, paddingBottom } = getComputedStyle(part);
-    const half = (tall - SHUT) / 2;
-    const open = { height: px(tall), marginTop, marginBottom, paddingTop, paddingBottom, zIndex: -1 };
-    const shut = { height: px(SHUT), marginTop: px(parseFloat(marginTop) + half), marginBottom: px(parseFloat(marginBottom) + half), paddingTop: "0px", paddingBottom: "0px", zIndex: -1 };
-    const [inside, body] = [time * 0.4, time * 0.6];
-    const way: KeyframeAnimationOptions = { fill: "both", direction: comesIn ? "reverse" : "normal" };
-    for (const one of part.children) move(one as HTMLElement, [{ opacity: getComputedStyle(one).opacity, translate: "0px 0px" }, { opacity: 0, translate: "0px 16px" }], { ...way, duration: inside, delay: comesIn ? body : 0, easing: "ease-in" });
-    move(part, [open, shut], { ...way, duration: body, delay: comesIn ? 0 : inside, easing: how.easing });
-    move(part, { opacity: [1, 1, 0], offset: [0, 0.7, 1] }, { ...way, duration: body, delay: comesIn ? 0 : inside });
+  // The box hangs from the machine's lower edge, as wide as the machine, and goes where that goes. A page of text pushes it out of the window like that, and lets it in again. On a page without it whose machine leaves it in view, it closes on the way.
+  const last = { ...end.machine, height: high };
+  const hang = (part: HTMLElement, at: Rect, gap: number) => {
+    const [left, top] = [parseFloat(part.style.left) || 0, parseFloat(part.style.top) || 0]; // a copy has a place of its own
+    move(part, { left: [start, last].map((machine) => px(left + machine.x - at.x)), top: [start, last].map((machine) => px(top + machine.y + machine.height + gap - at.y)), width: [px(start.width), px(last.width)] }, { ...how, fill: "forwards" });
   };
-  if (box && !from.box) closes(box, end.box!.height, true);
-  if (from.box && !box) {
-    const { copy, at, scrolled } = from.box;
+  const inView = (machine: Rect) => machine.y + machine.height < innerHeight;
+  if (box) {
+    box.querySelector("ul")!.scrollLeft = scrolled;
+    hang(box, end.box!, end.box!.y - end.machine.y - end.machine.height);
+    if (from.box) cover(box, from.box);
+    else if (inView(start)) all.push(...closes(box, time, true));
+  } else if (from.box) {
+    const { copy, at } = from.box;
     const page = rect(stage.offsetParent!);
     place(from.box, stage, page.x, page.y);
     copy.querySelector("ul")!.scrollLeft = scrolled;
     added.push(copy);
-    closes(copy, at.height, false);
+    hang(copy, at, at.y - from.machine.y - from.machine.height);
+    if (inView(last)) all.push(...closes(copy, time));
   }
+  // Safari starts each a little later than the one before.
+  all.forEach((one) => (one.startTime = document.timeline.currentTime));
   if (hidden.length) cut();
 
   stop = () => {
     all.forEach((one) => one.cancel());
     added.forEach((one) => one.remove());
+    if (box) box.style.overflow = "";
     cancelAnimationFrame(next);
     hidden.forEach(({ part }) => (part.style.clipPath = ""));
     stop = () => {};

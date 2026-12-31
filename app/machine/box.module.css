@@ -1,6 +1,7 @@
 /* The visitor's sprites under the machine, whose body, screen and wells it is made of. Pages load the two stylesheets in either order, so what differs here is said more strongly. */
 .box.box {
   --edge: 10px; /* around the row, inside its screen */
+  min-width: 0; /* a long row scrolls, and makes nothing wider */
   margin-top: 0.875rem; /* so little that a phone shows its upper edge */
 }
 
@@ -174,7 +175,7 @@
 
   .box .sprites {
     --between: 14px;
-    --shown: 3.5;
+    grid-auto-columns: calc((548px - 2 * var(--between)) / 3.5); /* of the row beside a full machine, so that they keep their size while the box gets narrower with the one for signing in */
   }
 
   .box .age {

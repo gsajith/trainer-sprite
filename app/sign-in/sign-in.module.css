@@ -70,7 +70,7 @@
 .field {
   display: grid;
   gap: 7px;
-  padding-bottom: 14px;
+  padding-block: 6px 14px; /* the pill is close above the label */
 }
 
 .field label {

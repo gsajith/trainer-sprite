@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { type PointerEvent, useRef, useState } from "react";
+import type { OwnSprite } from "@/lib/runs";
 import { isGroup, type Size, sized, spriteSize } from "@/lib/sprite-size";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
@@ -11,6 +12,8 @@ import { isStill } from "./reshape";
 
 /** One of a visitor's sprites. `sprite` is its picture's address. Without one it is still being made. A data URL says its `size` itself. */
 export type Kept = { run: string; sprite?: string; size?: Size; /** How many minutes ago it was started. */ minutes: number };
+
+export const withPicture = (one: OwnSprite): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` });
 
 /** Short enough for a phone's wells. A sprite is gone after 30 days. */
 export function ago(minutes: number): string {

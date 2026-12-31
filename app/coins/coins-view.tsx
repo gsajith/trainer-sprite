@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import type { OwnSprite } from "@/lib/runs";
 import { type Account, SignInLink } from "../account";
 import { useLook } from "../lineup/lineup";
 import { GoBack } from "../go-back";
+import { SpritesBox, withPicture } from "../machine/box";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
 import { type Checkout, Line, Privacy, UNOPENED } from "../sprite-screen";
@@ -11,6 +13,8 @@ type Props = {
   /** What the slot shows: the coins they have, with the free sprite. */
   left?: number;
   checkout: Checkout;
+  /** What they have made, in the same box as on the home page. */
+  sprites?: OwnSprite[];
   /** So many coins have just come. */
   added?: number;
   onPack: (credits: number) => void;
@@ -20,7 +24,7 @@ type Props = {
 };
 
 /** The out-of-coins screen as a page of its own, for somebody who may still have some. After paying it says thank you. Its ways out turn it into the home page before they go there. */
-export function CoinsView({ account, left, checkout, added, onPack, onHome, soon }: Props) {
+export function CoinsView({ account, left, checkout, sprites, added, onPack, onHome, soon }: Props) {
   const { look } = useLook();
   const [here, setHere] = useState(true);
   const mainKey = useRef<HTMLButtonElement>(null);
@@ -49,6 +53,7 @@ export function CoinsView({ account, left, checkout, added, onPack, onHome, soon
         main={{ label: "Choose a photo", press: () => onHome?.() }}
         mainKey={mainKey}
         onPick={() => onHome?.()}
+        box={sprites?.length ? <SpritesBox sprites={sprites.map(withPicture)} /> : null}
       >
         <Privacy>
           <Line here={here && account === "guest"}>
