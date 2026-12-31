@@ -50,13 +50,7 @@ export function Page({ children }: { children: ReactNode }) {
 }
 
 /** A policy page over the page whose link led to it. That page stays as it is, with its photo and its drawing, and is there again on the way back. */
-export function Over({ path, children }: { path: string; children: ReactNode }) {
-  // Next.js leaves this up when a link in it leads elsewhere.
-  if (usePathname() !== path) return null;
-  return <Layer>{children}</Layer>;
-}
-
-function Layer({ children }: { children: ReactNode }) {
+export function Over({ children }: { children: ReactNode }) {
   const layer = useRef<HTMLDivElement>(null);
   const came = useRef(false);
   useLayoutEffect(() => {

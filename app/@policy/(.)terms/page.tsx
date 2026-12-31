@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic"; // as on the page itself
 /** The same page, over the one whose link led here. */
 export default function TermsOver() {
   return (
-    <Over path="/terms">
+    <Over>
       <TermsPage />
     </Over>
   );

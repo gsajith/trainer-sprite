@@ -19,15 +19,15 @@ const Home = () => {
   const [photo, setPhoto] = useState("none");
   return createElement("main", { id: "home" }, createElement("button", { onClick: () => setPhoto("chosen") }, photo));
 };
-const policy = (name: string) => createElement(Over as ComponentType<{ path: string }>, { key: name, path: `/${name}` }, createElement("main", { id: name }, createElement(GoBack)));
+const policy = (name: string) => createElement(Over as ComponentType, { key: name }, createElement("main", { id: name }, createElement(GoBack)));
 
 async function site() {
   const body = document.body.appendChild(document.createElement("div"));
   const root = createRoot(body);
-  /** The site as it is at that address. Next.js leaves the last policy page in its slot on the way home. */
-  const go = async (to: string, slot = to) => {
+  /** The site as it is at that address. */
+  const go = async (to: string) => {
     path = to;
-    await act(async () => root.render([createElement(Page as ComponentType, { key: "page" }, createElement(Home)), createElement("div", { key: "policy" }, slot === "/" ? null : policy(slot.slice(1)))]));
+    await act(async () => root.render([createElement(Page as ComponentType, { key: "page" }, createElement(Home)), createElement("div", { key: "policy" }, to === "/" ? null : policy(to.slice(1)))]));
     return { covered: "covered" in document.getElementById("page")!.dataset, inert: document.getElementById("page")!.inert, over: [...body.querySelectorAll("main")].map(({ id }) => id).filter((id) => id !== "home") };
   };
   await go("/");
@@ -42,7 +42,7 @@ test("a policy page lies over the page, which keeps its photo and gets its focus
   expect(document.activeElement).not.toBe(photo);
   expect(await go("/terms")).toMatchObject({ covered: true, over: ["terms"] });
   expect(await go("/privacy")).toMatchObject({ covered: true, over: ["privacy"] });
-  expect(await go("/", "/privacy")).toEqual({ covered: false, inert: false, over: [] });
+  expect(await go("/")).toEqual({ covered: false, inert: false, over: [] });
   expect([photo.isConnected, photo.textContent, document.activeElement]).toEqual([true, "chosen", photo]);
 });
 
