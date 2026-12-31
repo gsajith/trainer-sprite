@@ -58,7 +58,7 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
     },
   };
 
-/** Every screen of the site but the machine's, which are the home page and a sprite's own: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+/** Every screen of the site but the machine's, which are the home page, a sprite's own and signing in: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
 export function Lineup({ pairs = [], you, account, title, text, words, onFrame, onDrop, children }: Props) {
   const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);

@@ -32,6 +32,8 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   const [message, setMessage] = useState(problem);
   const isSent = step === "sent";
   const fieldOut = step === "typing" || step === "sending";
+  const busy = step === "sending" || asking;
+  const deaf = useRef(0); // until this time a press is the second of a double press, which would send
   const words = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
@@ -45,8 +47,10 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   }
 
   function press(event: MouseEvent) {
-    if (fieldOut) return; // the form sends
+    if (fieldOut && !busy && event.timeStamp >= deaf.current) return; // the form sends
     event.preventDefault();
+    if (fieldOut || busy) return;
+    deaf.current = event.timeStamp + 500;
     openField();
   }
 
@@ -68,6 +72,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   }
 
   async function withGoogle() {
+    if (busy) return;
     setAsking(true);
     setMessage(null);
     const { error } = await authClient.signIn
@@ -94,14 +99,17 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
             <Fold open={fieldOut}>
               <div className={styles.field}>
                 <label htmlFor="email">Email</label>
-                <input ref={field} id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby="sign-in-error" />
+                <input ref={field} id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(event) => {
+                  deaf.current = 0;
+                  setEmail(event.target.value);
+                }} aria-describedby="sign-in-error" />
               </div>
             </Fold>
-            <button className={`${machine.key} ${styles.main}`} data-light={isSent} disabled={step === "sending" || asking} onClick={press}>
+            <button className={`${machine.key} ${styles.main}`} data-light={isSent} aria-disabled={busy} onClick={press}>
               <Label light={isSent}>{says}</Label>
             </button>
             {hasGoogle ? (
-              <button type="button" className={`${machine.key} ${machine.other} ${styles.google}`} disabled={step === "sending" || asking} onClick={withGoogle}>
+              <button type="button" className={`${machine.key} ${machine.other} ${styles.google}`} aria-disabled={busy} onClick={withGoogle}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- Google's own mark, from its download, as large as it is shown */}
                 <img src={google.src} alt="" />
                 Sign in with Google

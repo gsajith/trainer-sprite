@@ -112,6 +112,15 @@
 
 .main[data-light="true"] {
   min-height: 50px;
+}
+
+/* They keep their colors for the moment that they are busy, and only stop moving. */
+.panel button.main {
+  background: var(--m-coral);
+}
+
+.panel button:is(.google, .main[data-light="true"]) {
+  color: var(--m-ink);
   background: var(--m-pill);
 }
 

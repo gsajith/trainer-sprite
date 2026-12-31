@@ -58,6 +58,34 @@ test("one button opens the field, sends the link and leads back to the field, wi
   expect(magicLink).toHaveBeenCalledTimes(1);
 });
 
+test("a double press opens the field and sends nothing, also with an address in it", async () => {
+  await open();
+  await press(main());
+  await type("ada@example.com");
+  await press(main());
+  await press(main()); // "Use a different email"
+  await press(main());
+  expect(magicLink).toHaveBeenCalledTimes(1);
+  expect(says()).toBe("Email me a link");
+
+  vi.spyOn(performance, "now").mockReturnValue(performance.now() + 1000); // what a press gets its time from
+  await press(main());
+  expect(magicLink).toHaveBeenCalledTimes(2);
+  vi.restoreAllMocks();
+});
+
+test("while the link is being sent both keys do nothing, and keep the focus", async () => {
+  magicLink.mockReturnValue(new Promise(() => {}));
+  await open({ typing: true });
+  await type("ada@example.com");
+  await press(main());
+  await press(main());
+  await press(google());
+  expect(magicLink).toHaveBeenCalledTimes(1);
+  expect(social).not.toHaveBeenCalled();
+  for (const key of [main(), google()]) expect([key.getAttribute("aria-disabled"), key.disabled]).toEqual(["true", false]); // a browser takes the focus from a disabled one
+});
+
 test.each([
   [429, /Too many tries/],
   [500, /Check the address/],
