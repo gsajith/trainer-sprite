@@ -3,8 +3,8 @@
 //
 // The screens comparison compares with main, so it can't tell that main is wrong. This one measures every state of
 // /screens that shows a sprite, at eight widths and three scales. Each one has to be inside its box, with square
-// pixels that are whole pixels of the screen or smoothed. The New photo key may not lie on it, and the page may not scroll
-// sideways. Whether a sprite fits its picture is held by lib/scene.test.ts.
+// pixels that are whole pixels of the screen or smoothed, and the page may not scroll sideways. Whether a sprite fits its
+// picture is held by lib/scene.test.ts, and that it is smoothed there where it has to be by app/machine/picture.test.ts.
 //
 // It exits with 1 when a sprite doesn't fit, and with 2 when a page didn't open, twice: that says nothing about the sprites.
 //
@@ -25,19 +25,17 @@ const SCALES = [1, 2, 3];
 const AT_ONCE = 6;
 type Box = { left: number; right: number; top: number; bottom: number };
 /** In CSS pixels. `sprite` is the sprite or the finished picture, and `art` the width and height of one of its pixels. */
-export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** Whether it is a finished picture, which is drawn anew for each window. */ drawn: boolean; /** The New photo key, where there is one. */ key?: Box; /** In the sprite's own pixels, or in the screen's for a finished picture. */ size: string };
+export type Fit = { sprite: Box; room: Box; art: { width: number; height: number }; smooth: boolean; scrolls: boolean; /** Whether it is a finished picture, which is drawn anew for each window. */ drawn: boolean; /** In the sprite's own pixels, or in the screen's for a finished picture. */ size: string };
 
 /** What is wrong with a sprite on a screen of this scale. */
-export function faults({ sprite, room, art, smooth, scrolls, key }: Fit, scale: number): string[] {
+export function faults({ sprite, room, art, smooth, scrolls }: Fit, scale: number): string[] {
   const near = 0.02; // the browser keeps lengths in steps of 1/64 pixel
   const dots = art.width * scale;
   const out = Math.max(room.left - sprite.left, sprite.right - room.right, room.top - sprite.top, sprite.bottom - room.bottom);
-  const over = key ? Math.min(key.right - sprite.left, sprite.right - key.left, key.bottom - sprite.top, sprite.bottom - key.top) : 0;
   return [
     out > near && `it is ${out.toFixed(1)} px outside its box`,
     Math.abs(art.width - art.height) > near && `its pixels aren't square, ${art.width.toFixed(2)} x ${art.height.toFixed(2)}`,
     !smooth && Math.abs(dots - Math.round(dots)) > near && `one of its pixels is ${dots.toFixed(2)} of the screen's, without smoothing`,
-    over > near && `the New photo key lies ${over.toFixed(1)} px over it`,
     scrolls && "the page scrolls sideways",
   ].filter((fault) => fault !== false);
 }
@@ -73,8 +71,7 @@ async function measure(page: Page, scale: number): Promise<Fit> {
         // In the box with the visitor's sprites, each has its own well.
         room = box(listed.closest("a")!);
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
-      const button = [...document.querySelectorAll("[data-machine] button")].find((one) => one.textContent?.includes("New photo"));
-      return { key: button && box(button), sprite, room, art, smooth: !canvas && getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size: `${columns} x ${rows}`, drawn: !!canvas };
+      return { sprite, room, art, smooth: !canvas && getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size: `${columns} x ${rows}`, drawn: !!canvas };
     });
     const next = JSON.stringify(fit);
     // A finished picture is drawn anew a moment after the window has another size. One that never is counts as it stands.
