@@ -50,7 +50,7 @@ test("the page shows the sprite in the machine, and the day it goes", async () =
   await db.query("update sprite_runs set started = '2099-01-31T12:00:00Z'");
   const html = await page(run);
   expect(await shown(run)).toBe(SMALL);
-  expect(html).toContain("Save PNG");
+  expect(html).toContain("Save as image");
   expect(html).toContain("March 2, 2099");
 });
 
@@ -63,7 +63,7 @@ test("the access code still applies", async () => {
   jar.delete(ACCESS_COOKIE);
   const html = await page(run);
   expect(html).toContain("Access code");
-  expect(html).not.toContain("Save PNG");
+  expect(html).not.toContain("Save as image");
   expect(await shown(run)).toBeUndefined();
 });
 

@@ -7,9 +7,6 @@ done-buddy # on Linux the buddy's name below Scale is narrower (#305)
 done-buddy-uneven # on Linux the buddy's name below Scale is narrower (#305)
 done-buddy-apart # on Linux the buddy's name below Scale is narrower (#305)
 done-buddies-three # on Linux the buddy's name below Scale is narrower (#305)
-waiting-earlier # the machine in place of the old layout (#320)
-done-earlier # the machine in place of the old layout (#320)
-failed-earlier # the machine in place of the old layout (#320)
 waiting-reload # the machine in place of the old layout (#321)
 failed # new words (#321)
 failed-credit # new words (#321)
@@ -20,3 +17,15 @@ photo-limit # new words, in the pull request for #320 and #321
 cap # new words, in the pull request for #320 and #321
 cap-member # new words, in the pull request for #320 and #321
 free-used # new words, and now with coins, in the pull request for #320 and #321
+done # new words on the save keys, in the pull request for #320 and #321
+done-wide # new words on the save keys, in the pull request for #320 and #321
+done-low # new words on the save keys, in the pull request for #320 and #321
+done-reload # new words on the save keys, in the pull request for #320 and #321
+done-before # new words on the save keys, in the pull request for #320 and #321
+done-missing # new words on the save keys, in the pull request for #320 and #321
+done-buddies-wide # new words on the save keys, in the pull request for #320 and #321
+done-buddies-six # new words on the save keys, in the pull request for #320 and #321
+guest-done # new words on the save keys, in the pull request for #320 and #321
+member-done # new words on the save keys, in the pull request for #320 and #321
+sprite # new words on the save keys, in the pull request for #320 and #321
+sprite-other # new words on the save keys, in the pull request for #320 and #321

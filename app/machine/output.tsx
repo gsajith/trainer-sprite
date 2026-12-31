@@ -555,11 +555,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       keys={
         <div className={`${machine.keys} ${machine.saves} ${styles.keys}`}>
           <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={machine.key} aria-disabled={!files} onClick={(event) => (files ? save(event, files) : event.preventDefault())}>
-            Save PNG
+            Save as image
           </a>
           <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
             <span>
-              Save vector
+              Save as vector
               {onPhoto ? (
                 <small>
                   <Icon name="none" className={styles.none} /> Photo bg

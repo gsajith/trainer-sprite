@@ -88,7 +88,7 @@ test("a recording has a blank box for the photo spot and the sprite, and still t
   const props = { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
   const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
   const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false } });
-  for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save PNG"]] as const) {
+  for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save as photo"]] as const) {
     const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}" style="object-position: ${CROP}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
     expect(new Set(pictures.map(({ tagName }) => tagName))).toEqual(new Set(["img", "canvas"]));
     for (const { attributes } of pictures) expect(attributes).toHaveProperty("rr_width"); // the size of the box, which only a picture that is left out has
@@ -138,7 +138,7 @@ test("a recording of the finished result is the same wherever in the photo the p
   const other = await recordedWith({ top: 0.6, bottom: 0.9, left: 0.7, right: 0.9 });
   expect(one.seen.photo).not.toEqual(other.seen.photo);
   expect(one.seen.place).not.toEqual(other.seen.place);
-  expect(one.held).toContain("Save PNG");
+  expect(one.held).toContain("Save as photo");
   expect(one.held).toBe(other.held);
 });
 
