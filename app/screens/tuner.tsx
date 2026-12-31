@@ -51,36 +51,6 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     ],
   },
   {
-    name: "Waiting",
-    rows: [
-      { key: "waiting", name: "Blocks", options: { shuffle: "shuffle", "build up": "build", rain: "rain" } },
-      { key: "tick", name: "One change every", min: 40, max: 600, step: 10, unit: "ms" },
-      { key: "loop", name: "Build up takes", min: 1000, max: 12000, step: 250, unit: "ms" },
-      { key: "block", name: "Block size", options: { "4": 4, "5": 5, "8": 8, "10": 10 } },
-      { key: "blockColors", name: "Block colors", options: { "from the photo": "photo", "our own": "colors" } },
-      { key: "hop", name: "The others hop", flag: true },
-      { key: "hopTime", name: "One round of hops", min: 1000, max: 8000, step: 100, unit: "ms" },
-      { key: "reveal", name: "Sprite appears over", min: 0, max: 3000, step: 50, unit: "ms" },
-    ],
-  },
-  {
-    name: "Done",
-    rows: [
-      { key: "yours", name: "Yours grows to, phone", min: 1, max: 5, unit: "x" },
-      { key: "yoursWide", name: "Yours grows to, desktop", min: 1, max: 6, unit: "x" },
-      { key: "groupYours", name: "A group's grows to, phone", min: 1, max: 4, unit: "x" },
-      { key: "groupYoursWide", name: "A group's grows to, desktop", min: 1, max: 6, unit: "x" },
-      { key: "move", name: "The move takes", min: 0, max: 3000, step: 50, unit: "ms" },
-      { key: "moves", name: "It moves", options: { smoothly: "eased", "in steps": "stepped" } },
-      { key: "under", name: "Space under the headline", min: 0, max: 160, step: 4, unit: "px" },
-      { key: "away", name: "Space to the others, phone", min: 0, max: 200, step: 4, unit: "px" },
-      { key: "awayWide", name: "Space to the others, desktop", min: 0, max: 700, step: 4, unit: "px" },
-      { key: "others", name: "The others' photos shrink to", min: 30, max: 100, unit: "%" },
-      { key: "othersSprite", name: "The others' sprites, phone", min: 1, max: 4, unit: "x" },
-      { key: "othersSpriteWide", name: "The others' sprites, desktop", min: 1, max: 5, unit: "x" },
-    ],
-  },
-  {
     name: "Machine",
     rows: [
       { key: "coinTurn", name: "The coin turns in", min: 200, max: 3000, step: 50, unit: "ms" },
