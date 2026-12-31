@@ -373,7 +373,7 @@ const BUYS: [step: string, shows: string][] = [
   ["the coin slot", "out of coins"],
   ["30 coins", "isn't a photo"],
   // From these two to every other page and back. The other states of the home page have the same parts.
-  ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["the coin slot", "out of coins"], [to, ""], ["Back", ""], ...(to === "/privacy" ? [["Back", "trainer sprite"] as [string, string]] : [])]),
+  ...["sprite", "/coins", "/sign-in", "/privacy", "/pricing"].flatMap((to): [string, string][] => [["the coin slot", "out of coins"], [to, ""], ["Back", ""], ...(to === "/privacy" || to === "/pricing" ? [["Back", "trainer sprite"] as [string, string]] : [])]),
   ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["no photo", "isn't a photo"], [to, ""], ["Back", ""]]),
   // The home page says so again after the way back.
   ...["sprite", "/coins"].flatMap((to): [string, string][] => [["load a payment that isn't confirmed", "aren't here yet"], [to, ""], ["Back", "aren't here yet"]]),
@@ -625,7 +625,7 @@ async function main() {
   try {
     const added = await Promise.allSettled(made.map((one) => one.add())); // both have ended before anything is cleared
     if (added.some((one) => one.status === "rejected")) throw new CouldNotRunError("could not run: the dev database refused the made-up sprites");
-    for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/sign-in/link", "/account", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
+    for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/sign-in/link", "/account", "/privacy", "/terms", "/pricing", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
     const results = await Promise.allSettled( // all have ended before anything is cleared
       Object.entries({ chromium, webkit }).flatMap(([engine, kind], i) => WINDOWS.map(async (viewport, j) => {
         const browser = await kind.launch({ headless: true });

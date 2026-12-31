@@ -562,11 +562,10 @@ button.frame > .under {
   padding: 0;
   font-size: min(3.2cqi, 0.8125rem);
   color: var(--m-link);
+  text-decoration: none;
   text-transform: uppercase;
   text-shadow: 0 1px 0 color-mix(in srgb, var(--m-sign) 40%, transparent);
   white-space: nowrap;
-  background: none;
-  border: 0;
 }
 
 /* A larger place to press than the words. */
@@ -583,10 +582,6 @@ button.frame > .under {
 
 .how .chevron {
   margin-left: 4px;
-}
-
-.how[data-told="true"] {
-  color: var(--m-lit);
 }
 
 .chevron {

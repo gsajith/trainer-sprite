@@ -19,6 +19,8 @@ export const FREE_HASH_DAYS = 85;
 
 /** Free sprites per network address until it is forgotten, FREE_HASH_DAYS after the start. A browser gets one, whatever this is. */
 export const FREE_SPRITES: number = 1;
+/** Free sprites per browser, which is what a visitor is told. The database keeps it at one (db/match.sql), so this only says so. */
+export const FREE_A_BROWSER: number = 1;
 
 /** One drawing, by its run id. A guest's sprite is kept `until` that day, and a member's has none. Both pictures are data URLs of PNGs: the sprite at its own size (lib/sprite-size.ts), and a large copy, 1024 pixels square. */
 export type SpriteRun = { run: string } & (

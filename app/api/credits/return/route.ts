@@ -7,9 +7,9 @@ import { isAttempt, note, notePaid } from "@/lib/attempts";
 import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
-import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED, COINS_PAGE, COINS_WAIT, PRICING_PAGE } from "@/lib/pack";
 
-/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page and the page of packs hear that the pack was added. One that is still waited for leads to the home page from both. */
+/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page and the page of packs hear that the pack was added. The page with the prices leaves the thanks to the page of packs. A payment that is still waited for leads to the home page from all three. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const id = query.get("session_id");
@@ -28,7 +28,8 @@ export async function GET(request: Request) {
   }
   // Not from Stripe but from the address, so it counts only for an attempt that opened a checkout.
   if (!added) note(query.get("attempt"), id ? [{ stage: "back", detail: "paid" }, { stage: "unconfirmed" }] : [{ stage: "back", detail: "cancelled" }], "checkout");
-  const page = safeNext(query.get("next"));
+  const from = safeNext(query.get("next"));
+  const page = id && from === PRICING_PAGE ? COINS_PAGE : from;
   const hears = id && (page === "/" || page === COINS_PAGE);
   const attempt = query.get("attempt");
   const wait = `/?${COINS_WAIT}${isAttempt(attempt) ? `&attempt=${attempt}` : ""}`; // the page waits only for the attempt that its tab left with
