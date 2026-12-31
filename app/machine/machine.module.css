@@ -67,42 +67,6 @@
   box-shadow: calc(var(--by) * 5px) calc(var(--by) * 6px) 0 var(--m-rim);
 }
 
-/* The way back from a page of text, between the logo and the machine. */
-.goBack {
-  display: flex;
-  gap: 4px;
-  justify-self: start;
-  margin-bottom: 1.125rem;
-  padding: 0.6875rem 0.875rem;
-  font: 800 1rem / 1 var(--label-font);
-  color: var(--m-ink);
-  text-decoration: none;
-  white-space: nowrap;
-  background: var(--m-buy);
-  border: 3px solid var(--m-rim);
-  border-radius: 12px;
-  box-shadow: 0 4px 0 var(--m-rim);
-}
-
-.goBack:active {
-  translate: 0 3px;
-  box-shadow: 0 1px 0 var(--m-rim);
-}
-
-/* Takes no room, so that the machine stands where the next page has it. */
-.goBack[data-gone] {
-  margin-bottom: calc(-2.375rem - 6px);
-  visibility: hidden;
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .goBack[data-gone] {
-    transition: 0.26s ease-in-out;
-    transition-property: margin-bottom, opacity, visibility;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .header.header {
     transition: min-height var(--travel) ease-out;
@@ -1194,6 +1158,28 @@ button.frame:active .plus {
 /* Taller than the pill, but no wider. */
 .new.new::before {
   inset-inline: -3px; /* the border */
+}
+
+/* It folds away where another key is the way on. */
+.goBack[data-gone] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goBack[data-gone] {
+    transition: 0.15s ease-in;
+    transition-property: scale, opacity, visibility;
+  }
+}
+
+/* What was on the last page's machine while this one takes over (hand-over.ts). */
+.old {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 19px;
+  pointer-events: none;
 }
 
 /* The files. */

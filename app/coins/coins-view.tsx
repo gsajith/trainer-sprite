@@ -32,8 +32,8 @@ export function CoinsView({ account, left, checkout, added, onPack, onHome, soon
   }, [here, onHome, goes]);
   return (
     <Machine account={account} counted={!here || !!added} face="input" news={here && added ? "Thank you!" : undefined}>
-      <GoBack gone={!!added /* the red key leads home then */} />
       <Input
+        head={<GoBack gone={!!added /* the red key leads home then */} />}
         left={left}
         spending={false}
         buying={here}

@@ -10,6 +10,7 @@ import page from "../lineup/lineup.module.css";
 import { Scene } from "../lineup/scene";
 import styles from "./machine.module.css";
 import { comeBack, type Left } from "./back";
+import { lastSaid, stand } from "./hand-over";
 import { isMaking, type Stage } from "./move";
 import { boxIn, isStill } from "./reshape";
 import { fuse, sink, turn } from "./sign";
@@ -46,7 +47,8 @@ const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined
 export function Machine({ account, counted, news, face, stage, roomy, narrow, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const said = useRef<Said>(undefined);
+  const said = useRef(useState(() => lastSaid() as Said | undefined)[0]);
+  useLayoutEffect(() => stand(place.current!, said), []);
   const was = useRef<{ face: string; top: number; height: number; screen: number; logo: { x: number; y: number; wide: number; tilt: string }; picture?: Left }>(null);
 
   // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the controls. So the second one starts where the first one stood, as tall as it was.
