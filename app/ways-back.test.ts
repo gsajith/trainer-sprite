@@ -15,7 +15,7 @@ vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), sh
 vi.mock("./sprite-screen", async (original) => ({ ...(await original<object>()), SpriteScreen: vi.fn(() => null) }));
 vi.mock("next/navigation", () => {
   const router = { refresh: () => {} };
-  return { useRouter: () => router, usePathname: () => "/", useSearchParams: () => new URLSearchParams() };
+  return { useRouter: () => router, usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() };
 });
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
 vi.mock("./actions", () => ({ buyPack: async () => "https://checkout.example/c/1" }));
@@ -72,6 +72,7 @@ const PLACES = {
     page: COINS_PAGE,
     account: ADA,
     leave: async () => {
+      history.replaceState(null, "", "/account"); // the coins page has no link to itself
       await act(async () => root.render(createElement(AccountMenu, { account: ADA })));
       const link = [...body.querySelectorAll("a")].find(({ textContent }) => textContent === "Buy more coins")!;
       await load(link.getAttribute("href")!, ADA, 0);

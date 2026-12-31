@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { CSSProperties } from "react";
 import { Figtree, Jersey_20, Pixelify_Sans } from "next/font/google";
 import { both, PALETTES } from "@/lib/palette";
+import { Page } from "./over";
 import "./globals.css";
 
 const pixelFont = Pixelify_Sans({ subsets: ["latin"], variable: "--pixel-font" });
@@ -26,10 +27,14 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/** `policy` is the privacy page or the terms, over the page whose link led there. */
+export default function RootLayout({ children, policy }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${pixelFont.variable} ${countFont.variable} ${labelFont.variable}`} style={{ "--sky": both("skyHigh"), "--lawn": both("leaf") } as CSSProperties}>
-      <body>{children}</body>
+      <body>
+        <Page>{children}</Page>
+        {policy}
+      </body>
     </html>
   );
 }

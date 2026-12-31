@@ -17,6 +17,7 @@ import { Drawing } from "../sprite/[run]/drawing";
 import NoSprite from "../sprite/[run]/not-found";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import { Machine, type Sign } from "../machine/machine";
+import type { Kept } from "../machine/box";
 import { type Arranged, Output } from "../machine/output";
 import type { Checkout, State } from "../sprite-screen";
 import { Unlock } from "../unlock";
@@ -33,12 +34,12 @@ const pretend = async (email: string) => {
 export type Low = { photo: string; person: Box };
 
 /** What the made-up states are made of. */
-export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the account's list, the newest first. */ list: string[]; low: Low; creatures: CreatureSource };
+export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the box on the home page, twelve, the newest first. */ list: string[]; low: Low; creatures: CreatureSource };
 
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged; sprites?: (sample: Sample) => Kept[] }
 );
 
 const EMAIL = "ada@example.com";
@@ -53,6 +54,12 @@ const drawing = (): State => ({ step: "drawing" });
 const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => ({ step: "done", run: RUN, sprite, scaled, saved: false });
 const problem = (error: SpriteError) => (): State => ({ step: "error", error });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
+
+/** In minutes, one for each way to say it. */
+const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 7, 11, 16, 23, 29].map((days) => days * 24 * 60)];
+/** So many finished sprites for the box on the home page. */
+const kept = (many: number, newest = 0) => ({ list }: Sample): Kept[] => list.slice(0, many).map((sprite, i) => ({ run: `made-${i}`, sprite, minutes: AGES[newest + i] }));
+const making: Kept = { run: "being-made", minutes: 0 };
 
 const count = (stage: Count["stage"], detail: string, ever: number, more: Partial<Count> = {}): Count => ({ stage, detail, photo: null, pack: null, guest: null, wait: null, week: Math.round(ever / 9), month: Math.round(ever / 3), ever, ...more });
 const COUNTS: Count[] = [
@@ -96,6 +103,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     name: "Home",
     screens: [
       { id: "empty", name: "Empty", state: ready, account: guest, left: 1 },
+      { id: "box-one", name: "Your sprites, one", state: ready, account: guest, left: 0, sprites: kept(1) },
+      { id: "box-making", name: "Your sprites, one and one being made", state: ready, account: member(7), left: 7, sprites: (sample) => [making, ...kept(1, 2)(sample)] },
+      { id: "box-many", name: "Your sprites, twelve", state: ready, account: member(7), left: 7, sprites: kept(12) },
       { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true, left: 1 },
       { id: "chosen-fails", name: "Photo chosen, the drawing will fail", state: ready, account: guest, photo: true, left: 1, next: "failed" },
       { id: "empty-none", name: "Empty, none left, guest", state: ready, account: guest, left: 0 },
@@ -105,13 +115,10 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "overworld", name: "Empty, the overworld sign", state: ready, account: guest, left: 1, sign: "overworld" },
       { id: "checking", name: "The photo is looked at", state: () => ({ step: "checking" }), account: guest, photo: true, left: 1 },
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
-      { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest, left: 0, next: "done-reload" },
-      { id: "waiting-reload-fails", name: "Waiting, after a reload, the drawing will fail", state: drawing, account: guest, left: 0, next: "failed-reload" },
       { id: "done-missing", name: "Done, the sprite didn't load", state: () => done({ sprite: "/not-there.png", scaled: "/not-there.png" }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-wide", name: "Done, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: [], moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
-      { id: "done-reload", name: "Done, after a reload", state: done, account: guest, left: 0 },
       { id: "done-before", name: "Done, same photo again", state: (sample) => ({ ...done(sample), saved: true }) as State, account: guest, photo: true },
       // `data-held` tells scripts/screens.ts not to wait for the files. The sprite is an example's, so that it doesn't count as the visitor's.
       {
@@ -196,7 +203,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "refused-groups", name: "Photo turned down, group sprites on", state: problem("refused"), account: guest, photo: true, left: 1, groups: true },
       { id: "failed", name: "Drawing failed", state: problem("failed"), account: guest, photo: true, left: 1 },
       { id: "failed-credit", name: "Drawing failed, member with coins", state: problem("failed"), account: member(10), photo: true, next: "member-done", left: 10 },
-      { id: "failed-reload", name: "Drawing failed, after a reload", state: problem("failed"), account: guest, left: 1 },
       { id: "not-a-photo", name: "Not a photo", state: problem("not-a-photo"), account: guest, left: 1 },
       { id: "too-large", name: "Photo too large", state: problem("too-large"), account: guest, left: 1 },
       { id: "too-many-failed", name: "Too many failed today", state: problem("too-many-failed"), account: member(10), photo: true, left: 10 },
@@ -218,8 +224,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
       { id: "sprite-drawing", name: "Sprite page, still drawn", page: () => <Drawing /> },
       { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
-      { id: "account", name: "Account", page: ({ list }) => <AccountView email={EMAIL} credits={7} canBuy sprites={["December 27", "December 26", "December 20", "December 2"].map((made, i) => ({ run: made, sprite: list[i], made }))} /> },
-      { id: "account-empty", name: "Account, no sprites", page: () => <AccountView email={EMAIL} credits={0} canBuy sprites={[]} /> },
+      { id: "account", name: "Account", page: () => <AccountView email={EMAIL} credits={7} canBuy /> },
+      { id: "account-empty", name: "Account, no coins", page: () => <AccountView email={EMAIL} credits={0} canBuy /> },
       { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },
       { id: "counts", name: "Counts, for the owner", page: () => <CountsView counts={COUNTS} newest={ATTEMPTS} /> },
       { id: "counts-none", name: "Counts, no attempts yet", page: () => <CountsView counts={[]} newest={[]} /> },
@@ -237,6 +243,9 @@ export function showsSprite(screen: Screen): boolean {
   const used = <T,>(value: T) => ((shows = true), value);
   const sample: Sample = { pairs: [], get sprite() { return used(""); }, get scaled() { return used(""); }, get list() { return used([]); }, low: { photo: "", person: { top: 0, bottom: 1, left: 0, right: 1 } }, creatures: UNREACHABLE };
   if ("page" in screen) screen.page(sample);
-  else screen.state(sample);
+  else {
+    screen.state(sample);
+    screen.sprites?.(sample);
+  }
   return shows;
 }

@@ -4,7 +4,7 @@ import styles from "./scene.module.css";
     Day or night is the system's, unless `night` says so. */
 export function Scene({ night }: { night?: boolean }) {
   return (
-    <div className={styles.scene} data-night={night} aria-hidden="true">
+    <div className={styles.scene} data-scene data-night={night} aria-hidden="true">
       <div className={styles.sky} />
       <div className={styles.stars} />
       <div className={styles.meadow} />

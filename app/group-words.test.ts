@@ -1,13 +1,16 @@
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
+import { markup } from "@/lib/test-markup";
 import * as privacy from "./privacy/page";
 import * as terms from "./terms/page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/privacy" }));
+vi.mock("./who", () => ({ whoIsHere: async () => undefined }));
 
 // What the terms and the privacy page say while one sprite may show several people and children (lib/groups.ts), and while it may not.
 const page = ({ default: Page }: { default: () => React.ReactNode }, setting: string) => {
   vi.stubEnv("GROUP_SPRITES", setting);
-  return renderToStaticMarkup(createElement(Page));
+  return markup(createElement(Page));
 };
 afterEach(() => vi.unstubAllEnvs());
 
@@ -18,21 +21,21 @@ const FOR_ADULTS = "SpriteBooth is for adults. ";
 const CHILDREN = "A photo you upload can show children. We handle it the same way as any other photo. ";
 const UNDER_18 = "If someone under 18 has used SpriteBooth, tell us and we&#x27;ll delete their data.";
 
-test("without group sprites the terms ask for a photo of one adult", () => {
-  const off = page(terms, "");
+test("without group sprites the terms ask for a photo of one adult", async () => {
+  const off = await page(terms, "");
   expect(off).toContain(ADULTS_ONLY);
   expect(off).toContain("December 27, 2026");
 });
 
-test("with group sprites only the rules for a photo and the date of the terms differ", () => {
-  const off = page(terms, "");
-  expect(page(terms, "1")).toBe(off.replace(ADULTS_ONLY, EVERYONE).replace("December 27, 2026", "December 29, 2026"));
+test("with group sprites only the rules for a photo and the date of the terms differ", async () => {
+  const off = await page(terms, "");
+  expect(await page(terms, "1")).toBe(off.replace(ADULTS_ONLY, EVERYONE).replace("December 27, 2026", "December 29, 2026"));
 });
 
-test("with group sprites the privacy page only gains the words about children", () => {
-  const off = page(privacy, "");
+test("with group sprites the privacy page only gains the words about children", async () => {
+  const off = await page(privacy, "");
   expect(off).toContain(FOR_ADULTS + UNDER_18);
-  expect(page(privacy, "1")).toBe(off.replace(FOR_ADULTS, FOR_ADULTS + CHILDREN));
+  expect(await page(privacy, "1")).toBe(off.replace(FOR_ADULTS, FOR_ADULTS + CHILDREN));
 });
 
 test("neither page is built ahead with the build's setting", () => {

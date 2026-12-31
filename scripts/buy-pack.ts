@@ -156,7 +156,7 @@ async function openEmailedLink(page: Page, url: string, log: () => string, addre
 }
 
 async function balance(page: Page): Promise<number> {
-  const text = await page.getByText(/^You have \d+ coins?\.$/).textContent();
+  const text = await page.locator("[data-screen]").getByText(/^\d+ coins?$/).textContent();
   return Number(/\d+/.exec(text ?? "")![0]);
 }
 
@@ -278,11 +278,10 @@ async function spendAndClaim(page: Page, { url, log }: Server, settings: NodeJS.
   await signIn(page, url, log, address);
   const moved = await balance(page);
   console.log(`coins on the account after signing in with that address: ${moved}`);
-  await page.getByRole("button", { name: /^\d+ coins?$/ }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(`${url}/sign-in?next=/account`);
   await page.goto(url);
-  await page.getByRole("button", { name: /New photo/ }).click(); // the sprite made above shows first
   await coinSlot(page).waitFor();
   console.log("coins in the browser after signing out: 0");
   if (sent !== 1 || before !== 29 || moved !== 29) throw new Error("the coins don't add up");
@@ -405,8 +404,7 @@ async function main() {
     const before = await balance(page);
     console.log(`balance before: ${before}`);
 
-    await page.getByRole("button", { name: "Account", exact: true }).or(page.getByRole("button", { name: /^\d+ coins?$/ })).click();
-    const buy = page.getByRole("link", { name: "Buy more coins" });
+    const buy = page.locator("[data-machine]").getByRole("link", { name: "Buy more coins" });
     if (!(await buy.waitFor({ timeout: 5000 }).then(() => true, () => false)))
       throw new Error("the server sells no packs: it lacks a STRIPE_ setting");
     await buy.click();

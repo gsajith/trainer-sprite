@@ -3,19 +3,19 @@ import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { setQuery } from "@/lib/match-store";
-import { endRun, startRun } from "@/lib/runs";
+import { deleteOwnSprite, endRun, startRun } from "@/lib/runs";
+import { markup } from "@/lib/test-markup";
 import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
 import { type Account } from "./account";
 import { Input } from "./machine/input";
-import { Output } from "./machine/output";
 import PrivacyPage from "./privacy/page";
-import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 import TermsPage from "./terms/page";
 
@@ -29,7 +29,6 @@ vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => s
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 // The real ones, which also tell what the screen gave them.
 vi.mock("./machine/input", async (original) => ({ ...(await original<object>()), Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
-vi.mock("./machine/output", async (original) => ({ ...(await original<object>()), Output: vi.fn((await original<typeof import("./machine/output")>()).Output) }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
@@ -68,8 +67,8 @@ test("the privacy page and the terms are linked beside the upload control, with 
   for (const photo of [undefined, "blob:photo"]) expect(screen({ step: "ready" }, { photo })).toMatch(/href="\/privacy".*href="\/terms"/);
 });
 
-test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names the support address and says coin", (_, Page) => {
-  const html = renderToStaticMarkup(createElement(Page));
+test.each([["privacy", PrivacyPage], ["terms", TermsPage]])("the %s page names the support address and says coin", async (_, Page) => {
+  const html = await markup(createElement(Page));
   expect(html).toContain('href="mailto:support@spritebooth.com"');
   expect(html).toContain("coin");
 });
@@ -80,45 +79,81 @@ const BANNED = /\b(AI|models?|credits?|Google|OpenAI|Azure|TypeSafe|Jev|Resend|S
 const ALLOWED = /If you sign in with Google, Google knows that you signed in here\.|sign in with Google/gi;
 
 test.each([
-  ["/privacy", () => renderToStaticMarkup(createElement(PrivacyPage))],
-  ["/terms", () => renderToStaticMarkup(createElement(TermsPage))],
-])("%s has no banned word", (_, html) => {
-  const text = html().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  ["/privacy", () => markup(createElement(PrivacyPage))],
+  ["/terms", () => markup(createElement(TermsPage))],
+])("%s has no banned word", async (_, html) => {
+  const text = (await html()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(text.replace(ALLOWED, "")).not.toMatch(BANNED);
 });
 
-test("a reload shows the run in progress, then its sprite, then still its sprite", async () => {
+/** Starts a drawing in that browser, and ends it unless it is to go on. */
+async function made(browser: string, { member, runs = false, daysAgo = 0 }: { member?: string; runs?: boolean; daysAgo?: number } = {}) {
+  const run = randomUUID();
+  expect(await startRun(run, browserKey(browser), randomUUID(), undefined, member, [])).toBeNull();
+  if (!runs) await endRun(run, { sprite: PICTURE, scaled: PICTURE, cost: 0 }, `fingerprint of ${run}`);
+  await db.query("update sprite_runs set free_browser = null, started = started - $2 * interval '1 day' where id = $1", [run, daysAgo]);
+  return run;
+}
+const PICTURE = await sharp({ create: { width: 96, height: 136, channels: 3, background: "#875" } }).png().toBuffer();
+const box = async () => [...(await page()).matchAll(/href="\/sprite\/([^"]+)"/g)].map(([, run]) => run);
+const members = () => db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true), ('bob', '', 'bob', true)`);
+
+test("the home page opens ready for a photo, whatever was made before, and says nothing of a drawing that failed", async () => {
+  const empty = await page();
+  expect(empty).not.toContain("Your sprites");
+  const failed = await made("this browser", { runs: true });
+  await endRun(failed, { problem: "refused", cost: 0 }, "a fingerprint");
+  expect(await page()).toBe(empty);
+  const dead = await made("this browser", { runs: true });
   expect(await page()).toMatch(BUTTON);
-  const run = randomUUID();
-  await startRun(run, browserKey("this browser"), randomUUID());
-  expect(await page()).toContain("20-30");
-  await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
-  for (let visit = 0; visit < 2; visit++) {
-    vi.mocked(Output).mockClear();
-    await page();
-    expect(vi.mocked(Output).mock.lastCall?.[0].sprite).toBe(`data:image/png;base64,${btoa("small")}`);
-  }
+  expect(await box()).toEqual([dead]);
+  await db.query("update sprite_runs set started = now() - interval '7 minutes' where id = $1", [dead]); // its server stopped
+  expect(await page()).toBe(empty);
+  await db.query("update sprite_runs set free_browser = null");
+  await made("this browser");
+  expect(await page()).toMatch(BUTTON);
 });
 
-test("a reload after a failure says why", async () => {
-  const run = randomUUID();
-  await startRun(run, browserKey("this browser"), randomUUID());
-  await endRun(run, { problem: "refused", cost: 0 }, "a fingerprint");
-  expect(await page()).toContain("We couldn&#x27;t use that photo");
+test("the box has the newest first, without what was deleted or is past its 30 days", async () => {
+  const [first, deleted, old] = [await made("this browser", { daysAgo: 29 }), await made("this browser", { daysAgo: 1 }), await made("this browser")];
+  const newest = await made("this browser", { runs: true });
+  await db.query("update sprite_runs set started = now() - interval '31 days' where id = $1", [old]); // last, because a start empties what is past its time
+  expect(await box()).toEqual([newest, deleted, first]);
+  await deleteOwnSprite(deleted, browserKey("this browser"));
+  expect(await box()).toEqual([newest, first]);
+  expect(await page()).toContain("29 days ago");
 });
 
-test.each([["", "one adult"], ["0", "one adult"], ["1", "the people you want drawn"]])("with GROUP_SPRITES=%j the page asks for a photo of %s after a refusal", async (setting, who) => {
-  vi.stubEnv("GROUP_SPRITES", setting);
-  const run = randomUUID();
-  await startRun(run, browserKey("this browser"), randomUUID());
-  await endRun(run, { problem: "refused", cost: 0 }, "a fingerprint");
-  expect(await page()).toContain(`Try a clear photo of ${who}.`);
+test("the box's pictures aren't in the page, but their sizes are", async () => {
+  const run = await made("this browser");
+  const html = await page();
+  expect(html).not.toContain(PICTURE.toString("base64").slice(0, 60));
+  expect(html).toMatch(new RegExp(`style="--columns:96;--rows:136"[^>]*>.*src="/api/sprite/${run}"`));
 });
 
-test("another browser sees nothing of it", async () => {
-  await startRun(randomUUID(), browserKey("this browser"), randomUUID());
+test("a guest sees what this browser made without an account, and a member that and their own from anywhere, each once", async () => {
+  await members();
+  const guest = await made("this browser", { daysAgo: 6 });
+  const elsewhere = await made("another browser", { daysAgo: 5 });
+  const adas = await made("this browser", { member: "ada", daysAgo: 4 });
+  const bobs = await made("this browser", { member: "bob", daysAgo: 3 });
+  const adasElsewhere = await made("another browser", { member: "ada", runs: true });
+  const adasHere = await made("this browser", { member: "ada", runs: true }); // two at once
+  expect(await box()).toEqual([guest]);
+  signedIn = { id: "ada", email: "ada" };
+  expect(await box()).toEqual([adasHere, adasElsewhere, adas, guest]);
+  signedIn = { id: "bob", email: "bob" };
+  expect(await box()).toEqual([bobs, guest]);
+  signedIn = null;
+  expect(await box()).toEqual([guest]);
   jar.set(VISITOR_COOKIE, "another browser");
-  expect(await page()).toMatch(BUTTON);
+  expect(await box()).toEqual([elsewhere]);
+  jar.clear();
+  expect(await box()).toEqual([]);
+});
+
+test.each([[undefined, "one adult"], [true, "the people you want drawn"]])("with group sprites %s the machine asks for a photo of %s after a refusal", (groups, who) => {
+  expect(screen({ step: "error", error: "refused" }, { groups })).toContain(`Try a clear photo of ${who}.`);
 });
 
 test("the page still works when the database doesn't answer", async () => {
@@ -127,7 +162,7 @@ test("the page still works when the database doesn't answer", async () => {
     throw new Error("a secret address");
   });
   expect(await page()).toMatch(BUTTON);
-  expect(consoleError.mock.calls).toEqual([["last run not shown: no answer from the database"]]);
+  expect(consoleError.mock.calls).toEqual([["sprites not shown: no answer from the database"]]);
 });
 
 test("a new browser gets a value of its own, and keeps it on later visits", () => {
@@ -222,10 +257,3 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) expect(keys(account)).toMatch(/10 coins.*\$3.*30 coins.*\$7.*instead of \$9.*Save \$2.*100 coins.*\$20.*instead of \$30.*Save \$10/);
 });
 
-test("after a reload during a drawing the page comes from the server with the machine already waiting", () => {
-  const html = screen(shown({ run: "1", state: "running" }), { photo: undefined, left: 2 });
-  expect(html).toMatch(/data-machine="true" data-stage="waiting"/);
-  expect(html).toMatch(/data-screen="true"[^>]* data-open="true" data-alone="true"/);
-  expect(html).toContain("20-30");
-  expect(vi.mocked(Input).mock.lastCall![0].spending).toBe(false); // the coin went in before the reload
-});

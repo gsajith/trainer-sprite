@@ -1,6 +1,6 @@
 "use client";
 
-import { type Ref, useEffect, useRef, useState } from "react";
+import { type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
 import { inCredits } from "../account";
 import { COIN, drawCoin, MISSING, REST } from "./coin";
@@ -33,7 +33,6 @@ type Props = {
 /** The coin slot, the coin and the count. The only place that shows how many are left. */
 export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
-  const turning = useRef(false);
   // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
   const [step, setStep] = useState<"rest" | "gulp" | "in" | "next" | "back">("rest");
   const paid = spending && step !== "rest" && step !== "back";
@@ -79,52 +78,7 @@ export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) 
     };
   }, [spending]);
 
-  /** One turn in 16 steps, for fun. */
-  function turn() {
-    if (turning.current || going || !coinShows || isStill()) return;
-    turning.current = true;
-    const start = performance.now();
-    const go = () => {
-      const at = Math.min((performance.now() - start) / look.coinTurn, 1);
-      const context = coin.current?.getContext("2d");
-      if (context && at < 1) {
-        drawCoin(context, REST + Math.round((1 - (1 - at) ** 3) * 16) / 16);
-        requestAnimationFrame(go);
-        return;
-      }
-      if (context) drawCoin(context, REST);
-      turning.current = false;
-    };
-    go();
-  }
-
-  // The resting coin turns a little to each side and back, a tenth of a turn in all. A whole turn is for the mouse.
-  useEffect(() => {
-    if (!coinShows || going || isStill()) return;
-    let frame = 0;
-    let drawn = 0;
-    const go = () => {
-      frame = requestAnimationFrame(go);
-      if (turning.current) return;
-      const at = sway();
-      const context = coin.current?.getContext("2d");
-      if (!context || at === drawn) return;
-      drawn = at;
-      drawCoin(context, REST + at);
-    };
-    frame = requestAnimationFrame(go);
-    return () => cancelAnimationFrame(frame);
-  }, [coinShows, going]);
-
-  // Every 6 seconds the resting coin does its whole turn by itself.
-  const turnNow = useRef(turn);
-  useEffect(() => {
-    turnNow.current = turn;
-  });
-  useEffect(() => {
-    const timer = setInterval(() => turnNow.current(), 6000);
-    return () => clearInterval(timer);
-  }, []);
+  const turn = useResting(coin, coinShows && !going, look);
 
   const inside = (
     <>
@@ -162,6 +116,58 @@ export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) 
       {inside}
     </div>
   );
+}
+
+/** Moves a coin that rests: it sways, and every 6 seconds it turns once. Returns that turn, for a mouse or a press. */
+export function useResting(coin: RefObject<HTMLCanvasElement | null>, rests: boolean, look: Look): () => void {
+  const turning = useRef(false);
+
+  /** One turn in 16 steps, for fun. */
+  function turn() {
+    if (turning.current || !rests || isStill()) return;
+    turning.current = true;
+    const start = performance.now();
+    const go = () => {
+      const at = Math.min((performance.now() - start) / look.coinTurn, 1);
+      const context = coin.current?.getContext("2d");
+      if (context && at < 1) {
+        drawCoin(context, REST + Math.round((1 - (1 - at) ** 3) * 16) / 16);
+        requestAnimationFrame(go);
+        return;
+      }
+      if (context) drawCoin(context, REST);
+      turning.current = false;
+    };
+    go();
+  }
+
+  // It turns a little to each side and back, a tenth of a turn in all. A whole turn is for the mouse.
+  useEffect(() => {
+    if (!rests || isStill()) return;
+    let frame = 0;
+    let drawn = 0;
+    const go = () => {
+      frame = requestAnimationFrame(go);
+      if (turning.current) return;
+      const at = sway();
+      const context = coin.current?.getContext("2d");
+      if (!context || at === drawn) return;
+      drawn = at;
+      drawCoin(context, REST + at);
+    };
+    frame = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(frame);
+  }, [coin, rests]);
+
+  const turnNow = useRef(turn);
+  useEffect(() => {
+    turnNow.current = turn;
+  });
+  useEffect(() => {
+    const timer = setInterval(() => turnNow.current(), 6000);
+    return () => clearInterval(timer);
+  }, []);
+  return turn;
 }
 
 /** The count, whose digits roll like a counter's: down as it gets lower, and up as a coin comes back. */

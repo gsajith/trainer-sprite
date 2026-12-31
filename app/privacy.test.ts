@@ -1,9 +1,12 @@
 import { PGlite } from "@electric-sql/pglite";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
+import { markup } from "@/lib/test-markup";
 import { SCHEMA } from "@/lib/test-schema";
 import PrivacyPage from "./privacy/page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/privacy" }));
+vi.mock("./who", () => ({ whoIsHere: async () => undefined }));
 
 // The sentences of /privacy that cover something. A new column or service gets one here, and a rewrite of the page keeps them true.
 const REFUSED = "It’s deleted immediately afterwards, also when we can’t use it.";
@@ -76,7 +79,7 @@ const readable = (html: string) =>
     .replace(/<[^>]+>/g, "")
     .replace(/&#x27;/g, "’")
     .replace(/\s+/g, " ");
-const text = readable(renderToStaticMarkup(createElement(PrivacyPage)));
+const text = readable(await markup(createElement(PrivacyPage)));
 let schemaColumns: string[];
 
 beforeAll(async () => {

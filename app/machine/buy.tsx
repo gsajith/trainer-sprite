@@ -15,7 +15,7 @@ type Props = {
   wide: boolean;
   /** It is on its way out, and goes once that is over. */
   leaves: boolean;
-  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. */
+  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. Its Back key is the page's own (app/go-back.tsx). */
   coins?: Coins;
   back: Ref<HTMLButtonElement>;
   onBack: () => void;
@@ -33,7 +33,6 @@ export function OutOfCoins({ wide, leaves, coins, back, onBack }: Props) {
   const [told, setTold] = useState(false);
   const times = { "--pop": `${look.chestPop}ms`, "--words-at": `${look.wordsAt}ms`, "--link-at": `${look.linkAt}ms` } as CSSProperties;
   const offer = useRef<HTMLDivElement>(null);
-  const backGoes = leaves || !!coins?.added; // after paying the red key leads home
   // Each part goes from where it is, because Back can be pressed before they are all there.
   useLayoutEffect(() => {
     if (!leaves) return;
@@ -47,12 +46,14 @@ export function OutOfCoins({ wide, leaves, coins, back, onBack }: Props) {
   }, [leaves]);
   return (
     <>
-      <button ref={back} type="button" className={`${styles.change} ${styles.back}`} data-corner={wide || undefined} data-gone={backGoes || undefined} inert={backGoes} onClick={onBack}>
-        <span className={styles.chevron} aria-hidden="true">
-          ‹
-        </span>
-        Back
-      </button>
+      {coins ? null : (
+        <button ref={back} type="button" className={`${styles.change} ${styles.back}`} data-corner={wide || undefined} data-gone={leaves || undefined} inert={leaves} onClick={onBack}>
+          <span className={styles.chevron} aria-hidden="true">
+            ‹
+          </span>
+          Back
+        </button>
+      )}
       <div ref={offer} className={styles.offer} data-wide={wide} style={times} inert={leaves}>
         <div className={styles.chest}>
           <Chest />
