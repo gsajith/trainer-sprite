@@ -4,6 +4,7 @@ import { deleteOldLimits, run as sql, type Statement } from "./match-store";
 import { SafeError } from "./safe-error";
 import { FREE_HASH_DAYS, FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
 import { type Made, MOST_SPRITE_COST, mostFor } from "./sprite-generator";
+import { type Size, spriteSize } from "./sprite-size";
 
 /** Failed drawings that give an address its free sprite back, per day. Each one can cost money. */
 const GIVE_BACKS = 5;
@@ -176,9 +177,6 @@ async function mayFail(holders: string[]): Promise<boolean> {
 /** Whoever knows a run's id may see it: the id can't be guessed. */
 export const findRun = (id: string) => first("id = $1", [id]);
 
-/** What a visitor who comes back sees: their last run, whether it runs, is done or failed. */
-export const newestRun = (visitor: string) => first("visitor = $1 order by started desc", [visitor]);
-
 /** What a finished sprite's page shows. It is mine when this visitor made it, and it goes on the day `until`. */
 export async function findSprite(id: string, visitor = ""): Promise<{ sprite: string; mine: boolean; until: string } | undefined> {
   const [row] = await sql(
@@ -193,13 +191,27 @@ export async function findSprite(id: string, visitor = ""): Promise<{ sprite: st
 export const deleteOwnSprite = (id: string, visitor: string) =>
   sql(`update sprite_runs set ${EMPTIED} where id = $1 and visitor = $2 and sprite is not null`, [id, visitor]);
 
-/** The finished sprites this member started while signed in, in any browser, newest first. */
-export async function memberSprites(member: string): Promise<{ run: string; sprite: string; made: string }[]> {
+/** One of a visitor's sprites, without its picture. It has no `size` while it is being made. */
+export type OwnSprite = { run: string; size?: Size; /** How many minutes ago it was started. */ minutes: number };
+
+/**
+ * What somebody has made and what is being made for them, the newest first: a member's in any browser, and what this browser
+ * made without an account. What another member made in this browser isn't theirs, and isn't a guest's either.
+ */
+export async function ownSprites(visitor?: string, member?: string): Promise<OwnSprite[]> {
   const rows = await sql(
-    `select id, encode(sprite, 'base64') as sprite, to_char(started, 'FMMonth FMDD') as made from sprite_runs where made_by = $1 and sprite is not null and ${LIVE} order by started desc`,
-    [member],
+    // A PNG says its size in its first 24 bytes.
+    `select id, encode(substring(sprite from 1 for 24), 'base64') as start, extract(epoch from now() - started) / 60 as minutes from sprite_runs
+     where ${LIVE} and problem is null and not (${DEAD}) and (made_by = $2::text or (made_by is null and visitor = $1::text)) order by started desc, id`,
+    [visitor ?? null, member ?? null],
   );
-  return rows.map(({ id, sprite, made }) => ({ run: String(id), sprite: dataUrl(sprite), made: String(made) }));
+  return rows.map(({ id, start, minutes }) => ({ run: String(id), ...(start !== null && { size: spriteSize(dataUrl(start)) }), minutes: Number(minutes) }));
+}
+
+/** The picture alone, for whoever knows its run's id. */
+export async function spritePicture(id: string): Promise<Buffer | undefined> {
+  const [row] = await sql(`select encode(sprite, 'base64') as sprite from sprite_runs where id = $1 and sprite is not null and ${LIVE}`, [id]);
+  return row && Buffer.from(String(row.sprite), "base64");
 }
 
 /** Empties every run of a member, a running one too: endRun then drops its picture. */

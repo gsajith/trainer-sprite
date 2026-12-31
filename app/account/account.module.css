@@ -27,8 +27,8 @@
   image-rendering: pixelated;
 }
 
-/* A link in a key's shape. */
-.key {
+/* A link in a key's shape. Said twice, so that it wins over the key's own styles in whichever order they load. */
+.key.key {
   margin: 0.75rem 0 0.5rem;
   text-decoration: none;
 }
@@ -38,6 +38,6 @@
   padding-top: 0.75rem;
 }
 
-.only > .key {
+.only > .key.key {
   margin-top: 0;
 }

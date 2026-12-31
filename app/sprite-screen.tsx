@@ -5,7 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useS
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import type { Pair } from "@/lib/pairs";
-import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
+import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { spriteSize } from "@/lib/sprite-size";
 import { type Account, inCredits, SignInLink } from "./account";
 import { Lineup } from "./lineup/lineup";
@@ -31,9 +31,9 @@ export type State =
   /** It may not work out, and the visitor decides. */
   | { step: "warned"; warning: Warning }
   // Without a run only on /screens. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
-  // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
+  // `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
   // `person` is where the chosen photo's nearest person is, when that is known.
-  | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean; person?: Box }
+  | { step: "drawing"; run?: string; chosen: boolean; paid?: boolean; person?: Box }
   | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
 

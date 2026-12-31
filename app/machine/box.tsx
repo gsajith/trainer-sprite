@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { type PointerEvent, useRef } from "react";
-import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
+import { type PointerEvent, useRef, useState } from "react";
+import { isGroup, type Size, sized, spriteSize } from "@/lib/sprite-size";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import styles from "./box.module.css";
 import machine from "./machine.module.css";
 import { isStill } from "./reshape";
 
-/** One of a visitor's sprites. Without a `sprite` it is still being made. */
-export type Kept = { run: string; sprite?: string; /** How many minutes ago it was started. */ minutes: number };
+/** One of a visitor's sprites. `sprite` is its picture's address. Without one it is still being made. A data URL says its `size` itself. */
+export type Kept = { run: string; sprite?: string; size?: Size; /** How many minutes ago it was started. */ minutes: number };
 
 /** Short enough for a phone's wells. A sprite is gone after 30 days. */
 export function ago(minutes: number): string {
@@ -77,9 +77,21 @@ function usePull() {
   };
 }
 
+/** Its place has its size before the picture is there, and one far along the row loads as it comes near. */
+function Small({ sprite, size }: { sprite: string; size: Size }) {
+  const { look, colors } = useLook();
+  const [here, setHere] = useState(false); // the edge is drawn from the same picture, so it doesn't ask for it first
+  return (
+    <span className={styles.sprite} style={sized(size)} data-group={isGroup(size)}>
+      {here ? <Edge sprite={sprite} look={look} color={colors.lit} /> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a sprite is a few kilobytes, and has to stay as it is */}
+      <img ref={(img) => void (img?.complete && setHere(true))} src={sprite} alt="Sprite, " loading="lazy" decoding="async" draggable={false} onLoad={() => setHere(true)} />
+    </span>
+  );
+}
+
 /** The visitor's sprites in a box of their own under the machine: one row, the newest first, to scroll sideways. Each leads to its own page. */
 export function SpritesBox({ sprites }: { sprites: Kept[] }) {
-  const { look, colors } = useLook();
   const pull = usePull();
   return (
     <section className={`${machine.machine} ${styles.box}`} aria-labelledby="sprites">
@@ -88,27 +100,20 @@ export function SpritesBox({ sprites }: { sprites: Kept[] }) {
       </h2>
       <p className={styles.hint}>Tap to edit</p>
       <ul className={`${machine.screen} ${styles.sprites}`} data-more={sprites.length > 3} {...pull}>
-        {sprites.map(({ run, sprite, minutes }) => {
-          const size = spriteSize(sprite ?? "");
-          return (
-            <li key={run}>
-              <Link href={`/sprite/${run}`} prefetch={false} className={machine.well} aria-label={sprite ? undefined : "Sprite being made"}>
-                {sprite ? (
-                  <>
-                    <span className={styles.sprite} style={sized(size)} data-group={isGroup(size)}>
-                      <Edge sprite={sprite} look={look} color={colors.lit} />
-                      {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-                      <img src={sprite} alt="Sprite, " />
-                    </span>
-                    <span className={styles.age}>{ago(minutes)}</span>
-                  </>
-                ) : (
-                  <span className={`${machine.squares} ${styles.waits}`} />
-                )}
-              </Link>
-            </li>
-          );
-        })}
+        {sprites.map(({ run, sprite, size, minutes }) => (
+          <li key={run}>
+            <Link href={`/sprite/${run}`} prefetch={false} className={machine.well} aria-label={sprite ? undefined : "Sprite being made"}>
+              {sprite ? (
+                <>
+                  <Small sprite={sprite} size={size ?? spriteSize(sprite)} />
+                  <span className={styles.age}>{ago(minutes)}</span>
+                </>
+              ) : (
+                <span className={`${machine.squares} ${styles.waits}`} />
+              )}
+            </Link>
+          </li>
+        ))}
       </ul>
     </section>
   );

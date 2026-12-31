@@ -9,9 +9,10 @@ import { creditBalance } from "@/lib/credits";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
-import { deleteExpired, deleteOwnSprite, endRun, findSprite, hasFreeSprite, memberSprites, newestRun } from "@/lib/runs";
+import { deleteExpired, deleteOwnSprite, endRun, findSprite, hasFreeSprite, ownSprites } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
+import { GET as getPicture } from "./[run]/route";
 import { GET, POST } from "./route";
 
 const jar = new Map<string, string>();
@@ -139,9 +140,10 @@ test("a run records its kind and what it cost, a failed one too, and no cost whi
 test("a reload while a drawing runs finds the run and then its sprite, paid once", async () => {
   const { run } = await start();
   const visitor = browserKey(jar.get(VISITOR_COOKIE)!);
-  expect(await newestRun(visitor)).toEqual({ run, state: "running" });
+  expect(await ownSprites(visitor)).toEqual([{ run, minutes: expect.any(Number) }]);
   await drawAll();
-  expect(await newestRun(visitor)).toMatchObject({ run, state: "done", sprite: expect.stringMatching(/^data:image\/png;base64,[\w+/=]+$/) });
+  expect(await ownSprites(visitor)).toEqual([{ run, size: { width: 80, height: 80 }, minutes: expect.any(Number) }]);
+  expect(await look(run)).toMatchObject({ state: "done", sprite: expect.stringMatching(/^data:image\/png;base64,[\w+/=]+$/) });
   expect(paid()).toBe(1);
 });
 
@@ -288,6 +290,18 @@ test("without a provider key it says so, and nothing is called or counted", asyn
   expect(await runs()).toBe(0);
 });
 
+test("a sprite's picture is there for whoever knows its run, until it is deleted", async () => {
+  const picture = (run: string) => getPicture(new Request("http://site"), { params: Promise.resolve({ run }) });
+  const { run } = await start();
+  expect((await picture(run)).status).toBe(404); // still being made
+  await drawAll();
+  const made = await picture(run);
+  expect([made.headers.get("content-type"), made.headers.get("cache-control")]).toEqual(["image/png", "private, max-age=600"]);
+  expect(`data:image/png;base64,${Buffer.from(await made.arrayBuffer()).toString("base64")}`).toBe((await look(run)).sprite);
+  await deleteOwnSprite(run, browserKey(jar.get(VISITOR_COOKIE)!));
+  for (const gone of [run, randomUUID(), "1"]) expect((await picture(gone)).status).toBe(404);
+});
+
 test("a request without a run id is refused before it counts", async () => {
   expect((await post(undefined, { "x-run": "1" })).status).toBe(400);
   expect((await GET(new Request("http://site/api/sprite?run=1"))).status).toBe(404);
@@ -297,7 +311,7 @@ test("a request without a run id is refused before it counts", async () => {
 test("a browser whose cookie is gone gets a new one with its sprite", async () => {
   jar.clear();
   const { run } = await draw();
-  expect(await newestRun(browserKey(jar.get(VISITOR_COOKIE)!))).toMatchObject({ run, state: "done" });
+  expect(await ownSprites(browserKey(jar.get(VISITOR_COOKIE)!))).toMatchObject([{ run, size: { width: 80 } }]);
 });
 
 test("a browser that blocks cookies gets the free sprite of its address and no more", async () => {
@@ -1135,14 +1149,14 @@ const sizeOf = async (url: string) => {
   return [width, height];
 };
 
-test.each([["1", [80, 80]], ["2", [96, 96]], ["4", [144, 96]], ["more", [256, 128]]])("a photo of %s people gives one sprite of them on the result screen, on its own page and in the account's list", async (people, size) => {
+test.each([["1", [80, 80]], ["2", [96, 96]], ["4", [144, 96]], ["more", [256, 128]]])("a photo of %s people gives one sprite of them on the result screen, on its own page and in the box", async (people, size) => {
   groupOf(people);
   await db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true)`);
   signedIn = "ada";
   const { run, sprite } = await draw(undefined, ANYWAY);
   expect(await sizeOf(sprite)).toEqual(size);
   expect((await findSprite(run))?.sprite).toBe(sprite);
-  expect(await memberSprites("ada")).toMatchObject([{ run, sprite }]);
+  expect(await ownSprites(undefined, "ada")).toMatchObject([{ run, size: { width: size[0], height: size[1] } }]);
 });
 
 test.each([["1", 0.1055], ["2", 0.1055], ["3", 0.1055], ["4", 0.1055], ["more", 0.1255]])("a start for %s people reserves $%d, and the end settles it to the real cost", async (people, most) => {

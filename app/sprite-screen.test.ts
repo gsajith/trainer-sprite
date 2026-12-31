@@ -2,11 +2,10 @@
 import { readFileSync } from "node:fs";
 import { act, type ComponentProps, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
 import { spriteSize } from "@/lib/sprite-size";
-import { AccountView } from "./account/account-view";
+import { SpritesBox } from "./machine/box";
 import { dashes } from "./machine/chosen";
 import { EXAMPLES } from "./machine/input";
 import { SpriteView } from "./sprite/[run]/sprite-view";
@@ -185,15 +184,8 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   await act(async () => root.render(screen(true)));
   await isSaved(large);
 
-  await act(async () => root.render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true })));
-  expect(style("li img")).toEqual([String(width), String(height)]);
-});
-
-test.each([[256, 128, "true"], [128, 192, "true"], [144, 96, "false"], [80, 80, "false"]])("the account list smooths a %i x %i sprite where its pixels are too small: %s", async (width, height, over) => {
-  const sprite = address(await sharp({ create: { width, height, channels: 4, background: "red" } }).png().toBuffer());
-  const body = document.createElement("div");
-  act(() => createRoot(body).render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true })));
-  expect(body.querySelector<HTMLElement>("li img")!.dataset.over).toBe(over);
+  await act(async () => root.render(createElement(SpritesBox, { sprites: [{ run: "1", sprite, minutes: 0 }] })));
+  expect(style("li a > span")).toEqual([String(width), String(height)]);
 });
 
 test("a member's coins are in the header of a sprite's own page, which has no slot to show them", () => {

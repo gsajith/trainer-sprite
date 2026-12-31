@@ -1,7 +1,7 @@
 /* The text of the privacy page and the terms, on the machine's body. */
 .policy {
   padding: 0 0.625rem 0.75rem;
-  color: var(--m-ink);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 

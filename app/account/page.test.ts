@@ -63,25 +63,17 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-test("the page lists this member's finished sprites of the last 30 days, newest first, and nobody else's", async () => {
-  const [old, first, second] = [await draw("ada"), await draw("ada"), await draw("ada", true)];
-  await draw("bob");
-  await draw(); // a guest's
-  await start("ada"); // still running
-  await endRun(await start("ada"), { problem: "refused", cost: 0 }, "unused");
-  // Last, because a start empties what is past its time, and the page mustn't count on that.
-  await db.query("update sprite_runs set started = now() - interval '31 days' where id = $1", [old]);
-  await db.query("update sprite_runs set started = now() - interval '29 days' where id = $1", [first]);
+test("the page says how many coins are left, and has no sprites, which are on the home page", async () => {
+  await draw("ada", true);
   const html = await page();
-  expect([...html.matchAll(/href="(\/sprite[^"]+)"/g)].map(([, href]) => href)).toEqual([`/sprite/${second}`, `/sprite/${first}`]);
-  expect(html).toContain(`src="data:image/png;base64,${btoa("small")}"`);
-  expect(html).toContain("You have 9 coins.");
+  expect(html).toContain("9 coins");
+  expect(html).not.toContain("/sprite");
 });
 
 test("the confirmation says what is lost", () => {
-  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and the sprites on this page.");
-  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and the sprites");
-  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose the sprites on this page.");
+  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and your sprites.");
+  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and your sprites");
+  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose your sprites.");
 });
 
 test("a guest is sent to sign in, and can't delete anything", async () => {

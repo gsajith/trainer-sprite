@@ -3,5 +3,9 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-locked # nobody loses access any more, so the state is gone (#326)
-code # only the Match tab asks for the code now, under its own title (#326)
+box-one # the box with the visitor's sprites is new (#134)
+box-making # new as well (#134)
+box-many # new as well (#134)
+account # on the machine, and its sprites are on the home page now (#134)
+account-empty # as above (#134)
+account-deleted # on the machine (#134)

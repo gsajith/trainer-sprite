@@ -6,11 +6,11 @@ import { creatureSource } from "@/lib/creatures";
 import { canBuy } from "@/lib/credits";
 import { groupsOn } from "@/lib/groups";
 import { rowPairs } from "@/lib/pairs";
-import { hasFreeSprite, newestRun } from "@/lib/runs";
+import { hasFreeSprite, ownSprites } from "@/lib/runs";
 import { mostFor, siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
-import { guestCredits, whoIsHere } from "./who";
+import { guestCredits, signedIn, whoIsHere } from "./who";
 
 // The home page's own title and description, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
 export const metadata: Metadata = {
@@ -26,8 +26,8 @@ export default async function Home() {
   if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
   const browser = jar.get(VISITOR_COOKIE)?.value;
   const whose = [freeSpriteKey(browser ?? "", request), browser && browserKey(browser)] as const;
-  const [last, account, asGuest, free] = await Promise.all([
-    lastRun(browser),
+  const [sprites, account, asGuest, free] = await Promise.all([
+    mine(browser),
     whoIsHere(),
     guestCredits(),
     hasFreeSprite(...whose).catch(() => undefined),
@@ -39,14 +39,16 @@ export default async function Home() {
   const freeForAll = credits && free && groupsOn() ? await hasFreeSprite(...whose, mostFor("more")).catch(() => undefined) : free;
   const usesCredit = !!credits && freeForAll === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
-  return <SpriteMaker pairs={pairs} last={last} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
+  return <SpriteMaker pairs={pairs} sprites={sprites} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
 }
 
-/** What this browser started last, so a reload shows it. Without an answer from the database the page still works. */
-async function lastRun(browser: string | undefined) {
-  if (!browser) return undefined;
-  return newestRun(browserKey(browser)).catch(() => {
-    console.error("last run not shown: no answer from the database");
-    return undefined;
-  });
+/** For the box under the machine. Without an answer from the database the page still works. */
+async function mine(browser: string | undefined) {
+  try {
+    const who = canSignIn() ? await signedIn() : null;
+    return await ownSprites(browser && browserKey(browser), who?.id);
+  } catch {
+    console.error("sprites not shown: no answer from the database");
+    return [];
+  }
 }
