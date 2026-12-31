@@ -1692,6 +1692,10 @@ button.frame:active .plus {
     padding-inline: 0;
   }
 
+  .stage[data-narrow="true"] {
+    width: 30rem;
+  }
+
   .logo {
     margin-bottom: 1.5rem;
     font-size: calc(var(--by) * 2.5rem);

@@ -1,23 +1,31 @@
-import { Lineup } from "../lineup/lineup";
 import type { ComponentProps } from "react";
+import { Cabinet, Machine } from "../machine/machine";
 import { SignInForm } from "./sign-in-form";
+import styles from "./sign-in.module.css";
 
 type Props = {
   /** The page to go to after signing in. */
   back: string;
   /** Signing in works. */
   open: boolean;
-  google: boolean;
-  problem: string | null;
-  sent?: string;
-  send?: ComponentProps<typeof SignInForm>["send"];
-};
+} & Omit<ComponentProps<typeof SignInForm>, "next">;
 
-export function SignInView({ back, open, google, problem, sent, send }: Props) {
+export function SignInView({ back, open, ...form }: Props) {
   return (
-    // Room for the whole form with a message of two lines above it, so nothing moves when one comes.
-    <Lineup title="Sign in" text={open ? null : "Sign-in isn't available yet."} box="20.5rem">
-      {open ? <SignInForm google={google} next={back} problem={problem} sent={sent} send={send} /> : null}
-    </Lineup>
+    <Machine face="input" narrow>
+      {open ? (
+        <SignInForm next={back} {...form} />
+      ) : (
+        <Cabinet
+          says="Sign in"
+          screen={
+            <div className={styles.words} data-screen>
+              Sign-in isn&apos;t available yet.
+            </div>
+          }
+          keys={null}
+        />
+      )}
+    </Machine>
   );
 }

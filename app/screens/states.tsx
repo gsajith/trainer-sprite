@@ -213,7 +213,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "sign-in", name: "Sign in", live: true, page: () => <SignInView key="ready" open google back="/" problem={null} send={pretend} /> },
       { id: "sign-in-sent", name: "Link sent", live: true, page: () => <SignInView key="sent" open google back="/" problem={null} sent={EMAIL} send={pretend} /> },
-      { id: "sign-in-problem", name: "Link expired", live: true, page: () => <SignInView key="problem" open google back="/" problem={signInProblem("link")} send={pretend} /> },
+      { id: "sign-in-problem", name: "Link expired", live: true, page: () => <SignInView key="problem" open google back="/" problem={signInProblem("link")} typing send={pretend} /> },
       { id: "sign-in-link", name: "Opened the link", page: () => <Confirm email={EMAIL} current={null} token="" next="/" /> },
     ],
   },

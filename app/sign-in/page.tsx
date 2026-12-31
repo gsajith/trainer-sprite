@@ -13,6 +13,6 @@ export default async function SignInPage({ searchParams }: PageProps<"/sign-in">
   const back = safeNext(next);
   if (await member(await headers())) redirect(back);
   return (
-    <SignInView back={back} open={canSignIn()} google={hasGoogle()} problem={signInProblem(error)} />
+    <SignInView back={back} open={canSignIn()} google={hasGoogle()} problem={signInProblem(error)} typing={!!error && ![error].flat().includes("google")} />
   );
 }
