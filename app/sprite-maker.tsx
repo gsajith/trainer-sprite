@@ -8,7 +8,7 @@ import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED } from "@/lib/pack";
 import { shrink } from "@/lib/shrink";
-import { tellVisit } from "@/lib/visit";
+import { tellChosen, tellVisit } from "@/lib/visit";
 import { MAX_PHOTO_BYTES, type SpriteReply } from "@/lib/sprite-api";
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
@@ -391,6 +391,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     });
     mainKey.current?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
     const next = await ask(file, goesOn, paidFor.current);
+    const outcome = checkedAs(next, goesOn);
+    if (outcome) tellVisit("photo checked", { outcome });
     if (next.step !== "warned") paidFor.current = undefined; // the visitor can still go on after a warning
     // The page's count still has that free sprite. The answer shows together with the new count, which says what comes next.
     if (next.step === "error" && next.error === "free-used")
@@ -434,6 +436,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       }}
       onPhoto={(file) => {
         const picked = check(file);
+        if ("file" in picked) tellChosen();
         next.current = undefined;
         flushSync(() => {
           leaveSprite(); // a photo can be dropped on the finished sprite
@@ -448,6 +451,12 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   );
 }
 
+/** What the check said, for lib/visit.ts. Nothing when the answer to a start doesn't tell, or the visitor went on after a warning. */
+function checkedAs(answer: State, goesOn: boolean) {
+  if (answer.step === "warned") return "warned";
+  if (answer.step === "error" && answer.error === "refused") return "refused";
+  return answer.step === "drawing" && answer.mine && answer.run !== sessionStorage.getItem(SENT) && !goesOn ? "passed" : undefined;
+}
 
 /** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
 export async function ask(file: File, anyway = false, attempt?: string): Promise<State> {

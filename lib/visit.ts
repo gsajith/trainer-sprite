@@ -63,14 +63,117 @@ export function readSource(): Source {
 }
 
 let source: Source | undefined;
-/** instrumentation-client.ts calls this before the page starts, because the page changes its own address. */
-export const startVisit = () => void (source = readSource());
 /** Nothing when the site has no key. */
 export const visitSource = () => source;
 
-/** What the page itself reports. docs/analytics.md lists them. */
-export type VisitEvent = "sprite made" | "sprite shared";
-let send = (event: VisitEvent): void => void event;
-/** lib/posthog.ts says here how to send one, once it has started. */
-export const sendWith = (way: typeof send) => void (send = way);
-export const tellVisit = (event: VisitEvent) => send(event);
+/** What is on the screen where the address doesn't say it. */
+export type Screen =
+  | "start" | "photo" | "checking" | "warned" | "drawing" | "finished" | "problem" | "packs" | "packs dialog" | "waiting for coins" // the home page and a sprite's own
+  | "packs page" | "coins added" | "prices"
+  | "sign-in" | "sign-in email" | "sign-in link sent";
+/** What a visitor changes on the finished picture. */
+export type Edit = "shape" | "scene" | "color" | "move" | "size" | "flip" | "outline" | "shadow" | "buddy" | "reset";
+type By = "email" | "google";
+
+/** What the page itself reports, with what each event says. docs/analytics.md lists them. No value is ever a visitor's own words. */
+type Steps = {
+  /** `seconds` is on "finished" only: from the choice of the photo. */
+  "screen seen": { screen: Screen; seconds?: number };
+  /** `seconds` from the start of the page load. */
+  "first press": { seconds: number };
+  "photo chooser opened": object;
+  "photo chosen": object;
+  "photo checked": { outcome: "passed" | "warned" | "refused" };
+  "make pressed": { leads_to: "drawing" | "packs" | "nothing" };
+  "sprite made": object;
+  "sprite edited": { edit: Edit };
+  "sprite saved": { file: "png" | "vector" };
+  "share sheet opened": object;
+  "sprite shared": object;
+  "make another pressed": object;
+  "sign-in asked": { by: By };
+  "sign-in finished": { by: By };
+};
+export type VisitEvent = keyof Steps;
+type About<E extends VisitEvent> = object extends Steps[E] ? [] : [Steps[E]];
+type Send = (event: VisitEvent, about: object | undefined, at: Date) => void;
+
+/** How many events wait for lib/posthog.ts at most, which may never come. */
+const MOST = 200;
+let send: Send = () => {};
+let waiting: Parameters<Send>[] = [];
+/** lib/posthog.ts says here how to send one, once it has started. What happened before goes first, with its own time. */
+export function sendWith(way: Send): void {
+  send = way;
+  for (const one of waiting.splice(0)) send(...one);
+}
+/** Without the site's key it does nothing. The press that it tells of goes on whatever PostHog does. */
+export function tellVisit<E extends VisitEvent>(event: E, ...[about]: About<E>): void {
+  try {
+    send(event, about, new Date());
+  } catch {}
+}
+
+/** To a tenth. */
+const inSeconds = (milliseconds: number) => Math.round(milliseconds / 100) / 10;
+
+let chosenAt: number | undefined;
+export function tellChosen(): void {
+  chosenAt = performance.now();
+  tellVisit("photo chosen");
+}
+const edits = new Set<Edit>();
+/** The finished sprite is on the screen. `photo` says that it is of the photo chosen here, which a sprite's own page never has. The seconds are missing when that was before this page load, as after paying. */
+export function tellFinished(photo: boolean): void {
+  edits.clear();
+  tellVisit("screen seen", { screen: "finished", ...(photo && chosenAt !== undefined && { seconds: inSeconds(performance.now() - chosenAt) }) });
+}
+/** Each kind of change counts once for a finished sprite, or a slider would tell at every step. */
+export function edited(edit: Edit): void {
+  if (edits.has(edit)) return;
+  edits.add(edit);
+  tellVisit("sprite edited", { edit });
+}
+
+/** In the address that Google's page leads back to, because this page's memory is gone by then. */
+const SIGNED_IN = "signed-in";
+let signingIn: By | undefined;
+/** The address to come back to from Google, with that word in it. */
+export function backFromGoogle(next: string): string {
+  if (!source) return next; // nobody would take the word out again
+  const url = new URL(next, location.origin);
+  url.searchParams.set(SIGNED_IN, "google");
+  return url.pathname + url.search + url.hash;
+}
+/** The link of the email was pressed. Only a page with a member on it tells that it worked. */
+export const signsIn = (by: By) => void (signingIn = by);
+/** A member is here. */
+export function memberHere(): void {
+  if (signingIn) tellVisit("sign-in finished", { by: signingIn });
+  signingIn = undefined;
+}
+
+/** Takes the word out of the address, before the page reads that. */
+function readWord() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has(SIGNED_IN)) return;
+  if (url.searchParams.get(SIGNED_IN) === "google") signsIn("google");
+  url.searchParams.delete(SIGNED_IN);
+  history.replaceState(history.state, "", url);
+}
+
+/** A press on anything that can be pressed, or a dropped file. */
+function firstPress(event: Event) {
+  if (event.type === "click" && !(event.target instanceof Element && event.target.closest("a, button, input, label, summary, canvas[role=img]"))) return;
+  for (const kind of ["click", "drop"]) removeEventListener(kind, firstPress, true);
+  tellVisit("first press", { seconds: inSeconds(performance.now()) });
+}
+
+/** instrumentation-client.ts calls this before the page starts, because the page changes its own address. Only when the site has a key. */
+export function startVisit(): void {
+  send = (...one) => void (waiting.length < MOST && waiting.push(one));
+  waiting = [];
+  readWord();
+  source = readSource();
+  for (const kind of ["click", "drop"]) addEventListener(kind, firstPress, true);
+}
