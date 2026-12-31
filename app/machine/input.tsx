@@ -60,11 +60,13 @@ type Props = {
   other?: { label: string; press: () => void };
   mainKey?: RefObject<HTMLButtonElement | null>;
   onPick: () => void;
+  /** Another box under the machine. */
+  box?: ReactNode;
   children?: ReactNode;
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, children }: Props) {
+export function Input({ sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
@@ -100,6 +102,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
 
   return (
     <Cabinet
+      box={box}
       sign={sign}
       stage={stage}
       buying={buying}

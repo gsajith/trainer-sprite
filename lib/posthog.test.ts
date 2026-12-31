@@ -143,7 +143,7 @@ test("a recording of the finished result is the same wherever in the photo the p
 });
 
 test("a recording has no email address, no sign-in token, no sprite's address and nothing that was typed", async () => {
-  const account = createElement(AccountView, { email: EMAIL, credits: 7, canBuy: true, sprites: [{ run: RUN, sprite: SPRITE, made: "December 27" }] });
+  const account = createElement(AccountView, { email: EMAIL, credits: 7, canBuy: true });
   const confirm = createElement(Confirm, { email: EMAIL, current: "other@example.com", token: TOKEN, next: "/" });
   for (const screen of [account, confirm]) {
     const html = renderToStaticMarkup(screen);

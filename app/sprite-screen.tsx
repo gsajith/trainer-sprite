@@ -10,6 +10,7 @@ import { spriteSize } from "@/lib/sprite-size";
 import { type Account, inCredits, SignInLink } from "./account";
 import { Lineup } from "./lineup/lineup";
 import styles from "./lineup/lineup.module.css";
+import { type Kept, SpritesBox } from "./machine/box";
 import { Entrance } from "./machine/entrance";
 import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
@@ -122,10 +123,12 @@ type Props = {
   /** For /screens: the kind of sprite on the sign, and buddies that are there already. */
   arranged?: Arranged;
   sign?: Sign;
+  /** What this visitor has made and what is being made, the newest first. */
+  sprites?: Kept[];
 };
 
 /** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
+export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, words, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -291,6 +294,7 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
             mainKey={mainKey}
             onPick={pick}
+            box={sprites?.length ? <SpritesBox sprites={sprites} /> : null}
           >
             <Privacy>
               <Line here={buying && account === "guest"}>

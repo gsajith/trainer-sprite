@@ -1,0 +1,83 @@
+/* The visitor's sprites under the machine, whose body, screen and wells it is made of. */
+.box {
+  margin-top: 0.875rem; /* so little that a phone shows its upper edge */
+}
+
+/* Up to three in a row. Fewer stand in the middle. */
+.sprites {
+  --columns-gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, calc((100% - 2 * var(--columns-gap)) / 3));
+  justify-content: center;
+  gap: var(--columns-gap);
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+}
+
+.sprites li {
+  container-type: inline-size;
+}
+
+.sprites a {
+  aspect-ratio: 5 / 6;
+}
+
+/* In whole pixels of the screen, so that it stays sharp. A sprite's own clear edges may go past the well's. */
+.sprite {
+  --art: max(1px / var(--dots), round(down, (100cqi + 14px) / 80, 1px / var(--dots)));
+  position: relative;
+  width: calc(var(--columns) * var(--art));
+  height: calc(var(--rows) * var(--art));
+}
+
+/* A group's gets smaller until all of it is inside. */
+.sprite[data-group="true"] {
+  --art: calc((100cqi - 10px) / max(var(--columns), var(--rows)));
+}
+
+.sprite > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* What waits, in the narrow wells of a phone. */
+.sprites a > :not(.sprite) {
+  scale: 0.75;
+}
+
+/* It has less than a pixel of the screen for some of its own, and smoothing keeps every row and column in it. */
+.sprite[data-group="true"] > img {
+  image-rendering: auto;
+}
+
+/* Like the machine's keys under a mouse. */
+@media (hover: hover) {
+  .sprites a:hover > * {
+    translate: 0 -2px;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .sprites a > * {
+    transition: translate 0.14s ease-out;
+  }
+}
+
+@container (min-width: 48rem) {
+  .box {
+    margin-top: 1.25rem;
+  }
+
+  .sprites {
+    --columns-gap: 14px;
+    padding: 18px;
+  }
+
+  .sprites a > :not(.sprite) {
+    scale: none;
+  }
+}

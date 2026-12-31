@@ -31,6 +31,8 @@ type Props = {
   stage?: Stage;
   /** For the video on /screens, whose frame has room for the full name whatever the window has. */
   roomy?: boolean;
+  /** For a page with a form: on a wide window the machine stays narrower. */
+  narrow?: boolean;
   /** Takes a file dropped on the page, where there is a use for one. */
   onDrop?: (file: File | undefined) => void;
   children: ReactNode;
@@ -41,7 +43,7 @@ type Said = { name: string; side: HTMLElement; hidden: boolean };
 const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined });
 
 /** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
-export function Machine({ account, counted, news, face, stage, roomy, onDrop, children }: Props) {
+export function Machine({ account, counted, news, face, stage, roomy, narrow, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
   const said = useRef<Said>(undefined);
@@ -77,7 +79,7 @@ export function Machine({ account, counted, news, face, stage, roomy, onDrop, ch
       <Scene night={night} />
       <main className={`${page.page} ${styles.page}`} data-small={face === "output" && !roomy} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
         <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted={counted} /> : null}</header>
-        <div ref={place} className={styles.stage}>
+        <div ref={place} className={styles.stage} data-narrow={narrow}>
           <h1 className={styles.logo}>
             <Link href="/">spritebooth</Link>
           </h1>
@@ -95,6 +97,8 @@ type CabinetProps = {
   /** A tab on the machine's upper edge. */
   head?: ReactNode;
   sign?: Sign;
+  /** A plain title in place of the sign. */
+  title?: string;
   stage?: Stage;
   /** The pack keys are out, and the sign asks about coins. */
   buying?: boolean;
@@ -104,22 +108,41 @@ type CabinetProps = {
   screen: ReactNode;
   /** the keys under that, */
   keys: ReactNode;
-  /** and what stands below the machine, on the grass. */
+  /** another box under the machine, */
+  box?: ReactNode;
+  /** and what stands below, on the grass. */
   children?: ReactNode;
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ head, sign, stage, buying, thanks, screen, keys, children }: CabinetProps) {
+export function Cabinet({ head, sign, title, stage, buying, thanks, screen, keys, box, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        <Board sign={sign} stage={stage} buying={buying} thanks={thanks} />
+        {title ? (
+          <Title>{title}</Title>
+        ) : (
+          <Board sign={sign} stage={stage} buying={buying} thanks={thanks} />
+        )}
         {head}
         {screen}
         {keys}
       </div>
+      {box}
       {children ? <div className={styles.below}>{children}</div> : null}
     </>
+  );
+}
+
+/** A new title comes in softly. The first one is just there. */
+function Title({ children: title }: { children: string }) {
+  const [first] = useState(title);
+  const [changed, setChanged] = useState(false);
+  if (title !== first && !changed) setChanged(true);
+  return (
+    <h2 key={title} className={styles.title} data-new={changed}>
+      {title}
+    </h2>
   );
 }
 
