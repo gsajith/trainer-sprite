@@ -1,5 +1,6 @@
 // One drawing from its start to its sprite or the reason there is none, in Postgres (sprite_runs in db/match.sql).
 import { HELD, unspentCredits } from "./credits";
+import { tell } from "./health";
 import { deleteOldLimits, run as sql, type Statement } from "./match-store";
 import { SafeError } from "./safe-error";
 import { FREE_HASH_DAYS, FREE_SPRITES, type SpriteProblem, type SpriteRun } from "./sprite-api";
@@ -19,6 +20,8 @@ const RUNNING = "sprite is null and problem is null";
 const DEAD = `${RUNNING} and started < now() - interval '6 minutes'`;
 /** Whoever may delete a sprite: the browser that made it ($2), also after signing out there, and the member whose it is ($3), in any browser. */
 const MINE = "(visitor = $2::text or made_by = $3::text)";
+/** Whether a credit paid for the drawing. The pack stays on its row when the credit goes back. */
+const PAID = "credit_from is not null as paid";
 /** Null, so no end, for an account's sprite: that stays until its maker deletes it or the account. */
 const KEPT = "case when sprite is null then interval '1 day' when made_by is null then interval '30 days' end";
 const LIVE = `visitor is not null and coalesce(started >= now() - ${KEPT}, true)`;
@@ -69,7 +72,8 @@ const heldFor = (most: number) => (process.env.NODE_ENV === "development" && pro
  */
 export async function deleteExpired(): Promise<number> {
   // What such a drawing cost is unknown, so its reservation stays counted.
-  await sql(`update sprite_runs r set problem = 'failed', ${GIVE_BACK} where ${DEAD}`, []);
+  const dead = await sql(`update sprite_runs r set problem = 'failed', ${GIVE_BACK} where ${DEAD} returning ${PAID}`, []);
+  for (const { paid } of dead) tell({ event: "drawing failed", at: "never ended", paid: paid === true });
   await deleteOldLimits();
   // The hashes have to go within 90 days, so this leaves room for a job that runs late or fails a few times.
   await sql(`update sprite_runs set free_for = null, free_slot = null, free_browser = null where free_for is not null and started < now() - interval '${FREE_HASH_DAYS} days'`, []);
@@ -241,9 +245,10 @@ const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id
 /**
  * Ends the run and settles a free one's reservation to the real cost, in one statement, so a second call changes nothing.
  * A run without a visitor was emptied while it was
- * drawn, because its account was deleted. It keeps the cost and nothing else. `most` is what its start was given.
+ * drawn, because its account was deleted. It keeps the cost and nothing else. `most` is what its start was given. Says whether a
+ * credit paid for it, or undefined when it had ended before.
  */
-export async function endRun(id: string, made: Made, fingerprint: string, most = MOST_SPRITE_COST): Promise<void> {
+export async function endRun(id: string, made: Made, fingerprint: string, most = MOST_SPRITE_COST): Promise<boolean | undefined> {
   const [end, values] =
     "problem" in made
       ? [`problem = coalesce(problem, $4), ${GIVE_BACK}`, [made.problem]]
@@ -252,11 +257,13 @@ export async function endRun(id: string, made: Made, fingerprint: string, most =
            (sprite, scaled, fingerprint) = (select decode($4, 'base64'), decode($5, 'base64'), $6::text where visitor is not null)`,
           [made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint],
         ];
-  await sql(
-    `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started, free_for)
-     update free_spend set usd = usd + $2::numeric - $3::numeric from ended where free_for is not null and day = ${DAY}`,
+  const [ended] = await sql(
+    `with ended as (update sprite_runs r set cost = $2::numeric, ${end} where id = $1 and cost is null returning started, free_for, ${PAID}),
+       settled as (update free_spend set usd = usd + $2::numeric - $3::numeric from ended where free_for is not null and day = ${DAY})
+     select paid from ended`,
     [id, made.cost, heldFor(most), ...values],
   );
+  return ended && ended.paid === true;
 }
 
 async function first(where: string, values: unknown[]): Promise<SpriteRun | undefined> {

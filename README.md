@@ -208,11 +208,13 @@ To turn it on for a site, switch on Managed Payments in Stripe's dashboard, add 
 
 PostHog also gets the stages of buying a pack (How far buyers get), for a funnel chart. `lib/posthog-stages.ts` sends each from the server, right after it is counted and only when it is, under the attempt's random number. A stage that starts on a page names the recording of that page, so a step of the funnel leads to it. An event holds what the row holds and nothing else.
 
+The server also tells it how each drawing ended, and when a limit is reached, a checkout doesn't open or a sign-in email isn't sent (`lib/health.ts`). `docs/analytics.md` lists these events.
+
 What the browser sends goes through `app/relay` on the site's own address, which passes on no cookies and no IP address. The build leaves out PostHog's other features, so its dashboard can't turn on more than recordings. `lib/posthog.test.ts` runs the real recorder over the site's screens. After an update of `posthog-js`, also look at a real recording.
 
 PostHog holds a recording back until the visitor moves the mouse, taps, scrolls or types, or until the page closes. So an open page that nobody touches shows up only once it is closed, and counts toward the plan's recordings too. Browsers that a script drives are left out.
 
-To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. The second is for what the browser sends: PostHog fills in a missing IP address with that of the server that ran `app/relay`. The stages of buying a pack hold a made-up address of their own. Then set the key for Production on the Vercel project and redeploy.
+To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. The second is for what the browser sends: PostHog fills in a missing IP address with that of the server that ran `app/relay`. What the server sends holds a made-up address of its own. Then set the key for Production on the Vercel project and redeploy.
 
 ## Support mail
 
@@ -316,7 +318,7 @@ The Match tab needs the first three. The home page needs the first six without `
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `CREATURE_SOURCE` | The buddies in the picture editor. Up to four addresses with a space between them, in this order: the list of creatures, their pictures, their pictures in the other color, and the icon on the key that adds one. The pictures have `{id}` in place of a creature's number. The last two can be left out. The addresses go to every visitor's browser. Without it there are no buddies. |
 | `OWNER_EMAIL` | `/counts`: the address that the site's owner signs in with. Private, so mark it sensitive in Vercel. Without it the page answers to nobody. |
-| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and the stages of buying a pack. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
+| `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | Turns PostHog on (see Recordings of visits), for recordings and what the server sends. The project key, which starts with `phc_` and is public: it goes into the page at build time. Without it nothing is sent. Set it for Production only. |
 | `SHOT_BROWSER` | `npm run buy-pack`, `npm run outline`, `npm run sprite-fit`, `npm run photo-clip`, `npm run name-fit`, `npm run arrive`, `npm run vector` and `npm run exit-size`: a Chromium to use instead of the one in Playwright's cache. Optional. |
 | `PORT` | `npm run dev`: the port to use instead of a free one. |
 | `RESEND_RECEIVING_API_KEY` | `app/api/support-mail`, to read and forward mail. A Resend key with full access. The route answers 503 until this and the next four are set. |

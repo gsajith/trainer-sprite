@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "@/lib/check-questions";
 import { setQuery } from "@/lib/match-store";
@@ -1306,4 +1306,135 @@ test("a sprite isn't counted for an attempt that didn't pay, or for no attempt",
 test("a sprite is drawn when its stage can't be counted", async () => {
   setQuery(async (text, values) => (text.includes("into checkout_events") ? Promise.reject(new Error("no answer")) : (await db.query<Record<string, unknown>>(text, values)).rows));
   expect(await draw(undefined, { "x-attempt": randomUUID() })).toMatchObject({ state: "done" });
+});
+
+describe("what analytics hears", () => {
+  const ALWAYS = { distinct_id: "server", $process_person_profile: false, $ip: "192.0.2.1", $geoip_disable: true };
+  let answer: () => Promise<Response>;
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "phc_test");
+    answer = async () => Response.json({ status: "Ok" });
+    network.mockImplementation((url) => (String(url) === "https://us.i.posthog.com/batch/" ? answer() : Promise.reject(new Error(`no ${url} here`))));
+  });
+  afterEach(() => void network.mockReset());
+
+  /** Every event so far, whole, after all that was left for later. */
+  async function heard() {
+    while (drawings.length) await drawAll();
+    return network.mock.calls.filter(([url]) => String(url).endsWith("/batch/")).flatMap(([, init]) => (JSON.parse(String(init?.body)) as { batch: object[] }).batch);
+  }
+  const event = (name: string, more: object) => ({ event: name, properties: { ...ALWAYS, ...more } });
+
+  test("a free drawing and a paid one each count once, with nothing else in them", async () => {
+    await buyer(1); // makes the free one first
+    await paidStart();
+    const spent = { seconds: 0, cost: 0 };
+    expect(await heard()).toEqual([event("drawing made", { paid: false, ...spent }), event("drawing made", { paid: true, ...spent })]);
+  });
+
+  test.each([["failed", "drawing failed", { at: "drawing" }], ["refused", "drawing refused", { by: "drawing" }]])("a drawing that is %s says so", async (problem, name, how) => {
+    vi.stubEnv("SPRITE_FAKE", problem);
+    await start();
+    expect(await heard()).toEqual([event(name, { ...how, paid: false, seconds: 0, cost: 0 })]);
+  });
+
+  test("a drawing whose server died counts once, when the next start finds it", async () => {
+    await start();
+    drawings = [];
+    await db.query("update sprite_runs set started = now() - interval '7 minutes'");
+    await Promise.all([deleteExpired(), deleteExpired()]);
+    expect(await heard()).toEqual([event("drawing failed", { at: "never ended", paid: false })]);
+  });
+
+  test("a sprite that the database didn't take counts once, as a drawing that never ended", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      await start();
+      setQuery(async () => Promise.reject(new Error("no answer")));
+      await heard();
+    } finally {
+      vi.useRealTimers();
+    }
+    setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
+    expect(await heard()).toEqual([]);
+    await db.query("update sprite_runs set started = now() - interval '7 minutes'");
+    await deleteExpired();
+    expect(await heard()).toEqual([event("drawing failed", { at: "never ended", paid: false })]);
+  });
+
+  test.each<[string, () => unknown, () => Promise<Response>, string, object]>([
+    ["the check's refusal", () => vi.stubEnv("CHECK_FAKE", "unsafe"), () => post(), "drawing refused", { by: "check" }],
+    ["no photo", () => {}, () => post("not a photo"), "drawing refused", { by: "not a photo" }],
+    ["too large a photo", () => {}, () => post(new Uint8Array(MAX_PHOTO_BYTES + 1)), "drawing refused", { by: "too large" }],
+    ["a missing setting", () => vi.stubEnv("TYPESAFE_API_KEY", ""), () => post(), "drawing failed", { at: "settings" }],
+    ["no database", () => setQuery(async () => Promise.reject(new Error("no answer"))), () => post(), "drawing failed", { at: "database" }],
+    ["no check", () => vi.stubEnv("SPRITE_FAKE", ""), () => (vi.stubEnv("AI_GATEWAY_TOKEN", "set"), vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "site"), post()), "drawing failed", { at: "check" }],
+    ["the photo limit", () => vi.stubEnv("DAILY_CHECKS", "0"), () => post(), "turned away", { limit: "photo limit" }],
+    ["the daily cap", () => vi.stubEnv("DAILY_BUDGET_USD", "0"), () => post(), "turned away", { limit: "daily cap" }],
+  ])("%s has an event of its own", async (_, given, send, name, how) => {
+    given();
+    await send();
+    expect(await heard()).toEqual([event(name, how)]);
+  });
+
+  test("so have a used free sprite and too many failed drawings", async () => {
+    await draw(undefined, HOME);
+    await start(new Uint8Array(other), HOME);
+    expect((await heard()).at(-1)).toEqual(event("turned away", { limit: "free sprite used" }));
+    await buyer(1);
+    await db.query("update credit_purchases set credits = 20");
+    for (let i = 0; i < 10; i++) {
+      await end((await (await paidStart()).json()).run, 0.1055, "refused");
+      await forgetChecks();
+    }
+    drawings = [];
+    expect((await paidStart()).status).toBe(429);
+    expect((await heard()).at(-1)).toEqual(event("turned away", { limit: "failed drawings" }));
+  });
+
+  test("a saved sprite, a warning, and a request of another page or without a run's id say nothing", async () => {
+    await draw();
+    await heard();
+    network.mockClear();
+    expect((await post()).status).toBe(200);
+    vi.stubEnv("CHECK_FAKE", "feet");
+    expect(await start(new Uint8Array(other), AGAIN)).toHaveProperty("error"); // the browser's free sprite is used
+    network.mockClear();
+    drawings = [];
+    newBrowser();
+    expect(await start(new Uint8Array(other))).toHaveProperty("warning");
+    expect((await post(undefined, { origin: "http://elsewhere" })).status).toBe(403);
+    expect((await post(undefined, { "x-run": "drawing made" })).status).toBe(400);
+    expect(await heard()).toEqual([]);
+  });
+
+  test("nothing of the visitor is in what is sent", async () => {
+    await buyer(1);
+    const run = randomUUID();
+    await paidStart({ "x-run": run, "x-attempt": randomUUID(), "user-agent": "a browser", referer: "http://site/?email=ada@example.com" });
+    await heard();
+    const all = JSON.stringify(network.mock.calls);
+    for (const secret of [run, jar.get(VISITOR_COOKIE)!, "203.0.113", "ada", "cs_live", "a browser", "data:", "x-attempt"]) expect(all).not.toContain(secret);
+  });
+
+  test.each<[string, () => Promise<Response>]>([
+    ["no answer", () => Promise.reject(new Error("no answer"))],
+    ["a refusal", async () => new Response(null, { status: 500 })],
+  ])("%s costs no drawing", async (_, way) => {
+    answer = way;
+    const { run } = await start();
+    await heard();
+    expect(await look(run)).toMatchObject({ state: "done" });
+    expect(consoleError.mock.calls).toEqual([["event not sent to PostHog"]]);
+  });
+
+  test("without the key nothing is sent or left for later", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "");
+    await draw();
+    await post("not a photo");
+    expect(drawings).toEqual([]);
+    expect(network).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
 });

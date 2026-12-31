@@ -130,11 +130,11 @@ test("a group whose drawing or cleanup fails says so with its cost, and a busy f
   expect(await hostedGenerator(photo, "front", "3")).toHaveProperty("sprite");
   expect([calls(), finishedFor()]).toEqual([["draw", "finish", "finish"], ["3", "3"]]);
   services.finish = () => Response.json({ error: "no figure in the picture" }, { status: 422 });
-  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0.07 });
+  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0.07, at: "finish" });
   services.draw = () => Response.json({ error: "refused", cost: 0.0006 }, { status: 502 });
   expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "refused", cost: 0.0006 });
   await db.query("delete from drawing_pictures where name = 'adult'");
-  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0 });
+  expect(await hostedGenerator(photo, "front", "3")).toEqual({ problem: "failed", cost: 0, at: "drawing" });
 });
 
 test("a refusal says so, with its cost", async () => {
@@ -152,13 +152,13 @@ test("a paid picture gets a second try at a busy finish step, and still counts w
 
   for (const answer of [busy, () => Response.json({ error: "no figure in the picture" }, { status: 422 })]) {
     services.finish = answer;
-    expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: expect.closeTo(0.0705, 6) });
+    expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: expect.closeTo(0.0705, 6), at: "finish" });
   }
 });
 
 test("a mannequin that isn't loaded stops it before the paid picture, and the log says which", async () => {
   await db.query("delete from drawing_pictures where name = '9.3'");
-  expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: 0.0005 });
+  expect(await hostedGenerator(photo, "front", "1")).toEqual({ problem: "failed", cost: 0.0005, at: "drawing" });
   expect(calls()).not.toContain("draw");
   expect(consoleError.mock.calls).toEqual([["sprite failed:", "the database lacks mannequin 9.3"]]);
 });
