@@ -87,35 +87,37 @@ export function lay(onto: Pixels, { pixels, x, y, times }: Layer, across = 1, do
   );
 }
 
+/** Where a layer's pixel starts, as a whole pixel of the file. The PNG and the vector both ask here, so that they round alike. */
+const edge = (start: number, i: number, times: number, scale = 1) => Math.round((start + i * times) * scale);
+
 /** For each place along one side of the picture, which of the layer's pixels covers it. Empty where none does. */
 function blocks(count: number, start: number, times: number, scale: number, length: number): number[] {
   const found: number[] = [];
-  const edge = (i: number) => Math.round((start + i * times) * scale);
-  for (let i = 0; i < count; i++) for (let at = Math.max(0, edge(i)); at < Math.min(length, edge(i + 1)); at++) found[at] = i;
+  for (let i = 0; i < count; i++) for (let at = Math.max(0, edge(start, i, times, scale)); at < Math.min(length, edge(start, i + 1, times, scale)); at++) found[at] = i;
   return found;
 }
 
 /** The same without its transparency. Shadows are laid like this and made transparent together, so that where they meet they are no darker. */
 export const opaque = (pixels: Pixels): Pixels => ({ ...pixels, data: pixels.data.map((value, i) => (i % 4 === 3 && value ? 255 : value)) });
 
-/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer. It has no size of its own. Layers in a list are shadows, and where they meet they are no darker. */
+/** A picture of this size as a drawing of rectangles, one for each run of equal pixels in a row of a layer, with the same edges as in the PNG, because each viewer rounds a broken one in its own way. It has no size of its own. Layers in a list are shadows, and where they meet they are no darker. */
 export function vector({ width, height }: Size, layers: (Layer | Layer[])[], color?: string): string {
   const back = color ? `<rect width="${width}" height="${height}" fill="${color}"/>` : "";
-  const group = ({ pixels, x, y, times }: Layer) => `<g transform="translate(${short(x)} ${short(y)}) scale(${short(times)})">${rects(pixels)}</g>`;
+  const group = (layer: Layer) => `<g>${rects(layer)}</g>`;
   const groups = layers.map((one) => (Array.isArray(one) ? `<g opacity="${SHADE.toFixed(3)}">${one.map((shade) => group({ ...shade, pixels: opaque(shade.pixels) })).join("")}</g>` : group(one)));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${back}${groups.join("")}</svg>`;
 }
 
-const short = (value: number) => +value.toFixed(3);
-
-function rects({ width, data }: Pixels): string {
+function rects({ pixels: { width, data }, x, y, times }: Layer): string {
   const pixels = new Uint32Array(data.buffer);
   const rects: string[] = [];
   for (let start = 0; start < pixels.length; ) {
     let end = start + 1;
     while (end % width && pixels[end] === pixels[start]) end++;
     const [r, g, b, a] = data.subarray(start * 4, start * 4 + 4);
-    if (a) rects.push(`<rect x="${start % width}" y="${Math.floor(start / width)}" width="${end - start}" height="1" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
+    const [column, row] = [start % width, Math.floor(start / width)];
+    const [left, top] = [edge(x, column, times), edge(y, row, times)];
+    if (a) rects.push(`<rect x="${left}" y="${top}" width="${edge(x, column + end - start, times) - left}" height="${edge(y, row + 1, times) - top}" fill="rgb(${r},${g},${b})"${a < 255 ? ` fill-opacity="${(a / 255).toFixed(3)}"` : ""}/>`);
     start = end;
   }
   return rects.join("");
