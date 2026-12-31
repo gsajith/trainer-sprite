@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { type Account, SignInLink } from "../account";
+import type { Account } from "../account";
 import { useLook } from "../lineup/lineup";
 import { GoBack } from "../go-back";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
-import { type Checkout, Line, Privacy, UNOPENED } from "../sprite-screen";
+import { type Checkout, Privacy, UNOPENED } from "../sprite-screen";
 
 type Props = {
   account: Account;
@@ -50,11 +50,7 @@ export function CoinsView({ account, left, checkout, added, onPack, onHome, soon
         mainKey={mainKey}
         onPick={() => onHome?.()}
       >
-        <Privacy>
-          <Line here={here && account === "guest"}>
-            Coins stay in this browser. <SignInLink /> to use them everywhere.
-          </Line>
-        </Privacy>
+        <Privacy />
       </Input>
     </Machine>
   );
