@@ -110,7 +110,7 @@ test.each(["Back to home", "35 coins"])("after paying the slot counts up to the 
   expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(push.mock.calls).toEqual([["/"]]);
-  expect(sessionStorage.getItem("thanked")).toBe("1"); // the home page starts empty
+  expect(sessionStorage.getItem("home-starts")).toBe(""); // the home page starts empty
 });
 
 test("a photo that waited for an earlier checkout from the pack keys is gone once coins came from here, and stays after backing out", async () => {
