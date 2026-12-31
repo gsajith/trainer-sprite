@@ -6,7 +6,7 @@ import { type MouseEvent, useLayoutEffect, useRef } from "react";
 import machine from "./machine/machine.module.css";
 import { Alone, cameByLink, useLiesOver } from "./over";
 
-/** Back to the page that led here, or home for somebody who came straight here or from the checkout. `gone` folds the key away, on a page that turns into the next one by itself. */
+/** Back to the page that led here, or home for somebody who came straight here or from the checkout. `gone` folds the key away, where another key is the way on. */
 export function GoBack({ gone }: { gone?: boolean }) {
   const router = useRouter();
   const over = useLiesOver();

@@ -165,6 +165,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
   const [buying, setBuying] = useState(false);
   const mainKey = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
+  // The state after the wait. Only after a press on this page or with `play`, so that another link to a waiting state stays there.
+  const [playing, setPlaying] = useState<string>();
   const [copied, setCopied] = useState(false);
   const view = useRef<HTMLDivElement>(null);
   const system = useNight();
@@ -185,6 +187,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     setValues(read(query.get("look")));
     setBare(query.has("bare"));
     setPlays(query.has("play"));
+    const opened = SCREENS.find((one) => one.id === first);
+    if (query.has("play") && first.startsWith("waiting") && opened && "next" in opened) setPlaying(opened.next); // there is no key to press
     setFills(query.has("fill"));
     setArrives(query.has("arrive") ? "arrive" : query.has("jiggle") ? "jiggle" : undefined);
     setOpen(matchMedia("(min-width: 60rem)").matches);
@@ -208,16 +212,15 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     enlarge(sprite).then((large) => large && setScaled(large));
   }, [sprite]);
 
-  // Only after a press on this page, so that a link to a waiting state stays there.
-  const [playing, setPlaying] = useState<string>();
   const looks = id === "checking";
   useEffect(() => {
     if (!playing) return;
     const timer = setTimeout(
       () => {
-        if (looks) return setId("waiting");
+        if (looks && !opens(playing)) return setId("waiting");
         setPlaying(undefined);
         setId(playing);
+        setBuying(!!opens(playing));
       },
       looks ? 1000 : values.wait * 1000,
     );
@@ -299,12 +302,10 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                 screen.page(sample)
               ) : (
                 <SpriteScreen
-                  key={`${night} ${round}`}
-                  pairs={pairs}
+                  key={`${night} ${round} ${ready}`}
                   account={screen.account}
                   state={screen.state(sample)}
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
-                  usesCredit={!!screen.usesCredit}
                   left={screen.left ?? (arrives === "arrive" ? 1 : undefined) /* the count the wait had, as on the site, where it stays until the sprite has left */}
                   sign={screen.sign}
                   sprites={screen.sprites?.(sample)}
@@ -313,7 +314,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   creatures={creatures}
                   arranged={screen.arranged}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
-                  forSale
+                  forSale={!screen.unsold}
                   buying={buying}
                   checkout={buying ? screen.checkout : undefined}
                   onBuying={setBuying}
@@ -322,7 +323,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                     if (!file.type.startsWith("image/")) return show("not-a-photo"); // as on the live page, where the photo leaves and a message says why
                     if (own) URL.revokeObjectURL(own);
                     setOwn(URL.createObjectURL(file)); // stays in the browser
-                    show(typeof screen.account === "object" && screen.usesCredit ? "member-chosen" : "chosen");
+                    show(typeof screen.account === "object" ? "member-chosen" : "chosen");
                   }}
                   onMake={() => play(screen.next)}
                 />

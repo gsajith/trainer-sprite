@@ -23,7 +23,7 @@ export default function PrivacyPage() {
       <h2>What we keep</h2>
       <ul>
         <li>
-          <b>Your sprite.</b> We keep it for 30 days and then delete it. With it we keep a code that recognizes the same photo file but can&apos;t show the photo.
+          <b>Your sprite.</b> We keep it for 30 days and then delete it. While we draw your sprite, and for as long as we keep it, we also keep a code that recognizes the same photo file but can&apos;t show the photo.
         </li>
         <li>
           <b>A basic record of each drawing.</b> It says things like when it was made and what it cost us, and it stays after the sprite is deleted.

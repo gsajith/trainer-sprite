@@ -41,7 +41,7 @@ One drawing, from its start to its sprite or the reason there is none. It has an
 _Avoid_: Job, task, generation
 
 **Fingerprint**:
-A keyed hash of a photo, kept beside its sprite to recognize the same photo. It can't show the photo.
+A keyed hash of a photo, kept with its run from the start of the drawing to recognize the same photo. It goes with a failure and with the sprite. It can't show the photo.
 _Avoid_: Photo hash, checksum
 
 **Check**:

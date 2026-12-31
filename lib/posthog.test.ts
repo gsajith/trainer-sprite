@@ -85,10 +85,10 @@ async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later:
 }
 
 test("a recording has a blank box for the photo spot and the sprite, and still the rest of the page", async () => {
-  const props = { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
+  const props = { pairs: [], forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
   const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
-  const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false } });
-  for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save PNG"]] as const) {
+  const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, saved: false } });
+  for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save as image"]] as const) {
     const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}" style="object-position: ${CROP}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
     expect(new Set(pictures.map(({ tagName }) => tagName))).toEqual(new Set(["img", "canvas"]));
     for (const { attributes } of pictures) expect(attributes).toHaveProperty("rr_width"); // the size of the box, which only a picture that is left out has
@@ -108,8 +108,8 @@ async function recordedWith(person: Box) {
   const { record } = await import("posthog-js/dist/rrweb");
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, chosen: true, saved: false, person } as const;
-  await act(async () => root.render(createElement(SpriteScreen, { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
+  const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, saved: false, person } as const;
+  await act(async () => root.render(createElement(SpriteScreen, { forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
   /** Until the files are there, which a recording shows: the keys are off without them. */
   const ready = () => vi.waitFor(() => expect(host.querySelector("a[download]")!.getAttribute("aria-disabled")).toBe("false"), 10_000);
   await ready();
@@ -138,7 +138,7 @@ test("a recording of the finished result is the same wherever in the photo the p
   const other = await recordedWith({ top: 0.6, bottom: 0.9, left: 0.7, right: 0.9 });
   expect(one.seen.photo).not.toEqual(other.seen.photo);
   expect(one.seen.place).not.toEqual(other.seen.place);
-  expect(one.held).toContain("Save PNG");
+  expect(one.held).toContain("Save as image");
   expect(one.held).toBe(other.held);
 });
 

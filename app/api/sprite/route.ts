@@ -72,14 +72,13 @@ async function start(request: Request): Promise<Response> {
   const visitor = browserKey(browser);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
-  const mayPay = request.headers.get("x-credit") === "1"; // the next coin was a credit when the key was pressed
   const anyway = request.headers.get("x-anyway") === "1"; // the visitor has seen the warnings and goes on
 
   try {
     const owner = await member(request.headers);
     const holders = [owner?.id, guestKey(jar)].filter((holder) => holder !== undefined);
-    const wanted = [run, visitor, address, again ? undefined : print, owner?.id, mayPay ? holders : []] as const;
-    const early = await beforeStart(...wanted);
+    const wanted = [run, visitor, address, print, owner?.id, holders] as const;
+    const early = await beforeStart(...wanted, again);
     if (early) return instead(early, request);
 
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
@@ -93,7 +92,7 @@ async function start(request: Request): Promise<Response> {
 
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const most = mostFor(verdict.people);
-    const other = await startRun(...wanted, most);
+    const other = await startRun(...wanted, most, again);
     if (other) return instead(other, request);
 
     const oneOfSeveral = verdict.people !== "1" && !groupsOn();

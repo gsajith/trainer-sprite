@@ -7,7 +7,7 @@ import { canBuy } from "@/lib/credits";
 import { groupsOn } from "@/lib/groups";
 import { rowPairs } from "@/lib/pairs";
 import { hasFreeSprite, ownSprites } from "@/lib/runs";
-import { mostFor, siteGenerator } from "@/lib/sprite-generator";
+import { siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
 import { guestCredits, signedIn, whoIsHere } from "./who";
@@ -34,12 +34,8 @@ export default async function Home() {
   ]);
   const credits = typeof account === "object" ? account.credits : asGuest;
   // Both are unknown when the database doesn't answer, so the page promises nothing.
-  // What is left of the day's cap can be enough for one person's free sprite and too little for a large group's. Then the group
-  // uses a coin, and the start still takes the free sprite for a smaller photo.
-  const freeForAll = credits && free && groupsOn() ? await hasFreeSprite(...whose, mostFor("more")).catch(() => undefined) : free;
-  const usesCredit = !!credits && freeForAll === false;
   const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
-  return <SpriteMaker pairs={pairs} sprites={sprites} account={account} credits={credits} usesCredit={usesCredit} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
+  return <SpriteMaker sprites={sprites} account={account} credits={credits} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
 }
 
 /** For the box under the machine. Without an answer from the database the page still works. */

@@ -5,7 +5,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { COINS_WAIT } from "@/lib/pack";
-import { BEFORE_BUYING, SpriteMaker } from "./sprite-maker";
+import { BEFORE_BUYING } from "./checkout-notes";
+import { SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: async (file: Blob) => file }));
@@ -39,6 +40,9 @@ type Event = (typeof EVENTS)[number];
 const LENGTH = 4;
 const ORDERS = Array.from({ length: EVENTS.length ** LENGTH }, (_, nr) => Array.from({ length: LENGTH }, (_, place) => EVENTS[Math.floor(nr / EVENTS.length ** place) % EVENTS.length]));
 
+/** The first events of every order that got to one the screen doesn't offer. No order that begins with them can be played. */
+const dead = new Set<string>();
+
 const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
 /** Lets everything that is under way finish, except what waits for `asked`. */
 const settle = () => act(() => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve))));
@@ -53,7 +57,7 @@ async function play(order: Event[], waiting: boolean): Promise<string | null> {
   history.replaceState(null, "", waiting ? `/?${COINS_WAIT}` : "/");
   const root = createRoot(document.createElement("div"));
   let coins = 0;
-  const show = () => act(async () => root.render(createElement(SpriteMaker, { pairs: [], forSale: true, account: "guest", credits: coins, left: coins, usesCredit: coins > 0 })));
+  const show = () => act(async () => root.render(createElement(SpriteMaker, { forSale: true, account: "guest", credits: coins, left: coins })));
   const possible: Record<Event, () => boolean> = {
     "open the keys": () => !screen().buying && !coins,
     "press a pack": () => !!screen().buying && !screen().checkout?.opening,
@@ -78,8 +82,11 @@ async function play(order: Event[], waiting: boolean): Promise<string | null> {
     await show();
     await act(async () => screen().onPhoto(photo));
     let calledOff = false; // BACK came after the last press on a pack
-    for (const event of order) {
-      if (!possible[event]()) return "impossible";
+    for (const [place, event] of order.entries()) {
+      if (!possible[event]()) {
+        dead.add([waiting, ...order.slice(0, place + 1)].join());
+        return "impossible";
+      }
       if (event === "press a pack") calledOff = false;
       if (event === "BACK") calledOff = true;
       const departures = assign.mock.calls.length;
@@ -108,6 +115,7 @@ test("no order of four events breaks a rule of the buy screen", async () => {
   let played = 0;
   for (const waiting of [false, true])
     for (const order of ORDERS) {
+      if (order.some((_, place) => dead.has([waiting, ...order.slice(0, place + 1)].join()))) continue;
       const rule = await play(order, waiting);
       if (rule === "impossible") continue;
       played++;

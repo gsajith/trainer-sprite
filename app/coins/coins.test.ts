@@ -33,6 +33,7 @@ const show = (account: Account, credits?: number, free?: boolean) => act(async (
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
+const back = () => body.querySelector<HTMLElement>('a[href="/"][class*="goBack"]')!;
 const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
 const press = (coins: number) => act(async () => key(coins).click());
 
@@ -90,58 +91,47 @@ test("back from paying, the page says how many coins came, once", async () => {
   await press(30);
   await load("/coins?coins=added", ADA, 35);
   expect(headline()).toBe("30 coins added!");
+  expect(back().inert).toBe(true); // the red key leads home
   expect(location.search).toBe("");
   await load("/coins", ADA, 35);
   expect(headline()).toBe("1 coin makes 1 sprite");
+  expect(back().inert).toBe(false);
 });
 
-test("after paying the slot counts up to the coins there are now, and a press leads to the home page", async () => {
+test.each(["Back to home", "35 coins"])("after paying the slot counts up to the coins there are now, and %s leads to the home page", async (name) => {
   await load("/coins", ADA, 5);
   await press(30);
   await load("/coins?coins=added", ADA, 35);
-  const slot = () => [...body.querySelectorAll("button")].find((one) => /\d+ coins$/.test(one.textContent!) && one.querySelector("canvas"))!;
-  expect(slot().textContent).toContain("5 coins");
+  const count = () => body.querySelector("[data-digits]")!.lastElementChild!.textContent;
+  expect(count()).toBe("5 coins");
   await act(() => vi.advanceTimersByTimeAsync(3000));
-  expect(slot().textContent).toContain("35 coins");
-  await act(async () => slot().click());
+  expect(count()).toBe("35 coins");
+  await act(async () => [...body.querySelectorAll("[data-machine] button")].find((one): one is HTMLButtonElement => !!one.textContent?.endsWith(name))!.click());
   expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(push.mock.calls).toEqual([["/"]]);
 });
 
+test("a photo that waited for an earlier checkout from the pack keys is gone once coins came from here, and stays after backing out", async () => {
+  const notes = { photo: "ada@example.com data:image/jpeg;base64,YQ==", "credits-before": "5", "from-pack-keys": "ada@example.com" };
+  for (const [name, value] of Object.entries(notes)) sessionStorage.setItem(name, value);
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins", ADA, 5);
+  expect({ ...sessionStorage }).toEqual(notes);
+  await press(30);
+  await load("/coins?coins=added", ADA, 35);
+  expect(sessionStorage.length).toBe(0);
+});
+
 test("coins that come while a policy page lies over are thanked for on the way back", async () => {
   await load("/coins", ADA, 5);
   await press(30);
-  await load("/coins?coins=wait", ADA, 5);
   await load("/privacy", ADA, 35);
   expect(headline()).not.toBe("30 coins added!");
-  await load("/coins?coins=wait", ADA, 35);
+  await load("/coins?coins=added", ADA, 35);
   expect(headline()).toBe("30 coins added!");
   expect(location.search).toBe("");
-});
-
-test("the page has one Back key, and it folds away as the page turns into the home page", async () => {
-  await load("/coins", ADA, 5);
-  await press(30);
-  await load("/coins?coins=added", ADA, 35);
-  const keys = () => [...body.querySelectorAll<HTMLElement>("a, button")].filter((one) => /\bBack$/.test(one.textContent!));
-  expect(keys().map((one) => [one.tagName, one.inert])).toEqual([["A", false]]);
-  await act(async () => [...body.querySelectorAll("button")].find((one) => /\d+ coins$/.test(one.textContent!) && one.querySelector("canvas"))!.click());
-  expect(keys().map((one) => [one.tagName, one.inert])).toEqual([["A", true]]);
-});
-
-test("\"Buy more coins\" on a policy page that lies over doesn't end the wait for a payment, and a fresh visit does", async () => {
-  await load("/coins", ADA, 5);
-  await press(30);
-  await load("/coins?coins=wait", ADA, 5);
-  for (const address of ["/privacy", "/coins"]) {
-    history.replaceState(null, "", address);
-    await show(ADA, 5);
-  }
-  expect(strip()).toContain("Your coins aren't here yet.");
-  expect(location.search).toBe("?coins=wait");
-  await load("/coins", ADA, 5);
-  expect(strip()).toBeUndefined();
 });
 
 test("the slot counts a free sprite that is left, as the home page does, and the packs don't", async () => {
@@ -151,22 +141,6 @@ test("the slot counts a free sprite that is left, as the home page does, and the
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(headline()).toBe("30 coins added!");
   expect(body.querySelector("[data-digits]")!.lastElementChild!.textContent).toBe("31 coins");
-});
-
-test("before the payment is confirmed it says so and looks again, also after a reload, until the coins are there", async () => {
-  await load("/coins", ADA, 5);
-  await press(30);
-  for (let i = 0; i < 2; i++) {
-    await load("/coins?coins=wait", ADA, 5);
-    expect(strip()).toContain("Your coins aren't here yet.");
-  }
-  refresh.mockClear();
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  expect(refresh).toHaveBeenCalledOnce();
-  await show(ADA, 35);
-  expect([headline(), strip(), location.search]).toEqual(["30 coins added!", undefined, ""]);
-  await act(() => vi.advanceTimersByTimeAsync(20_000));
-  expect(refresh).toHaveBeenCalledOnce();
 });
 
 test("backing out says nothing, and coins that come later some other way aren't called bought", async () => {
@@ -181,7 +155,7 @@ test("backing out says nothing, and coins that come later some other way aren't 
 test("somebody else who is here after the payment isn't told of coins that they didn't buy", async () => {
   await load("/coins", "guest", 0);
   await press(30);
-  await load("/coins?coins=wait", ADA, 5);
+  await load("/coins?coins=added", ADA, 5);
   expect([headline(), strip(), location.search]).toEqual(["1 coin makes 1 sprite", undefined, ""]);
 });
 

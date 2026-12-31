@@ -16,7 +16,7 @@ export type Stage =
   // After "New photo":
   | "unturn" // the controls and the keys go
   | "unarrive" // the picture becomes the small photo again, and the machine closes round it (back.ts)
-  // After a failed drawing:
+  // After a drawing without a sprite:
   | "closing";
 
 export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
@@ -44,21 +44,20 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   closing: (look) => (look.grow * look.back) / 100,
 };
 
-/** How the drawing went: its sprite's address, or that it failed. Or that an earlier drawing comes first, which this machine doesn't show. */
-export type Answer = { sprite: string } | "failed" | "earlier";
+/** How the drawing went: its sprite's address, or that there is none. */
+export type Answer = { sprite: string } | "none";
 
 /** The stage after this one. An answer that comes early waits for the machine to be ready for it, but one without a sprite keeps it from growing at all. */
 export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
-  if (isMaking(stage) && answer === "earlier") return undefined;
   switch (stage) {
     case "pressed":
-      return answer === "failed" ? undefined : "blank";
+      return answer === "none" ? undefined : "blank";
     case "blank":
-      return answer === "failed" ? undefined : "opening";
+      return answer === "none" ? undefined : "opening";
     case "opening":
       return "waiting";
     case "waiting":
-      return !answer ? "waiting" : answer === "failed" ? "closing" : "fall";
+      return !answer ? "waiting" : answer === "none" ? "closing" : "fall";
     case "fall":
       return "arrive";
     case "unturn":
@@ -71,15 +70,14 @@ export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
 type Props = {
   /** Undefined until it is known. */
   answer?: Answer;
-  /** Whether a drawing runs without a stage, as when /screens opens on the wait. */
+  /** Whether a drawing runs without a stage, as when the page opens on the wait. */
   waits: boolean;
   saveKey?: RefObject<HTMLAnchorElement | null>;
-  words?: RefObject<HTMLDivElement | null>;
   onNew: () => void;
 };
 
 /** Takes the machine from stage to stage. */
-export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
+export function useMove({ answer, waits, saveKey, onNew }: Props) {
   const { look } = useLook();
   const [stage, setStage] = useState<Stage | undefined>(waits ? "waiting" : undefined);
   if (waits && !stage) setStage("waiting");
@@ -92,8 +90,8 @@ export function useMove({ answer, waits, saveKey, words, onNew }: Props) {
       setStage(next);
       if (stage === "unturn") onNew();
     });
-    // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key, or to the words about an earlier drawing.
-    if (!focused?.isConnected) (saveKey?.current ?? words?.current)?.focus({ preventScroll: true });
+    // The pressed key can be gone, and the keyboard's place with it: on to the sprite's first key.
+    if (!focused?.isConnected) saveKey?.current?.focus({ preventScroll: true });
   });
   useEffect(() => {
     if (!stage || stage === "waiting") return;

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -14,10 +14,8 @@ import { SCHEMA } from "@/lib/test-schema";
 import { proxy } from "@/proxy";
 import Home from "./page";
 import { type Account } from "./account";
-import { Lineup } from "./lineup/lineup";
 import { Input } from "./machine/input";
 import PrivacyPage from "./privacy/page";
-import { shown } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 import TermsPage from "./terms/page";
 
@@ -31,21 +29,13 @@ vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => s
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 // The real ones, which also tell what the screen gave them.
 vi.mock("./machine/input", async (original) => ({ ...(await original<object>()), Input: vi.fn((await original<typeof import("./machine/input")>()).Input) }));
-vi.mock("./lineup/lineup", async (original) => ({ ...(await original<object>()), Lineup: vi.fn((await original<typeof import("./lineup/lineup")>()).Lineup) }));
 
 const db = new PGlite();
 const page = async () => renderToStaticMarkup(await Home());
 /** The home page with a chosen photo, which only a browser can have. */
 const screen = (state: State, more: Partial<Parameters<typeof SpriteScreen>[0]>) =>
-  renderToStaticMarkup(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
+  renderToStaticMarkup(createElement(SpriteScreen, { state, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more }));
 const BUTTON = /<button type="button"[^>]*>Choose a photo<\/button>/;
-/** The buttons in there, each with its label and its press. */
-const buttons = (node: ReactNode): [string, () => void][] =>
-  Children.toArray(node).flatMap((one) => {
-    if (!isValidElement<{ children?: ReactNode; onClick?: () => void }>(one)) return [];
-    const { children, onClick } = one.props;
-    return one.type === "button" && onClick ? [[String(children), onClick]] : buttons(children);
-  });
 
 beforeEach(async () => {
   await db.exec(SCHEMA);
@@ -200,7 +190,7 @@ test("a visit keeps a guest's credits in the browser for longer, and gives no su
 const ADA_BUYS = (credits: number) =>
   `insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', ${credits})`;
 const useFreeSprite = () => db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
-const props = async () => ((await Home()) as ReactElement<{ usesCredit: boolean; left?: number; credits?: number }>).props;
+const props = async () => ((await Home()) as ReactElement<{ left?: number; credits?: number }>).props;
 
 test("a guest's credits show in the browser that bought them, whoever is signed in there", async () => {
   await db.exec(ADA_BUYS(10));
@@ -208,12 +198,12 @@ test("a guest's credits show in the browser that bought them, whoever is signed 
   await db.query("insert into credit_purchases (checkout_session, browser, credits) values ('cs_live_2', $1, 3)", [keyOfGuest(value)]);
   await useFreeSprite();
   jar.set(guestCookie(), value);
-  expect(await props()).toMatchObject({ credits: 3, left: 3, usesCredit: true });
+  expect(await props()).toMatchObject({ credits: 3, left: 3 });
   signedIn = { id: "ada", email: "ada" };
-  expect(await props()).toMatchObject({ credits: 13, left: 13, usesCredit: true });
+  expect(await props()).toMatchObject({ credits: 13, left: 13 });
   signedIn = null;
   jar.set(guestCookie(), newGuestValue());
-  expect(await props()).toMatchObject({ credits: 0, left: 0, usesCredit: false });
+  expect(await props()).toMatchObject({ credits: 0, left: 0 });
 });
 
 test("the count is how many sprites the server would let the visitor make now", async () => {
@@ -239,26 +229,6 @@ test("a browser that had its free sprite sees none at a new address, and without
   expect((await props()).left).toBe(0);
 });
 
-test("only a member whose free sprite has gone uses a credit", async () => {
-  await db.exec(ADA_BUYS(1));
-  signedIn = { id: "ada", email: "ada" };
-  expect((await props()).usesCredit).toBe(false);
-  await useFreeSprite();
-  expect((await props()).usesCredit).toBe(true);
-  signedIn = null;
-  expect((await props()).usesCredit).toBe(false);
-});
-
-test("with group sprites on, a member uses a credit once the day's cap has too little left for a large group's free sprite", async () => {
-  await db.exec(ADA_BUYS(1));
-  signedIn = { id: "ada", email: "ada" };
-  for (const [setting, cap, uses] of [["1", "0.13", false], ["1", "0.12", true], ["", "0.12", false]] as const) {
-    vi.stubEnv("GROUP_SPRITES", setting);
-    vi.stubEnv("DAILY_BUDGET_USD", cap);
-    expect(await props()).toMatchObject({ usesCredit: uses, left: 2 }); // the free sprite is still there for a smaller photo
-  }
-});
-
 test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin: %s", (left, names) => {
   const onMake = vi.fn();
   for (const state of [{ step: "ready" }, { step: "error", error: "failed" }] as State[]) {
@@ -268,25 +238,12 @@ test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left
   expect(onMake).toHaveBeenCalledTimes(left === 0 ? 0 : 2); // with none left the press opens the pack keys
 });
 
-test.each([true, false])("on the other screens a button that draws names the credit: %s", (usesCredit) => {
-  const onMake = vi.fn();
-  const member: Account = { email: "ada", credits: 9, canBuy: true };
-  const earlier: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
-  for (const state of [earlier, { step: "ready", earlierFailed: true }] as State[]) {
-    screen(state, { usesCredit, left: 9, account: member, onMake });
-    const [[label, press]] = buttons(vi.mocked(Lineup).mock.lastCall![0].children).filter(([label]) => /make|try again/i.test(label));
-    press();
-    expect(label.endsWith(", 1 coin")).toBe(usesCredit);
-  }
-  expect(onMake).toHaveBeenCalledTimes(2);
-});
-
 test("without sprites left the coin slot leads to more, for a guest too, and only where they are for sale", () => {
   const none = (account: Account, more = {}) => screen({ step: "error", error: "free-used" }, { account, left: 0, onBuying: () => {}, ...more });
   const SLOT = /<button type="button" class="[^"]*slot[^"]*">.*0 coins<\/span>.*Need coins\?/;
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) {
     expect(none(account)).toMatch(SLOT);
-    expect(none(account)).toContain("You&#x27;ve already used your free sprite.");
+    expect(none(account)).toContain("The free sprite is used up.</b></div>");
     expect(none(account, { forSale: false })).not.toMatch(SLOT);
     expect(none(account, { left: 1 })).not.toMatch(SLOT);
   }
@@ -300,14 +257,3 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) expect(keys(account)).toMatch(/10 coins.*\$3.*30 coins.*\$7.*instead of \$9.*Save \$2.*100 coins.*\$20.*instead of \$30.*Save \$10/);
 });
 
-test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
-  const member: Account = { email: "ada", credits: 9, canBuy: true };
-  expect(screen(shown({ run: "1", state: "running" }, false), { account: member })).toMatch(/Finishing your <a href="\/sprite\/1" target="_blank">earlier sprite<\/a> first\./);
-  const done = screen(shown({ run: "1", state: "done", sprite: "data:,", scaled: "data:," }, false), { account: member, usesCredit: true });
-  expect(done).not.toContain("blob:photo");
-  expect(done).toContain("Make my sprite, 1 coin");
-  const failed = screen(shown({ run: "1", state: "failed", error: "refused" }, false), { account: member, usesCredit: true });
-  expect(failed).not.toContain("use that photo");
-  expect(failed).toContain("blob:photo");
-  expect(failed).toContain("Make my sprite, 1 coin");
-});
