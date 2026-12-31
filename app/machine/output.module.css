@@ -509,7 +509,7 @@
     margin-top: 8px;
   }
 
-  .keys.keys > * {
+  .keys.keys > a {
     grid-area: auto;
     gap: 6px;
     min-height: 52px;
@@ -518,7 +518,7 @@
     box-shadow: 0 5px 0 var(--m-rim);
   }
 
-  .keys.keys small {
+  .keys.keys a small {
     margin-top: 4px;
     font-size: 0.625rem;
     letter-spacing: 0.06em;
