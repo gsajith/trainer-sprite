@@ -1,5 +1,6 @@
+import { EventEmitter } from "node:events";
 import { expect, test } from "vitest";
-import { counts, faults, type Frame, type Part } from "./ways.ts";
+import { counts, faults, type Frame, lacksToSell, type Part, watchLoads } from "./ways.ts";
 
 test("the ways are filmed for what moves the machine, not for other files", () => {
   for (const file of ["app/machine/hand-over.ts", "app/machine/travel.ts", "app/machine/box.module.css", "app/policy.tsx", "app/@policy/page.tsx", "app/account.tsx", "app/sprite-screen.tsx", "app/sign-in/sign-in-form.tsx", "app/account/account.module.css", "lib/look.ts", "scripts/ways.ts"]) expect(counts(file), file).toBe(true);
@@ -64,6 +65,34 @@ test("a travelling sprite that jumps is a fault too, by its own clock", () => {
   expect(faults(way((frame, time) => (frame.travels = [fly(time, time > 340 ? 30 : 0)]))).join()).toContain("the sprite jumps");
 });
 
+test("a browser that draws only a few frames of a way still shows that it moves", () => {
+  const few = way().filter(({ time }, i) => !(i % 13) || time > 700);
+  expect(few.filter(({ moving }) => moving)).toHaveLength(3);
+  expect(faults(few)).toEqual([]);
+});
+
 test("a way on which nothing moves can't pass", () => {
   expect(faults(way((frame) => (frame.moving = false)))).toEqual(["it doesn't move"]);
+});
+
+test("a setting without which nothing is for sale is named", () => {
+  const all = { STRIPE_SECRET_KEY: "a", STRIPE_WEBHOOK_SECRET: "a", STRIPE_PRICE_ID: "a", STRIPE_PRICE_ID_30: "a", STRIPE_PRICE_ID_100: "a", BETTER_AUTH_SECRET: "a" };
+  expect(lacksToSell(all)).toEqual([]);
+  expect(lacksToSell({ ...all, STRIPE_WEBHOOK_SECRET: "", STRIPE_PRICE_ID_30: undefined })).toEqual(["STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_ID_30"]);
+  expect(lacksToSell({ ...all, RESEND_API_KEY: "a" })).toEqual(["EMAIL_FROM"]);
+});
+
+test("a document that no step asked for ends the way, and one that a step opens doesn't", async () => {
+  const events = new EventEmitter();
+  const load = async () => void events.emit("domcontentloaded");
+  const loads = watchLoads({ on: events.on.bind(events), goto: load } as unknown as Parameters<typeof watchLoads>[0], "390 px in webkit");
+  await loads.open("/");
+  await loads.during("load the link", () => loads.open("/link"));
+  await loads.during("Back", async () => {});
+  await expect(loads.during("a photo", load)).rejects.toThrow("a photo at 390 px in webkit: the page reloaded");
+  await loads.open("/");
+  // What a reload takes away makes the step's own wait fail too.
+  await expect(loads.during("Back", () => load().then(() => Promise.reject(new Error("Timeout"))))).rejects.toThrow("the page reloaded");
+  await loads.open("/");
+  await expect(loads.during("Back", () => Promise.reject(new Error("private")))).rejects.toThrow("Back at 390 px in webkit: an error (Error)");
 });

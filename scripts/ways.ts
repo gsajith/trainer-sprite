@@ -25,6 +25,9 @@
 // WAYS_ONLY=pairs goes from every page to every other one instead, for a guest and for a member, who also signs out and deletes the account. That takes four
 // minutes, so nothing else does it.
 //
+// It stops at the start when a setting is missing without which nothing is for sale, except for the parts that buy nothing: WAYS_ONLY=draw and WAYS_ONLY=sign.
+// A document that loads without a step that asks for it ends the way there, because everything after it would be about another page.
+//
 // The sprites, the accounts and the coins are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
 // key: it starts a server of its own with one, or takes one from the environment for the server that .dev-url names.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -34,12 +37,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseEnv } from "node:util";
 import { neon } from "@neondatabase/serverless";
 import { type Browser, chromium, type Page, webkit } from "playwright-core";
+import { PACKS, priceSetting } from "../lib/pack.ts";
 import { applies } from "./outline-check.ts";
 import { checkDatabase, CouldNotRunError, exitCode, openTwice } from "./preflight.ts";
 
 const PATHS = [/^app\/machine\/(?!.*\.test\.)/, /^app\/@policy\//, /^app\/(account|go-back|over|policy|sprite-screen|sprite\/\[run\]\/no-sprite)\.tsx$/, /^app\/(sign-in|account)\/[^.]*\.(module\.css|tsx)$/, /^app\/(globals|policy\.module)\.css$/, /^lib\/look\.ts$/, /^scripts\/(ways|outline-check|preflight)\.ts$/];
 /** Whether a change to this file can change a way. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
+
+/** The settings that are missing for a pack to be for sale, as canBuy in lib/credits.ts and canSignIn in lib/auth/auth.ts want them. This script or its server gives the others. */
+export const lacksToSell = (settings: Partial<Record<string, string>>) =>
+  ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", ...PACKS.map(priceSetting), "BETTER_AUTH_SECRET", ...(settings.RESEND_API_KEY ? ["EMAIL_FROM"] : [])].filter((name) => !settings[name]);
 
 type Rect = { x: number; y: number; width: number; height: number };
 export type Part = Rect & {
@@ -74,7 +82,8 @@ export function faults(frames: Frame[]): string[] {
   const say = (kind: string, { time }: Frame, text: string) => void (wrong.has(kind) || wrong.set(kind, `${Math.round(time)} ms: ${text}`));
   const [first, last] = [frames[0], frames.at(-1)!];
   const moving = frames.filter((one) => one.moving);
-  if (moving.length < 5) return [STILL];
+  // WebKit without a graphics card often draws only 2 to 4 frames of a way, even with nothing else running. Chromium goes the same way with all of its frames.
+  if (moving.length < 2) return [STILL];
 
   const gaps = [first, last].map(({ name, machine }) => machine.y - name.y - name.height);
   const pair = (a: Part, b: Part) => [a.name, b.name].sort().join("|");
@@ -340,9 +349,33 @@ function collect(page: Page, errors: (string | undefined)[]) {
   page.on("console", (said) => said.type() === "error" && !said.text().startsWith("Failed to load resource") && errors.push(sayable(new Error(said.text()))));
 }
 
+/** What went wrong at a step, in words that can be printed. */
+export class StepError extends Error {}
+
+/** Opens addresses, and fails a step during which a document loads that it didn't open. */
+export function watchLoads(page: Pick<Page, "on" | "goto">, where: string) {
+  let loads = 0;
+  page.on("domcontentloaded", () => loads++);
+  return {
+    open: async (address: string) => {
+      await page.goto(address);
+      loads = 0;
+    },
+    during: async (step: string, work: () => Promise<void>) => {
+      const at = `${step} at ${where}`;
+      try {
+        await work();
+      } catch (error) {
+        throw new StepError(`${at}: ${loads ? "the page reloaded" : sayable(error)}`);
+      }
+      if (loads) throw new StepError(`${at}: the page reloaded`);
+    },
+  };
+}
+
 /** What to print of an error. Any but the script's own is only named, because its message can hold what the database says, and the log can end up on a pull request. In a terminal WAYS_ALL shows all of it. */
 const sayable = (error: unknown) => {
-  if (error instanceof CouldNotRunError) return error.message;
+  if (error instanceof CouldNotRunError || error instanceof StepError) return error.message;
   if (process.env.WAYS_ALL && process.stdout.isTTY) return error instanceof Error ? error.stack : String(error);
   const name = ["Error", "TypeError", "ReferenceError", "RangeError", "TimeoutError", "NeonDbError"].find((one) => error instanceof Error && error.name === one); // a browser takes the start of a thrown text for the name
   return `an error (${name ?? "unknown"}). In a terminal WAYS_ALL=1 shows it`;
@@ -409,60 +442,63 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   const errors: (string | undefined)[] = [];
   collect(page, errors);
   await page.addInitScript(watch);
+  const loads = watchLoads(page, `${viewport.width} px in ${engine}`);
   page.on("dialog", (one) => one.accept()); // whether to delete it
   let [failed, refused] = [false, false];
   if (more.other) {
     await page.route((to) => to.pathname.startsWith("/api/auth/sign-in"), (route) => route.fulfill(refused ? { status: 500, json: {} } : { json: { status: true } }));
     await page.route((to) => to.pathname === "/api/sprite", (route) => route.fulfill({ json: { run: more.other!.making, ...(failed ? { state: "failed", error: "failed" } : { state: "running" }) } }));
   }
-  await openTwice(() => page.goto(url));
+  await openTwice(() => loads.open(url));
   await page.waitForTimeout(1500);
   const sprite = `/sprite/${runs[Math.min(1, runs.length - 1)]}`;
   let good = true;
   let from = "/";
   const tour = more.tour ?? (more.other ? SIGNS : runs.length > 1 ? TOUR : TOUR.slice(0, 2)); // the box is the only difference
   for (const step of tour) {
-    if (step.startsWith("load")) {
-      if (step === "load the account's sprite") await more.keep!();
-      await page.goto(url + (step === "load the link" ? more.link : step === "load an old link" ? more.old : step === "load another link" ? more.again : step === "load the account's sprite" ? `/sprite/${runs[0]}` : `/sprite/${more.other!.making}`));
-      from = new URL(page.url()).pathname.replace(/\/sprite\/.*/, "a drawing");
-      await page.waitForTimeout(1500);
-      continue;
-    }
-    refused = step.endsWith("refused");
-    if (step.startsWith("Email me a link")) await page.fill("#email", "somebody@example.com");
-    await page.evaluate(() => {
-      const row = document.querySelector("section ul");
-      if (row) row.scrollLeft = 60;
+    await loads.during(step, async () => {
+      if (step.startsWith("load")) {
+        if (step === "load the account's sprite") await more.keep!();
+        await loads.open(url + (step === "load the link" ? more.link : step === "load an old link" ? more.old : step === "load another link" ? more.again : step === "load the account's sprite" ? `/sprite/${runs[0]}` : `/sprite/${more.other!.making}`));
+        from = new URL(page.url()).pathname.replace(/\/sprite\/.*/, "a drawing");
+        await page.waitForTimeout(1500);
+        return;
+      }
+      refused = step.endsWith("refused");
+      if (step.startsWith("Email me a link")) await page.fill("#email", "somebody@example.com");
+      await page.evaluate(() => {
+        const row = document.querySelector("section ul");
+        if (row) row.scrollLeft = 60;
+      });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.ways.start());
+      await page.waitForTimeout(60);
+      const [first, second] = step.split(", then ");
+      const start = new URL(page.url()).pathname;
+      if (step === "Sign in, used elsewhere") await more.spend!();
+      if (step === "no sprite") {
+        await more.other!.fail();
+        failed = true;
+      } else if (step === "a photo") await page.locator("input[type=file]").first().setInputFiles("public/examples/jersey/photo.jpg");
+      else await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first.replace(/, (used elsewhere|refused)/, ""));
+      if (!INSIDE.includes(step) || start === "/account") await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
+      else if (step === "Sign out") await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor();
+      if (second) {
+        await page.waitForTimeout(450);
+        await press(page, second.replace(" halfway", ""));
+        await page.waitForFunction((start) => location.pathname === start, start, { timeout: 8000 });
+        await page.waitForTimeout(100);
+      }
+      await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
+      await page.waitForTimeout(700); // what a page does after it has taken over, as the coins page's keys
+      const wrong = faults(await page.evaluate(() => window.ways.frames()));
+      if (await page.evaluate(() => document.getAnimations().some((one) => one.playState === "paused"))) wrong.push("something is left standing halfway");
+      if (await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-flips]")].some((one) => one.checkVisibility({ visibilityProperty: true }) && Math.abs(new DOMMatrix(getComputedStyle(one).transform).m22) < 0.01))) wrong.push("a tile that has flipped away still shows, edge-on");
+      const to = new URL(page.url()).pathname.replace(runs[0], "").replace(/\/sprite\/.*/, "a sprite");
+      if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${from} to ${to} (${step}) at ${viewport.width} px in ${engine} with ${runs.length} in the box${wrong.map((one) => `\n    ${one}`).join("")}`);
+      good &&= !wrong.length;
+      from = to;
     });
-    await page.waitForTimeout(300);
-    await page.evaluate(() => window.ways.start());
-    await page.waitForTimeout(60);
-    const [first, second] = step.split(", then ");
-    const start = new URL(page.url()).pathname;
-    if (step === "Sign in, used elsewhere") await more.spend!();
-    if (step === "no sprite") {
-      await more.other!.fail();
-      failed = true;
-    } else if (step === "a photo") await page.locator("input[type=file]").first().setInputFiles("public/examples/jersey/photo.jpg");
-    else await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first.replace(/, (used elsewhere|refused)/, ""));
-    if (!INSIDE.includes(step) || start === "/account") await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
-    else if (step === "Sign out") await page.getByRole("link", { name: "Sign in", exact: true }).first().waitFor();
-    if (second) {
-      await page.waitForTimeout(450);
-      await press(page, second.replace(" halfway", ""));
-      await page.waitForFunction((start) => location.pathname === start, start, { timeout: 8000 });
-      await page.waitForTimeout(100);
-    }
-    await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
-    await page.waitForTimeout(700); // what a page does after it has taken over, as the coins page's keys
-    const wrong = faults(await page.evaluate(() => window.ways.frames()));
-    if (await page.evaluate(() => document.getAnimations().some((one) => one.playState === "paused"))) wrong.push("something is left standing halfway");
-    if (await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-flips]")].some((one) => one.checkVisibility({ visibilityProperty: true }) && Math.abs(new DOMMatrix(getComputedStyle(one).transform).m22) < 0.01))) wrong.push("a tile that has flipped away still shows, edge-on");
-    const to = new URL(page.url()).pathname.replace(runs[0], "").replace(/\/sprite\/.*/, "a sprite");
-    if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${from} to ${to} (${step}) at ${viewport.width} px in ${engine} with ${runs.length} in the box${wrong.map((one) => `\n    ${one}`).join("")}`);
-    good &&= !wrong.length;
-    from = to;
   }
   for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
   await context.close();
@@ -478,11 +514,16 @@ async function buys(browser: Browser, engine: string, url: string, viewport: (ty
   const errors: (string | undefined)[] = [];
   collect(page, errors);
   await page.addInitScript(watch);
+  const loads = watchLoads(page, `${viewport.width} px in ${engine}`);
   let answer: object = {};
   // A GET asks whether the drawing in the box has ended. An answer that says yes makes the page read itself again every 4 seconds, together with the wait for a payment, and Next.js then loads it anew.
-  await page.route((to) => to.pathname === "/api/sprite", (route) => route.fulfill({ json: route.request().method() === "GET" ? { state: "running" } : answer }));
+  await page.route((to) => to.pathname === "/api/sprite", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { state: "running" } });
+    await sleep(600); // about as a server would. An answer within the 200 ms in which the strip folds shut makes the machine jump (useGlide)
+    await route.fulfill({ json: answer });
+  });
   await page.route((to) => to.pathname === "/api/credits/stage", (route) => route.fulfill({ status: 204 })); // what it notes stays in the database
-  await openTwice(() => page.goto(url));
+  await openTwice(() => loads.open(url));
   await page.waitForTimeout(1500);
   const key = (name: string) => page.getByRole("button", { name }).last().click();
   const choose = (file: Parameters<ReturnType<Page["locator"]>["setInputFiles"]>[0]) => page.locator("input[type=file]").first().setInputFiles(file);
@@ -490,7 +531,7 @@ async function buys(browser: Browser, engine: string, url: string, viewport: (ty
   /** Comes back from the checkout, whose page was never open. */
   const back = async (address: string, notes: Record<string, string>) => {
     await page.evaluate((notes) => Object.entries(notes).forEach(([name, value]) => sessionStorage.setItem(name, value)), notes);
-    await page.goto(url + address);
+    await loads.open(url + address);
   };
   const does: Record<string, () => Promise<unknown>> = {
     "a photo": () => choose("public/examples/jersey/photo.jpg"),
@@ -511,18 +552,20 @@ async function buys(browser: Browser, engine: string, url: string, viewport: (ty
   };
   let good = true;
   for (const [step, shows] of BUYS) {
-    await page.evaluate(() => window.ways.start());
-    await page.waitForTimeout(60);
-    await (does[step] ?? (() => press(page, step === "sprite" ? `/sprite/${runs[1]}` : step)))();
-    if (shows) await page.waitForFunction((shows) => [...document.querySelectorAll<HTMLElement>("[data-machine]")].at(-1)?.innerText.toLowerCase().replace(/\s+/g, " ").includes(shows), shows, { timeout: 9000 });
-    else await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
-    await page.waitForTimeout(300);
-    await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
-    await page.waitForTimeout(1300);
-    if (step.startsWith("load")) continue;
-    const wrong = faults(await page.evaluate(() => window.ways.frames())).filter((one) => !(step === "no photo" && one === STILL)); // a strip that says something else as high as before
-    if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${step} at ${viewport.width} px in ${engine}${wrong.map((one) => `\n    ${one}`).join("")}`);
-    good &&= !wrong.length;
+    await loads.during(step, async () => {
+      await page.evaluate(() => window.ways.start());
+      await page.waitForTimeout(60);
+      await (does[step] ?? (() => press(page, step === "sprite" ? `/sprite/${runs[1]}` : step)))();
+      if (shows) await page.waitForFunction((shows) => [...document.querySelectorAll<HTMLElement>("[data-machine]")].at(-1)?.innerText.toLowerCase().replace(/\s+/g, " ").includes(shows), shows, { timeout: 9000 });
+      else await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(300);
+      await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
+      await page.waitForTimeout(1300);
+      if (step.startsWith("load")) return;
+      const wrong = faults(await page.evaluate(() => window.ways.frames())).filter((one) => !(step === "no photo" && one === STILL)); // a strip that says something else as high as before
+      if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${step} at ${viewport.width} px in ${engine}${wrong.map((one) => `\n    ${one}`).join("")}`);
+      good &&= !wrong.length;
+    });
   }
   for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
   await context.close();
@@ -538,6 +581,7 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
   const errors: (string | undefined)[] = [];
   collect(page, errors);
   await page.addInitScript(watch);
+  const loads = watchLoads(page, `${viewport.width} px in ${engine}`);
   const sprite = `data:image/png;base64,${readFileSync("public/examples/jersey/sprite.png").toString("base64")}`;
   let run: string | undefined;
   let answer: object = { state: "running" };
@@ -546,31 +590,33 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
     if (request.method() === "POST") [run, answer] = [request.headers()["x-run"], { state: "running" }];
     await route.fulfill({ json: { run, ...answer } });
   });
-  await openTwice(() => page.goto(url));
+  await openTwice(() => loads.open(url));
   await page.waitForTimeout(1500);
   const stage = () => page.evaluate(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage);
   const choose = (name: string) => page.locator("input[type=file]").first().setInputFiles(`public/examples/${name}/photo.jpg`);
   let good = true;
   for (const step of DRAWS) {
-    await page.evaluate(() => window.ways.start());
-    await page.waitForTimeout(60);
-    if (step === "a photo") await choose("jersey");
-    else if (step === "another photo") await choose("coat");
-    else if (step.startsWith("the sprite")) answer = { state: "done", sprite, scaled: sprite };
-    else if (step === "no sprite") answer = { state: "failed", error: "failed" };
-    else await page.getByRole("button", { name: step }).click();
-    await page.waitForFunction((from) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") !== from, (await stage()) ?? "", { timeout: step.includes("photo") ? 700 : 6000 }).catch(() => {});
-    if (step.endsWith("halfway")) {
-      await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage === "arrive");
-      await page.waitForTimeout(1000); // the controls slide in then
-      if (step.includes("a photo")) await choose("jersey");
-      else await page.getByRole("button", { name: "New photo" }).click();
-    }
-    await page.waitForFunction((end) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") === end, OVER[step] ?? "", { timeout: 9000 });
-    await page.waitForTimeout(800);
-    const wrong = faults(await page.evaluate(() => window.ways.frames()));
-    if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${step} at ${viewport.width} px in ${engine}${wrong.map((one) => `\n    ${one}`).join("")}`);
-    good &&= !wrong.length;
+    await loads.during(step, async () => {
+      await page.evaluate(() => window.ways.start());
+      await page.waitForTimeout(60);
+      if (step === "a photo") await choose("jersey");
+      else if (step === "another photo") await choose("coat");
+      else if (step.startsWith("the sprite")) answer = { state: "done", sprite, scaled: sprite };
+      else if (step === "no sprite") answer = { state: "failed", error: "failed" };
+      else await page.getByRole("button", { name: step }).click();
+      await page.waitForFunction((from) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") !== from, (await stage()) ?? "", { timeout: step.includes("photo") ? 700 : 6000 }).catch(() => {});
+      if (step.endsWith("halfway")) {
+        await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage === "arrive");
+        await page.waitForTimeout(1000); // the controls slide in then
+        if (step.includes("a photo")) await choose("jersey");
+        else await page.getByRole("button", { name: "New photo" }).click();
+      }
+      await page.waitForFunction((end) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") === end, OVER[step] ?? "", { timeout: 9000 });
+      await page.waitForTimeout(800);
+      const wrong = faults(await page.evaluate(() => window.ways.frames()));
+      if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${step} at ${viewport.width} px in ${engine}${wrong.map((one) => `\n    ${one}`).join("")}`);
+      good &&= !wrong.length;
+    });
   }
   for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
   await context.close();
@@ -616,6 +662,8 @@ async function main() {
   // The rows go into the dev database, whatever address this shell has.
   const settings = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {};
   await checkDatabase(settings.DATABASE_URL);
+  const lacking = ["draw", "sign"].includes(process.env.WAYS_ONLY ?? "") ? [] : lacksToSell({ ...settings, ...process.env });
+  if (lacking.length) throw new CouldNotRunError(`could not run: nothing is for sale without ${lacking.join(", ")}. Set it in .env.local or for this run`);
   const { url, key, child } = await server(process.env.TYPESAFE_API_KEY ?? settings.TYPESAFE_API_KEY, settings.DATABASE_URL!);
   const all = [1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites));
   const signers = [chromium, webkit].map(() => WINDOWS.map(() => signer(settings.DATABASE_URL!, key)));
@@ -647,8 +695,10 @@ async function main() {
         return good;
       })),
     );
-    for (const one of results) if (one.status === "rejected") throw one.reason;
     if (results.some((one) => one.status === "fulfilled" && one.value.includes(false))) process.exitCode = 1;
+    const stopped = results.flatMap((one) => (one.status === "rejected" ? [one.reason] : []));
+    for (const reason of stopped.slice(1)) console.error(`ways: ${sayable(reason)}`);
+    if (stopped.length) throw stopped[0];
   } finally {
     child?.kill();
     const cleared = await Promise.allSettled(made.map((one) => one.clear())); // what stopped the run is what counts, so nothing is thrown here

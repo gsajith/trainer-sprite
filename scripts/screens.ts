@@ -5,7 +5,8 @@
 // itself would differ at random for everybody after the merge.
 // In this folder's states it also reads the texts: one that lies over a button or another text is a fault, and so is a
 // state that shows no text beside the site's name and the headline.
-// Exits 0 when all is equal, 1 when something differs, doesn't hold still or has such a fault, and 2 when it couldn't compare.
+// A state that doesn't settle is named with its size and its side, and the others are still compared.
+// Exits 0 when all is equal, 1 when something differs, doesn't settle, doesn't hold still or has such a fault, and 2 when it couldn't compare.
 //
 //   npm run screens                    every state, as .github/local-checks runs it
 //   npm run screens -- done sprite     only these states, for a quick look while you work, or `done/wide`
@@ -28,7 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, errors, type Page } from "playwright-core";
 import sharp from "sharp";
 import { lookAt, overlaps, type Seen } from "./screen-text.ts";
 
@@ -40,6 +41,8 @@ const UNREAD = [/\.md$/, /\.test\.tsx?$/, /^(docs|db|api|\.github|\.husky)\//, /
 export const FILES = "saved-files";
 /** Before local-check.sh's 25 minutes are over, because its alarm would leave the servers running. */
 const LIMIT = 20 * 60_000;
+/** How long a view can take to settle. Under a second is usual, and with more time a few states that hang use up the whole LIMIT. */
+const SETTLES = 30_000;
 const AT_ONCE = 6;
 /** How many more times a picture that differs in a few pixels is taken on both sides. Any more pixels are a change. */
 const AGAIN = 3;
@@ -66,7 +69,7 @@ const ON_PURPOSE = [
   '"How to use coins" and the button "Throw a coin out of the treasure chest"', // beside the chest, over the empty corner of its box
 ];
 
-type Side = { name: "before" | "branch"; folder: string; url: string; server: ChildProcess };
+type Side = { name: "before" | "branch"; /** In what it prints: main, a commit or the branch. */ called: string; folder: string; url: string; server: ChildProcess };
 type Size = (typeof SIZES)[number];
 type Scheme = (typeof SCHEMES)[number];
 
@@ -148,7 +151,7 @@ function copyCommit(folder: string, commit: string) {
 }
 
 /** A dev server of its own in a copy of the code, since Next.js refuses a second one in a folder. /screens is on dev servers only. */
-async function serve(name: Side["name"], folder: string, started: ChildProcess[]): Promise<Side> {
+async function serve(name: Side["name"], called: string, folder: string, started: ChildProcess[]): Promise<Side> {
   const log = path.join(folder, ".dev-server.log");
   const output = openSync(log, "w");
   const run = (command: string, args: string[]) => {
@@ -174,7 +177,7 @@ async function serve(name: Side["name"], folder: string, started: ChildProcess[]
   if (!answer.ok) throw fail(`/screens answered ${answer.status}`);
   // Without Google's fonts Next.js shows its own instead, on one side or on both.
   if (/failed to (download|fetch) .*(font|google)/i.test(readFileSync(log, "utf8"))) throw fail("a font didn't load");
-  return { name, folder, url, server };
+  return { name, called, folder, url, server };
 }
 
 /**
@@ -198,6 +201,33 @@ async function open(browser: Browser, colorScheme: Scheme): Promise<Page> {
   return context.newPage();
 }
 
+/** Something that didn't settle in time. The message says what, at which size and on which side. */
+export class UnsettledError extends Error {}
+
+/** What `work` gives for each side. When it takes too long on one of them, the error names `what` and that side, once the other one is done too. */
+export async function onEach<T>(sides: Pick<Side, "called">[], what: string, work: (i: number) => Promise<T>): Promise<T[]> {
+  const results = await Promise.allSettled(sides.map((_, i) => work(i)));
+  const late = new Set<string>();
+  for (const [i, one] of results.entries()) {
+    if (one.status === "fulfilled") continue;
+    if (!(one.reason instanceof errors.TimeoutError || one.reason instanceof UnsettledError)) throw one.reason;
+    late.add(sides[i].called);
+  }
+  if (late.size) throw new UnsettledError(`${what}, on ${[...late].join(" and ")}`);
+  return results.map((one) => (one as PromiseFulfilledResult<T>).value);
+}
+
+/** Does the work, and keeps and prints what didn't settle instead of stopping there. */
+export async function goOn(unsettled: string[], work: () => Promise<void>) {
+  try {
+    await work();
+  } catch (error) {
+    if (!(error instanceof UnsettledError)) throw error;
+    unsettled.push(error.message);
+    console.log(`DOESN'T SETTLE ${error.message}`);
+  }
+}
+
 /** Opens a view and waits until its fonts, pictures and files are there. */
 async function show(page: Page, side: Side, view: string) {
   const [state, sprite] = view.split("/");
@@ -208,11 +238,14 @@ async function show(page: Page, side: Side, view: string) {
 
 const settled = (page: Page) =>
   page.waitForFunction(() => {
-    /** A picture further down a list loads only once somebody scrolls there. */
+    /** A picture further down a list or along a row loads only once somebody scrolls there. */
     const later = (image: HTMLImageElement) => {
       if (image.loading !== "lazy") return false;
-      const { top } = image.getBoundingClientRect();
-      for (let around = image.parentElement; around; around = around.parentElement) if (getComputedStyle(around).overflowY !== "visible" && top >= around.getBoundingClientRect().bottom) return true;
+      const { top, left } = image.getBoundingClientRect();
+      for (let around = image.parentElement; around; around = around.parentElement) {
+        const [{ overflowX, overflowY }, { bottom, right }] = [getComputedStyle(around), around.getBoundingClientRect()];
+        if ((overflowY !== "visible" && top >= bottom) || (overflowX !== "visible" && left >= right)) return true;
+      }
       return false;
     };
     return (
@@ -223,7 +256,7 @@ const settled = (page: Page) =>
       (document.querySelector("[data-held], [data-fold]:not([hidden])") || // its files are never made, nor those of a sprite that didn't load
         !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")) // on a photo there is no vector
     );
-  });
+  }, null, { timeout: SETTLES });
 
 /** Waits for the pictures that come from a style sheet, such as the meadow. Otherwise two pictures without them are equal too. */
 const stylePictures = (page: Page) =>
@@ -265,7 +298,7 @@ async function shoot(page: Page): Promise<Buffer> {
     last = next;
     await sleep(100);
   }
-  throw new Error(`${page.url()} doesn't come to rest`);
+  throw new UnsettledError("no two pictures in a row are equal");
 }
 
 /** Both files of the finished sprite on the meadow, for each outline with and without a shadow. */
@@ -328,8 +361,8 @@ export function textFaults(view: string, seen: Seen): string[] {
   return [...(wordless ? ["it shows no text beside its headline"] : []), ...overlaps(seen).filter((overlap) => !ON_PURPOSE.includes(overlap)).map((overlap) => `${overlap} lie over each other`)];
 }
 
-/** Calls `each` with every view at every size, by day and at night, and its picture from each side. The second one is taken `later` than the first. */
-async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => Promise<void>, later = 0) {
+/** Calls `each` with every view at every size, by day and at night, and its picture from each side. The second one is taken `later` than the first. What doesn't settle goes into `unsettled` instead. */
+async function shootAll(sides: Side[], views: string[], unsettled: string[], each: (shots: Shots) => Promise<void>, later = 0) {
   const started = Date.now();
   let count = 0;
   for (const size of SIZES) {
@@ -344,17 +377,17 @@ async function shootAll(sides: Side[], views: string[], each: (shots: Shots) => 
           const both = pages.get(scheme) ?? (await Promise.all(sides.map(() => open(browser, scheme))));
           pages.set(scheme, both);
           const take = () =>
-            Promise.all(
-              sides.map(async (side, i) => {
-                await show(both[i], side, view);
-                await sleep(i * later);
-                return shoot(both[i]);
-              }),
-            );
-          const shots = await take();
-          const seen = await both.at(-1)!.evaluate(lookAt);
-          await each({ view, name: `${view.replace("/", "-")}-${sizeName(size)}-${scheme}`, shots, seen, again: take });
-          count++;
+            onEach(sides, `${view} at ${size.width}x${size.height}, ${scheme}`, async (i) => {
+              await show(both[i], sides[i], view);
+              await sleep(i * later);
+              return shoot(both[i]);
+            });
+          await goOn(unsettled, async () => {
+            const shots = await take();
+            const seen = await both.at(-1)!.evaluate(lookAt);
+            await each({ view, name: `${view.replace("/", "-")}-${sizeName(size)}-${scheme}`, shots, seen, again: take });
+            count++;
+          });
         }
       }),
     ).finally(() => browser.close());
@@ -370,7 +403,12 @@ async function change({ name, shots, again }: Shots): Promise<string | undefined
   // The same code can still draw a pixel another way once in a while. Only a picture that the first side never gives is a change.
   const taken = [shots];
   for (let i = 0; found.pixels <= FEW && i < AGAIN; i++) {
-    taken.push(await again());
+    taken.push(
+      await again().catch((error) => {
+        console.log(`Differed until it was taken again, ${what}`);
+        throw error;
+      }),
+    );
     for (const [old] of taken) for (const [, now] of taken) if (!(await difference(old, now))) return void console.log(`Equal after ${i + 2} tries, ${what}`);
   }
   return what;
@@ -381,8 +419,8 @@ function keep(name: string, which: string, data: Buffer) {
   writeFileSync(path.join(PICTURES, `${stem}-${which}${end}`), data);
 }
 
-/** Prints what differs and what doesn't hold still, and returns the names of the views it is in. */
-async function compare(before: Side, branch: Side, only: string[], skips: boolean): Promise<{ differing: Set<string>; moving: Set<string>; faulty: Set<string> }> {
+/** Prints what differs, doesn't hold still or doesn't settle, and returns the names of the views it is in. */
+async function compare(before: Side, branch: Side, only: string[], skips: boolean, unsettled: string[]): Promise<{ differing: Set<string>; moving: Set<string>; faulty: Set<string> }> {
   const browser = await launch(SIZES[1]);
   const [old, now] = await Promise.all([before, branch].map((side) => has(browser, side)));
   if (!now.sprites.length || !now.shapes.length) throw new Error("/screens has no state with a group sprite");
@@ -413,7 +451,7 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
   const report = (view: string, what: string) => (differing.add(view), console.log(`DIFFERS ${what}`));
   for (const view of known) if (!all.includes(view) && !skipped.some((name) => covers(name, view))) report(view, `${view}: gone`);
 
-  await shootAll([before, branch], both.filter(wanted), async (taken) => {
+  await shootAll([before, branch], both.filter(wanted), unsettled, async (taken) => {
     read(taken);
     const what = await change(taken);
     if (!what) return;
@@ -425,7 +463,7 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
   const added = all.filter((view) => !known.includes(view) && asked(view));
   if (added.length) {
     console.log(`Not compared but taken twice, because only this folder has them: ${added.join(", ")}`);
-    await shootAll([branch, branch], added, async (taken) => {
+    await shootAll([branch, branch], added, unsettled, async (taken) => {
       read(taken);
       const what = await change(taken);
       if (!what) return;
@@ -437,10 +475,10 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
 
   // A look that may differ is still read.
   const unread = both.filter((view) => asked(view) && !wanted(view));
-  if (unread.length) await shootAll([branch], unread, async (taken) => read(taken));
+  if (unread.length) await shootAll([branch], unread, unsettled, async (taken) => read(taken));
 
-  if (wanted(FILES)) {
-    const [old, now] = await Promise.all([before, branch].map((side) => savedFiles(browser, side)));
+  if (wanted(FILES)) await goOn(unsettled, async () => {
+    const [old, now] = await onEach([before, branch], `${FILES} at ${SIZES[1].width}x${SIZES[1].height}`, (i) => savedFiles(browser, [before, branch][i]));
     for (const name of new Set([...old.keys(), ...now.keys()])) {
       const [a, b] = [old.get(name), now.get(name)];
       if (a && b?.equals(a)) continue;
@@ -449,19 +487,21 @@ async function compare(before: Side, branch: Side, only: string[], skips: boolea
       if (b) keep(name, branch.name, b);
     }
     console.log(`${now.size} saved files compared`);
-  }
+  });
   await browser.close();
   return { differing, moving, faulty };
 }
 
 /** This folder's picture of every state, with every group sprite too, one file each. */
-async function shots(side: Side, folder: string) {
+async function shots(side: Side, folder: string, unsettled: string[]) {
   const browser = await launch(SIZES[1]);
   const all = views(await has(browser, side));
   await browser.close();
   if (!all.some((view) => view.includes("/"))) throw new Error("/screens has no state with a group sprite");
-  await shootAll([side], all, async ({ name, shots: [shot] }) => writeFileSync(path.join(folder, `${name}.png`), shot));
+  await shootAll([side], all, unsettled, async ({ name, shots: [shot] }) => writeFileSync(path.join(folder, `${name}.png`), shot));
 }
+
+const listUnsettled = (unsettled: string[]) => unsettled.length && console.log(`\nThese states didn't settle, so nothing was compared there:\n${unsettled.map((one) => `  ${one}`).join("\n")}`);
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ options: { shots: { type: "string" }, since: { type: "string" }, always: { type: "boolean" } }, allowPositionals: true });
@@ -472,6 +512,7 @@ async function main(): Promise<number> {
   if (relied) return console.log(`Passed already: this relies on the run at commit ${relied.slice(0, 7)}. Nothing that a run reads has changed since. -- --always runs it anyway.`), 0;
   const root = mkdtempSync(path.join(tmpdir(), "screens-"));
   const started: ChildProcess[] = [];
+  const unsettled: string[] = [];
   const clean = async () => {
     const left = started.filter((child) => child.exitCode === null && child.signalCode === null);
     const gone = left.map((child) => new Promise((done) => child.on("exit", done)));
@@ -482,6 +523,7 @@ async function main(): Promise<number> {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   const stop = async (why: string) => {
+    listUnsettled(unsettled);
     console.error(`screens: ${why}`);
     await clean();
     process.exit(2);
@@ -496,8 +538,9 @@ async function main(): Promise<number> {
     const ours = cleanCommit() === at ? at : undefined; // an edit during the copy
     if (values.shots !== undefined) {
       if (!existsSync(values.shots)) throw new Error("--shots names no folder");
-      await shots(await serve("branch", path.join(root, "branch"), started), values.shots);
-      return 0;
+      await shots(await serve("branch", "the branch", path.join(root, "branch"), started), values.shots, unsettled);
+      listUnsettled(unsettled);
+      return unsettled.length ? 1 : 0;
     }
     const commit = values.since === undefined ? main : git("rev-parse", "--verify", `${values.since}^{commit}`).trim();
     const than = values.since === undefined ? "main" : commit.slice(0, 7);
@@ -505,13 +548,14 @@ async function main(): Promise<number> {
     rmSync(PICTURES, { recursive: true, force: true });
     mkdirSync(PICTURES);
     console.log(`Compares this folder with ${values.since === undefined ? `main at ${commit.slice(0, 7)}` : than}`);
-    const [before, branch] = await Promise.all((["before", "branch"] as const).map((name) => serve(name, path.join(root, name), started)));
-    const { differing, moving, faulty } = await compare(before, branch, positionals, values.since === undefined);
+    const [before, branch] = await Promise.all((["before", "branch"] as const).map((name) => serve(name, name === "before" ? than : "the branch", path.join(root, name), started)));
+    const { differing, moving, faulty } = await compare(before, branch, positionals, values.since === undefined, unsettled);
     if (moving.size) console.log(`\nThese states don't hold still: ${[...moving].join(", ")}\nTwo pictures of the same code differ, in ${PICTURES}/. With reduced motion a state on /screens may not start anything by itself.`);
     if (faulty.size) console.log(`\nThese states have a text over something else, or none at all: ${[...faulty].join(", ")}\nIf that is on purpose, add it to ON_PURPOSE or WORDLESS in scripts/screens.ts.`);
+    listUnsettled(unsettled);
     if (!differing.size) {
       console.log(`Nothing else differs from ${than}.`);
-      if (moving.size || faulty.size) return 1;
+      if (moving.size || faulty.size || unsettled.length) return 1;
       if (whole && ours) notePass({ commit: ours, base: main });
       return 0;
     }

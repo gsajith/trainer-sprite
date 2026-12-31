@@ -2,10 +2,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { errors } from "playwright-core";
 import sharp from "sharp";
 import { afterEach, expect, test } from "vitest";
 import { overlaps, type Seen, type Text } from "./screen-text";
-import { cleanCommit, difference, earlierPass, mayDiffer, notePass, reads, SIZES, sizeName, textFaults } from "./screens";
+import { cleanCommit, difference, earlierPass, goOn, mayDiffer, notePass, onEach, reads, SIZES, sizeName, textFaults } from "./screens";
 
 const picture = (width: number, spots: [number, number][] = []) => {
   const data = Buffer.alloc(width * 5 * 3, 200);
@@ -143,3 +144,17 @@ test("a run is skipped only when the branch changes no file that it reads, and n
   commit("app/page.tsx", "4");
   expect(screens()).toBe("ran, 2");
 }, 60_000);
+
+test("what doesn't settle is named with its side, and the rest is still compared", async () => {
+  const sides = [{ called: "main" }, { called: "the branch" }];
+  const [unsettled, compared]: [string[], number[][]] = [[], []];
+  const late = () => Promise.reject(new errors.TimeoutError("Timeout 60000ms exceeded"));
+  const take = (what: string, ...works: (() => Promise<number>)[]) => goOn(unsettled, async () => void compared.push(await onEach(sides, what, (i) => works[i]())));
+  const one = async () => 1;
+  await take("box-one at 390x844, dark", one, late);
+  await take("box-many at 320x568, light", late, late);
+  await take("done at 390x844, light", one, one);
+  expect(unsettled).toEqual(["box-one at 390x844, dark, on the branch", "box-many at 320x568, light, on main and the branch"]);
+  expect(compared).toEqual([[1, 1]]);
+  await expect(take("done", one, () => Promise.reject(new Error("the browser is gone")))).rejects.toThrow("the browser is gone");
+});
