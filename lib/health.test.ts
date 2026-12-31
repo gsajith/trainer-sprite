@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { MOST_A_MINUTE, tell } from "./health";
+import { MOST_AN_HOUR, tell } from "./health";
 
 let outside = false;
 const behind: (() => Promise<void>)[] = [];
@@ -22,18 +22,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("a flood of one event stops at a minute's limit, and neither another event nor a drawing that ran stops with it", () => {
+test("a flood of one event stops at an hour's limit, and neither another event nor a drawing that ran stops with it", () => {
   const flood = () => {
-    for (let i = 0; i < 2 * MOST_A_MINUTE; i++) tell({ event: "turned away", limit: "photo limit" });
+    for (let i = 0; i < 2 * MOST_AN_HOUR; i++) tell({ event: "turned away", limit: "photo limit" });
     return behind.splice(0).length;
   };
-  expect(flood()).toBe(MOST_A_MINUTE);
+  expect(flood()).toBe(MOST_AN_HOUR);
   tell({ event: "turned away", limit: "daily cap" });
   expect(behind.splice(0)).toHaveLength(1);
-  for (let i = 0; i < 2 * MOST_A_MINUTE; i++) tell({ event: "drawing made", paid: true, seconds: 40, cost: 0.07 });
-  expect(behind.splice(0)).toHaveLength(2 * MOST_A_MINUTE);
-  vi.advanceTimersByTime(60_000);
-  expect(flood()).toBe(MOST_A_MINUTE);
+  for (let i = 0; i < 2 * MOST_AN_HOUR; i++) tell({ event: "drawing made", paid: true, seconds: 40, cost: 0.07 });
+  expect(behind.splice(0)).toHaveLength(2 * MOST_AN_HOUR);
+  vi.advanceTimersByTime(3_600_000);
+  expect(flood()).toBe(MOST_AN_HOUR);
 });
 
 test("outside a request it is only logged", () => {

@@ -38,6 +38,6 @@ Every event has the same `distinct_id`, `server`, so none belongs to a visitor a
 | | `site limit` | The day's emails for the whole site are used up |
 | | `email service`, `database` | What refused or didn't answer |
 
-A press counts each time, so one visitor who tries five times is five events. One server sends at most 60 a minute of one event with one value, so that nobody can use up the plan's events. Drawings that ran are outside that limit.
+A press counts each time, so one visitor who tries five times is five events. Read the counts as a trend, not as exact totals.
 
 A failed checkout is counted twice under two names: `checkout failed` is the stage of an attempt, once per attempt and for the funnel, and `checkout not opened` is every time, with the reason.

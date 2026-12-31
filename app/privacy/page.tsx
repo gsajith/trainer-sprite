@@ -63,7 +63,7 @@ export default function PrivacyPage() {
         <li>
           Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll.
           Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser. Our server also tells it how each drawing went and
-          what it cost, and when a limit is reached, a checkout doesn&apos;t open or a sign-in email isn&apos;t sent. Those notes have no photo, sprite, name,
+          what it cost, and when a limit is reached, a checkout does not open or a sign-in email is not sent. Those notes have no photo, sprite, name,
           email address or IP address in them.
         </li>
         <li>Our email provider delivers sign-in emails and the messages you send to support.</li>

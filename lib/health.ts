@@ -1,6 +1,6 @@
 // Tells PostHog how the site is doing: each drawing's end, each turn-away by a limit, checkouts that don't open and sign-in emails that
-// don't go out. docs/analytics.md lists the events. Everything in one is a number or a word from the lists here, so none can say who
-// it was about, and nothing that a browser sends gets into it.
+// don't go out. docs/analytics.md lists the events. Everything in one is a number or a word from the lists here, so none by
+// itself says who it was about, and nothing that a browser sends gets into it.
 import { after } from "next/server";
 import { posthogKey, sendEvents } from "./posthog-stages";
 import type { FailedStep } from "./sprite-generator";
@@ -18,17 +18,17 @@ export type Health =
   /** "own limit" is one visitor's or one address's, and "site limit" stops everybody. */
   | { event: "sign-in email not sent"; reason: "own limit" | "site limit" | "email service" | "database" };
 
-/** Of one event in one way, per server. Anybody can have themselves turned away without end, and the plan takes 1 million events a month. */
-export const MOST_A_MINUTE = 60;
+/** Of one event in one way, per server, so that a flood leaves most of the plan's events. In memory, because these also have to go out while the database is down. */
+export const MOST_AN_HOUR = 100;
 const sent = new Map<string, number>();
-let minute = 0;
+let hour = 0;
 
 function overLimit(name: string): boolean {
-  const now = Math.floor(Date.now() / 60_000);
-  if (now !== minute) sent.clear();
-  minute = now;
+  const now = Math.floor(Date.now() / 3_600_000);
+  if (now !== hour) sent.clear();
+  hour = now;
   sent.set(name, (sent.get(name) ?? 0) + 1);
-  return sent.get(name)! > MOST_A_MINUTE;
+  return sent.get(name)! > MOST_AN_HOUR;
 }
 
 /** Sends it once the reply is out. It never throws, and nothing waits for it. */
