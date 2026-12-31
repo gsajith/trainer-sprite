@@ -216,8 +216,6 @@ def ask_traits(out, photo_id, photo, people):
 def keep(out, who, photo, data):
     path = out / "replies" / who / f"{photo}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    if who != "candidate" and isinstance(data, dict) and len(str(data.get("error"))) == 500:
-        data = {"error": "a long text that isn't JSON"}  # generate.py cut it there, maybe in the middle of a key
     path.write_text(without_keys(json.dumps(data)))
 
 
@@ -807,7 +805,7 @@ def calls_test():
             assert session.merge_environment_settings("https://a.test", {}, None, None, None)["proxies"], "the proxy of this machine is passed by"
         os.environ.clear()
         os.environ |= stored
-        assert "isn't JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
+        assert "is not JSON" in (out / "replies/current/p1.json").read_text(), "the gateway's error wasn't saved"
 
 
 def checks_test():
