@@ -29,7 +29,7 @@ function layers({ size, behind, stickers }: Picture, apart = stickers.length > 1
   return [...scenery, all.map((one) => one.shade), ...all.map((one) => one.edge), ...all.map((one) => one.figure)];
 }
 
-/** Where a sticker's left upper corner lies on a picture of this size, with the clear part around the figure. The figure starts on a whole pixel, so that no outline or shadow around it moves its edges. */
+/** Where a sticker's left upper corner lies on a picture of this size, with the clear part around the figure. The figure starts on a whole pixel. */
 export function corner({ pieces, place }: Placed, size: Size) {
   const figure = body({ pieces });
   const { x, y } = spriteBox(place, figure, size);
