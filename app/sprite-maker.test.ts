@@ -908,6 +908,52 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
   expect(buyPack).toHaveBeenCalledWith("/", true, 30, { attempt, detail: by, photo: chooses });
 });
 
+const SOME: Arrival = { left: 4, credits: 3, account: "guest" };
+
+test.each<[string, Arrival, boolean]>([
+  ["a guest", SOME, true],
+  ["a member", { ...SOME, account: { email: "ada@example.com", credits: 3, canBuy: true } }, false],
+])("with coins left the slot opens the dialog, and its packs lead %s to the same checkout and back with the photo", async (_who, home, asGuest) => {
+  buyPack.mockClear();
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const { screen } = await arrive(home);
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => screen().onBuying!(true, "coin slot"));
+  expect(screen()).toMatchObject({ buying: false, dialog: true });
+  await act(async () => screen().onPack!(30));
+  await until(() => assign.mock.calls.length > 0);
+  assign.mockRestore();
+  expect(buyPack).toHaveBeenCalledExactlyOnceWith("/", asGuest, 30, { attempt: expect.any(String), detail: "coin slot", photo: true });
+  at("/?coins=added");
+  const back = await arrive({ ...home, left: 34, credits: 33 });
+  expect(back.screen()).toMatchObject({ dialog: false, photo: expect.any(String), state: { step: "ready", added: 30 } });
+});
+
+test("with none left the slot brings out the pack keys and no dialog", async () => {
+  const { screen } = await arrive(NO_COINS);
+  await act(async () => screen().onBuying!(true, "coin slot"));
+  expect(screen()).toMatchObject({ buying: true, dialog: false });
+});
+
+test("closing the dialog ends its checkout, and a photo that can't be read closes it", async () => {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const { screen } = await arrive(SOME);
+  let opens!: (address: string) => void;
+  buyPack.mockReturnValueOnce(new Promise((resolve) => (opens = resolve)));
+  await act(async () => screen().onBuying!(true, "coin slot"));
+  await act(async () => screen().onPack!(10));
+  await act(async () => screen().onBuying!(false));
+  await act(async () => opens("https://checkout.stripe.com/c/1"));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(assign).not.toHaveBeenCalled();
+  assign.mockRestore();
+  await act(async () => screen().onPhoto!(photo));
+  vi.mocked(shrink).mockResolvedValueOnce("not-a-photo");
+  await act(async () => screen().onBuying!(true, "coin slot"));
+  await act(async () => screen().onPack!(10));
+  expect(screen()).toMatchObject({ dialog: false, state: { step: "error", error: "not-a-photo" } });
+});
+
 /** Presses for a sprite and hears that the free one is used up. The page still shows the count from before until `refreshed`. */
 async function late(before: Arrival, after: Arrival, forSale = true) {
   answer = () => ({ error: "free-used" });

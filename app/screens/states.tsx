@@ -35,7 +35,7 @@ export type Low = { photo: string; person: Box };
 /** What the made-up states are made of. */
 export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For the box on the home page, twelve, the newest first. */ list: string[]; low: Low; creatures: CreatureSource };
 
-/** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
+/** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys, or on the dialog with coins left. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
   | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged; theirs?: boolean; sprites?: (sample: Sample) => Kept[] }
@@ -175,6 +175,9 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-chosen-fails", name: "Member, photo chosen, the drawing will fail", state: ready, account: member(10), photo: true, left: 10, next: "failed-credit" },
       { id: "member-998", name: "Member, 998 left", state: ready, account: member(998), photo: true, left: 998, next: "member-done" },
       { id: "member-1010", name: "Member, 1010 left", state: ready, account: member(1010), photo: true, left: 1010, next: "member-done" },
+      { id: "coin-dialog", name: "The packs in a dialog", state: ready, account: member(10), photo: true, left: 10, buying: true },
+      { id: "coin-dialog-opening", name: "The packs in a dialog, the checkout opens", state: ready, account: member(10), photo: true, left: 10, buying: true, checkout: { opening: 30 } },
+      { id: "coin-dialog-failed", name: "The packs in a dialog, the checkout didn't open", state: ready, account: member(10), photo: true, left: 10, buying: true, checkout: { failed: true } },
       { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
       { id: "member-done", name: "Member, done", state: (sample) => ({ ...done(sample), until: undefined }) as State, account: member(9), photo: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },

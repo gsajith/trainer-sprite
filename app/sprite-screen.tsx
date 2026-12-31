@@ -100,8 +100,10 @@ type Props = {
   forSale: boolean;
   /** The machine shows the pack keys. */
   buying?: boolean;
+  /** The packs are in a dialog over it, for somebody who has coins left. */
+  dialog?: boolean;
   checkout?: Checkout;
-  /** Takes the pack keys out or puts them away. `by` is what was pressed for them. */
+  /** Takes the pack keys out or opens the dialog, or puts them away. `by` is what was pressed for them. */
   onBuying?: (buying: boolean, by?: "make key" | "coin slot") => void;
   /** Goes to pay for the pack of so many credits. */
   onPack?: (credits: number) => void;
@@ -130,7 +132,7 @@ type Props = {
 };
 
 /** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onDropped, onLeave, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, dialog = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onDropped, onLeave, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -169,7 +171,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     setStage("unturn");
   };
   const take = (file: File | undefined) => {
-    if (!file || drawing || checking || buying || !onPhoto) return;
+    if (!file || drawing || checking || buying || dialog || !onPhoto) return;
     if (dropped.current) return; // only the first counts
     const goes = state.step === "done" && !!photo;
     if (!stage && !goes) return onPhoto(file);
@@ -248,6 +250,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           spending={making && !!had}
           buying={buying}
           onBuying={forSale ? onBuying : undefined}
+          dialog={{ open: dialog, problem: checkout?.failed ? UNOPENED : undefined }}
           onPack={(credits) => onPack?.(credits)}
           busy={checking || making}
           opening={checkout?.opening}

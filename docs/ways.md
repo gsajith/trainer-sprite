@@ -16,6 +16,7 @@ Every page for visitors shows one machine. These are the states it can stand in,
 | drawing failed | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a strip | Make my sprite, off when no more can be made today, or Choose a photo, coin slot | Change, when there is a photo | wide | yes |
 | payment open | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a yellow strip | One moment..., coin slot | Change, when there is a photo | wide | yes |
 | out of coins | `/` | Sign: Need coins? | the chest and its words, beside a chosen photo, with a strip when the checkout didn't open | the packs, one of them Opening checkout after a press | Back | wide | yes |
+| coin dialog | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, under a dialog with the packs, with a strip in that when the checkout didn't open | in the dialog, the packs, one of them Opening checkout after a press, and Close | Change, when there is a photo | wide | yes |
 | making | `/`, `/sprite/[run]` | Sign: a bar | one box, beside a chosen photo | the pressed key, coin slot | Change, when there is a photo, off | wide |  |
 | making on its page | `/sprite/[run]` | Sign: a bar | one box | the pressed key and coin slot, for its maker | Back, when it was opened from the box | wide |  |
 | finished | `/`, `/sprite/[run]` | Sign: Trainer sprite, not on a phone | the picture and its controls | the keys that save it | New photo, or Back when it was opened from the box | wide |  |
@@ -59,6 +60,7 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | fall | The new sprite falls into its box and travels to its place on the picture. | `entrance.tsx` |
 | photo | The photo grows into its spot, also over another photo, or the picture shrinks into it. | `back.ts` |
 | coin | The coin goes into its slot. | `slot.tsx` |
+| dialog | The dialog comes up from the window's lower edge with the dark behind it, and goes back down there. | `coin-dialog.tsx` |
 | strip | The strip with a warning or a problem unfolds, or folds shut. | `strip.tsx` |
 | words | A key's words change at once, or roll over. | `input.tsx` |
 | fold | The email field unfolds, and what is under it moves along. | `../sign-in/sign-in-form.tsx` |
@@ -76,6 +78,8 @@ A way with something in the last column runs backwards from there. The browser's
 | chosen, warned, drawing failed | checking | Make my sprite, or Continue anyway | words, strip |  |
 | checking | warned, photo refused, drawing failed | the check's answer | strip, words |  |
 | empty, chosen, warned, photo refused, drawing failed, payment open | out of coins | the key or the coin slot, with no coins left | flip, chest, turn, swap, strip, pill | Back, or coins that come |
+| empty, chosen, warned, photo refused, drawing failed, payment open | coin dialog | the coin slot, with coins left | dialog | Close, Escape or a press beside the dialog |
+| coin dialog | photo refused | a pack, with a photo that can't be read | dialog, photo, strip, words, pill |  |
 | checking | out of coins | the free sprite turns out to be used | flip, chest, turn, swap, pill |  |
 | out of coins | photo refused | a pack, with a photo that can't be read | chest, flip, turn, swap, strip, pill |  |
 | checking | making | the drawing starts | coin, turn, flip, grow, shut |  |

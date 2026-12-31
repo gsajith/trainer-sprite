@@ -22,22 +22,24 @@ type Props = {
   left?: number;
   /** One of them is being spent: the coin goes in, and the count goes down as it does. */
   spending: boolean;
-  /** Pressing the slot leads to more coins once none is left. */
-  onEmpty?: () => void;
-  emptyKey?: Ref<HTMLButtonElement>;
+  /** Pressing the slot leads to more coins: to the pack keys once none is left, and before that to the dialog with them. */
+  onMore?: () => void;
+  /** Not right now. */
+  off?: boolean;
+  moreKey?: Ref<HTMLButtonElement>;
   /** Coins have just been paid for: the count is on its way to this one, and a press leads on. */
   fills?: { to: number; onPress: () => void };
   look: Look;
 };
 
 /** The coin slot, the coin and the count. The only place that shows how many are left. */
-export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) {
+export function Slot({ left, spending, onMore, off, moreKey, fills, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
   // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
   const [step, setStep] = useState<"rest" | "gulp" | "in" | "next" | "back">("rest");
   const paid = spending && step !== "rest" && step !== "back";
   const count = left === undefined ? undefined : paid ? left - 1 : left;
-  const empty = count === 0 && !spending && !fills; // no way to more while the last one is being spent
+  const empty = count === 0 && !spending && !fills;
   const comesBack = !spending && step === "back";
   const coinShows = (count !== 0 || !!fills) && step !== "in";
   const going = spending && step !== "next"; // the coin on its way in. The one that takes its place rests like any other.
@@ -104,11 +106,12 @@ export function Slot({ left, spending, onEmpty, emptyKey, fills, look }: Props) 
         {inside}
       </button>
     );
-  if (empty && onEmpty)
+  // Not while the count is unknown, because nobody can pay then.
+  if (onMore && left !== undefined)
     return (
-      <button ref={emptyKey} type="button" className={styles.slot} onClick={onEmpty}>
+      <button ref={moreKey} type="button" className={styles.slot} aria-disabled={off || undefined} aria-haspopup={left ? "dialog" : undefined} data-gulp={(spending && step === "gulp") || undefined} onClick={off ? undefined : onMore}>
         {inside}
-        <span className={styles.unseen}>. Need coins?</span>
+        {off ? null : <span className={styles.unseen}>. Need coins?</span>}
       </button>
     );
   return (
