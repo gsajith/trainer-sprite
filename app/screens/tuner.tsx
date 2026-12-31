@@ -286,7 +286,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   arranged={screen.arranged}
                   onNew={() => show(typeof screen.account === "object" ? "bought" : "empty")}
                   forSale={!screen.unsold}
-                  buying={buying}
+                  buying={buying && !screen.left}
+                  dialog={buying && !!screen.left}
                   checkout={buying ? screen.checkout : undefined}
                   onBuying={setBuying}
                   onPack={() => {}}
@@ -413,7 +414,7 @@ function Choice<T extends string | number>({ name, value, options, changed, onCh
   );
 }
 
-/** Whether a state shows the pack keys as it opens. */
+/** Whether a state shows the packs as it opens. */
 function opens(id: string) {
   const screen = SCREENS.find((one) => one.id === id);
   return screen && "state" in screen && screen.buying;
