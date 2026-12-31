@@ -16,8 +16,13 @@ export const PER_BROWSER_WITH_CREDIT = perBrowser(30, 90);
 export const PER_ADDRESS: Limit[] = [{ name: "check-address-hour", most: 30, hours: HOUR }, { name: "check-address-day", most: 90, hours: DAY }];
 /** Checks a day for the whole site, unless DAILY_CHECKS says otherwise. */
 export const MOST_CHECKS = 40_000;
+/** The share of those that visitors without a credit can use. The rest is kept for the others, so nobody who paid is turned away because somebody used up the free ones. */
+export const FREE_SHARE = 0.9;
 /** The last one taken, so that a visitor over their own limit uses up nobody else's checks. A setting that isn't a number lets none through. */
-const inTotal = (): Limit => ({ name: "check-site", most: Math.floor(Number(process.env.DAILY_CHECKS || MOST_CHECKS)) || 0, hours: DAY });
+const inTotal = (hasCredit: boolean): Limit => {
+  const most = Math.floor(Number(process.env.DAILY_CHECKS || MOST_CHECKS)) || 0;
+  return { name: "check-site", most: hasCredit ? most : Math.ceil(FREE_SHARE * most), hours: DAY }; // one count for both, so together they stay within it
+};
 
 /** `holders` are those whose credits the visitor can spend: a member, a guest's key, both or nobody. */
 type Visitor = { browser: string; address: string; holders: string[] };
@@ -32,10 +37,11 @@ export async function photoVerdict(photo: Buffer, print: string, known: string |
   const before = known && opened(known, print);
   if (before) return { verdict: before, checked: known };
 
-  const site = inTotal();
+  const hasCredit = holders.length > 0 && (await creditBalance(...holders)) > 0;
+  const site = inTotal(hasCredit);
   if (site.most < 1) return { wait: undefined }; // until the setting changes, so it uses up nobody's own limit
 
-  const browserLimits = holders.length && (await creditBalance(...holders)) > 0 ? PER_BROWSER_WITH_CREDIT : PER_BROWSER;
+  const browserLimits = hasCredit ? PER_BROWSER_WITH_CREDIT : PER_BROWSER;
   // Counted before the calls, never after (ADR 0003). A check that then fails still counts, because it can have cost something.
   for (const [limits, who] of [[browserLimits, browser], [PER_ADDRESS, address], [[site], undefined]] as const)
     for (const limit of limits)

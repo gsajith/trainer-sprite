@@ -935,14 +935,28 @@ test("an address gets 30 checks an hour, whatever the browser", async () => {
   expect((await press(ELSEWHERE)).status).toBe(422);
 });
 
-test("the whole site gets 40,000 checks a day, and a visitor over their own limit uses up none of them", async () => {
+test("visitors without a credit get 36,000 checks a day together, and one over their own limit uses up none of them", async () => {
   vi.stubEnv("CHECK_FAKE", "no-person");
   for (let i = 0; i < 15; i++) await press();
-  await db.query("update match_limits set used = used + 39989 where key = 'check-site:everyone'"); // 39,999 with the 10 above
+  await db.query("update match_limits set used = used + 35989 where key = 'check-site:everyone'"); // 35,999 with the 10 above
   newBrowser();
   expect((await press()).status).toBe(422);
   const refused = await press();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+});
+
+test("the last tenth of the day's 40,000 checks is kept for visitors with a credit", async () => {
+  await buyer(1);
+  await forgetBrowser();
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  await press(PAY);
+  await db.query("update match_limits set used = 39999 where key = 'check-site:everyone'");
+  signedIn = null;
+  expect((await press(AGAIN)).status).toBe(429);
+  signedIn = "ada";
+  expect((await press(PAY)).status).toBe(422);
+  expect((await press(PAY)).status).toBe(429);
 });
 
 test.each([["1", [422, 429]], ["0", [429, 429]], ["lots", [429, 429]]])("DAILY_CHECKS sets the site's limit: %s", async (setting, statuses) => {

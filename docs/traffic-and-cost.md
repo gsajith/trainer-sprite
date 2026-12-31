@@ -98,7 +98,7 @@ Every visitor counts as new, with an address of their own. The database rows cou
 | Email and Stripe | As above | As above | As above |
 | `DAILY_BUDGET_USD` it takes | $19 | $185 | $1,850 |
 | **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
-| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at 100,000 |
+| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at about 90,000 |
 
 Two limits aren't ranked in these tables. The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
 
@@ -124,7 +124,7 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
 | Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Our server is overloaded right now." Paid drawings go on |
-| Photo checks a day | 40,000 unless set | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
+| Photo checks a day | 40,000 unless set, and 90% of it for visitors without a credit | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
 | Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
 | Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |
 | Matches on the private tab | 500 a day | The code, `app/api/match/route.ts` | "That's the limit for now. Try again later." |
