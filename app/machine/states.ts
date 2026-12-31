@@ -146,7 +146,7 @@ export const WAYS: Way[] = [
   { from: ["making"], to: ["drawing failed"], by: "there is no sprite", motions: ["grow", "flip", "turn", "strip", "shut"] },
   { from: ["finished"], to: ["empty"], by: "New photo", motions: ["controls", "tuck", "flip", "photo", "grow", "merge", "pill", "shut"] },
   { from: ["finished"], to: ["chosen", "photo refused"], by: "a file dropped on the page. The machine goes back as after New photo, and then takes the file", motions: ["controls", "tuck", "flip", "photo", "grow", "merge", "strip", "pill", "shut"] },
-  { from: ["payment open"], to: ["empty", "chosen"], by: "the payment is confirmed", motions: ["strip", "words"] },
+  { from: ["payment open"], to: ["empty", "chosen"], by: "the payment is confirmed, or half an hour is over", motions: ["strip", "words"] },
   { from: ["chosen", "warned", "photo refused", "drawing failed"], to: ["empty"], by: "Sign out", motions: ["photo", "strip", "words", "pill"] },
 
   // Inside a sprite's page.

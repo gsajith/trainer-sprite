@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { COINS_ADDED, COINS_PAGE } from "@/lib/pack";
 import type { Account } from "../account";
-import { forgetPackKeys, LEFT_PACKS } from "../checkout-notes";
+import { forgetOthers, forgetPackKeys, LEFT_PACKS } from "../checkout-notes";
 import { clearWord } from "../clear-word";
 import type { OwnSprite } from "@/lib/runs";
 import { beingMade, useOthers } from "../run-end";
@@ -39,6 +39,7 @@ export function Coins({ account, credits, free, sprites = NONE }: Props) {
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
   useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
+  useEffect(() => void (uncovered && forgetOthers(visitor)), [visitor, uncovered]); // after that has read them
 
   useOthers(checkout.opening ? "" : beingMade(sprites), refresh); // reading the page again as the browser leaves for the checkout would lose the note of it
 

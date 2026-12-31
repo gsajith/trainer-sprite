@@ -504,7 +504,7 @@ async function buys(browser: Browser, engine: string, url: string, viewport: (ty
     "Make my sprite": () => key("Make my sprite"),
     "30 coins": () => key("30 coins"),
     "Back to home": async () => (await page.getByRole("link", { name: "Back to home" }).or(page.getByRole("button", { name: "Back to home" })).last().click(), page.waitForURL((to) => to.pathname === "/")),
-    "load a payment that isn't confirmed": () => back("/?coins=wait", { "credits-before": "0", "from-pack-keys": "guest" }),
+    "load a payment that isn't confirmed": () => back("/?coins=wait&attempt=1", { "credits-before": "0", "from-pack-keys": "guest", "attempt-left": "1" }),
     "the payment is confirmed": buy,
     "load the packs after paying": () => back("/coins?coins=added", { "left-coins-page": JSON.stringify({ by: "guest", had: 0 }) }),
   };

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE, inCredits } from "@/lib/pack";
+import { forgetBuyer, forgetOthers } from "./checkout-notes";
 import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
 
@@ -15,6 +16,10 @@ export type Account = "guest" | { email: string; credits?: number; canBuy: boole
 export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {
   const here = usePathname();
   const menu = useId(); // a policy page over another one has a menu too
+  const visitor = account === "guest" ? account : account.email;
+  // The home page and the page of packs read the notes first, and drop them themselves.
+  const notes = here !== "/" && here !== COINS_PAGE;
+  useEffect(() => void (notes && forgetOthers(visitor)), [notes, visitor]);
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
   return (
@@ -70,6 +75,7 @@ function SignOut() {
     removeEventListener("click", hear);
     setState(error ? "failed" : "leaving");
     if (error) return;
+    forgetBuyer();
     if (location.pathname === "/account" && !elsewhere) router.replace("/sign-in?next=/account"); // where that page sends a guest anyway, but it would leave nothing on the screen until then
     router.refresh(); // renders the header again, without this button
   }

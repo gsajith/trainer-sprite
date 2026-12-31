@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shrink } from "@/lib/shrink";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import type { Account } from "./account";
+import { forgetBuyer, startWait } from "./checkout-notes";
 import { ask, SpriteMaker } from "./sprite-maker";
-import { SpriteScreen } from "./sprite-screen";
+import { SpriteScreen, type State } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: vi.fn(async (file: Blob): Promise<unknown> => file) }));
 vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
@@ -260,7 +261,11 @@ async function forget() {
   await act(async () => root.render(createElement(SpriteMaker, { forSale: true, left: 1, credits: 0, account: { email: "nobody@example.com", credits: 0, canBuy: true } })));
   await act(async () => root.unmount());
 }
-const at = (address: string) => history.replaceState(null, "", address);
+/** Comes to an address. A payment that isn't confirmed yet leads back with the attempt that the tab left with. */
+const at = (address: string) => {
+  const left = sessionStorage.getItem("attempt-left") ?? sessionStorage.getItem("attempt-coins-page");
+  history.replaceState(null, "", address === "/?coins=wait" && left ? `${address}&attempt=${left}` : address);
+};
 
 test("a pack key goes to Stripe's page for that pack, and the photo stays in this browser", async () => {
   buyPack.mockClear();
@@ -392,6 +397,8 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
   await (await pays({ account })).leave(); // from the pack keys, and nobody came back
   await forget();
   sessionStorage.setItem("left-coins-page", JSON.stringify({ by, had: 0 }));
+  sessionStorage.setItem("attempt-coins-page", "packs-1");
+  sessionStorage.removeItem("attempt-left");
   at("/?coins=wait");
   const { screen, show } = await arrive({ ...NO_COINS, account });
   expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "unconfirmed" } });
@@ -465,7 +472,8 @@ test("a finished sprite at its own address isn't swapped for its page while a pa
   await act(() => vi.advanceTimersByTimeAsync(8000));
   expect(refreshes).toHaveLength(before);
   await act(async () => screen().onNew());
-  expect(location.href).toMatch(/\/\?coins=wait$/); // where the wait goes on
+  expect(location.pathname).toBe("/");
+  expect(screen().state).toEqual({ step: "unconfirmed" }); // where the wait goes on
 });
 
 test("a chosen photo is still there after a visit to the sign-in page, for the same visitor only", async () => {
@@ -548,21 +556,97 @@ test("a link home from a policy page doesn't end the wait for a payment", async 
   at("/");
   await show({ left: 0, credits: 0 });
   expect(screen()).toMatchObject({ buying: false, state: { step: "unconfirmed" } });
-  expect(location.search).toBe("?coins=wait"); // so that a reload goes on waiting too
   await show({ left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
   expect(location.search).toBe("");
 });
 
-test("a fresh visit to the home page ends the wait for a payment that never comes", async () => {
+/** A payment isn't confirmed yet, and the home page has said so. */
+async function waits(home: Arrival = NO_COINS) {
   await (await pays()).leave();
   at("/?coins=wait");
-  const waits = await arrive({ left: 1, credits: 0 });
-  expect(waits.screen().state).toEqual({ step: "unconfirmed" });
-  await act(async () => waits.root.unmount());
-  at("/");
-  const { screen } = await arrive({ left: 1, credits: 0 });
+  const page = await arrive(home);
+  expect(page.screen().state).toEqual({ step: "unconfirmed" });
+  expect(location.search).toBe("");
+  return { ...page, leave: () => act(async () => page.root.unmount()) };
+}
+
+// "/" is where a sprite's page leads, by "Make your own" and the site's name.
+test.each(["/", "/?from=a-link", "/?coins=added"])("the home page opened anew at %s goes on waiting for a payment, until the coins are there", async (address) => {
+  await (await waits()).leave();
+  at(address);
+  const { screen, show } = await arrive(NO_COINS);
+  expect(screen()).toMatchObject({ buying: false, state: { step: "unconfirmed" } });
+  await show({ ...NO_COINS, left: 30, credits: 30 });
+  expect(screen().state).toEqual({ step: "ready", added: 30 });
+  expect(sessionStorage.length).toBe(0);
+});
+
+test.each(["/", "/?from=a-link"])("a second checkout that was backed out of, with the way back to %s, leaves the wait for the first payment", async (address) => {
+  await (await waits()).leave();
+  await (await pays()).leave();
+  at(address);
+  const { screen, show } = await arrive(NO_COINS);
+  expect(screen()).toMatchObject({ photo: expect.any(String), buying: false, state: { step: "unconfirmed" } });
+  await show({ ...NO_COINS, left: 30, credits: 30 });
+  expect(screen().state).toEqual({ step: "ready", added: 30 });
+});
+
+test("backing out of a second checkout after the half hour of the wait leads to the pack keys again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  await (await waits()).leave();
+  await (await pays()).leave();
+  vi.advanceTimersByTime(30 * 60_000);
+  expect((await arrive(NO_COINS)).screen()).toMatchObject({ buying: true, state: { step: "ready" } });
+});
+
+test("a second payment that isn't confirmed either is waited for with its own time", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  await (await waits()).leave();
+  vi.advanceTimersByTime(29 * 60_000);
+  await (await waits()).leave();
+  vi.advanceTimersByTime(29 * 60_000);
+  expect((await arrive(NO_COINS)).screen().state).toEqual({ step: "unconfirmed" });
+});
+
+test("a page from before the payment, shown again by the browser's Back, waits too and puts the keys away", async () => {
+  const { screen } = await pays();
+  expect(screen().buying).toBe(true);
+  sessionStorage.setItem("coins-wait", JSON.stringify({ by: "guest", had: 0, attempt: "", until: Date.now() + 60_000 })); // from the page after it
+  await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
+  expect(screen()).toMatchObject({ buying: false, state: { step: "unconfirmed" } });
+});
+
+test("the wait on an open page ends after half an hour, once a last look brought no coins, and the packs can be opened", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const { screen } = await waits();
+  const look = async () => {
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    await act(refreshed);
+  };
+  for (let looks = 0; looks < 58; looks++) await look();
+  expect(screen().state).toEqual({ step: "unconfirmed" });
+  for (let i = 0; i < 3; i++) await look();
   expect(screen()).toMatchObject({ buying: false, state: { step: "ready" } });
+  expect(sessionStorage.length).toBe(0);
+  const before = refreshes.length;
+  await look();
+  expect(refreshes.length).toBe(before);
+  await act(async () => screen().onBuying!(true));
+  expect(screen().buying).toBe(true);
+});
+
+test.each<[string, number, State]>([
+  ["without the coins ends the wait", 0, { step: "ready" }],
+  ["with the coins says how many came", 30, { step: "ready", added: 30 }],
+])("a page opened after that half hour %s", async (_, credits, state) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  await (await waits()).leave();
+  vi.advanceTimersByTime(30 * 60_000);
+  const { screen } = await arrive({ ...NO_COINS, left: credits, credits });
+  expect(screen()).toMatchObject({ buying: false, state });
+  expect(screen().state).toEqual(state);
+  expect(sessionStorage.length).toBe(0);
 });
 
 test("a link that only says coins are on their way shows nothing of it", async () => {
@@ -570,6 +654,13 @@ test("a link that only says coins are on their way shows nothing of it", async (
   const { screen } = await arrive({ left: 0, credits: 0 });
   expect(screen().state).toEqual({ step: "ready" });
   at("/");
+});
+
+test.each(["/?coins=wait", "/?coins=wait&attempt=null", "/?coins=wait&attempt=another"])("a link to %s starts no wait in a tab that left a checkout unpaid", async (address) => {
+  await (await pays()).leave();
+  history.replaceState(null, "", address);
+  expect((await arrive(NO_COINS)).screen()).toMatchObject({ buying: true, state: { step: "ready" } });
+  expect(sessionStorage.length).toBe(0);
 });
 
 test.each([["guest", "guest"], ["member", { email: "ada@example.com", credits: 0, canBuy: true }]] as [string, Account][])("the pack keys go away when a %s's coins come, so no coin is spent while the page says that there are none", async (_who, account) => {
@@ -636,6 +727,22 @@ test.each(["the photo is made ready", "the checkout is asked for", "a checkout t
   expect(sessionStorage.length).toBe(0);
   expect(screen()).toMatchObject({ buying: false, state: { step: "ready" } });
   expect(screen().checkout).toEqual({});
+  assign.mockRestore();
+});
+
+test("a sign-out while the photo is written down goes no further either, and nothing stays kept", async () => {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const go = hold("the photo is written down");
+  const { screen } = await arrive({ left: 0, credits: 0, account: { email: "ada@example.com", credits: 0, canBuy: true } });
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => screen().onBuying!(true));
+  await act(async () => void screen().onPack!(30));
+  await until(() => sessionStorage.getItem("attempt-left") !== null);
+  forgetBuyer();
+  await act(async () => go());
+  await until(() => !screen().checkout!.opening);
+  expect(assign).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
   assign.mockRestore();
 });
 
@@ -756,7 +863,7 @@ test("Back at the last moment of a second checkout goes on waiting for the first
   const replace = vi.spyOn(location, "replace").mockImplementation(() => {});
   const page = await pays();
   await act(async () => page.screen().onBuying!(false));
-  expect(replace).toHaveBeenCalledExactlyOnceWith("/?coins=wait");
+  expect(replace).toHaveBeenCalledExactlyOnceWith("/");
   replace.mockRestore();
   await page.leave();
   const { screen, show } = await arrive({ left: 0, credits: 0, account: "guest" });
@@ -935,7 +1042,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
 });
 
 test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout while an earlier payment is waited for is reported, on the page %s", async (_, again) => {
-  sessionStorage.setItem("credits-before", "0"); // all that is left here of that payment
+  startWait({ by: "guest", had: 0, attempt: "" }); // all that is left here of that payment
   at("/?coins=wait");
   const page = await pays();
   const { attempt } = reports()[0];
@@ -950,7 +1057,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([null]);
-  expect(sessionStorage.getItem("attempt-paid")).toBeNull();
+  expect(sessionStorage.length).toBe(0);
 });
 
 test("the same photo's drawing from another tab is shown, and when it fails nothing of this tab came back", async () => {
