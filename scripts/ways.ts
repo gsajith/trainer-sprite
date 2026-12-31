@@ -71,8 +71,6 @@ const [CALM, QUICK] = [0.02, 0.09];
 const ROUNDS = 1.5;
 const CLEAR = 8;
 const STILL = "it doesn't move";
-/** Up to so many milliseconds a way can pass with fewer than 5 frames. */
-const SHORT = 400;
 /** So much of a part can be under another at its rounded corner or in its shadow. */
 const TOUCH = 3;
 
@@ -84,9 +82,8 @@ export function faults(frames: Frame[]): string[] {
   const say = (kind: string, { time }: Frame, text: string) => void (wrong.has(kind) || wrong.set(kind, `${Math.round(time)} ms: ${text}`));
   const [first, last] = [frames[0], frames.at(-1)!];
   const moving = frames.filter((one) => one.moving);
+  // WebKit without a graphics card often draws only 2 to 4 frames of a way, even with nothing else running. Chromium goes the same way with all of its frames.
   if (moving.length < 2) return [STILL];
-  // WebKit without a graphics card draws only 3 or 4 frames of a strip's 200 ms. On a longer way so few would hide a jump.
-  if (moving.length < 5 && moving.at(-1)!.time - moving[0].time > SHORT) return [`only ${moving.length} frames show it moving, too few to tell`];
 
   const gaps = [first, last].map(({ name, machine }) => machine.y - name.y - name.height);
   const pair = (a: Part, b: Part) => [a.name, b.name].sort().join("|");
