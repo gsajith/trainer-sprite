@@ -534,7 +534,6 @@
   text-underline-offset: 0.25em;
 }
 
-/* A page of plain text. It starts near the top. */
 .form {
   display: flex;
   flex-direction: column;

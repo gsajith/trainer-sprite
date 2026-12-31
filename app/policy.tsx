@@ -3,13 +3,15 @@ import type { ReactNode } from "react";
 import { GoBack } from "./go-back";
 import { Cabinet, Machine } from "./machine/machine";
 import styles from "./policy.module.css";
+import { whoIsHere } from "./who";
 
 const SUPPORT = "support@spritebooth.com";
 
 /** A page of plain text, such as the privacy page. `updated` comes from policy-dates.ts and changes with any change to what the page says. */
-export function Policy({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
+export async function Policy({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
   return (
-    <Machine face="input" back={<GoBack />}>
+    <Machine face="input" account={await whoIsHere()}>
+      <GoBack />
       <Cabinet
         title={title}
         screen={

@@ -1,0 +1,29 @@
+/* A policy page over the page that led to it. It scrolls by itself, so the other one stays where it was. */
+.over {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.over:focus {
+  outline: none; /* it takes the focus only so that the keyboard scrolls it */
+}
+
+/* The meadow of the page below shows through. */
+.over > [data-scene] {
+  display: none;
+}
+
+/* What is covered keeps its layout, because the machine measures itself while it moves. */
+.page[data-covered] main {
+  opacity: 0;
+}
+
+/* One scrollbar is enough. */
+@media (hover: hover) {
+  :root:has(.page[data-covered]) {
+    overflow: hidden;
+  }
+}

@@ -33,8 +33,6 @@ type Props = {
   roomy?: boolean;
   /** For a page with a form: on a wide window the machine stays narrower. */
   narrow?: boolean;
-  /** What stands at the left of the header: the way back, on a page that has one. */
-  back?: ReactNode;
   /** Takes a file dropped on the page, where there is a use for one. */
   onDrop?: (file: File | undefined) => void;
   children: ReactNode;
@@ -45,7 +43,7 @@ type Said = { name: string; side: HTMLElement; hidden: boolean };
 const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined });
 
 /** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
-export function Machine({ account, counted, news, face, stage, roomy, narrow, back, onDrop, children }: Props) {
+export function Machine({ account, counted, news, face, stage, roomy, narrow, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
   const said = useRef<Said>(undefined);
@@ -80,8 +78,8 @@ export function Machine({ account, counted, news, face, stage, roomy, narrow, ba
     <>
       <Scene night={night} />
       <main className={`${page.page} ${styles.page}`} data-small={face === "output" && !roomy} style={{ ...COLORS, ...times(look), ...style }} {...dropsOn(onDrop)}>
-        <header className={`${page.header} ${styles.header}`}>{back}{account ? <AccountMenu account={account} counted={counted} /> : null}</header>
-        <div ref={place} className={styles.stage} data-narrow={narrow} data-back={!!back}>
+        <header className={`${page.header} ${styles.header}`}>{account ? <AccountMenu account={account} counted={counted} /> : null}</header>
+        <div ref={place} className={styles.stage} data-narrow={narrow}>
           <h1 className={styles.logo}>
             <Link href="/">spritebooth</Link>
           </h1>
