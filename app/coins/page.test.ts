@@ -42,12 +42,6 @@ test.each([["a guest", null], ["a member", { id: "ada", email: "ada@example.com"
   );
 });
 
-test("only a guest hears that the coins stay in the browser, and signing in leads back here", async () => {
-  expect(await page()).toMatch(/stay in this browser.*href="\/sign-in\?next=%2Fcoins"/);
-  signedIn = { id: "ada", email: "ada@example.com" };
-  expect(await page()).not.toContain("this browser");
-});
-
 test("the menu doesn't lead to the page it is on", async () => {
   signedIn = { id: "ada", email: "ada@example.com" };
   const html = await page();

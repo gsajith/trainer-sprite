@@ -143,7 +143,7 @@ test.each<[State & { step: "warned" }, string]>([
   await page.show(state);
   expect(page.strip()).toBe(words);
   expect(page.stage()).toBeNull();
-  expect(page.key("Choose another photo")).toBeDefined();
+  expect(page.key("Change")!.hasAttribute("inert")).toBe(false);
   const goOn = page.key("Continue anyway")!;
   expect(goOn.textContent).toContain("Costs 1 coin");
   await act(async () => goOn.click());

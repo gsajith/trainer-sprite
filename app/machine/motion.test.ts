@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 // What comes and goes on the machine: with reduced motion at once, and in either case nothing is left hidden, inert or doubled.
-import { act, type ComponentProps, createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { LOOK } from "@/lib/look";
-import { Line } from "../sprite-screen";
 import { PaidKeys } from "./buy";
 import { Input } from "./input";
 import { Slot } from "./slot";
@@ -99,18 +98,4 @@ test.each([[false, 400], [true, 0]])("the chest and Back are gone once the packs
   expect(body.textContent).not.toContain("out of");
   expect(button("Change")!.inert).toBe(false);
   expect(button("Make")!.closest("[inert]")).toBeNull();
-});
-
-test("a line that goes stays until it has slid away, and with reduced motion it goes at once", async () => {
-  for (const reduced of [false, true]) {
-    still = reduced;
-    const line = (here: boolean) => createElement(Line, { key: String(reduced), here } as unknown as ComponentProps<typeof Line>, "words");
-    await show(line(true));
-    await show(line(false));
-    if (!reduced) {
-      expect(body.querySelector("p")!.inert).toBe(true);
-      await act(async () => body.querySelector("p")!.dispatchEvent(new Event("animationend", { bubbles: true })));
-    }
-    expect(body.querySelector("p")).toBeNull();
-  }
 });

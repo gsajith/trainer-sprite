@@ -9,7 +9,6 @@ import { Chosen, Dashes } from "./chosen";
 import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { Cabinet, type Sign } from "./machine";
-import strip from "./strip.module.css";
 import { type Said, Strip } from "./strip";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
@@ -57,9 +56,7 @@ type Props = {
   /** What went wrong, or with `warns` what may. */
   problem?: Said;
   /** What the main key does. Without it the key is off. */
-  main?: { label: string; press?: () => void; costs?: boolean };
-  /** A second key, for a way out. */
-  other?: { label: string; press: () => void };
+  main?: { label: string; /** Its words need smaller letters on a phone. */ long?: boolean; press?: () => void; costs?: boolean };
   mainKey?: RefObject<HTMLButtonElement | null>;
   onPick: () => void;
   /** Another box under the machine. */
@@ -68,7 +65,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ watched, sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
+export function Input({ watched, sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
@@ -132,11 +129,10 @@ export function Input({ watched, sign, stage, photo, old, left, spending, buying
             }
             first={
               <div className={`${styles.keys} ${styles.makes}`}>
-                <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
+                <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
                   {making ? "Making..." : (main?.label ?? "Make my sprite")}
                   {main?.costs && !making ? <small>Costs 1 coin</small> : null}
                 </button>
-                <Other other={other} />
                 <Slot
                   left={left}
                   spending={spending}
@@ -178,20 +174,6 @@ function Wait({ closing }: { closing: boolean }) {
         Takes <span className={styles.whole}>20-30</span> seconds...
       </span>
       <span className={styles.squares} />
-    </div>
-  );
-}
-
-/** The second key, a way out. It comes and goes the way the box above the keys does. */
-function Other({ other }: { other: Props["other"] }) {
-  const [last, setLast] = useState(other);
-  if (other && other !== last) setLast(other);
-  const shown = other ?? last;
-  return (
-    <div className={`${strip.fold} ${styles.fold}`} hidden={!other}>
-      <button type="button" className={`${styles.key} ${styles.other}`} onClick={other?.press} tabIndex={other ? undefined : -1}>
-        <span>{shown?.label}</span>
-      </button>
     </div>
   );
 }

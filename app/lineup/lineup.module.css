@@ -507,7 +507,7 @@
   text-wrap: pretty;
 }
 
-/* Room for one line, so the machine stays where it is when words stand there. */
+/* An empty line under the machine, which is centered with it. */
 .privacy .photos {
   display: block;
   min-height: 2.75rem;
