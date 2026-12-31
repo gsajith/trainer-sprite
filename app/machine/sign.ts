@@ -1,5 +1,5 @@
 import styles from "./machine.module.css";
-import { boxIn } from "./reshape";
+import { boxIn, restOf } from "./reshape";
 
 /** How long the sign takes to turn over, and to grow together with the screen or come off it, in milliseconds. */
 const [TURN, JOINT] = [850, 260];
@@ -170,7 +170,7 @@ export function sink(sign: HTMLElement, time: number) {
   const { box, draw, screenTop } = blob(sign);
   const top = sign.offsetTop;
   const start = top + sign.offsetHeight + SPACE;
-  const end = sign.parentElement!.querySelector<HTMLElement>("[data-screen]")!.offsetTop;
+  const end = restOf(sign.parentElement!.querySelector<HTMLElement>("[data-screen]")!).y;
   play(time, () => draw(mix(top, end, within((start - screenTop()) / (start - end))), screenTop(), 1), () => box.remove());
 }
 

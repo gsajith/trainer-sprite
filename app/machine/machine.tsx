@@ -13,7 +13,7 @@ import { comeBack, type Left } from "./back";
 import { lastSaid, stand } from "./hand-over";
 import { LastPill } from "./pill";
 import { isMaking, type Stage } from "./move";
-import { boxIn, isStill, settle, shift, SOFT } from "./reshape";
+import { boxIn, isStill, restOf, settle, shift, SOFT } from "./reshape";
 import { useUnder } from "./under";
 import { fuse, sink, turn } from "./sign";
 
@@ -61,7 +61,8 @@ export function Machine({ account, counted, news, face, stage, roomy, narrow, on
     const logo = place.current!.querySelector("h1")!;
     const shown = machine.querySelector<HTMLCanvasElement>("[data-finished] canvas[role=img]");
     const picture = shown ? { canvas: shown, box: boxIn(shown, machine), screenTop: boxIn(screen, machine).y } : undefined;
-    const now = { picture, face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, logo: { x: logo.offsetLeft + logo.offsetWidth / 2, y: logo.offsetTop + logo.offsetHeight / 2 - machine.offsetTop, wide: logo.offsetWidth, tilt: getComputedStyle(logo).rotate } };
+    const rest = restOf(logo);
+    const now = { picture, face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, logo: { x: rest.x + logo.offsetWidth / 2, y: rest.y + logo.offsetHeight / 2 - machine.offsetTop, wide: logo.offsetWidth, tilt: getComputedStyle(logo).rotate } };
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;

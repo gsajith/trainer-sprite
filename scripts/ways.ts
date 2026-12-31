@@ -268,6 +268,12 @@ function visitor(address: string, key: string, sprites: number) {
   return { cookie, runs, making, add, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
 }
 
+/** Errors in the page, and what the browser itself says is wrong, such as a shape with NaN in it. A page of a sprite that is gone answers 404, which is no fault. */
+function collect(page: Page, errors: (string | undefined)[]) {
+  page.on("pageerror", (error) => errors.push(sayable(error)));
+  page.on("console", (said) => said.type() === "error" && !said.text().startsWith("Failed to load resource") && errors.push(sayable(new Error(said.text()))));
+}
+
 /** What to print of an error. Any but the script's own is only named, because its message can hold what the database says, and the log can end up on a pull request. In a terminal WAYS_ALL shows all of it. */
 const sayable = (error: unknown) => {
   if (error instanceof CouldNotRunError) return error.message;
@@ -292,7 +298,7 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   await context.addCookies([{ name: "visitor", value: cookie, url }]);
   const page = await context.newPage();
   const errors: (string | undefined)[] = [];
-  page.on("pageerror", (error) => errors.push(sayable(error)));
+  collect(page, errors);
   await page.addInitScript(watch);
   await openTwice(() => page.goto(url));
   await page.waitForTimeout(1500);
@@ -340,7 +346,7 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
   await context.addCookies([{ name: "visitor", value: cookie, url }]);
   const page = await context.newPage();
   const errors: (string | undefined)[] = [];
-  page.on("pageerror", (error) => errors.push(sayable(error)));
+  collect(page, errors);
   await page.addInitScript(watch);
   const sprite = `data:image/png;base64,${readFileSync("public/examples/jersey/sprite.png").toString("base64")}`;
   let run: string | undefined;

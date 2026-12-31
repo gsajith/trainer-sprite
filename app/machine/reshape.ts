@@ -19,6 +19,13 @@ export function shift(part: HTMLElement, x: number, y: number, how: KeyframeAnim
   return move;
 }
 
+/** Where a part stands in its parent once it has moved there: `offsetTop` counts what `shift` or a style's `top` still moves it by. */
+export function restOf(part: HTMLElement): { x: number; y: number } {
+  const { position, left, top } = getComputedStyle(part);
+  const by = (from: string) => (position === "relative" && parseFloat(from)) || 0;
+  return { x: part.offsetLeft - by(left), y: part.offsetTop - by(top) };
+}
+
 /** When `SOFT` has got so far, in parts of its time. */
 export function softly(far: number): number {
   let [low, high] = [0, 1]; // along the curve
