@@ -17,7 +17,7 @@ import { COULD_NOT_RUN } from "./preflight.ts";
 import { ownMessages, publicLines } from "./public-lines.ts";
 
 const PATHS = [
-  /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|coins|counts|sign-in|sprite)\//,
+  /^app\/(api\/(auth|credits|generate|match|sprite|stripe)|account|coins|counts|pricing|sign-in|sprite)\//,
   /^app\/(match\/)?actions\.ts$/,
   /^app\/(machine\/(buy|input|slot)|account|page|report-stage|sprite-maker|sprite-screen|unlock|use-looks|who|match\/page)\.tsx?$/,
   /^lib\/(auth\/.*|access|account|attempts|checked|credits|guest|kept-photo|match-store|pack|runs)\.ts$/,

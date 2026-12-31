@@ -2,7 +2,7 @@
 
 import { type Ref, type RefObject, useEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
-import { inCredits } from "../account";
+import { inCredits } from "@/lib/pack";
 import { COIN, drawCoin, MISSING, REST } from "./coin";
 import styles from "./machine.module.css";
 import { isStill } from "./reshape";

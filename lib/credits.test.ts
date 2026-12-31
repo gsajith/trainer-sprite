@@ -159,6 +159,12 @@ test("the page of packs hears that the coins came, and the home page waits for t
   expect(await back({ id: "cs_test_2", payment_status: "unpaid" }, "/coins")).toBe("303 /?coins=wait");
 });
 
+test("a pack from the page with the prices is thanked for on the page of packs, and backing out leads to the prices again", async () => {
+  expect(await back({}, "/pricing")).toBe("303 /coins?coins=added");
+  expect(await back({ id: "cs_test_2", payment_status: "unpaid" }, "/pricing")).toBe("303 /?coins=wait");
+  expect(await back({}, "/pricing", "")).toBe("303 /pricing");
+});
+
 test("the button opens a checkout with Managed Payments that leads back to the same page", async () => {
   sells(10);
   expect(await buyPack("/match?a=1", false)).toBe("https://checkout.stripe.com/c/1");
