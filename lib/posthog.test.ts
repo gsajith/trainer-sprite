@@ -214,7 +214,7 @@ test("a whole visit: each event has the source and nothing personal, and says wh
   for (const [name, value] of [["userAgent", "Mozilla/5.0 Chrome/159.0.0.0"], ["webdriver", false]]) Object.defineProperty(navigator, name as string, { configurable: true, value });
   const left: Blob[] = [];
   Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: (_: string, body: Blob) => left.push(body) > 0 });
-  vi.spyOn(document, "referrer", "get").mockReturnValue(`https://forum.test/thread?by=${EMAIL}`);
+  vi.spyOn(document, "referrer", "get").mockReturnValue(`https://forum.example.com/thread?by=${EMAIL}`);
   history.replaceState(null, "", `/?utm_source=forum&utm_term=account-1&utm_content=${EMAIL}&token=${TOKEN}&gclid=ad-click`);
   visit.startVisit();
   await startPostHog("phc_made_up");
@@ -232,7 +232,7 @@ test("a whole visit: each event has the source and nothing personal, and says wh
   const events = posts.flatMap((post) => (JSON.parse(post) as { batch: Sent[] }).batch).filter(({ event }) => event !== "$snapshot").sort((a, b) => Number(a.properties.$time) - Number(b.properties.$time)); // each upload is zipped in its own time
   expect(events.map(({ event, properties }) => `${event} ${properties.$pathname}`)).toEqual(["$pageview /", "$pageview /sprite/***", "sprite made /sprite/***", "sprite shared /sprite/***", "$pageleave /sprite/***"]);
   for (const { properties } of events) {
-    expect(properties).toMatchObject({ utm_source: "forum", utm_term: "account-1", referring_site: "forum.test", landing_path: "/", country: "NZ", language: "en", in_app: false, $browser: "Chrome", $device_type: "Desktop", $viewport_width: 1024 });
+    expect(properties).toMatchObject({ utm_source: "forum", utm_term: "account-1", referring_site: "example.com", landing_path: "/", country: "NZ", language: "en", in_app: false, $browser: "Chrome", $device_type: "Desktop", $viewport_width: 1024 });
     expect(properties).not.toHaveProperty("utm_content");
   }
   expect([...new Set(events.flatMap((event) => Object.keys(event)))].sort()).toEqual(["event", "properties", "timestamp", "uuid"]);

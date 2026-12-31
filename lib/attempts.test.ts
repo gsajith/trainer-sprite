@@ -363,7 +363,7 @@ describe("PostHog", () => {
   });
 
   test("gets the source of the visit with each stage up to the sale, also when only the webhook hears of the payment", async () => {
-    const source = { utm_source: "forum", utm_term: "account-1", referring_site: "forum.test", landing_path: "/pricing" };
+    const source = { utm_source: "forum", utm_term: "account-1", referring_site: "example.com", landing_path: "/pricing" };
     const start = { ...begin(), source: { ...source, utm_content: "ada@example.com", other: "made-up" } } as Begin;
     await says({ stage: "start", ...start });
     const checkout = await press(30, start);

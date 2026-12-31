@@ -18,7 +18,7 @@ The page drops any other event, and any field that isn't listed here or in `FIEL
 | Property | Value |
 | --- | --- |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` | The link's labels, each only when it is lowercase letters, digits and hyphens, up to 40 characters. `utm_term` names the account that posted |
-| `referring_site` | The name of the site that led here, without the page. Missing for a visit from nowhere, an address in a private network, an app that doesn't say, or this site itself |
+| `referring_site` | The registered name of the site that led here, such as `example.com`, without what stands before it and without the page. Missing for a visit from nowhere, an app that doesn't say, this site itself, a private network, or an ending that isn't in `lib/visit.ts` |
 | `landing_path` | The page the visit began on, from the list in `lib/visit.ts`. Any other is `other`, and every sprite's page is `/sprite/***` |
 | `country` | Two letters from the host's header. The page asks `app/relay` for it, which keeps and passes on no address. Missing when that takes over a second |
 | `language` | The browser's, two letters |

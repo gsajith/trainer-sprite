@@ -11,15 +11,16 @@ const LANDINGS = [...PAGES, SPRITE_PAGE, "other"];
 /** The name of a meta tag on the page of a sprite that is the visitor's own. React puts it in the head, so it is there before any script runs. */
 export const OWN_PAGE = "own-sprite";
 
-/** `referring_site` is only the other site's name. It is missing for a visit that no site led to. */
+/** `referring_site` is only the other site's registered name. It is missing for a visit that no site led to. */
 export type Source = { [name in (typeof UTM)[number] | "referring_site" | "landing_path"]?: string };
 
 const LABEL = /^[a-z0-9-]{1,40}$/;
 const ID = /[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}/; // such as a sprite's, also without its hyphens
-/** A name with a dot and no IP address. */
-const SITE = /^(?=.{1,60}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
-/** The endings of names in somebody's own network, which would say more about the visitor than about where they came from. */
-const PRIVATE = /\.(local|localhost|localdomain|internal|intranet|private|lan|home|corp|arpa|ts\.net)$/;
+/**
+ * The part of a site's name that somebody registered, such as example.com or example.co.uk, with a public ending. What stands before it can
+ * be a person, a machine or an IP address, and any other ending can be a name in somebody's own network. None of that is kept.
+ */
+const SITE = /(?:^|\.)([a-z0-9-]{1,50}\.(?:(?:com?|org|net|ac|edu|gov|ne|or|go)\.[a-z]{2}|[a-z]{2}|com|org|net|edu|gov|info|biz|app|dev|page|site|online|xyz|blog|news|social|chat|club|games?|art|design|tech|cloud|live|fun|world|life|today|media|studio|video|pro|link|wiki|space|zone|gay|lol))$/;
 
 /** What of this can be a source. Made anew, so nothing else that a browser or a link says gets through. */
 export function sourceOf(said: unknown): Source {
@@ -30,7 +31,8 @@ export function sourceOf(said: unknown): Source {
     if (typeof value === "string" && fits(value)) source[name] = value;
   };
   for (const name of UTM) add(name, (value) => LABEL.test(value) && !ID.test(value));
-  add("referring_site", (value) => SITE.test(value) && !PRIVATE.test(value));
+  const site = typeof from.referring_site === "string" && SITE.exec(from.referring_site)?.[1];
+  if (site) source.referring_site = site;
   add("landing_path", (value) => LANDINGS.includes(value));
   return source;
 }
