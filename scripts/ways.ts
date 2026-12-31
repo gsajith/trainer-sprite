@@ -320,7 +320,7 @@ async function press(page: Page, what: string) {
 }
 
 /** The server that .dev-url names when its key is known, or one of its own. */
-async function server(key: string | undefined): Promise<{ url: string; key: string; child?: ChildProcess }> {
+async function server(key: string | undefined, database: string): Promise<{ url: string; key: string; child?: ChildProcess }> {
   const answers = async () => {
     const url = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
     return url && (await fetch(url).catch(() => null)) ? url : undefined;
@@ -329,7 +329,7 @@ async function server(key: string | undefined): Promise<{ url: string; key: stri
   if (running && key) return { url: running, key };
   if (running) throw new CouldNotRunError("could not run: a dev server runs here with a key of its own. Stop it, or give its TYPESAFE_API_KEY to this script");
   const own = key ?? randomUUID();
-  const child = spawn(process.execPath, ["scripts/dev.mjs"], { stdio: "ignore", env: { ...process.env, TYPESAFE_API_KEY: own, SPRITE_FAKE: "1" } });
+  const child = spawn(process.execPath, ["scripts/dev.mjs"], { stdio: "ignore", env: { ...process.env, DATABASE_URL: database, TYPESAFE_API_KEY: own, SPRITE_FAKE: "1" } });
   for (let waited = 0; waited < 60_000 && child.exitCode === null; waited += 500) {
     await sleep(500);
     const url = await answers();
@@ -341,9 +341,10 @@ async function server(key: string | undefined): Promise<{ url: string; key: stri
 
 async function main() {
   if (!applies(counts)) return console.log("Skipped: the branch changes no file that moves the machine.");
-  const settings = { ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env };
+  // The rows go into the dev database, whatever address this shell has.
+  const settings = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {};
   await checkDatabase(settings.DATABASE_URL);
-  const { url, key, child } = await server(settings.TYPESAFE_API_KEY);
+  const { url, key, child } = await server(process.env.TYPESAFE_API_KEY ?? settings.TYPESAFE_API_KEY, settings.DATABASE_URL!);
   const all = await Promise.all([1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites)));
   try {
     for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
