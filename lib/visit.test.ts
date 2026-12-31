@@ -31,12 +31,12 @@ test.each(["Forum", "ada@example.com", "a b", "a_b", "", "x".repeat(41), RUN, RU
   expect(opened(`/?utm_source=${encodeURIComponent(label)}`)).toEqual({ landing_path: "/" });
 });
 
-test.each(["203.0.113.7", "[2001:db8::1]", "printer", "nas.local", "wiki.corp.internal", "wiki.intra", "nas.router.box", "pc.workgroup", "router.home.arpa", "localhost"])("the site %s isn't named", (host) => {
+test.each(["203.0.113.7", "[2001:db8::1]", "printer", "nas.local", "nas.hq", "pc.ad", "wiki.corp.internal", "wiki.intra", "nas.router.box", "pc.workgroup", "router.home.arpa", "localhost"])("the site %s isn't named", (host) => {
   expect(opened("/", `http://${host}/`)).toEqual({ landing_path: "/" });
 });
 
 test.each([
-  ["ada.example.com", "example.com"], ["203-0-113-7.dyn.example.net", "example.net"], ["192.168.1.5.example.io", "example.io"], ["ada.github.io", "github.io"], ["www.example.co.uk", "example.co.uk"], ["203-0-113-7.abc.de", "abc.de"], ["a.co", "a.co"],
+  ["ada.example.com", "example.com"], ["203-0-113-7.dyn.example.net", "example.net"], ["192.168.1.5.example.io", "example.io"], ["ada.github.io", "github.io"], ["www.example.co.uk", "example.co.uk"], ["203-0-113-7.abc.de", "abc.de"], ["203-0-113-7.co.de", "co.de"], ["a.co", "a.co"],
 ])("of the site %s only %s is named", (host, named) => {
   expect(opened("/", `https://${host}/`)).toEqual({ landing_path: "/", referring_site: named });
 });

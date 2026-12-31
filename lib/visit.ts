@@ -16,11 +16,20 @@ export type Source = { [name in (typeof UTM)[number] | "referring_site" | "landi
 
 const LABEL = /^[a-z0-9-]{1,40}$/;
 const ID = /[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}/; // such as a sprite's, also without its hyphens
+/** The public endings of a site's name. */
+const ENDINGS = [
+  "com org net edu gov info biz app dev page site online xyz blog news social chat club game games art design tech cloud live fun world life today media studio video pro link wiki space zone gay lol",
+  // The countries' own. Without ad, which many companies also use inside their network.
+  "ac ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw",
+  // Those under which names are registered, and not beside them.
+  "co.uk org.uk ac.uk gov.uk com.au net.au org.au edu.au co.nz org.nz co.jp ne.jp or.jp ac.jp co.kr or.kr co.in co.id co.il co.za co.th com.br com.mx com.ar com.pe com.tr com.cn com.tw com.hk com.sg com.my com.ph com.vn com.ua com.pl",
+].join(" ").split(" ");
 /**
  * The part of a site's name that somebody registered, such as example.com or example.co.uk, with a public ending. What stands before it can
  * be a person, a machine or an IP address, and any other ending can be a name in somebody's own network. None of that is kept.
+ * The search goes from the left, so example.co.uk isn't cut to co.uk.
  */
-const SITE = /(?:^|\.)([a-z0-9-]{1,50}\.(?:(?:com?|org|net|ac|edu|gov|ne|or|go)\.[a-z]{2}|[a-z]{2}|com|org|net|edu|gov|info|biz|app|dev|page|site|online|xyz|blog|news|social|chat|club|games?|art|design|tech|cloud|live|fun|world|life|today|media|studio|video|pro|link|wiki|space|zone|gay|lol))$/;
+const SITE = new RegExp(`(?:^|\\.)([a-z0-9-]{1,50}\\.(?:${ENDINGS.join("|").replaceAll(".", "\\.")}))$`);
 
 /** What of this can be a source. Made anew, so nothing else that a browser or a link says gets through. */
 export function sourceOf(said: unknown): Source {
