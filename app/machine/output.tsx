@@ -5,6 +5,7 @@ import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import { cutClose, feetOf, firstMeadow, firstPlace, keepFeet, least, leastUnit, meadowBox, type MeadowPlace, MOST_UNIT, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
+import { edited, tellVisit } from "@/lib/visit";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { GoBack } from "../go-back";
 import { useLook } from "../lineup/lineup";
@@ -295,11 +296,14 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   }, [filed, behind, buddyComes, fileWidth, fileHeight]);
 
   function step(by: number) {
+    edited("scene");
     begin("scene", by);
     setSide(by);
     setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
   }
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
+    if (by.x || by.y) edited("move");
+    if (by.times && by.times !== 1) edited("size");
     if (typeof what === "number") return setMoved((old) => ({ ...old, [what]: placeSprite(own(what, old), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
     const { x = 0, times, around } = by;
@@ -325,6 +329,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
 
   const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean); // another scene alone is one press of an arrow away
   function reset() {
+    edited("reset");
     begin("reset", backdrop !== stops[0] ? -1 : undefined); // the first scene pushes this one out
     setMoved({});
     setBegan({});
@@ -337,6 +342,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   }
 
   function flip() {
+    edited("flip");
     begin("flip");
     setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }));
   }
@@ -348,6 +354,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   }
 
   function add(creature: Creature) {
+    edited("buddy");
     const key = Math.max(SPRITE, ...order) + 1;
     setAdded((old) => [...old, { ...creature, key }]);
     toFront(key);
@@ -486,7 +493,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
           {opened ? (
             <GoBack />
           ) : renews ? (
-            <Pill back gone={!onNew} onClick={onNew}>
+            <Pill back gone={!onNew} onClick={onNew && (() => (tellVisit("make another pressed"), onNew()))}>
               New photo
             </Pill>
           ) : null}
@@ -494,7 +501,10 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
               one === "photo" && !hasPhoto ? null : (
                 <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => {
-                  if (one !== shape) begin("shape");
+                  if (one !== shape) {
+                    begin("shape");
+                    edited("shape");
+                  }
                   reshape(one);
                 }}>
                   <Icon name={one} className={styles.outline} />
@@ -539,9 +549,9 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
             )}
             <div className={styles.colors} role="group" aria-label="Color" data-gone={backdrop !== "color" || undefined} inert={backdrop !== "color"}>
               {COLORS.map((one, i) => (
-                <button key={one} type="button" aria-label={`Color ${i + 1}`} aria-pressed={one === color} style={{ background: one, "--nth": side > 0 ? COLORS.length - i : i } as CSSProperties} onClick={() => setColor(one)} />
+                <button key={one} type="button" aria-label={`Color ${i + 1}`} aria-pressed={one === color} style={{ background: one, "--nth": side > 0 ? COLORS.length - i : i } as CSSProperties} onClick={() => (edited("color"), setColor(one))} />
               ))}
-              <input type="color" aria-label="Any color" value={color} style={{ "--nth": side > 0 ? 0 : COLORS.length } as CSSProperties} onChange={(event) => setColor(event.target.value)} />
+              <input type="color" aria-label="Any color" value={color} style={{ "--nth": side > 0 ? 0 : COLORS.length } as CSSProperties} onChange={(event) => (edited("color"), setColor(event.target.value))} />
             </div>
           </div>
           <div data-controls className={`${machine.options} ${styles.controls}`}>
@@ -556,8 +566,8 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
             </div>
             <div className={styles.line} role="group" aria-label="Outline and shadow">
               <span aria-hidden="true">Outline</span>
-              <input type="range" aria-label="Outline" min={0} max={WIDEST} step={1} value={stroke} onChange={(event) => setStroke(event.target.valueAsNumber)} />
-              <button type="button" className={styles.shadow} aria-label="Shadow" title="Shadow" aria-pressed={shadow} onClick={() => setShadow(!shadow)}>
+              <input type="range" aria-label="Outline" min={0} max={WIDEST} step={1} value={stroke} onChange={(event) => (edited("outline"), setStroke(event.target.valueAsNumber))} />
+              <button type="button" className={styles.shadow} aria-label="Shadow" title="Shadow" aria-pressed={shadow} onClick={() => (edited("shadow"), setShadow(!shadow))}>
                 <Icon name="shadow" className={styles.icon} />
               </button>
             </div>
@@ -569,7 +579,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
           <a ref={mainKey} href={files?.pngUrl ?? "#"} download="spritebooth.png" className={machine.key} aria-disabled={!files} onClick={(event) => (files ? save(event, files) : event.preventDefault())}>
             Save as image
           </a>
-          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => files?.svgUrl || event.preventDefault()}>
+          <a href={files?.svgUrl ?? "#"} download="spritebooth.svg" className={`${machine.key} ${machine.light}`} data-blocked={onPhoto} aria-disabled={!files?.svgUrl} onClick={(event) => (files?.svgUrl ? tellVisit("sprite saved", { file: "vector" }) : event.preventDefault())}>
             <span>
               Save as vector
               {onPhoto ? (

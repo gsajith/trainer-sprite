@@ -11,14 +11,17 @@ import { drawPicture } from "@/app/machine/picture";
 import { newAttempt } from "@/app/report-stage";
 import { SpriteScreen } from "@/app/sprite-screen";
 import type { Box } from "./jev";
+import type { SpriteReply } from "./sprite-api";
 import { cleanAddress, inApp, recording, settings, startPostHog } from "./posthog";
 
-vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+const router = { refresh: () => {} };
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => router, usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/sign-in/link/actions", () => ({ openLink: () => {} }));
 vi.mock("@/app/account/actions", () => ({ deleteAccount: () => {} }));
 vi.mock("@/app/actions", () => ({}));
 vi.mock("@/app/lineup/figure", async (original) => ({ ...(await original<object>()), load: async () => null })); // happy-dom has no canvas to draw the sprite on
 
+vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: async (file: Blob) => file }));
 // Nor to read the photo and the sprite with, or to draw the finished picture on.
 vi.mock("@/app/machine/picture", async (original) => ({
   ...(await original<object>()),
@@ -181,8 +184,8 @@ test.each([
 test("an event is cleaned too, and names no place", () => {
   const properties = { $current_url: "https://site.test/sign-in/link?token=abc", $referrer: "https://checkout.stripe.com/c/pay/cs_test_123", note: `from ${EMAIL}`, count: 2 };
   expect(settings.before_send({ uuid: "1", event: "$snapshot", properties })!.properties).toEqual({ $current_url: "https://site.test/sign-in/link", $referrer: "https://checkout.stripe.com", note: "from ***", count: 2, $geoip_disable: true });
-  expect(settings.before_send({ uuid: "1", event: "$pageview", properties, $set_once: { $initial_referrer: EMAIL } })).toEqual({
-    uuid: "1", event: "$pageview", properties: { $current_url: "https://site.test/sign-in/link", language: "en", in_app: false, $geoip_disable: true },
+  expect(settings.before_send({ uuid: "1", event: "$pageleave", properties, $set_once: { $initial_referrer: EMAIL } })).toEqual({
+    uuid: "1", event: "$pageleave", properties: { $current_url: "https://site.test/sign-in/link", language: "en", in_app: false, $geoip_disable: true },
   });
   expect(settings.before_send({ uuid: "1", event: "something else", properties })).toBeNull();
 });
@@ -199,14 +202,26 @@ test.each([
   expect(inApp({ userAgent, standalone: true })).toBe(there && userAgent.includes("wv")); // from the home screen
 });
 
-test("a whole visit: each event has the source and nothing personal, and says what the visit was on", async () => {
+test("a whole visit: its steps in order, each with the source, the page's version and nothing personal", { timeout: 30_000 }, async () => {
   vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_PAGE_VERSION", "abc1234");
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: (_, name) => (name === "measureText" ? () => ({ width: 100 }) : nothing), set: () => true }) as never);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: nothing, removeEventListener: nothing })); // without the machine's moves
   const visit = await import("./visit");
   const { startPostHog } = await import("./posthog");
+  const { SpriteMaker } = await import("@/app/sprite-maker");
+  const { AccountMenu } = await import("@/app/account");
+  const { SignInForm } = await import("@/app/sign-in/sign-in-form");
   const posts: string[] = [];
+  let answer: (run: string) => SpriteReply;
+  let run = ""; // the page's own number for the drawing
   const asked = vi.fn(async (address: string | Request, init?: RequestInit) => {
-    if (String(address).endsWith("/country")) return Response.json({ country: "NZ" });
-    if (init?.body) posts.push(unzip(new Uint8Array(await new Response(init.body).arrayBuffer())));
+    const url = String(address);
+    if (url.endsWith("/country")) return Response.json({ country: "NZ" });
+    if (url === "/api/sprite") return Response.json(answer((run = new Headers(init!.headers).get("x-run")!)));
+    if (url.startsWith("/api/sprite")) return Response.json({ run, state: "done", sprite: SPRITE, scaled: SPRITE, until: "January 26, 2027" });
+    if (url.includes("/relay/") && init?.body) posts.push(unzip(new Uint8Array(await new Response(init.body).arrayBuffer())));
     return Response.json({ hasFeatureFlags: false, supportedCompression: ["gzip", "gzip-js"] });
   });
   vi.stubGlobal("fetch", asked);
@@ -216,31 +231,85 @@ test("a whole visit: each event has the source and nothing personal, and says wh
   Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: (_: string, body: Blob) => left.push(body) > 0 });
   vi.spyOn(document, "referrer", "get").mockReturnValue(`https://forum.example.com/thread?by=${EMAIL}`);
   history.replaceState(null, "", `/?utm_source=forum&utm_term=account-1&utm_content=${EMAIL}&token=${TOKEN}&gclid=ad-click`);
+
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const show = (page: Parameters<typeof root.render>[0]) => act(async () => root.render(page));
+  const key = (words: string) => [...host.querySelectorAll<HTMLElement>("button, a")].find((one) => !one.closest("[inert]") && (one.getAttribute("aria-label") ?? one.textContent)!.includes(words));
+  const press = async (words: string) => {
+    await vi.waitFor(() => expect(key(words), words).toBeTruthy(), 10_000);
+    await act(async () => key(words)!.click());
+  };
+  const choose = () => act(async () => {
+    const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["a photo"], "Anna Smith.jpg", { type: "image/jpeg" })] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const later = () => act(() => settle());
+
   visit.startVisit();
+  await show(createElement(SpriteMaker, { forSale: true, left: 1, credits: 0, account: "guest" }));
+  await press("Choose a photo"); // before PostHog is there
+  await later();
   await startPostHog("phc_made_up");
-  await settle();
-  history.replaceState(null, "", `/sprite/${RUN}`); // the machine takes its sprite's address
-  await settle();
-  visit.tellVisit("sprite made");
-  visit.tellVisit("sprite shared");
-  await settle();
+  await choose();
+  answer = () => ({ warning: "unclear" });
+  await press("Make my sprite");
+  await later();
+  answer = (run) => ({ run, state: "running" });
+  await press("Continue anyway");
+  await vi.waitFor(async () => {
+    await later();
+    expect(host.querySelector("a[download]")?.getAttribute("aria-disabled")).toBe("false");
+  }, 15_000);
+  for (const words of ["Next scene", "Flip sprite", "Flip sprite"]) await press(words);
+  await vi.waitFor(async () => {
+    await later();
+    expect(host.querySelector("a[download]")?.getAttribute("aria-disabled")).toBe("false");
+  }, 5000);
+  host.addEventListener("click", (event) => (event.target as Element).closest("a[download]") && event.preventDefault()); // happy-dom would open the file
+  await press("Save as image");
+  await press("New photo");
+  await vi.waitFor(async () => (await later(), expect(key("Choose a photo")).toBeTruthy()), 5000);
+  await show(createElement(SpriteMaker, { forSale: true, left: 0, credits: 0, account: "guest" }));
+  await choose();
+  await press("Make my sprite");
+  await show(createElement(SignInForm, { google: false, next: "/", problem: null, send: async () => ({ error: null }) }));
+  await press("Sign in with your email");
+  await act(async () => void host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  visit.signsIn("email");
+  await show(createElement(AccountMenu, { account: { email: EMAIL, credits: 1, canBuy: true } }));
+  await later();
   for (const leaving of ["beforeunload", "pagehide", "unload"]) window.dispatchEvent(new Event(leaving));
   for (const body of left) posts.push(unzip(new Uint8Array(await body.arrayBuffer())));
+  await act(async () => root.unmount());
   history.replaceState(null, "", "/");
 
-  type Sent = { event: string; properties: Record<string, unknown> };
-  const events = posts.flatMap((post) => (JSON.parse(post) as { batch: Sent[] }).batch).filter(({ event }) => event !== "$snapshot").sort((a, b) => Number(a.properties.$time) - Number(b.properties.$time)); // each upload is zipped in its own time
-  expect(events.map(({ event, properties }) => `${event} ${properties.$pathname}`)).toEqual(["$pageview /", "$pageview /sprite/***", "sprite made /sprite/***", "sprite shared /sprite/***", "$pageleave /sprite/***"]);
+  type Sent = { event: string; timestamp: string; properties: Record<string, unknown> };
+  const events = posts.flatMap((post) => (JSON.parse(post) as { batch?: Sent[] }).batch ?? []).filter(({ event }) => event !== "$snapshot").sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)); // each upload is zipped in its own time
+  const own = ["screen", "outcome", "leads_to", "edit", "file", "by"];
+  const steps = events.filter(({ event }) => event !== "$pageview").map(({ event, properties }) => [event, ...own.flatMap((name) => (name in properties ? [properties[name]] : []))].join(": "));
+  expect(events[0].event).toBe("$pageview");
+  expect(steps).toEqual([
+    "screen seen: start", "first press", "photo chooser opened", "photo chosen", "screen seen: photo",
+    "make pressed: drawing", "screen seen: checking", "photo checked: warned", "screen seen: warned",
+    "make pressed: drawing", "screen seen: checking", "screen seen: drawing", "sprite made", "screen seen: finished",
+    "sprite edited: scene", "sprite edited: flip", "sprite saved: png", "make another pressed",
+    "screen seen: start", "photo chosen", "screen seen: photo", "make pressed: packs", "screen seen: packs",
+    "screen seen: sign-in", "screen seen: sign-in email", "sign-in asked: email", "screen seen: sign-in link sent", "sign-in finished: email", "$pageleave",
+  ]);
+  for (const step of ["first press", "screen seen"]) expect(events.find(({ event, properties }) => event === step && "seconds" in properties)!.properties.seconds).toBeGreaterThan(0);
   for (const { properties } of events) {
-    expect(properties).toMatchObject({ utm_source: "forum", utm_term: "account-1", referring_site: "example.com", landing_path: "/", country: "NZ", language: "en", in_app: false, $browser: "Chrome", $device_type: "Desktop", $viewport_width: 1024 });
+    expect(properties).toMatchObject({ utm_source: "forum", utm_term: "account-1", referring_site: "example.com", landing_path: "/", version: "abc1234", country: "NZ", language: "en", in_app: false, $browser: "Chrome", $device_type: "Desktop", $viewport_width: 1024 });
     expect(properties).not.toHaveProperty("utm_content");
   }
   expect([...new Set(events.flatMap((event) => Object.keys(event)))].sort()).toEqual(["event", "properties", "timestamp", "uuid"]);
   expect([...new Set(events.flatMap(({ properties }) => Object.keys(properties)))].sort()).toEqual([
     "$browser", "$current_url", "$device_type", "$geoip_disable", "$insert_id", "$lib", "$lib_version", "$pageview_id", "$pathname", "$prev_pageview_duration", "$prev_pageview_id", "$prev_pageview_pathname",
-    "$process_person_profile", "$session_id", "$time", "$viewport_height", "$viewport_width", "$window_id", "country", "distinct_id", "in_app", "landing_path", "language", "referring_site", "token", "utm_source", "utm_term",
+    "$process_person_profile", "$session_id", "$time", "$viewport_height", "$viewport_width", "$window_id", "by", "country", "distinct_id", "edit", "file", "in_app", "landing_path", "language", "leads_to", "outcome", "referring_site", "screen", "seconds", "token", "utm_source", "utm_term", "version",
   ]);
-  for (const secret of [EMAIL, RUN, TOKEN, "ad-click", "thread", "159.0.0.0"]) expect(posts.join()).not.toContain(secret);
+  expect(run).not.toBe("");
+  for (const secret of [EMAIL, run, TOKEN, "ad-click", "thread", "159.0.0.0", "Anna", "unclear"]) expect(posts.join()).not.toContain(secret);
 });
 
 test("a recording has no console messages and no network requests, whatever the project's settings in PostHog say", () => {

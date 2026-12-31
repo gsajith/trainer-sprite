@@ -1,6 +1,6 @@
 # Analytics
 
-What PostHog gets besides recordings: visits from the page (`lib/posthog.ts`), the stages of buying a pack (`lib/posthog-stages.ts`) and the site's health from the server (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages get there.
+What PostHog gets besides recordings: visits and their steps from the page (`lib/posthog.ts`), the stages of buying a pack (`lib/posthog-stages.ts`) and the site's health from the server (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages get there.
 
 ## Visits
 
@@ -12,6 +12,35 @@ A visit is one page load. Its ids are only in the page's memory, so a visitor wh
 | `$pageleave` | The page was closed or left for another site. `$prev_pageview_duration` has the seconds on its last address |
 | `sprite made` | A drawing ended with a sprite while its maker's page was open. A maker who left is missing here, and `drawing made` below has them |
 | `sprite shared` | The device's share sheet took the picture. Saving on an iPhone or iPad goes through that sheet too. No other device has it here |
+| `screen seen` | Another screen shows without a new address. `screen` names it, from the list below |
+| `first press` | The first press on a key, a link, a field or the finished picture, or the first dropped file. `seconds` counts from the start of the page load |
+| `photo chooser opened` | A key opened the device's photo chooser. Missing for a dropped photo |
+| `photo chosen` | A photo that can be used was chosen or dropped. Any other file leads to the screen `problem` |
+| `photo checked` | The check's `outcome`: `passed`, `warned` or `refused`, never why. Missing when the start failed for another reason, when the photo's sprite was there already, and for a photo that the visitor sends after a warning |
+| `make pressed` | Each press of the make key. `leads_to` is `drawing` when the photo was sent, `packs` when there was no coin, and `nothing` while a photo is checked or drawn, or when no sprite can be made |
+| `sprite edited` | The finished picture was changed. `edit` says what: `shape`, `scene`, `color`, `move`, `size`, `flip`, `outline`, `shadow`, `buddy` or `reset`. Each counts once for a finished sprite |
+| `sprite saved` | A press downloaded the picture. `file` is `png` or `vector`. The page can't see whether the download worked |
+| `share sheet opened` | "Save as image" opened the share sheet, on an iPhone or iPad. `sprite shared` follows unless it was closed again |
+| `make another pressed` | "New photo" on the finished screen |
+| `sign-in asked` | The emailed link was sent, or the browser is on its way to Google. `by` is `email` or `google` |
+| `sign-in finished` | A page shows a member after that, with the same `by`. Whoever was signed in already and uses a link isn't counted |
+
+No key copies a link, so no event has that.
+
+| `screen` | What the visitor sees |
+| --- | --- |
+| `start`, `photo` | The home page without a photo, and with one |
+| `checking`, `warned`, `drawing`, `problem` | The photo is checked, may not work out, is drawn, or something went wrong |
+| `finished` | The finished sprite. With a photo chosen in this page load, `seconds` counts from that choice |
+| `packs`, `packs dialog`, `waiting for coins` | The packs on the home page, the same over it for somebody with coins left, and a payment that isn't confirmed |
+| `packs page`, `coins added`, `prices` | `/coins`, the same after paying, and `/pricing` |
+| `sign-in`, `sign-in email`, `sign-in link sent` | The sign-in page, its email field, and the word that the link is on its way |
+
+The account, the page that an emailed link opens, and the policies have only their `$pageview`.
+
+`sign-in finished` starts a new visit, because Google and the emailed link both load the page anew. It has the source of that load and not the first one. `sign-in asked`, right before it, has the first. The address that Google leads back to has the fixed word `signed-in=google`, which the page takes out at once. The word counts only on a page that the server made for a member.
+
+What happens before PostHog has loaded is sent once it has, with its own time. The first `$pageview` has the time at which the page load began.
 
 The page drops any other event, and any field that isn't listed here or in `FIELDS` in `lib/posthog.ts`. Each of these events has:
 
@@ -20,6 +49,7 @@ The page drops any other event, and any field that isn't listed here or in `FIEL
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` | The link's labels, each only when it is lowercase letters, digits and hyphens, up to 40 characters. `utm_term` names the account that posted |
 | `referring_site` | The registered name of the site that led here, such as `example.com`, without what stands before it and without the page. A site on shared hosting is named by its host alone, so `ada.github.io` is `github.io`: the hosts aren't treated as endings, because the name in front is often a person's. Missing for a visit from nowhere, an app, this site itself, the way back from signing in with Google or from Stripe, or an ending that isn't in `lib/visit.ts` |
 | `landing_path` | The page the visit began on, from the list in `lib/visit.ts`. Any other is `other`, and every sprite's page is `/sprite/***` |
+| `version` | The first 7 characters of the commit that the page was built from. Missing outside Vercel |
 | `country` | Two letters from the host's header. The page asks `app/relay` for it, which keeps and passes on no address. Missing when that takes over a second |
 | `language` | The browser's, two letters |
 | `in_app` | True inside another app's own browser. Some apps on an iPhone open the page in a view that can't be told from Safari, so the true number is higher |
@@ -51,6 +81,92 @@ select started.properties.landing_path as landing, count() as sales
 from events as sale join events as started on started.distinct_id = sale.distinct_id
 where sale.event = 'confirmed' and started.event = 'start' and sale.timestamp > now() - interval 7 day
 group by landing order by sales desc
+```
+
+## From landing to a sale
+
+Every number here counts visits, over the last 7 days. For another span, change the interval.
+
+The funnel by source. A visit counts at each step that it got to, whatever came before it, because a dropped photo has no chooser and a visitor can buy first:
+
+```sql
+select properties.utm_source as source, properties.utm_content as content,
+  uniqIf(distinct_id, event = '$pageview') as landed,
+  uniqIf(distinct_id, event = 'first press') as pressed,
+  uniqIf(distinct_id, event = 'photo chooser opened') as chooser,
+  uniqIf(distinct_id, event = 'photo chosen') as chosen,
+  uniqIf(distinct_id, event = 'photo checked' and properties.outcome = 'passed') as passed,
+  uniqIf(distinct_id, event = 'photo checked' and properties.outcome = 'warned') as warned,
+  uniqIf(distinct_id, event = 'photo checked' and properties.outcome = 'refused') as refused,
+  uniqIf(distinct_id, event = 'make pressed') as make,
+  uniqIf(distinct_id, event = 'sprite made' and properties.landing_path is not null) as made,
+  uniqIf(distinct_id, event in ('sprite saved', 'sprite shared')) as saved,
+  uniqIf(distinct_id, event = 'screen seen' and properties.screen = 'sign-in') as sign_in_opened,
+  uniqIf(distinct_id, event = 'sign-in asked') as sign_in_asked,
+  uniqIf(distinct_id, event = 'sign-in finished') as sign_in_finished,
+  uniqIf(distinct_id, event = 'screen seen' and properties.screen in ('packs', 'packs dialog', 'packs page', 'prices')) as packs_seen,
+  uniqIf(distinct_id, event = 'pack') as pack_pressed,
+  uniqIf(distinct_id, event = 'checkout opened') as checkout,
+  uniqIf(distinct_id, event = 'confirmed') as sales
+from events where timestamp > now() - interval 7 day group by source, content order by landed desc
+```
+
+`pack`, `checkout opened` and `confirmed` count attempts, whose numbers aren't those of visits.
+
+The time from landing to the first press, and the share of visits without one:
+
+```sql
+select quantileIf(0.5)(toFloat(properties.seconds), event = 'first press') as median_seconds,
+  1 - uniqIf(distinct_id, event = 'first press') / uniqIf(distinct_id, event = '$pageview') as left_without
+from events where timestamp > now() - interval 7 day
+```
+
+What is pressed on the finished screen, with other apps' own browsers apart:
+
+```sql
+select event, coalesce(properties.file, properties.edit) as what, properties.in_app as in_app, count() as presses, uniq(distinct_id) as visits
+from events where event in ('sprite saved', 'share sheet opened', 'sprite shared', 'sprite edited', 'make another pressed') and timestamp > now() - interval 7 day
+group by event, what, in_app order by presses desc
+```
+
+The time from the choice of the photo to the finished screen. It includes the time the visitor takes to press the make key. How long the drawing itself takes is `seconds` of `drawing made`. There is only one kind of sprite, so no event names it:
+
+```sql
+select quantile(0.5)(toFloat(properties.seconds)) as median_seconds, quantile(0.9)(toFloat(properties.seconds)) as slow_seconds
+from events where event = 'screen seen' and properties.screen = 'finished' and properties.seconds is not null and timestamp > now() - interval 7 day
+```
+
+Sprites and what they cost by source. `drawing made` belongs to no visit, so the cost is the number of sprites times the average cost of a drawing:
+
+```sql
+select properties.utm_source as source, properties.utm_content as content, count() as sprites,
+  round(count() * (select avg(toFloat(properties.cost)) from events where event = 'drawing made' and timestamp > now() - interval 7 day), 2) as about_dollars
+from events where event = 'sprite made' and properties.landing_path is not null and timestamp > now() - interval 7 day
+group by source, content order by sprites desc
+```
+
+Money in by the same source and content, to put beside it. The prices are those in `lib/pack.ts`, and refunds aren't taken off:
+
+```sql
+select sale.properties.utm_source as source, sale.properties.utm_content as content, count() as sales,
+  sum(multiIf(toInt(pack.properties.pack) = 10, 3, toInt(pack.properties.pack) = 30, 7, toInt(pack.properties.pack) = 100, 20, 0)) as dollars
+from events as sale join events as pack on pack.distinct_id = sale.distinct_id
+where sale.event = 'confirmed' and pack.event = 'pack' and sale.timestamp > now() - interval 7 day
+group by source, content order by dollars desc
+```
+
+The screens that visits see, by the version of the page:
+
+```sql
+select properties.version as version, properties.screen as screen, uniq(distinct_id) as visits
+from events where event = 'screen seen' and timestamp > now() - interval 7 day group by version, screen order by version, visits desc
+```
+
+Whether drawings stop while visitors press the make key, by the hour. Count only `drawing`: the other presses never ask for one.
+
+```sql
+select toStartOfHour(timestamp) as hour, countIf(event = 'make pressed' and properties.leads_to = 'drawing') as presses, countIf(event = 'drawing made') as made
+from events where timestamp > now() - interval 1 day group by hour order by hour
 ```
 
 ## Health

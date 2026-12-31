@@ -1,5 +1,8 @@
+"use client";
+
 import { Cabinet, Machine } from "@/app/machine/machine";
 import machine from "@/app/machine/machine.module.css";
+import { signsIn } from "@/lib/visit";
 import styles from "../sign-in.module.css";
 import { openLink } from "./actions";
 
@@ -16,7 +19,7 @@ export function Confirm({ email, current, token, next, by }: { email: string; cu
           </div>
         }
         keys={
-          <form action={openLink} className={styles.panel}>
+          <form action={openLink} onSubmit={() => current || signsIn("email") /* who is a member already stays one when the link is used up */} className={styles.panel}>
             <input type="hidden" name="token" value={token} />
             <input type="hidden" name="next" value={next} />
             {by ? <input type="hidden" name="by" value={by} /> : null}

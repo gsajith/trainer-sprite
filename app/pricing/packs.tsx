@@ -7,6 +7,7 @@ import { LEFT_PACKS } from "../checkout-notes";
 import { useCheckout } from "../coins/use-checkout";
 import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
+import { useScreen } from "../use-screen";
 import styles from "./packs.module.css";
 
 /** What a sprite costs with the coins of this pack, to the nearest cent. */
@@ -18,6 +19,7 @@ function each({ credits, dollars }: Pack) {
 /** The pack keys with nothing but their price, each with what a sprite costs below it. */
 export function Packs({ account, credits }: { account: Account; credits?: number }) {
   const { checkout, pay } = useCheckout(PRICING_PAGE, account, credits);
+  useScreen("prices");
   useEffect(() => sessionStorage.removeItem(LEFT_PACKS), []); // backed out of the checkout: the note names the buyer, and only a paid pack needs it
   return (
     <>
