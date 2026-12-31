@@ -58,6 +58,12 @@ test("a checkout that didn't open says so, and the packs can be pressed again", 
   expect(assign.mock.calls).toEqual([["https://checkout.example/30"]]);
 });
 
+test("back here without having paid, the note of who left for the checkout is gone", async () => {
+  sessionStorage.setItem("left-coins-page", JSON.stringify({ by: "ada@example.com", had: 5 }));
+  await show(ADA);
+  expect(sessionStorage.length).toBe(0);
+});
+
 test("How to use coins leads here", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: () => () => ({ data: [] }), set: () => true }) as never);
   await act(async () => root.render(createElement(OutOfCoins, { wide: true, leaves: false })));

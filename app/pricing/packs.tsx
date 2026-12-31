@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import { CREDITS_A_SPRITE, inCredits, type Pack, PACKS, PRICING_PAGE } from "@/lib/pack";
 import type { Account } from "../account";
+import { LEFT_PACKS } from "../checkout-notes";
 import { useCheckout } from "../coins/use-checkout";
 import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
@@ -16,6 +18,7 @@ function each({ credits, dollars }: Pack) {
 /** The pack keys with nothing but their price, each with what a sprite costs below it. */
 export function Packs({ account, credits }: { account: Account; credits?: number }) {
   const { checkout, pay } = useCheckout(PRICING_PAGE, account, credits);
+  useEffect(() => sessionStorage.removeItem(LEFT_PACKS), []); // backed out of the checkout: the note names the buyer, and only a paid pack needs it
   return (
     <>
       <Strip said={checkout.failed ? "Checkout didn't open. Try again." : null} />
