@@ -51,7 +51,7 @@ Sprites are on for the deployed site (2026-12-30). To turn them on for another o
 vercel env run -e development -- uv run --managed-python --python 3.12 scripts/load-drawing-pictures.py "<sprite folder>"
 ```
 
-That loads the example sheet and the grey mannequins, from the folder the next section describes. It prints the database host, and any host but the dev one needs `--yes`.
+That loads the example sheet and the grey mannequins, from the folder the next section describes. It prints the database host, and any host but the dev one needs `--yes`. A running server keeps the example sheet it has read, so restart it, or redeploy, after a load.
 
 ## Screens
 

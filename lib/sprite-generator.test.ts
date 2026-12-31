@@ -163,6 +163,37 @@ test("a mannequin that isn't loaded stops it before the paid picture, and the lo
   expect(consoleError.mock.calls).toEqual([["sprite failed:", "the database lacks mannequin 9.3"]]);
 });
 
+/** The example sheet that each drawing step got. */
+const sheets = () => sent().filter(([url]) => url.endsWith("/draw")).map(([, , body]) => JSON.parse(body).sheet);
+
+test("the example sheet is read once for all drawings, also for two that start together", async () => {
+  const asked: unknown[] = [];
+  setQuery(async (text, values) => {
+    if (text.includes("drawing_pictures")) asked.push(...values.flat());
+    return (await db.query<Record<string, unknown>>(text, values)).rows;
+  });
+  await Promise.all([hostedGenerator(photo, "front", "1"), hostedGenerator(photo, "front", "1")]);
+  await hostedGenerator(photo, "front", "1");
+  expect(sheets()).toEqual(Array(3).fill(btoa("examples")));
+  expect(asked.toSorted()).toEqual(["9.3", "9.3", "9.3", "sheet"]);
+});
+
+test("a failed read of the example sheet, or a missing one, fails that drawing only", async () => {
+  let down = true;
+  setQuery(async (text, values) => {
+    if (down && values.flat().includes("sheet")) throw new Error("the database is down");
+    return (await db.query<Record<string, unknown>>(text, values)).rows;
+  });
+  expect(await hostedGenerator(photo, "front", "1")).toHaveProperty("problem", "failed");
+  down = false;
+  await db.query("delete from drawing_pictures where name = 'sheet'");
+  expect(await hostedGenerator(photo, "front", "1")).toHaveProperty("problem", "failed");
+  expect(consoleError).toHaveBeenLastCalledWith("sprite failed:", "the database lacks the example sheet");
+  await db.query("insert into drawing_pictures values ('sheet', 'examples')");
+  expect(await hostedGenerator(photo, "front", "1")).toHaveProperty("sprite");
+  expect(sheets()).toEqual([btoa("examples")]);
+});
+
 test("the site has a generator only with its own provider key, and never a fake one in production", () => {
   expect(siteGenerator()).toBe(hostedGenerator);
   vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", ""); // where the Python functions are
