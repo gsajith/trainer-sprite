@@ -459,7 +459,8 @@
   }
 
   :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
-    animation: rise var(--travel) var(--soft);
+    position: relative;
+    animation: rise var(--travel) var(--soft); /* by its place, not a `transform`, as `shift` in reshape.ts */
   }
 
   /* Clear of the machine's two screws. */
@@ -575,6 +576,10 @@
 
 @keyframes rise {
   from {
-    transform: translateY(calc(38px + 0.75rem)); /* the sign with its lines and the space under it, less the 14px that the screen has over it instead */
+    top: calc(38px + 0.75rem); /* the sign with its lines and the space under it, less the 14px that the screen has over it instead */
+  }
+
+  to {
+    top: 0;
   }
 }

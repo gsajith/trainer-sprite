@@ -13,7 +13,7 @@ import { paint } from "./paint";
 import { controlsOf, pastEnd } from "./parts";
 import { GROW } from "./pill";
 import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
-import { isStill, settle } from "./reshape";
+import { isStill, settle, shift } from "./reshape";
 
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
 export type Start = {
@@ -125,8 +125,12 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     const screen = page.querySelector<HTMLElement>("[data-screen]")!;
     const keys = page.querySelector<HTMLElement>(`.${machine.keys}`)!;
     // The keys come from both ends, so that neither lies on the other.
-    const slides = new Map<HTMLElement, Keyframe>([...controlsOf(screen).map(({ part, side }) => [part, pastEnd(part, screen, side)] as const), ...([...keys.children] as HTMLElement[]).map((part, i) => [part, pastEnd(part, page, i ? 1 : -1)] as const)]);
-    const controls = parts.map((part, i) => settle(part, flips(part) ? FLIP : slides.has(part) ? [slides.get(part)!, { transform: "none" }] : GROW, { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: slides.has(part) ? "cubic-bezier(0.2, 0.7, 0.2, 1)" : "cubic-bezier(0.2, 1.25, 0.4, 1)" }));
+    const slides = new Map<HTMLElement, number>([...controlsOf(screen).map(({ part, side }) => [part, pastEnd(part, screen, side)] as const), ...([...keys.children] as HTMLElement[]).map((part, i) => [part, pastEnd(part, page, i ? 1 : -1)] as const)]);
+    const controls = parts.map((part, i) => {
+      const [delay, far] = [look.controlsAt + i * look.stagger, slides.get(part)];
+      if (far !== undefined) return shift(part, far, 0, { delay, duration: look.control, easing: "cubic-bezier(0.3, 0.2, 0.3, 1)" });
+      return settle(part, flips(part) ? FLIP : GROW, { delay, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)" });
+    });
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;

@@ -151,6 +151,13 @@ test("another photo grows over the one before, which stays under it until then",
   expect(photos()).toEqual(["blob:another"]);
 });
 
+test("with reduced motion another photo takes the place of the one before at once", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener: () => {}, removeEventListener: () => {} }));
+  const page = await open(READY);
+  await page.show(READY, { photo: "blob:another" });
+  expect([...page.body.querySelectorAll("[data-enters] [data-photo] img")].map((one) => one.getAttribute("src"))).toEqual(["blob:another"]);
+});
+
 test("the box closes as a drawing starts, turns round when the drawing fails meanwhile, and is not moved with reduced motion", async () => {
   for (const still of [false, true]) {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: still && query.includes("reduce"), addEventListener: () => {}, removeEventListener: () => {} }));

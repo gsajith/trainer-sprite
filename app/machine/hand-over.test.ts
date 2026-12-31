@@ -124,6 +124,21 @@ test("the coins page starts as the home page's machine and then changes", async 
   expect(seen[0]).toBe("false");
 });
 
+test("a chest that still pops in as the page changes goes on from there on the next one", async () => {
+  await go("/coins");
+  await vi.waitFor(() => act(async () => expect(document.querySelector("[data-buying]")!.getAttribute("data-buying")).toBe("true")));
+  const pops = new Map<Element, { currentTime: number }>();
+  /** One with 400 ms in all, and 100 of them gone. */
+  const pop = (part: Element) => pops.get(part) ?? pops.set(part, Object.assign(new CSSAnimation(), { currentTime: 100, effect: { getComputedTiming: () => ({ endTime: 400 }) }, play: () => {}, finish(this: { currentTime: number }) { this.currentTime = 400; } })).get(part)!;
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element, how) {
+    const parts = [...document.querySelectorAll(`.${styles.offer} > *`)].filter((part) => part === this || (how?.subtree && this.contains(part) && this.matches("[data-machine]")));
+    return parts.map(pop) as never;
+  });
+  await go("/");
+  const next = document.querySelector("[data-stands='/']")!;
+  expect([...pops].filter(([part]) => next.contains(part) || !part.isConnected).map(([, { currentTime }]) => currentTime)).not.toContain(400);
+});
+
 test("the sign has nothing to turn from after a page with a title", async () => {
   await go("/coins");
   await vi.waitFor(() => act(async () => expect(document.querySelector("[data-asks=true]")).not.toBeNull()));

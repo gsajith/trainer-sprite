@@ -1,6 +1,8 @@
+import { LOOK } from "@/lib/look";
 import type { Box } from "@/lib/scene";
+import { BACK, FLIPS_IN } from "./flip";
 import { slit } from "./parts";
-import { boxIn, settle } from "./reshape";
+import { boxIn, settle, shift, softly } from "./reshape";
 import { emerge } from "./sign";
 
 /** The finished picture as it stood, in the machine's pixels. */
@@ -21,7 +23,12 @@ export function comeBack(machine: HTMLElement, screen: HTMLElement, left: Left):
   const sign = machine.firstElementChild as HTMLElement;
   const room = parseFloat(getComputedStyle(sign).marginBottom);
   const higher = left.screenTop - boxIn(screen, machine).y; // a phone's finished screen has no sign, so it stands higher
-  const tiles = [...screen.querySelectorAll<HTMLElement>("[data-example]")].map((tile) => [tile, px(tile.offsetHeight)] as const);
+  const tiles = [...screen.querySelectorAll<HTMLElement>("[data-example]")].map((tile) => {
+    // When the picture has shrunk past its left edge, in parts of the time.
+    const right = left.box.x + left.box.width;
+    const need = (right - boxIn(tile, machine).x) / (right - end.x - end.width);
+    return { tile, high: px(tile.offsetHeight), free: softly(Math.min(Math.max(need, 0), 1)) };
+  });
   const { canvas, box: start } = left;
   const image = old.querySelector("img")!;
   const [across, down] = getComputedStyle(image).objectPosition.split(" ").map((part) => parseFloat(part) / 100);
@@ -35,13 +42,18 @@ export function comeBack(machine: HTMLElement, screen: HTMLElement, left: Left):
   const whole = photo ? { x: photo.to.x - (x * photo.to.width) / width, y: photo.to.y - (y * photo.to.height) / height, width: photo.to.width / width, height: photo.to.height / height } : cover(start.width, start.height);
 
   return (how) => {
-    settle(spot, { translate: [`${start.x - end.x}px ${start.y - end.y - higher}px`, "0 0"], width: [px(start.width), px(end.width)], height: [px(start.height), px(end.height)], zIndex: [5, 5] }, how);
+    shift(spot, start.x - end.x, start.y - end.y - higher, how);
+    settle(spot, { width: [px(start.width), px(end.width)], height: [px(start.height), px(end.height)], zIndex: [5, 5] }, how);
     // The sign comes out of the screen as fast as its room opens.
     if (higher < 0) {
       settle(sign, { marginBottom: [px(room + higher), px(room)] }, how);
       emerge(sign, -higher, Number(how.duration));
     }
-    tiles.forEach(([tile, high]) => settle(tile, { height: [high, high], scale: [0, 1] }, how)); // they grow in their places, and don't stretch with the screen
+    // Each flips in as soon as its spot is free, and doesn't stretch with the screen.
+    tiles.forEach(({ tile, high, free }) => {
+      settle(tile, { height: [high, high] }, how);
+      settle(tile, FLIPS_IN, { duration: (LOOK.flip * LOOK.back) / 100, delay: Number(how.duration) * free, easing: BACK });
+    });
     old.querySelector("svg")!.animate({ opacity: [0.45, 1] }, how); // the picture's own line is as faint
 
     const over = document.createElement("span");

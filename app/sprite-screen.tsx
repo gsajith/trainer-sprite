@@ -112,6 +112,8 @@ type Props = {
   saveKey?: RefObject<HTMLAnchorElement | null>;
   /** Without it no photo can be dropped here. */
   onPhoto?: (file: File) => void;
+  /** One was dropped on the finished sprite. `onPhoto` gets it once the machine is back. */
+  onDropped?: (file: File) => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
   onMake: () => void;
@@ -126,7 +128,7 @@ type Props = {
 };
 
 /** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onDropped, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -166,6 +168,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     if (!file || drawing || checking || stage || buying || !onPhoto) return;
     if (state.step !== "done" || !photo) return onPhoto(file);
     dropped.current = file;
+    onDropped?.(file);
     leave();
   };
   const making = isMaking(stage);

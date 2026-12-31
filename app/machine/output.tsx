@@ -471,7 +471,10 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   useLayoutEffect(() => {
     if (stage !== "unturn" || isStill()) return;
     const screen = place.current!;
-    controlsOf(screen).forEach(({ part, side }) => part.animate([{ transform: "none" }, pastEnd(part, screen, side)], { duration: swap / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)", fill: "forwards" }));
+    controlsOf(screen).forEach(({ part, side }) => {
+      part.style.position = "relative";
+      part.animate({ left: ["0px", `${pastEnd(part, screen, side)}px`] }, { duration: swap / 2, easing: "cubic-bezier(0.4, 0, 0.7, 0.7)", fill: "forwards" }); // they stay there until this screen goes
+    });
   }, [stage, swap]);
 
   return (

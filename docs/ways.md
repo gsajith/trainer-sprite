@@ -81,8 +81,8 @@ A way with something in the last column runs backwards from there. The browser's
 | checking | making | the drawing starts | coin, turn, flip, grow, shut |  |
 | making | finished | the sprite is there | fall, controls, grow, pill, merge, tuck |  |
 | making | drawing failed | there is no sprite | grow, flip, turn, strip, shut |  |
-| finished | empty | New photo | controls, tuck, photo, grow, merge, pill, shut |  |
-| finished | chosen, photo refused | a file dropped on the page. The machine goes back as after New photo, and then takes the file | controls, tuck, photo, grow, merge, strip, pill, shut |  |
+| finished | empty | New photo | controls, tuck, flip, photo, grow, merge, pill, shut |  |
+| finished | chosen, photo refused | a file dropped on the page. The machine goes back as after New photo, and then takes the file | controls, tuck, flip, photo, grow, merge, strip, pill, shut |  |
 | payment open | empty, chosen | the payment is confirmed | strip, words |  |
 | chosen, warned, photo refused, drawing failed | empty | Sign out | photo, strip, words, pill |  |
 | making on its page | finished | the sprite is there | fall, controls, grow, merge, pill, tuck |  |

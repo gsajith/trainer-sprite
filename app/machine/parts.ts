@@ -9,11 +9,11 @@ export const controlsOf = (screen: HTMLElement) => {
   });
 };
 
-/** The way past the end of `box`, which cuts the part off, on that side. */
-export function pastEnd(part: HTMLElement, box: HTMLElement, side: number): Keyframe {
+/** How far it is sideways past the end of `box`, which cuts the part off, on that side. */
+export function pastEnd(part: HTMLElement, box: HTMLElement, side: number): number {
   const [own, all] = [rect(part), rect(box)];
   const scale = all.width / box.offsetWidth || 1; // the video on /screens draws the page larger
-  return { transform: `translateX(${(side < 0 ? all.x - own.right : all.right - own.x) / scale}px)` };
+  return (side < 0 ? all.x - own.right : all.right - own.x) / scale;
 }
 
 /** A picture shows as far as a slit across its middle is `open`, with the line around it. */

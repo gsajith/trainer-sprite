@@ -13,7 +13,7 @@ import { comeBack, type Left } from "./back";
 import { lastSaid, stand } from "./hand-over";
 import { LastPill } from "./pill";
 import { isMaking, type Stage } from "./move";
-import { boxIn, isStill, settle, SOFT } from "./reshape";
+import { boxIn, isStill, settle, shift, SOFT } from "./reshape";
 import { useUnder } from "./under";
 import { fuse, sink, turn } from "./sign";
 
@@ -75,8 +75,9 @@ export function Machine({ account, counted, news, face, stage, roomy, narrow, on
     const { top: moved, width } = machine.getBoundingClientRect();
     const [top, scale] = [moved + scrollY, width / machine.offsetWidth]; // the video on /screens draws the page larger
     // The site's name can have another size on each of the two, and its place is measured from the machine, which starts where it was.
-    settle(logo, { translate: [`${before.logo.x - now.logo.x}px ${before.logo.y - now.logo.y}px`, "none"], scale: [before.logo.wide / now.logo.wide, 1], rotate: [before.logo.tilt, now.logo.tilt] }, how);
-    settle(place.current!, { transform: [`translateY(${(before.top - top) / scale}px)`, "none"] }, how);
+    shift(logo, before.logo.x - now.logo.x, before.logo.y - now.logo.y, how);
+    settle(logo, { scale: [before.logo.wide / now.logo.wide, 1], rotate: [before.logo.tilt, now.logo.tilt] }, how);
+    shift(place.current!, 0, (before.top - top) / scale, how);
   });
 
   return (

@@ -224,7 +224,7 @@ function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?:
   if (photo !== before) {
     const lies = before ?? (stayed ? undefined : gone);
     setBefore(photo);
-    setUnder(photo && lies);
+    setUnder(photo && !isStill() ? lies : undefined);
     setEnters(photo ? (lies ? "over" : flips ? "flips" : "grows") : undefined);
   }
   const frame = useRef<HTMLDivElement>(null);

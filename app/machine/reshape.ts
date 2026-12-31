@@ -4,8 +4,31 @@ import type { Box } from "@/lib/scene";
 const SMOOTH = "cubic-bezier(0.45, 0, 0.55, 1)";
 export const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** What a part's `transform` is right now. */
+export const matrixOf = (part: Element) => new DOMMatrix(getComputedStyle(part).transform);
+
 /** How the machine goes from the wait to the finished sprite and back. The styles have it as `--soft`. */
 export const SOFT = "cubic-bezier(0.4, 0, 0.2, 1)";
+
+/** Moves a part of the page's flow to where it stands, by its `left` and `top`. Safari starts a `translate` a frame later than the heights that it has to go with. */
+export function shift(part: HTMLElement, x: number, y: number, how: KeyframeAnimationOptions): Animation {
+  part.style.position = "relative";
+  const back = () => void (part.style.position = "");
+  const move = settle(part, { left: [`${x}px`, "0px"], top: [`${y}px`, "0px"] }, how);
+  move.finished.then(back, back);
+  return move;
+}
+
+/** When `SOFT` has got so far, in parts of its time. */
+export function softly(far: number): number {
+  let [low, high] = [0, 1]; // along the curve
+  for (let i = 0; i < 20; i++) {
+    const t = (low + high) / 2;
+    if (3 * (1 - t) * t * t + t ** 3 < far) low = t;
+    else high = t;
+  }
+  return 1.2 * (1 - low) ** 2 * low + 0.6 * (1 - low) * low * low + low ** 3;
+}
 
 /** Moves a part to where it stands. Safari can show a move that has just ended as it began, for one frame. So this one holds its end until it is taken away. */
 export function settle(part: HTMLElement, frames: Keyframe[] | PropertyIndexedKeyframes, how: KeyframeAnimationOptions): Animation {

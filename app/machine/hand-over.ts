@@ -29,6 +29,8 @@ type Left = {
   dark: boolean;
   sign?: Part;
   tail: Part[];
+  /** How long each part of the chest still had to pop in, in milliseconds. */
+  pops: number[];
   /** What the machine before that had on it, on its way out. */
   late: Part[];
   pill?: Part;
@@ -135,6 +137,10 @@ const logoAt = (logo: HTMLElement): Logo => {
   return { x: x + width / 2, y: y + height / 2, wide: logo.offsetWidth * (parseFloat(scale) || 1), tilt: rotate };
 };
 
+/** How the chest and its words pop in, each part's own move. */
+const popsOn = (screen: HTMLElement) => [...screen.querySelectorAll(`.${styles.offer} > *`)].map((part) => part.getAnimations({ subtree: true }).find((move) => move instanceof CSSAnimation));
+const endOf = (move: Animation) => Number(move.effect!.getComputedTiming().endTime);
+
 function leave({ stage, path }: Standing): Left {
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   if (box) scrolled = box.querySelector("ul")!.scrollLeft;
@@ -149,6 +155,7 @@ function leave({ stage, path }: Standing): Left {
     screen: part(screen),
     dark: screen.matches(`.${styles.screen}`),
     sign: getComputedStyle(sign).visibility === "hidden" ? undefined : part(sign),
+    pops: popsOn(screen).map((move) => (move ? endOf(move) - Number(move.currentTime) : 0)),
     tail: tail.map(part),
     pill: pill ? part(pill) : undefined,
     box: box ? part(box) : undefined,
@@ -304,8 +311,16 @@ function take(from: Left, { stage, path }: Standing) {
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   const starts = "starts" in screen.dataset;
   const line = machine.clientTop; // how thick it is
-  // It is where the last one was already, so nothing comes in anew.
-  if (starts) machine.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
+  // It is where the last one was already, so nothing comes in anew. A chest that was still popping in goes on from there.
+  if (starts) {
+    const pops = popsOn(screen);
+    machine.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
+    pops.forEach((move, i) => {
+      if (!move || !from.pops[i]) return;
+      move.play();
+      move.currentTime = endOf(move) - from.pops[i];
+    });
+  }
 
   const dark = screen.matches(`.${styles.screen}`);
   const both = dark && from.dark;
