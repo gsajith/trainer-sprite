@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -94,12 +94,18 @@ afterEach(() => {
   folder = undefined;
 });
 
-test("a pass counts until a file that a run reads changes, here or on main, and names its commit", () => {
+/** An empty repository in a folder that goes after the test. `commit` returns the new commit. */
+function repository() {
   const here = (folder = mkdtempSync(join(tmpdir(), "screens-test-")));
   const run = (...args: string[]) => execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "core.hooksPath=/dev/null", ...args], { cwd: here, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const save = (file: string, content: string) => (mkdirSync(dirname(join(here, file)), { recursive: true }), writeFileSync(join(here, file), content));
   const commit = (file: string, content: string) => (save(file, content), run("add", "."), run("commit", "-qm", "chore: x"), run("rev-parse", "HEAD"));
   run("init", "-q");
+  return { here, run, save, commit };
+}
+
+test("a pass counts until a file that a run reads changes, here or on main, and names its commit", () => {
+  const { here, save, commit } = repository();
   const main = commit("app/page.tsx", "1");
   const newerMain = commit("app/page.tsx", "2");
   process.chdir(here);
@@ -117,3 +123,23 @@ test("a pass counts until a file that a run reads changes, here or on main, and 
   commit("lib/look.ts", "3");
   expect(earlierPass(newerMain)).toBeUndefined();
 });
+
+test("a run is skipped only when the branch changes no file that it reads, and never with --always or a named state", () => {
+  const { here, run, save, commit } = repository();
+  // Without a package-lock.json here, a run that isn't skipped fails at its first step, npm ci.
+  const screens = (...args: string[]) => {
+    const { status, stdout } = spawnSync(process.execPath, [join(root, "scripts/screens.ts"), ...args], { cwd: here, encoding: "utf8" });
+    return stdout.startsWith("Skipped: ") && stdout.trim().split("\n").length === 1 ? `skipped, ${status}` : stdout.startsWith("Compares ") ? `ran, ${status}` : stdout;
+  };
+  run("update-ref", "refs/remotes/origin/main", commit("app/page.tsx", "1"));
+  commit("scripts/spike/new.py", "2");
+  commit("app/page.test.ts", "3");
+  expect(screens()).toBe("skipped, 0");
+  expect(screens("--always")).toBe("ran, 2");
+  expect(screens("done")).toBe("ran, 2");
+  save("lib/new.ts", "not committed");
+  expect(screens()).toBe("ran, 2");
+  rmSync(join(here, "lib/new.ts"));
+  commit("app/page.tsx", "4");
+  expect(screens()).toBe("ran, 2");
+}, 60_000);

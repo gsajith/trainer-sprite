@@ -1,8 +1,10 @@
 # Checks that stay off GitHub Actions. work-issue's local-check.sh runs them on the commit.
 # Needs .env.local with the dev database.
+# The next line names the checks that local-check.sh --quick, the run beside a review, leaves for the last run.
+# late: screens
 at-once: npm run at-once
 # Compares every state of /screens with main (scripts/screens.ts). A look that changes on purpose is named in
-# scripts/screens-may-differ.txt.
+# scripts/screens-may-differ.txt. Skips itself when the branch changes no file that a run reads.
 screens: npm run screens
 # Skips itself when the branch changes no file of payments, sign-in or cookies. Stripe's sandbox only.
 buy-pack: node scripts/buy-pack-check.ts
@@ -16,6 +18,8 @@ photo-clip: npm run photo-clip -s
 name-fit: npm run name-fit -s
 # Skips itself when the branch changes no file that moves the finished screen. Needs the same Chromium.
 arrive: npm run arrive -s
+# Skips itself when the branch changes no file that makes the saved PNG or vector. Needs the same Chromium.
+vector: npm run vector -s
 # What the self-tests of the drawing and finish steps have to notice, and the finish step for five or more people. Each is skipped when
 # the branch changes no file it uses. scripts/self-tests.sh leaves a .breaks file that a line here runs to that line.
 draw-breaks: bash scripts/if-changed.sh scripts/spike scripts/breaks.py scripts/if-changed.sh requirements.txt .github/local-checks api lib/draw.ts -- uv run --managed-python --no-project --python 3.12 scripts/breaks.py scripts/spike/draw.breaks
