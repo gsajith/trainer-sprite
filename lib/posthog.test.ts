@@ -305,7 +305,7 @@ test("a whole visit: its steps in order, each with the source, the page's versio
   }
   expect([...new Set(events.flatMap((event) => Object.keys(event)))].sort()).toEqual(["event", "properties", "timestamp", "uuid"]);
   expect([...new Set(events.flatMap(({ properties }) => Object.keys(properties)))].sort()).toEqual([
-    "$browser", "$current_url", "$device_type", "$geoip_disable", "$insert_id", "$lib", "$lib_version", "$pageview_id", "$pathname", "$prev_pageview_duration", "$prev_pageview_id", "$prev_pageview_pathname",
+    "$browser", "$current_url", "$device_type", "$geoip_disable", "$insert_id", "$lib", "$lib_version", "$pageview_id", "$pathname", "$prev_pageview_duration", "$prev_pageview_id", "$prev_pageview_max_content_percentage", "$prev_pageview_max_scroll", "$prev_pageview_max_scroll_percentage", "$prev_pageview_pathname",
     "$process_person_profile", "$session_id", "$time", "$viewport_height", "$viewport_width", "$window_id", "by", "country", "distinct_id", "edit", "file", "in_app", "landing_path", "language", "leads_to", "outcome", "referring_site", "screen", "seconds", "token", "utm_source", "utm_term", "version",
   ]);
   expect(run).not.toBe("");
@@ -313,7 +313,7 @@ test("a whole visit: its steps in order, each with the source, the page's versio
 });
 
 test("a recording has no console messages and no network requests, whatever the project's settings in PostHog say", () => {
-  expect(settings).toMatchObject({ enable_recording_console_log: false, capture_performance: false, session_recording: { recordHeaders: false, recordBody: false } });
+  expect(settings).toMatchObject({ enable_recording_console_log: false, capture_performance: { network_timing: false }, session_recording: { recordHeaders: false, recordBody: false } });
 });
 
 test("PostHog writes no cookie and nothing to the browser's storage, and an attempt to buy names the recording", async () => {

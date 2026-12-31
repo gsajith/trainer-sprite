@@ -141,7 +141,9 @@ A changed setting counts [only after a redeploy](https://vercel.com/docs/environ
 
 | What | Free in a month | What a visit takes | Visits |
 | --- | --- | --- | --- |
-| Events | 1 million, less at most 163,000 about the site's health | 3 when it only looks: the page view, the first screen and the leaving. About 20 when it makes a sprite, with the server's event and a few changes to the picture. A purchase adds about 10. Assumed: 12 on average | About 70,000 |
+| Events | 1 million, less at most 163,000 about the site's health | 4 or 5 when it only looks: the page view, the first screen, the loading times in one or two events, and the leaving. About 22 when it makes a sprite, with the server's event and a few changes to the picture. A purchase adds about 10. Assumed: 14 on average | About 60,000 |
+| Heatmaps | [Not counted](https://posthog.com/docs/toolbar/heatmaps), for 3 pages at most | One event for every 5 seconds with a click | No limit found |
+| Page errors | [100,000](https://posthog.com/pricing) | 0 when nothing breaks | An error on every visit would use them up at 100,000 |
 | Recordings | 5,000 | 1 | 5,000 |
 
 So recordings run out first. After that the events go on, and only the recordings of the rest of the month are missing. The billing limit stays at $0, so nothing is charged. Each visit also asks `app/relay` once for the country.
