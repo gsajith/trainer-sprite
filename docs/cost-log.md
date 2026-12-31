@@ -315,3 +315,18 @@ The square picture broke the cost line. 1536x1536 comes back as 2,073 output tok
 The lists of the 21 and the 39 people ran into their limit, at 2,496 tokens. Whoever they left out was drawn from the photo. The crowd's list ended by itself after nine people.
 
 The number that comes back is the list's, not the picture's: it said 18 where 20 were drawn. Small things went wrong inside the rule: red hair came out light brown, a scarf round the neck became a head scarf, and a patterned face covering became stubble.
+
+## 2026-12-31: mirror selfies without the phone
+
+For issue #133, through the site's own drawing step (`scripts/spike/draw.py`), prompts `trainer.v6` with `traits.v4` and `group.v2` with `traits-group.v2`. The same model and quality as above. Ten selfies with a phone and four other photos, from a free stock site. Each was drawn once with the words of the day before and once with each version of the new ones, except that one of the four others, of two people, was not drawn with the final words. The passes are a hint, not a rate. Total spend: $3.05 for 41 drawings, $0.0744 each with the trait list. Nothing was refused.
+
+| Photos | Words | Phone gone | Passed |
+| --- | --- | --- | --- |
+| 10 selfies | the old ones | 0 | 0 |
+| 10 selfies | first version | 10 | 7 |
+| 10 selfies, the same | final version | 10 | 9 |
+| 3 photos without a phone, one with two cups | final version | | 3 |
+
+A selfie passes when no phone is left, the arm that held it hangs or rests naturally, the face is whole and the person keeps their looks and whatever else they hold. The rule was written before the first call. Whoever judged also wrote the prompts.
+
+The first version left an empty hand raised near the face three times, because the prompt still said to take the arms from the photo. The final one makes an exception for the arm with the phone. The selfie that still fails is the one of two people: its trait list says "both arms raised, hands near face" without naming the phone, and the hands are drawn that way. The words for five or more people got the same change and were not drawn.

@@ -33,7 +33,7 @@ class Listed(NamedTuple):
 
 
 def ask_traits(photo):
-    return g.chat(g.VISION_MODEL, (g.HERE / "prompts/traits-large-group.v1.txt").read_text(), photo, max_tokens=LONGEST_REPLY)
+    return g.chat(g.VISION_MODEL, (g.HERE / "prompts/traits-large-group.v2.txt").read_text(), photo, max_tokens=LONGEST_REPLY)
 
 
 def value_of(name, text):
@@ -121,7 +121,7 @@ def inputs(photo, listed, sheet, grey):
     width, height = Image.open(io.BytesIO(base64.b64decode(photo.split(",")[1]))).size
     canvas, key = WIDE if width > height else SQUARE, g.key_for({"pink_or_purple_clothing": listed.pink})
     everybody, draw, opening = words(listed)
-    prompt = filled("large-group.v1", canvas._asdict() | {
+    prompt = filled("large-group.v2", canvas._asdict() | {
         "everybody": everybody, "draw": draw, "background": BACKGROUND[key], "arrangement": listed.arrangement,
         "traits": "\n".join([opening, *(described(n, one) for n, one in enumerate(listed.people, 1))])})
     return prompt, (photo, g.on_key(sheet, key), g.on_key(guide(grey, canvas), key)), f"{canvas.width}x{canvas.height}"

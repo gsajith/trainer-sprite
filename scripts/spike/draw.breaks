@@ -262,3 +262,31 @@ file = "scripts/spike/generate.py"
 old = 'if value is None:'
 new = 'if False:'
 says = "raise ValueError"
+
+[[break]]
+name = "one person may be drawn with a phone"
+file = "scripts/spike/prompts/trainer.v6.txt"
+old = 'A phone is never drawn. '
+new = ''
+says = 'a phone may be drawn'
+
+[[break]]
+name = "a group may be drawn with a phone"
+file = "scripts/spike/prompts/group.v2.txt"
+old = 'A phone is never drawn. '
+new = ''
+says = 'a phone may be drawn'
+
+[[break]]
+name = "a large group may be drawn with a phone"
+file = "scripts/spike/prompts/large-group.v2.txt"
+old = 'A phone is never drawn. '
+new = ''
+says = 'a phone may be drawn'
+
+[[break]]
+name = "the trait list of one person names a phone"
+file = "scripts/spike/prompts/traits.v4.txt"
+old = ' other than a phone'
+new = ''
+says = 'the trait list may name a phone'
