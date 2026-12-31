@@ -11,5 +11,5 @@ export function PaidScreen() {
     return () => clearTimeout(timer);
   }, []);
   const coins = paid ? 107 : 7;
-  return <CoinsView account={{ email: "ada@example.com", credits: coins, canBuy: true }} credits={coins} checkout={{}} added={paid ? 100 : undefined} onPack={() => {}} />;
+  return <CoinsView account={{ email: "ada@example.com", credits: coins, canBuy: true }} left={coins} checkout={{}} added={paid ? 100 : undefined} onPack={() => {}} />;
 }

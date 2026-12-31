@@ -7,8 +7,8 @@ import { type Checkout, Line, Privacy, UNCONFIRMED, UNOPENED } from "../sprite-s
 
 type Props = {
   account: Account;
-  /** The coins they have. */
-  credits?: number;
+  /** What the slot shows: the coins they have, with the free sprite. */
+  left?: number;
   checkout: Checkout;
   /** So many coins have just come. */
   added?: number;
@@ -21,7 +21,7 @@ type Props = {
 };
 
 /** The out-of-coins screen as a page of its own, for somebody who may still have some. After paying it says thank you. Its ways out turn it into the home page before they go there. */
-export function CoinsView({ account, credits, checkout, added, waits, onPack, onHome, soon }: Props) {
+export function CoinsView({ account, left, checkout, added, waits, onPack, onHome, soon }: Props) {
   const { look } = useLook();
   const [here, setHere] = useState(true);
   const mainKey = useRef<HTMLButtonElement>(null);
@@ -34,7 +34,7 @@ export function CoinsView({ account, credits, checkout, added, waits, onPack, on
   return (
     <Machine account={account} counted={!here || !!added} face="input" news={here && added ? "Thank you!" : undefined}>
       <Input
-        left={credits}
+        left={left}
         spending={false}
         buying={here}
         onBuying={() => {

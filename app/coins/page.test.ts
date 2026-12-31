@@ -57,6 +57,21 @@ test("the menu doesn't lead to the page it is on", async () => {
   expect(html).not.toContain('href="/coins"');
 });
 
+test.each([[true], [false]])("it hears whether a free sprite is left: %s", async (free) => {
+  signedIn = { id: "ada", email: "ada@example.com" };
+  setQuery(async () => [{ balance: 7, free }]);
+  expect((await CoinsPage()).props).toMatchObject({ credits: 7, free });
+});
+
+test("without an answer about the free sprite the coins still show", async () => {
+  signedIn = { id: "ada", email: "ada@example.com" };
+  setQuery(async (text) => {
+    if (text.includes("free_spend")) throw new Error("no answer");
+    return [{ balance: 7 }];
+  });
+  expect((await CoinsPage()).props).toMatchObject({ credits: 7, free: false });
+});
+
 test("no outside service is named", async () => {
   expect(await page()).not.toMatch(/stripe|google|resend/i);
 });

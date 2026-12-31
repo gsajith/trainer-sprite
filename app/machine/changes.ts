@@ -15,7 +15,7 @@ const between = (from: number, to: number, at: number) => from + (to - from) * a
 
 /** The picture as it stands in the page: `box` is its size there. */
 type Still = { picture: Picture; box: Size; /** Everything behind the sprite, as it was drawn. */ scene: HTMLCanvasElement; /** Where all of the photo or the meadow lay, if it was on its way. */ lies?: Box };
-type Run = { what: Change; from: Still; /** The scenes push each other: 1 when the new one comes from the right. */ by?: number; start: number };
+type Run = { what: Change; from: Still; /** The scenes push each other: 1 when the new one comes from the right. */ by?: number; /** The window's pixels for each of the page's. Measured before the change, because `shown` stays as it was until the end, and the frame doesn't. */ times: number; start: number };
 
 /** A buddy that comes or leaves, in the time and with the bounce of the Reset key (output.module.css). */
 type Pop = { key: number; /** The one that leaves, and how many it lay above. */ leaves?: { sticker: Placed; above: number }; start: number };
@@ -87,13 +87,13 @@ export function useChanges({ canvas, picture, selected, shown, onShown, quiet, a
       go();
       return () => cancelAnimationFrame(next);
     }
-    const { from, by, what, start } = going;
+    const { from, by, what, times, start } = going;
 
-    const times = shown.width / sizeOf(frame).width; // the window's pixels for each of the page's
     Object.assign(frame.style, { width: "", height: "" });
     const box = sizeOf(frame);
     const reshapes = Math.abs(box.width - from.box.width) > 1 || Math.abs(box.height - from.box.height) > 1;
-    const full = reshapes ? { width: Math.round(box.width * times), height: Math.round(box.height * times) } : shown;
+    const isShown = Math.abs(box.width - shown.width / times) <= 1 && Math.abs(box.height - shown.height / times) <= 1;
+    const full = isShown ? shown : { width: Math.round(box.width * times), height: Math.round(box.height * times) };
     const to = by || !moves(from.picture.behind, picture.behind) ? drawScene(picture, full, times) : undefined;
     const front = document.createElement("canvas");
 
@@ -102,7 +102,7 @@ export function useChanges({ canvas, picture, selected, shown, onShown, quiet, a
       run.current = now.current = undefined;
       Object.assign(frame.style, { width: "", height: "" });
       setCount(0);
-      if (reshapes) onShown(full);
+      if (!isShown) onShown(full);
       draw(frame, picture, full);
     };
     const go = () => {
@@ -136,8 +136,9 @@ export function useChanges({ canvas, picture, selected, shown, onShown, quiet, a
       if (!frame || !picture || !shown?.width || isStill()) return;
       const box = sizeOf(frame);
       if (!(box.width > 0)) return; // not laid out, so there is nothing to see
-      const from = now.current ?? { picture, box, scene: drawScene(picture, shown, shown.width / box.width) };
-      run.current = { what, from, by, start: performance.now() };
+      const times = run.current?.times ?? shown.width / box.width;
+      const from = now.current ?? { picture, box, scene: drawScene(picture, shown, times) };
+      run.current = { what, from, by, times, start: performance.now() };
       setCount((old) => old + 1);
     },
   };

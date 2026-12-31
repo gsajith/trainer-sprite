@@ -67,7 +67,7 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
-  /** For the video on /screens: whether the selected one has its corner marks. Without it, only one that isn't alone does. */
+  /** For the video on /screens: whether the selected one has its corner marks. Without it, it does. */
   marks?: boolean;
   /** For the video on /screens: a line among the controls that changes the scene, in place of the arrows on the picture. */
   sceneRow?: (scenes: { count: number; at: number; step: (by: number) => void }) => ReactNode;
