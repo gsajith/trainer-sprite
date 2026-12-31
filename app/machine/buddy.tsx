@@ -3,6 +3,7 @@
 import { type CSSProperties, Fragment, type MouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Creature, type CreatureSource, listCreatures, pictureOf, search } from "@/lib/creatures";
 import { lay, type Pixels } from "@/lib/sticker";
+import { Cross } from "./icons";
 import { paint } from "./paint";
 import { bounds, plain, readCreature } from "./picture";
 import { isStill } from "./reshape";
@@ -360,11 +361,5 @@ const BALL = ["....#####....", "..##.....##..", ".#.........#.", ".#.........#."
 const Ball = () => (
   <svg viewBox="0 0 13 13" width={26} height={26} shapeRendering="crispEdges" fill="currentColor">
     <path d={BALL.flatMap((row, y) => [...row.matchAll(/#+/g)].map(({ index, 0: { length } }) => `M${index} ${y}h${length}v1h-${length}z`)).join("")} />
-  </svg>
-);
-
-const Cross = () => (
-  <svg viewBox="0 0 7 7" shapeRendering="crispEdges" fill="none" stroke="currentColor" aria-hidden="true">
-    <path d="M0 .5h2M5 .5h2M0 1.5h3M4 1.5h3M1 2.5h5M2 3.5h3M1 4.5h5M0 5.5h3M4 5.5h3M0 6.5h2M5 6.5h2" />
   </svg>
 );

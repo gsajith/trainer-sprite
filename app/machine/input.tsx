@@ -6,6 +6,7 @@ import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
 import { Chosen, Dashes } from "./chosen";
+import { CoinDialog } from "./coin-dialog";
 import { BACK, FLIPS_IN, useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { startsAs } from "./hand-over";
@@ -51,6 +52,8 @@ type Props = {
   buying: boolean;
   /** Takes them out and puts them away. Without it nothing is for sale. */
   onBuying?: (buying: boolean, by?: "coin slot") => void;
+  /** The packs are in a dialog over the machine, because there are coins left. `onBuying` opens and closes that too. */
+  dialog?: { open: boolean; /** What went wrong with the checkout. */ problem?: Said };
   onPack: (credits: number) => void;
   /** On the page of packs. */
   coins?: Coins;
@@ -70,7 +73,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
+export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, dialog, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   // The page before had this machine too, so it starts as it stood there and changes from the first frame on. One that draws has something else on it.
@@ -119,72 +122,75 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
   }, [buying, mainKey]);
 
   return (
-    <Cabinet
-      head={
-        head ??
-        (buys ? (
-          <Pill ref={backKey} back onClick={() => onBuying?.(false)}>
-            Back
-          </Pill>
-        ) : (
-          <Pill ref={backKey} more="photo" gone={!chosen} off={busy} onClick={onPick}>
-            Change
-          </Pill>
-        ))
-      }
-      box={box}
-      sign={sign}
-      stage={stage}
-      buying={buying}
-      thanks={!!coins?.added}
-      screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
-          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
-          <Examples from={firstExample} holds={busy || buying || !!stage} />
-          {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
-          {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait comes={!first} closing={stage === "closing"} /> : null}
-        </div>
-      }
-      keys={
-        watched ? null : <>
-          <Strip said={problem} />
-          <Swap
-            second={buying}
-            next={
-              coins ? (
-                <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<PaidKeys added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
-              ) : (
-                <PackKeys opening={opening} onPack={onPack} />
-              )
-            }
-            first={
-              <div className={`${styles.keys} ${styles.makes}`}>
-                <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
-                  {making ? "Making..." : (main?.label ?? "Make my sprite")}
-                  {main?.costs && !making ? <small>Costs 1 coin</small> : null}
-                </button>
-                <Slot
-                  left={left}
-                  spending={spending}
-                  onEmpty={
-                    onBuying && !making
-                      ? () => {
-                          fromSlot.current = true;
-                          onBuying(true, "coin slot");
-                        }
-                      : undefined
-                  }
-                  emptyKey={slotKey}
-                  look={look}
-                />
-              </div>
-            }
-          />
-        </>
-      }
-    >
-      {children}
-    </Cabinet>
+    <>
+      <Cabinet
+        head={
+          head ??
+          (buys ? (
+            <Pill ref={backKey} back onClick={() => onBuying?.(false)}>
+              Back
+            </Pill>
+          ) : (
+            <Pill ref={backKey} more="photo" gone={!chosen} off={busy} onClick={onPick}>
+              Change
+            </Pill>
+          ))
+        }
+        box={box}
+        sign={sign}
+        stage={stage}
+        buying={buying}
+        thanks={!!coins?.added}
+        screen={
+          <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
+            <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
+            <Examples from={firstExample} holds={busy || buying || !!stage} />
+            {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
+            {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait comes={!first} closing={stage === "closing"} /> : null}
+          </div>
+        }
+        keys={
+          watched ? null : <>
+            <Strip said={problem} />
+            <Swap
+              second={buying}
+              next={
+                coins ? (
+                  <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<PaidKeys added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
+                ) : (
+                  <PackKeys opening={opening} onPack={onPack} />
+                )
+              }
+              first={
+                <div className={`${styles.keys} ${styles.makes}`}>
+                  <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
+                    {making ? "Making..." : (main?.label ?? "Make my sprite")}
+                    {main?.costs && !making ? <small>Costs 1 coin</small> : null}
+                  </button>
+                  <Slot
+                    left={left}
+                    spending={spending}
+                    onMore={
+                      onBuying &&
+                      (() => {
+                        fromSlot.current = !left;
+                        onBuying(true, "coin slot");
+                      })
+                    }
+                    off={making || (busy && !!left)}
+                    moreKey={slotKey}
+                    look={look}
+                  />
+                </div>
+              }
+            />
+          </>
+        }
+      >
+        {children}
+      </Cabinet>
+      {dialog ? <CoinDialog {...dialog} opening={opening} onPack={onPack} onClose={() => onBuying?.(false)} onGone={() => slotKey.current?.focus({ preventScroll: true })} /> : null}
+    </>
   );
 }
 

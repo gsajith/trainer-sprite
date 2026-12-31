@@ -38,6 +38,7 @@ export const STATES = {
   "drawing failed": { ...HOME, sign: "Trainer sprite", screen: `${PHOTO} or its spot, with a strip`, keys: "Make my sprite, off when no more can be made today, or Choose a photo, coin slot", pill: "Change, when there is a photo" },
   "payment open": { ...HOME, sign: "Trainer sprite", screen: `${PHOTO} or its spot, with a yellow strip`, keys: "One moment..., coin slot", pill: "Change, when there is a photo" },
   "out of coins": { ...HOME, sign: "Need coins?", screen: "the chest and its words, beside a chosen photo, with a strip when the checkout didn't open", keys: "the packs, one of them Opening checkout after a press", pill: "Back" },
+  "coin dialog": { ...HOME, sign: "Trainer sprite", screen: `${PHOTO} or its spot, under a dialog with the packs, with a strip in that when the checkout didn't open`, keys: "in the dialog, the packs, one of them Opening checkout after a press, and Close", pill: "Change, when there is a photo" },
   making: { pages: ["/", SPRITE], sign: "a bar", screen: "one box, beside a chosen photo", keys: "the pressed key, coin slot", pill: "Change, when there is a photo, off" },
   "making on its page": { pages: [SPRITE], sign: "a bar", screen: "one box", keys: "the pressed key and coin slot, for its maker", pill: "Back, when it was opened from the box" },
   finished: { pages: ["/", SPRITE], sign: "Trainer sprite, not on a phone", screen: "the picture and its controls", keys: "the keys that save it", pill: "New photo, or Back when it was opened from the box" },
@@ -62,7 +63,7 @@ export const shows = (name: Name): Shows => STATES[name];
 
 /** The state of each step that the components know. One that is new there fails the type check until it is here. */
 export const HOME_STEPS = {
-  ready: ["empty", "chosen", "out of coins"],
+  ready: ["empty", "chosen", "out of coins", "coin dialog"],
   checking: ["checking"],
   warned: ["warned"],
   error: ["photo refused", "drawing failed"],
@@ -103,6 +104,7 @@ export const MOTIONS = {
   fall: { does: "The new sprite falls into its box and travels to its place on the picture.", file: "entrance.tsx" },
   photo: { does: "The photo grows into its spot, also over another photo, or the picture shrinks into it.", file: "back.ts" },
   coin: { does: "The coin goes into its slot.", file: "slot.tsx" },
+  dialog: { does: "The dialog comes up from the window's lower edge with the dark behind it, and goes back down there.", file: "coin-dialog.tsx" },
   strip: { does: "The strip with a warning or a problem unfolds, or folds shut.", file: "strip.tsx" },
   words: { does: "A key's words change at once, or roll over.", file: "input.tsx" },
   fold: { does: "The email field unfolds, and what is under it moves along.", file: "../sign-in/sign-in-form.tsx" },
@@ -139,6 +141,8 @@ export const WAYS: Way[] = [
   { from: ["chosen", "warned", "drawing failed"], to: ["checking"], by: "Make my sprite, or Continue anyway", motions: ["words", "strip"] },
   { from: ["checking"], to: ["warned", "photo refused", "drawing failed"], by: "the check's answer", motions: ["strip", "words"] },
   { from: ["empty", "chosen", "warned", "photo refused", "drawing failed", "payment open"], to: ["out of coins"], by: "the key or the coin slot, with no coins left", motions: ["flip", "chest", "turn", "swap", "strip", "pill"], back: "Back, or coins that come" },
+  { from: ["empty", "chosen", "warned", "photo refused", "drawing failed", "payment open"], to: ["coin dialog"], by: "the coin slot, with coins left", motions: ["dialog"], back: "Close, Escape or a press beside the dialog" },
+  { from: ["coin dialog"], to: ["photo refused"], by: "a pack, with a photo that can't be read", motions: ["dialog", "photo", "strip", "words", "pill"] },
   { from: ["checking"], to: ["out of coins"], by: "the free sprite turns out to be used", motions: ["flip", "chest", "turn", "swap", "pill"] },
   { from: ["out of coins"], to: ["photo refused"], by: "a pack, with a photo that can't be read", motions: ["chest", "flip", "turn", "swap", "strip", "pill"] },
   { from: ["checking"], to: ["making"], by: "the drawing starts", motions: ["coin", "turn", "flip", "grow", "shut"] },

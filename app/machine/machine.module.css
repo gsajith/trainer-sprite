@@ -355,6 +355,10 @@ button.slot {
   cursor: pointer;
 }
 
+button.slot[aria-disabled="true"] {
+  cursor: default;
+}
+
 .plus {
   display: grid;
   place-items: center;

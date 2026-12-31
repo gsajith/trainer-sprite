@@ -57,11 +57,11 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const [anyway, setAnyway] = useState(false);
   /** The last drawing failed and gave its credit or free sprite back, for as long as `refreshing`. */
   const [cameBack, setCameBack] = useState(false);
-  /** The machine shows the pack keys, and what came of a press on one. */
-  const [buying, setBuying] = useState(false);
+  /** The packs are out: as the machine's keys, or with coins left in a dialog. And what came of a press on one. */
+  const [packs, setPacks] = useState<"keys" | "dialog">();
   const [checkout, setCheckout] = useState<Checkout>({});
-  /** The last press on a pack key, until the keys go away. It `leaves` once the browser is on its way to Stripe's page. */
-  const press = useRef<{ leaves?: boolean }>(undefined);
+  /** The last press on a pack, until the packs go away. `by` is who pressed, whose photo goes along. It `leaves` once the browser is on its way to Stripe's page. */
+  const press = useRef<{ by: string; leaves?: boolean }>(undefined);
   /** The attempt that the open pack keys started, until a press on one of them. */
   const fresh = useRef<Begin>(undefined);
   /** The attempt that paid for the chosen photo's sprite, until that is made or turned down. */
@@ -80,6 +80,12 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   if (photo && photo.by !== visitor && isUnused(state)) {
     setPhoto(null);
     setState({ step: "ready" });
+  }
+  // Nor was the dialog.
+  const [seen, setSeen] = useState(visitor);
+  if (seen !== visitor) {
+    setSeen(visitor);
+    if (packs === "dialog") setPacks(undefined);
   }
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
@@ -104,7 +110,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const returned = refreshing && cameBack;
 
   // Coins can come while the keys are out: a payment that is confirmed late, or one made in another tab.
-  if (buying && left) setBuying(false);
+  if (packs === "keys" && left) setPacks(undefined);
   // The free sprite went after the page was read, and there are no coins either. So the pack keys come out by themselves.
   const nothingLeft = state.step === "error" && state.error === "free-used" && forSale && credits === 0 && !left;
 
@@ -174,7 +180,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       // Somebody else is here now: signed in meanwhile, or at a shared computer. The photo and the wish for a sprite weren't theirs.
       endWait();
       setPhoto(null);
-      setBuying(false);
+      setPacks(undefined);
       return setAwaiting(false);
     }
     if (kept) {
@@ -195,7 +201,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       setState((now) => (stays(now) ? now : { step: "ready", added }));
     } else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
-      setBuying(left === 0);
+      setPacks(left === 0 ? "keys" : undefined);
     }
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
@@ -222,7 +228,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     setCheckout({});
     if (waited()?.by === visitor) {
       setAwaiting(true); // the page can be from before that payment
-      setBuying(false);
+      setPacks(undefined);
     }
     refresh(); // it may be paid after all, in another tab
   });
@@ -238,10 +244,10 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     forgetVisit();
   }
 
-  // Back, or coins that came, put the keys away, and `pay` goes no further.
+  // Back, coins that came while the keys were out, or closing the dialog put the packs away, and `pay` goes no further.
   useEffect(() => {
-    if (!buying) press.current = undefined;
-  }, [buying]);
+    if (!packs) press.current = undefined;
+  }, [packs]);
 
   /** The next sprite isn't of the photo that was paid for, whether or not its coins are there yet. */
   function forgetPaidFor() {
@@ -249,7 +255,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     forgetPaidAttempt();
   }
 
-  /** Takes the pack keys out, or puts them away. `by` is what was pressed for them. */
+  /** Takes the packs out, or puts them away. `by` is what was pressed for them. */
   function showKeys(open: boolean, by?: "make key" | "coin slot") {
     if (press.current?.leaves) {
       // The browser is on its way to Stripe's page. Only another page change stops that everywhere, `window.stop()` doesn't in Safari's engine. So the home page comes in again, with the photo and without the keys.
@@ -261,7 +267,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       reportStage({ stage: "start", ...fresh.current });
     }
     setCheckout({});
-    setBuying(open);
+    setPacks(!open ? undefined : left || returned ? "dialog" : "keys");
   }
 
   const goBuy = useEffectEvent(() => {
@@ -276,7 +282,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   /** Goes to Stripe's page for a pack. The photo is made ready before, so nobody pays for one that can't be sent, and it stays in this browser. */
   async function pay(pack: number) {
     if (credits === undefined) return;
-    const mine: typeof press.current = (press.current = {});
+    const mine: typeof press.current = (press.current = { by: visitor });
     setCheckout({ opening: pack });
     // An attempt ends with its checkout, so the next press from the same keys starts another.
     const begin = fresh.current ?? newAttempt("again", !!photo);
@@ -286,7 +292,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     if (press.current !== mine) return;
     if (typeof small === "string") {
       setCheckout({});
-      setBuying(false);
+      setPacks(undefined);
       return setState(failed(small));
     }
     // A guest's answer brings a cookie, and with it this page again. As one transition `way` waits until all of that is here: Safari shows an error page when the browser leaves before.
@@ -301,6 +307,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
 
   const leave = useEffectEvent(async ({ press: mine, attempt, address, photo: small, had }: NonNullable<typeof way>) => {
     if (!mine || press.current !== mine) return;
+    if (mine.by !== visitor) return setCheckout({}); // somebody else is here now
     sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
     sessionStorage.setItem(LEFT, attempt);
@@ -407,7 +414,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       cameBack={returned}
       forSale={forSale}
       creatures={creatures}
-      buying={buying}
+      buying={packs === "keys"}
+      dialog={packs === "dialog"}
       checkout={checkout}
       onBuying={showKeys}
       onPack={pay}
