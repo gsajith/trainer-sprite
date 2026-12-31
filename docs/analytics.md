@@ -82,7 +82,7 @@ The project's settings turn heatmaps on. The free plan takes three pages and nee
 
 ## Page errors
 
-An `$exception` has the error's kind, which is `Error` when it isn't on the list `KINDS`, its words, whether code caught it, and for each place in this site's own built scripts the script's address, the function, the line and the column.
+An `$exception` has the error's kind, which is `Error` when it isn't on the list `KINDS`, its words, and for each place in this site's own built scripts the script's address, the function, the line and the column.
 
 The words can quote anything, so each goes only when it is on the list `KNOWN` in `lib/posthog.ts`, which has what browsers and React make errors of. Any other becomes `***`, and so does a part of the code that isn't listed. The place in the code tells which it was. After 500 characters the rest is dropped.
 
@@ -98,7 +98,7 @@ from events where event = '$exception' and timestamp > now() - interval 7 day gr
 The loading times that three of four visits stay under:
 
 ```sql
-select properties.$pathname as page, quantile(0.75)(toFloat(properties.$web_vitals_LCP_value)) as largest, quantile(0.75)(toFloat(properties.$web_vitals_INP_value)) as answer, quantile(0.75)(toFloat(properties.$web_vitals_CLS_value)) as jumped
+select properties.$current_url as page, quantile(0.75)(toFloat(properties.$web_vitals_LCP_value)) as largest, quantile(0.75)(toFloat(properties.$web_vitals_INP_value)) as answer, quantile(0.75)(toFloat(properties.$web_vitals_CLS_value)) as jumped
 from events where event = '$web_vitals' and timestamp > now() - interval 7 day group by page
 ```
 

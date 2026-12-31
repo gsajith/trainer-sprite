@@ -214,7 +214,7 @@ What the browser sends goes through `app/relay` on the site's own address, which
 
 PostHog holds a recording back until the visitor moves the mouse, taps, scrolls or types, or until the page closes. So an open page that nobody touches shows up only once it is closed, and counts toward the plan's recordings too. Browsers that a script drives are left out.
 
-To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. For heatmaps, turn them on too, choose "Only listed URLs" and list the full addresses of `/`, `/coins` and `/sign-in`. Page errors and loading times need no setting. The second is for what the browser sends: PostHog fills in a missing IP address with that of the server that ran `app/relay`. What the server sends holds a made-up address of its own. Then set the key for Production on the Vercel project and redeploy.
+To turn it on: in PostHog, turn on session recordings for the project, turn on discarding client IP data, and set the billing limit to $0. The second is for what the browser sends: PostHog fills in a missing IP address with that of the server that ran `app/relay`. What the server sends holds a made-up address of its own. For heatmaps, turn them on, choose "Only listed URLs" and list the full addresses of `/`, `/coins` and `/sign-in`. Page errors and loading times need no setting. Then set the key for Production on the Vercel project and redeploy.
 
 ## Support mail
 

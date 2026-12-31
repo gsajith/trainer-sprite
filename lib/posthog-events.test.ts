@@ -109,10 +109,11 @@ test("the real library sends clicks, scroll depth and errors, those from before 
   await settle();
   for (const leaving of ["beforeunload", "pagehide", "unload"]) window.dispatchEvent(new Event(leaving));
   for (const body of left) posts.push(unzip(new Uint8Array(await body.arrayBuffer())));
-  type Sent = { event: string; properties: Record<string, unknown> & { $exception_list: { type: string; value: string }[] } };
+  type Sent = { event: string; properties: Record<string, unknown> & { $exception_list: { type: string; value: string; mechanism: { handled: boolean } }[] } };
   const events = posts.flatMap((post) => (JSON.parse(post) as { batch?: Sent[] }).batch ?? []);
   const of = (name: string) => events.filter(({ event }) => event === name).map(({ properties }) => properties);
   expect(of("$exception").map(({ $exception_list: [{ type, value }] }) => `${type}: ${value}`).sort()).toEqual(["Error: rejected ***", "RangeError: missing ***", "TypeError: invalid ***"]);
+  expect(of("$exception").map(({ $exception_list: [{ mechanism }] }) => mechanism.handled)).toEqual([false, false, false]);
   expect(of("$$heatmap").map(({ $heatmap_data }) => $heatmap_data)).toEqual([{ "https://site.test/": [{ x: 5, y: 6, target_fixed: false, type: "click" }] }]);
   expect(of("$pageleave")[0]).toHaveProperty("$prev_pageview_max_scroll");
   expect(new Set(events.map(({ event }) => event).filter((event) => !["$snapshot", "$web_vitals"].includes(event)))).toEqual(new Set(["$pageview", "$exception", "$$heatmap", "first press", "$pageleave"]));

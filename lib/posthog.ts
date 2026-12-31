@@ -118,7 +118,7 @@ export function cleanWords(words: unknown): string {
 }
 
 type Frame = { filename?: unknown; function?: unknown; lineno?: unknown; colno?: unknown; in_app?: unknown };
-type PageError = { type?: unknown; value?: unknown; mechanism?: { handled?: unknown; synthetic?: unknown }; stacktrace?: { frames?: Frame[] } };
+type PageError = { type?: unknown; value?: unknown; mechanism?: { synthetic?: unknown }; stacktrace?: { frames?: Frame[] } };
 /** What an error can be. Any other is "Error". */
 const KINDS = new Set(
   (
@@ -135,7 +135,7 @@ const numberOf = (value: unknown) => (typeof value === "number" ? value : undefi
 const cleanError = ({ type, value, mechanism, stacktrace }: PageError) => ({
   type: typeof type === "string" && KINDS.has(type) ? type : "Error",
   value: cleanWords(value),
-  mechanism: { handled: mechanism?.handled === true, synthetic: mechanism?.synthetic === true },
+  mechanism: { handled: false, synthetic: mechanism?.synthetic === true }, // only what no code caught comes here, and PostHog says otherwise of an early one
   ...(stacktrace?.frames && {
     stacktrace: {
       type: "raw",
