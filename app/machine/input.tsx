@@ -240,12 +240,12 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
 }
 
 /** What the spot shows without a photo. */
-const Blank = () => (
+export const Blank = () => (
   <>
     <span className={styles.plus} aria-hidden="true">
       +
     </span>
-    <span className={styles.word}>Yours</span>
+    <span className={styles.word}>Add your photo</span>
   </>
 );
 

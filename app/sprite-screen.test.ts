@@ -53,7 +53,7 @@ test("after a reload the wait has no way to buy or choose, and a failure leads b
   const more = { photo: undefined, left: 0, onBuying: () => {} };
   const page = await open({ step: "drawing", run: "1" }, more);
   expect(page.stage()).toBe("waiting");
-  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(true);
+  expect(page.key("+Add your photo")!.hasAttribute("inert")).toBe(true);
   expect(page.text()).toContain("0 coins");
   expect(page.text()).not.toContain("Need coins?");
 
@@ -62,7 +62,7 @@ test("after a reload the wait has no way to buy or choose, and a failure leads b
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(page.stage()).toBeNull();
   expect(page.strip()).toBe("Failed to render the sprite.Please try again.");
-  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(false);
+  expect(page.key("+Add your photo")!.hasAttribute("inert")).toBe(false);
   expect(page.key("Choose a photo")).toBeDefined();
   expect(page.text()).toContain("1 coin");
 });

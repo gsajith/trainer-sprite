@@ -11,7 +11,7 @@ import { load } from "../../lineup/figure";
 import { Tuning, useLook } from "../../lineup/lineup";
 import { Chosen } from "../../machine/chosen";
 import { asSticker, boxOf, Entrance, photoAt, type Start } from "../../machine/entrance";
-import { EXAMPLES } from "../../machine/input";
+import { Blank, EXAMPLES } from "../../machine/input";
 import { Cabinet, Machine } from "../../machine/machine";
 import machine from "../../machine/machine.module.css";
 import { Output } from "../../machine/output";
@@ -390,10 +390,7 @@ function Yours({ photo, shows }: { photo: string; shows: boolean }) {
         <Chosen photo={photo} />
       ) : (
         <>
-          <span className={machine.plus} aria-hidden="true">
-            +
-          </span>
-          Yours
+          <Blank />
           {/* For the blurred copy, which is drawn before the photo shows. */}
           {/* eslint-disable-next-line @next/next/no-img-element -- as in chosen.tsx */}
           <img src={photo} alt="" className={`${machine.photo} ${styles.unseen}`} />

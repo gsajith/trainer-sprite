@@ -63,7 +63,7 @@ const START = ["coat", "crouch", "bob"].map((name) => `/examples/${name}/photo.j
 
 test("yours is on the far right, and after the coin the reels stop from left to right, yours on the visitor's photo with its sprite", async () => {
   await open();
-  expect(reels().map((reel) => reel.firstElementChild!.textContent)).toEqual(["", "", "", "+Yours"]);
+  expect(reels().map((reel) => reel.firstElementChild!.textContent)).toEqual(["", "", "", "+Add your photo"]);
   await wait(PRESS - 100);
   expect(front()).toEqual([...START, "/mine.jpg"]);
   expect(body.querySelector("[data-spending]")!.getAttribute("data-spending")).toBe("false");
@@ -86,15 +86,15 @@ test("the photo takes the visitor's place before the coin, and a resize starts t
   await open();
   const place = () => reels()[3].firstElementChild!;
   const key = () => body.querySelector("button")!.textContent;
-  expect(place().textContent).toBe("+Yours");
+  expect(place().textContent).toBe("+Add your photo");
   await wait(PRESS - 100);
-  expect(place().textContent).not.toContain("Yours");
+  expect(place().textContent).not.toContain("Add your photo");
   expect(key()).toBe("Make my spriteCosts 1 coin");
   await wait(STOPS[3] + 600);
   const spent = body.querySelector("[data-spending]");
   await act(async () => void dispatchEvent(new Event("resize")));
   await wait(100);
-  expect(place().textContent).toBe("+Yours");
+  expect(place().textContent).toBe("+Add your photo");
   expect(key()).toBe("Choose a photo");
   // Another slot, because the old one would let its coin roll back out.
   expect(body.querySelector("[data-spending]")).not.toBe(spent);
@@ -118,7 +118,7 @@ test("the R key plays it from the start", async () => {
   await wait(STOPS[3] + 600);
   await act(async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "r" })));
   await wait(100);
-  expect(reels()[3].firstElementChild!.textContent).toBe("+Yours");
+  expect(reels()[3].firstElementChild!.textContent).toBe("+Add your photo");
   expect(front().slice(0, 3)).toEqual(START);
   await wait(STOPS[3] + 600);
   expect(front()).toEqual(landings.map(({ photo }) => photo));
@@ -152,7 +152,7 @@ test("with take the winner moves on to the finished screen, whose keys work from
   await press("r");
   await wait(100);
   expect(body.querySelector("[data-finished]")).toBeNull();
-  expect(reels()[3].firstElementChild!.textContent).toBe("+Yours");
+  expect(reels()[3].firstElementChild!.textContent).toBe("+Add your photo");
 });
 
 test("with demo the sprite is scaled, dragged into place and saved by itself, and window.__take says when and where", async () => {
