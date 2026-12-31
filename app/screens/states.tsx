@@ -57,9 +57,11 @@ const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => (
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
+/** In minutes, one for each way to say it. */
+const AGES = [0, 12, 3 * 60, 20 * 60, ...[1, 2, 4, 7, 11, 16, 23, 29].map((days) => days * 24 * 60)];
 /** So many finished sprites for the box on the home page. */
-const kept = (many: number) => ({ list }: Sample): Kept[] => list.slice(0, many).map((sprite, i) => ({ run: `made-${i}`, sprite, made: `December ${27 - i}` }));
-const making: Kept = { run: "being-made", made: "December 28" };
+const kept = (many: number, newest = 0) => ({ list }: Sample): Kept[] => list.slice(0, many).map((sprite, i) => ({ run: `made-${i}`, sprite, minutes: AGES[newest + i] }));
+const making: Kept = { run: "being-made", minutes: 0 };
 
 const count = (stage: Count["stage"], detail: string, ever: number, more: Partial<Count> = {}): Count => ({ stage, detail, photo: null, pack: null, guest: null, wait: null, week: Math.round(ever / 9), month: Math.round(ever / 3), ever, ...more });
 const COUNTS: Count[] = [
@@ -104,7 +106,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "empty", name: "Empty", state: ready, account: guest, left: 1 },
       { id: "box-one", name: "Your sprites, one", state: ready, account: guest, left: 0, sprites: kept(1) },
-      { id: "box-making", name: "Your sprites, one and one being made", state: ready, account: member(7), left: 7, usesCredit: true, sprites: (sample) => [making, ...kept(1)(sample)] },
+      { id: "box-making", name: "Your sprites, one and one being made", state: ready, account: member(7), left: 7, usesCredit: true, sprites: (sample) => [making, ...kept(1, 2)(sample)] },
       { id: "box-many", name: "Your sprites, twelve", state: ready, account: member(7), left: 7, usesCredit: true, sprites: kept(12) },
       { id: "chosen", name: "Photo chosen", state: ready, account: guest, photo: true, left: 1 },
       { id: "chosen-fails", name: "Photo chosen, the drawing will fail", state: ready, account: guest, photo: true, left: 1, next: "failed" },

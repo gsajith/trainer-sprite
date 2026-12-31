@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useLook } from "@/app/lineup/lineup";
+import { useEffect, useRef } from "react";
+import { inCredits } from "@/app/account";
+import { COIN, drawCoin, REST } from "@/app/machine/coin";
 import { Cabinet, Machine } from "@/app/machine/machine";
 import machine from "@/app/machine/machine.module.css";
-import { Slot } from "@/app/machine/slot";
 import { COINS_PAGE } from "@/lib/pack";
 import styles from "./account.module.css";
 import { DeleteAccount } from "./delete-account";
@@ -13,7 +14,6 @@ type Props = { email: string; credits: number; canBuy: boolean };
 
 /** A member's address and coins, the way to more of them, and the way to delete all of it. Their sprites are on the home page. */
 export function AccountView({ email, credits, canBuy }: Props) {
-  const { look } = useLook();
   return (
     <Machine face="input" narrow account={{ email, credits, canBuy }} counted>
       <Cabinet
@@ -21,7 +21,7 @@ export function AccountView({ email, credits, canBuy }: Props) {
         screen={
           <div className={styles.about} data-screen>
             <div className={styles.email}>{email}</div>
-            <Slot left={credits} spending={false} look={look} />
+            <Coins count={credits} />
           </div>
         }
         keys={
@@ -35,6 +35,19 @@ export function AccountView({ email, credits, canBuy }: Props) {
         <DeleteAccount email={email} credits={credits} />
       </Cabinet>
     </Machine>
+  );
+}
+
+/** The machine's coin, at rest, and how many there are. */
+function Coins({ count }: { count: number }) {
+  const coin = useRef<HTMLCanvasElement>(null);
+  useEffect(() => drawCoin(coin.current!.getContext("2d")!, REST), []);
+  return (
+    <div className={styles.coins}>
+      <canvas ref={coin} width={COIN} height={COIN} aria-hidden="true" />
+      <span aria-hidden="true">×{count}</span>
+      <span className={machine.unseen}>{inCredits(count)}</span>
+    </div>
   );
 }
 

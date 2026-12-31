@@ -12,6 +12,21 @@
   overflow-wrap: anywhere;
 }
 
+.coins {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  font: 400 3.125rem/1 var(--count-font);
+  color: var(--ink);
+}
+
+.coins canvas {
+  width: 84px; /* as large as in the machine's slot */
+  height: 84px;
+  image-rendering: pixelated;
+}
+
 /* A link in a key's shape. */
 .key {
   margin: 0.75rem 0 0.5rem;
