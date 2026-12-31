@@ -30,6 +30,26 @@ function connect() {
   return pool;
 }
 
+const LINK = "/magic-link/verify";
+
+/** Gives the member what this browser made as a guest. The sign-in goes on without it. */
+async function takeOver(member: string, browser?: string | null) {
+  try {
+    if (browser) await claimSprites(member, browserKey(browser));
+  } catch {
+    console.error("sprites made as a guest not moved: no answer from the database");
+  }
+}
+
+/**
+ * Uses up an emailed link and signs in. `by` is the browser that asked for it, which the link says. Only there do sprites
+ * move: anybody can send somebody else a link to their own account.
+ */
+export async function spendLink(token: string, by: string, headers: Headers, browser?: string): Promise<void> {
+  const { user } = await auth().api.magicLinkVerify({ query: { token }, headers });
+  if (browser && by === browserKey(browser)) await takeOver(user.id, browser);
+}
+
 const create = () =>
   // BETTER_AUTH_SECRET and BETTER_AUTH_URL come from the environment.
   betterAuth({
@@ -66,12 +86,7 @@ const create = () =>
           // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits or the sprites, and the next one tries again.
           after: async ({ userId }, ctx) => {
             await claimPacks(userId).then(noteSignIn).catch(() => console.error("credits bought as a guest not moved: no answer from the database"));
-            try {
-              const browser = ctx?.getCookie(VISITOR_COOKIE);
-              if (browser) await claimSprites(userId, browserKey(browser));
-            } catch {
-              console.error("sprites made as a guest not moved: no answer from the database");
-            }
+            if (ctx && ctx.path !== LINK) await takeOver(userId, ctx.getCookie(VISITOR_COOKIE)); // Google leads back to the browser that left for it, and openLink sees to a link
           },
         },
       },
@@ -103,7 +118,8 @@ const create = () =>
         storeToken: { type: "custom-hasher", hash: async (token) => hashed(token) },
         sendMagicLink: ({ email, token }, ctx) => {
           const visitor = (ctx?.headers && getIP(ctx.headers, ctx.context.options)) ?? "unknown";
-          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL) });
+          const browser = ctx?.getCookie(VISITOR_COOKIE);
+          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL), ...(browser && { by: browserKey(browser) }) });
           after(() => sendSignInEmail(email, `${process.env.BETTER_AUTH_URL}/sign-in/link?${query}`, visitor));
         },
       }),

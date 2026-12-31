@@ -156,7 +156,7 @@ The emailed link opens a page that names the account, and its button signs in. T
 RESEND_API_KEY= npm run dev
 ```
 
-The email address in the menu at the top leads to `/account`: the member's credits and a button that deletes the account. A member's sprites are on the home page. They are those they started while signed in, free or paid, in any browser, and those that a browser made without an account before they signed in there (`claimSprites` in `lib/runs.ts`, at each sign-in). An account's sprites stay until they are deleted. A sprite that another member made in the same browser never moves.
+The email address in the menu at the top leads to `/account`: the member's credits and a button that deletes the account. A member's sprites are on the home page. They are those they started while signed in, free or paid, in any browser, and those that a browser made without an account before they signed in there (`claimSprites` in `lib/runs.ts`, at each sign-in). By an emailed link they move only in the browser that asked for the link. An account's sprites stay until they are deleted. A sprite that another member made in the same browser never moves.
 
 Deleting (`lib/account.ts`) removes the member with their sessions, Google account and emailed links, in one transaction, and empties their runs and packs. A pack's bare row stays, because the same payment reported again would add its credits anew. It is refused when they have more credits than the confirmation named, or when another member has signed in since. A drawing that is still running keeps its cost and no picture. A payment that arrives later adds nothing, and nobody is refunded by it. Stripe and Resend keep their own records.
 

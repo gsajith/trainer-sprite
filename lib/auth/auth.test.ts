@@ -32,7 +32,15 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect to ${to}`);
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers(browser), cookies: async () => ({ get: (name: string) => ({ value: name === ACCESS_COOKIE ? accessToken() : name }) }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(browser),
+  cookies: async () => ({
+    get: (name: string) => {
+      const sent = new RegExp(`(?:^|; )${name}=([^;]*)`).exec(browser.cookie ?? "")?.[1];
+      return sent ? { value: decodeURIComponent(sent) } : name === ACCESS_COOKIE ? { value: accessToken() } : undefined;
+    },
+  }),
+}));
 
 const SITE = "http://localhost:3000";
 const ADA = "ada@example.com";
@@ -70,8 +78,9 @@ const ask = async (email = ADA, body: object = {}, headers: Record<string, strin
   await Promise.all(inBackground);
   return response;
 };
+/** Asked for in this browser, whatever its cookies are. */
 const emailedLink = async (email = ADA) => {
-  await ask(email);
+  await ask(email, {}, browser);
   return linkIn(sent.at(-1)!.text);
 };
 
@@ -451,8 +460,32 @@ test("without the browser's cookie a sign-in takes over nothing, and asking for 
   await click(await emailedLink());
   browser = { cookie: HERE };
   await look(await emailedLink());
+  expect(await owners()).toEqual(before);
   await withGoogle({ email_verified: false }, HERE);
   expect(await owners()).toEqual(before);
+});
+
+test("a link opened in another browser than the one that asked for it signs in there, and moves the sprites of neither", async () => {
+  await madeBefore();
+  const before = await owners();
+  browser = { cookie: `${VISITOR_COOKIE}=another%20browser` };
+  const link = await emailedLink();
+  const asked = [link, link.replace(/&by=[^&]*/, ""), link.replace(/&by=[^&]*/, "&by="), link.replace(/&by=[^&]*/, "&by=this browser")];
+  expect(new Set(asked).size).toBe(4);
+  browser = { cookie: HERE };
+  for (const [i, one] of asked.entries()) {
+    if (i) await db.query("insert into verifications select * from kept");
+    else await db.query("create table kept as select * from verifications");
+    expect(await look(one)).toContain(ADA);
+    expect(await click(one)).toBe("/match?a=1");
+    expect(await owners()).toEqual(before);
+  }
+  expect(await rows("sessions")).toHaveLength(4);
+});
+
+test("the page that a link opens hands on which browser asked for it", async () => {
+  browser = { cookie: HERE };
+  expect(await look(await emailedLink())).toContain(`name="by" value="${browserKey("this browser")}"`);
 });
 
 test("a sign-in goes on when its sprites can't be moved, and the next one moves them", async () => {
@@ -473,6 +506,7 @@ test("signing in gives no second allowance of sprites", async () => {
   const from = { "x-forwarded-for": "203.0.113.1" };
   await startRun("00000000-0000-4000-8000-000000000001", browserKey("this browser"), visitorKey(new Headers(from)));
   browser = { cookie: HERE };
+  await click(await emailedLink());
   const cookie = cookiesOf(await signIn(await emailedLink()));
   expect(await rows("sprite_runs")).toMatchObject([{ made_by: expect.any(String), free_slot: 1 }]); // it moved, and still counts
   const body = new Uint8Array(await (await import("sharp")).default({ create: { width: 300, height: 400, channels: 3, background: "#875" } }).jpeg().toBuffer());
