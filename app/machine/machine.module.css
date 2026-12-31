@@ -757,7 +757,6 @@ button.frame:active .plus {
   background: var(--m-rim);
   border-radius: 8px;
   box-shadow: 0 0 0 4px var(--ring);
-  transition: box-shadow 0.15s;
 }
 
 .slot[data-gulp="true"] .hole {

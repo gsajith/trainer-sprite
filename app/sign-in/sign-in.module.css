@@ -113,9 +113,13 @@
   background: var(--m-pill);
 }
 
+/* The key's whole face, so that a new color rolls in with its words. */
 .label {
-  grid-area: 1 / 1;
-  align-self: center;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--m-coral);
   font-size: min(6.6cqi, 1.3125rem); /* the longest on one line on the smallest phone */
   color: var(--m-lit);
 }
@@ -123,6 +127,7 @@
 .label[data-light="true"] {
   font-size: 1.0625rem;
   color: var(--m-ink);
+  background: var(--m-pill);
 }
 
 .label[data-old] {
@@ -168,7 +173,6 @@
   .main.main {
     transition:
       min-height var(--time) var(--ease),
-      background-color 0.15s ease-out,
       transform 0.08s,
       box-shadow 0.08s;
   }
@@ -184,7 +188,7 @@
 
 @keyframes roll-in {
   from {
-    transform: translateY(56px);
+    transform: translateY(100%);
   }
 }
 
@@ -195,7 +199,7 @@
 
   to {
     visibility: visible;
-    transform: translateY(-56px);
+    transform: translateY(-100%);
   }
 }
 

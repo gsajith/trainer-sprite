@@ -14,12 +14,12 @@ function moving(file: string) {
   return css;
 }
 
-test("nothing on the site fades between two states, but for somebody who asked for less motion", () => {
+test("nothing on the site fades or blends its color between two states, but for somebody who asked for less motion", () => {
   const files = globSync("app/**/*.css").filter((file) => !LEFT_OUT.some((page) => file.startsWith(`app${page}/`)));
   const fades = files.flatMap((file) => {
     const css = moving(file);
     const names = [...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)/g)].filter(([, , steps]) => /[{;\s]opacity:/.test(steps)).map(([, name]) => name).filter((name) => new RegExp(`animation(-name)?:[^;}]*[\\s,]${name}[\\s;,}]`).test(css));
-    const turns = [...css.matchAll(/transition(?:-property)?:([^;}]*)/g)].filter(([, what]) => /\bopacity\b/.test(what)).map(() => "transition");
+    const turns = [...css.matchAll(/transition(?:-property)?:([^;}]*)/g)].filter(([, what]) => /\b(opacity|all|color|background(-color)?|fill|stroke)\b/.test(what)).map(() => "transition");
     return [...new Set([...names, ...turns])].map((one) => `${file}: ${one}`);
   });
   expect(fades).toEqual([]);
