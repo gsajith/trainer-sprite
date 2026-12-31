@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import type { Account } from "@/app/account";
-import { startHome } from "@/app/checkout-notes";
 import { Cabinet, Machine } from "@/app/machine/machine";
 import styles from "@/app/machine/machine.module.css";
 
@@ -19,7 +18,7 @@ export function NoSprite({ account }: { account?: Account }) {
         }
         keys={
           <div className={styles.keys}>
-            <Link href="/" className={styles.key} onClick={() => startHome()}>
+            <Link href="/" className={styles.key}>
               Make a sprite
             </Link>
           </div>

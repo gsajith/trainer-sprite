@@ -13,7 +13,7 @@ import { chromium, type Page } from "playwright-core";
 import { applies, devServer } from "./outline-check.ts";
 import { exitCode, openTwice } from "./preflight.ts";
 
-const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^lib\/scene\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/account\/account-view\.tsx$/, /^scripts\/(sprite-fit|preflight)\.ts$/];
+const PATHS = [/^app\/.*\.css$/, /^lib\/sprite-size\.ts$/, /^lib\/scene\.ts$/, /^app\/machine\/output\.tsx$/, /^app\/machine\/box\.tsx$/, /^scripts\/(sprite-fit|preflight)\.ts$/];
 
 /** Whether a change to this file can move or resize a sprite. */
 export const counts = (file: string) => PATHS.some((path) => path.test(file));
@@ -56,7 +56,7 @@ async function measure(page: Page, scale: number): Promise<Fit> {
         return { left, right, top, bottom };
       };
       const canvas = document.querySelector<HTMLCanvasElement>("[data-screen] canvas[aria-label^='Trainer sprite']");
-      const listed = document.querySelector<HTMLImageElement>("li img");
+      const listed = document.querySelector<HTMLImageElement>("li img[loading]");
       const shown = canvas ?? listed ?? document.querySelector<HTMLImageElement>("img[alt='Trainer sprite']")!;
       const sprite = box(shown);
       const [columns, rows] = canvas ? [canvas.width, canvas.height] : [(shown as HTMLImageElement).naturalWidth, (shown as HTMLImageElement).naturalHeight];
@@ -70,9 +70,8 @@ async function measure(page: Page, scale: number): Promise<Fit> {
           room = { ...room, left: Math.max(room.left, left), right: Math.min(room.right, right) };
         }
       } else if (listed) {
-        // The account's list gives each sprite 160 by 160, in line with the bottom of the others.
-        const list = box(listed.closest("ul")!);
-        room = { left: Math.max(list.left, sprite.right - 160), right: Math.min(list.right, sprite.left + 160), top: sprite.bottom - 160, bottom: list.bottom };
+        // In the box with the visitor's sprites, each has its own well.
+        room = box(listed.closest("a")!);
       } else room = { ...box(view), top: document.querySelector("h1")!.getBoundingClientRect().bottom, bottom: Infinity };
       const button = [...document.querySelectorAll("[data-machine] button")].find((one) => one.textContent?.includes("New photo"));
       return { key: button && box(button), sprite, room, art, smooth: !canvas && getComputedStyle(shown).imageRendering === "auto", scrolls: view.scrollWidth > view.clientWidth, size: `${columns} x ${rows}`, drawn: !!canvas };
@@ -108,7 +107,7 @@ async function measureAll(url: string, scale: number): Promise<Result[]> {
         for (let job = jobs.shift(); job; job = jobs.shift()) {
           const { sprite, size, state } = job;
           await openTwice(() => page.goto(`${url}/screens?${new URLSearchParams({ state, look: JSON.stringify({ width: "full", sprite }), bare: "" })}`));
-          await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete) && !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"));
+          await page.waitForFunction(() => document.querySelector("[data-view]:not([hidden])") && [...document.images].every((image) => image.complete || image.loading === "lazy") && [...document.querySelectorAll<HTMLImageElement>("li img[loading]")].slice(0, 1).every((image) => image.naturalWidth) && !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])"));
           for (const width of WIDTHS) {
             await page.setViewportSize({ width, height: 800 });
             const fit = await measure(page, scale);

@@ -67,6 +67,42 @@
   box-shadow: calc(var(--by) * 5px) calc(var(--by) * 6px) 0 var(--m-rim);
 }
 
+/* The way back from a page of text, between the logo and the machine. */
+.goBack {
+  display: flex;
+  gap: 4px;
+  justify-self: start;
+  margin-bottom: 1.125rem;
+  padding: 0.6875rem 0.875rem;
+  font: 800 1rem / 1 var(--label-font);
+  color: var(--m-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 12px;
+  box-shadow: 0 4px 0 var(--m-rim);
+}
+
+.goBack:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--m-rim);
+}
+
+/* Takes no room, so that the machine stands where the next page has it. */
+.goBack[data-gone] {
+  margin-bottom: calc(-2.375rem - 6px);
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goBack[data-gone] {
+    transition: 0.26s ease-in-out;
+    transition-property: margin-bottom, opacity, visibility;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .header.header {
     transition: min-height var(--travel) ease-out;
@@ -1125,11 +1161,11 @@ button.frame:active .plus {
 
 /* The links below the machine sink away with the one machine, and the other's come up in their place. */
 @media (prefers-reduced-motion: no-preference) {
-  .machine[data-stage="unturn"] + .below > * {
+  .machine[data-stage="unturn"] ~ .below > * {
     animation: linksout var(--half) ease-in forwards;
   }
 
-  .machine[data-stage="unarrive"] + .below > * {
+  .machine[data-stage="unarrive"] ~ .below > * {
     animation: linksout var(--half) var(--half) ease-out reverse backwards;
   }
 }

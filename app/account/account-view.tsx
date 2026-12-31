@@ -1,54 +1,75 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { inCredits } from "@/app/account";
-import { Lineup } from "@/app/lineup/lineup";
-import look from "@/app/lineup/lineup.module.css";
-import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
+import { useLook } from "@/app/lineup/lineup";
+import { COIN, drawCoin, REST } from "@/app/machine/coin";
+import { Cabinet, Machine } from "@/app/machine/machine";
+import machine from "@/app/machine/machine.module.css";
+import { useResting } from "@/app/machine/slot";
+import { COINS_PAGE } from "@/lib/pack";
 import styles from "./account.module.css";
 import { DeleteAccount } from "./delete-account";
 
-type Props = { email: string; credits: number; canBuy: boolean; /** The newest first. */ sprites: { run: string; sprite: string; made: string }[] };
+type Props = { email: string; credits: number; canBuy: boolean };
 
-/** A member's credits, their sprites, each a link to its own page, and the way to delete all of it. */
-export function AccountView({ email, credits, canBuy, sprites }: Props) {
+/** A member's address and coins, the way to more of them, and the way to delete all of it. Their sprites are on the home page. */
+export function AccountView({ email, credits, canBuy }: Props) {
   return (
-    <Lineup title="Your account" account={{ email, credits, canBuy }} text={`You have ${inCredits(credits)}.`}>
-      <h2 className={styles.heading}>Your sprites</h2>
-      {sprites.length ? (
-        <ul className={styles.sprites}>
-          {sprites.map(({ run, sprite, made }) => {
-            const size = spriteSize(sprite);
-            return (
-              <li key={run}>
-                <Link href={`/sprite/${run}`} prefetch={false}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
-                  <img src={sprite} alt={`Sprite from ${made}`} style={sized(size)} data-group={isGroup(size)} data-over={Math.max(size.width, size.height) > 160} />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <>
-          <p className={look.text}>No sprites yet. The ones you make while signed in stay here for 30 days.</p>
-          <Link href="/" className={look.primary}>
-            Make a sprite
-          </Link>
-        </>
-      )}
-      <DeleteAccount email={email} credits={credits} />
-    </Lineup>
+    <Machine face="input" narrow account={{ email, credits, canBuy }} counted>
+      <Cabinet
+        title="Your account"
+        screen={
+          <div className={styles.about} data-screen>
+            <div className={styles.email}>{email}</div>
+            <Coins count={credits} />
+          </div>
+        }
+        keys={
+          canBuy ? (
+            <Link href={COINS_PAGE} className={`${machine.key} ${styles.key}`}>
+              Buy more coins
+            </Link>
+          ) : null
+        }
+      >
+        <DeleteAccount email={email} credits={credits} />
+      </Cabinet>
+    </Machine>
+  );
+}
+
+/** The machine's coin, which moves as in its slot, and how many there are. */
+function Coins({ count }: { count: number }) {
+  const { look } = useLook();
+  const coin = useRef<HTMLCanvasElement>(null);
+  const turn = useResting(coin, true, look);
+  useEffect(() => drawCoin(coin.current!.getContext("2d")!, REST), []);
+  return (
+    <div className={styles.coins}>
+      <canvas ref={coin} width={COIN} height={COIN} aria-hidden="true" onMouseEnter={turn} onClick={turn} />
+      <span aria-hidden="true">×{count}</span>
+      <span className={machine.unseen}>{inCredits(count)}</span>
+    </div>
   );
 }
 
 /** Without a way to sign in, which would lead back to these words. */
 export function AccountDeleted() {
   return (
-    <Lineup title="Your account is deleted">
-      <Link href="/" className={look.primary}>
-        Make a sprite
-      </Link>
-    </Lineup>
+    <Machine face="input" narrow>
+      <Cabinet
+        title="Your account is deleted"
+        screen={
+          <div className={styles.only} data-screen>
+            <Link href="/" className={`${machine.key} ${styles.key}`}>
+              Make a sprite
+            </Link>
+          </div>
+        }
+        keys={null}
+      />
+    </Machine>
   );
 }

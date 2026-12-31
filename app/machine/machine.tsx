@@ -110,12 +110,14 @@ type CabinetProps = {
   screen: ReactNode;
   /** the keys under that, */
   keys: ReactNode;
-  /** and what stands below the machine, on the grass. */
+  /** another box under the machine, */
+  box?: ReactNode;
+  /** and what stands below, on the grass. */
   children?: ReactNode;
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen, keys, children }: CabinetProps) {
+export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen, keys, box, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
@@ -128,6 +130,7 @@ export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen
         {screen}
         {keys}
       </div>
+      {box}
       {children ? <div className={styles.below}>{children}</div> : null}
     </>
   );

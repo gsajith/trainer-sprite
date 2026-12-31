@@ -173,7 +173,8 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
   const night = values.theme === "auto" ? system : values.theme === "dark";
   const { photo, sprite } = groups[values.sprite] ?? you; // also for an address that names one that isn't there
   // A group's list is mixed, because everybody has sprites of one person too.
-  const list = sprite === you.sprite ? Array(4).fill(sprite) : [sprite, you.sprite, ...Object.values(groups).map((one) => one.sprite).filter((one) => one !== sprite)];
+  const all = [...new Set([sprite, you.sprite, ...(sprite === you.sprite ? [] : Object.values(groups).map((one) => one.sprite)), ...pairs.map((one) => one.sprite)])];
+  const list = Array.from({ length: 12 }, (_, i) => all[i % all.length]);
   const [scaled, setScaled] = useState(sprite);
   const screen = SCREENS.find((one) => one.id === id) ?? SCREENS[0];
 
@@ -308,6 +309,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
                   left={screen.left ?? (arrives === "arrive" ? 1 : undefined) /* the count the wait had, as on the site, where it stays until the sprite has left */}
                   sign={screen.sign}
+                  sprites={screen.sprites?.(sample)}
                   mainKey={mainKey}
                   groups={screen.groups}
                   creatures={creatures}

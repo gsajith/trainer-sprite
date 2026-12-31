@@ -17,16 +17,12 @@ export const PAID = "attempt-paid";
 export const LEFT_PACKS = "left-coins-page";
 /** The attempt that they left with. */
 export const PACKS_ATTEMPT = "attempt-coins-page";
-/** How the home page starts the next time it opens, once. */
-const HOME_STARTS = "home-starts";
-
-/** The home page will start with an empty spot and not with the last sprite, or with the `error` that ended a drawing. */
-export const startHome = (error?: SpriteError) => sessionStorage.setItem(HOME_STARTS, error ?? "");
-
-/** That error, "" for an empty spot, or null when nothing was said. */
-export function homeStarts() {
-  const error = sessionStorage.getItem(HOME_STARTS) as SpriteError | "" | null;
-  sessionStorage.removeItem(HOME_STARTS);
+/** The error that ended a drawing on the sprite's own page, for the home page, which says it once. */
+const FAILED = "sprite-failed";
+export const tellHome = (error: SpriteError) => sessionStorage.setItem(FAILED, error);
+export function toldHome() {
+  const error = sessionStorage.getItem(FAILED) as SpriteError | null;
+  sessionStorage.removeItem(FAILED);
   return error;
 }
 

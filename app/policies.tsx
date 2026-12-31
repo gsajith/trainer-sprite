@@ -1,11 +1,13 @@
-/** In a new tab, because leaving the home page loses the chosen photo. */
+import Link from "next/link";
+
+/** They open over the page (app/over.tsx), which keeps its photo and its place. */
 export const Policies = () => (
   <nav aria-label="Policies">
-    <a href="/privacy" target="_blank">
+    <Link href="/privacy" scroll={false}>
       Privacy
-    </a>
-    <a href="/terms" target="_blank">
+    </Link>
+    <Link href="/terms" scroll={false}>
       Terms
-    </a>
+    </Link>
   </nav>
 );

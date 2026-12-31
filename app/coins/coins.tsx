@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
 import { COINS_ADDED, COINS_PAGE } from "@/lib/pack";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
-import { forgetPackKeys, LEFT_PACKS, PACKS_ATTEMPT, startHome } from "../checkout-notes";
+import { forgetPackKeys, LEFT_PACKS, PACKS_ATTEMPT } from "../checkout-notes";
+import { clearWord } from "../clear-word";
 import { newAttempt, reportBack } from "../report-stage";
 import type { Checkout } from "../sprite-screen";
 import { CoinsView } from "./coins-view";
@@ -23,6 +24,8 @@ export function Coins({ account, credits, free }: Props) {
   const [added, setAdded] = useState<number>();
   const visitor = account === "guest" ? account : account.email;
 
+  /** Not while a policy page lies over this one: the address is that page's then, and says nothing of a payment. */
+  const uncovered = usePathname() === COINS_PAGE;
   /** Back with new credits or without them. Before the payment is confirmed the way back leads to the home page (app/api/credits/return). */
   const comeBack = useEffectEvent(() => {
     const left = sessionStorage.getItem(LEFT_PACKS);
@@ -30,12 +33,12 @@ export function Coins({ account, credits, free }: Props) {
     const { by, had } = JSON.parse(left) as { by: string; had: number };
     const paid = by === visitor && location.search.slice(1) === COINS_ADDED; // somebody else can be here now, whose count says nothing of it
     sessionStorage.removeItem(LEFT_PACKS);
-    if (location.search) history.replaceState(null, "", COINS_PAGE); // so that a reload doesn't hear it again
+    clearWord(COINS_PAGE);
     if (paid) forgetPackKeys();
     setAdded(paid && credits > had ? credits - had : undefined);
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-  useEffect(() => comeBack(), [credits, visitor]);
+  useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
 
   const refresh = useCallback(() => router.refresh(), [router]);
 
@@ -75,9 +78,6 @@ export function Coins({ account, credits, free }: Props) {
     if (way) leave(way);
   }, [way]);
 
-  const goHome = useCallback(() => {
-    if (added) startHome();
-    router.push("/");
-  }, [router, added]);
+  const goHome = useCallback(() => router.push("/"), [router]);
   return <CoinsView account={account} left={credits === undefined ? undefined : credits + (free ? 1 : 0)} checkout={checkout} added={added} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
 }

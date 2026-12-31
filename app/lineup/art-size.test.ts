@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 /** Fractions that are fine, because the sizes for other screens stand beside them. `npm run outline` measures this one. */
-const EXCEPTIONS = ["app/machine/machine.module.css .stage 1.5px"];
+const EXCEPTIONS = [
+  'app/machine/box.module.css .box .sprite[data-group="true"] calc((100cqi - 10px) / max(var(--columns), var(--rows)))', // smoothed
+  "app/machine/machine.module.css .stage 1.5px",
+];
 
 /** Each `--art` in a style sheet, the size of one of a sprite's pixels, that a screen may not be able to draw: neither whole pixels, nor rounded (also as a limit in min() or max()), nor for one kind of screen. As "selector value". */
 function unsafeArt(css: string): string[] {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE } from "@/lib/pack";
 import styles from "./lineup/lineup.module.css";
@@ -16,14 +16,15 @@ export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} 
 /** At the right of the header, with a member's credits unless the page shows them itself. A member's credits open a small menu with their address, which leads to their account, the page of packs unless they are on it, and the way out. */
 export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {
   const here = usePathname();
+  const menu = useId(); // a policy page over another one has a menu too
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
   return (
     <>
-      <button type="button" className={styles.quiet} popoverTarget="account">
+      <button type="button" className={styles.quiet} popoverTarget={menu}>
         {counted || credits === undefined ? "Account" : inCredits(credits)}
       </button>
-      <div id="account" popover="auto" className={styles.menu}>
+      <div id={menu} popover="auto" className={styles.menu}>
         <Link href="/account" className={styles.email} title={email}>
           {email}
         </Link>

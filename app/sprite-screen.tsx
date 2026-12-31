@@ -3,9 +3,10 @@
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
-import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
+import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { type Account, inCredits, SignInLink } from "./account";
 import styles from "./lineup/lineup.module.css";
+import { type Kept, SpritesBox } from "./machine/box";
 import { Entrance } from "./machine/entrance";
 import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
@@ -28,9 +29,9 @@ export type State =
   /** It may not work out, and the visitor decides. */
   | { step: "warned"; warning: Warning }
   // Without a run only on /screens.
-  // `before` is the sprite or the drawing to go back to when it turns out that the run never started. `mine` means that it is of a press on this page.
+  // `mine` means that it is of a press on this page.
   // `person` is where the chosen photo's nearest person is, when that is known.
-  | { step: "drawing"; run?: string; before?: SpriteRun; mine?: boolean; person?: Box }
+  | { step: "drawing"; run?: string; mine?: boolean; person?: Box }
   | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes. */ until: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
@@ -118,10 +119,12 @@ type Props = {
   /** For /screens: the kind of sprite on the sign, and buddies that are there already. */
   arranged?: Arranged;
   sign?: Sign;
+  /** What this visitor has made and what is being made, the newest first. */
+  sprites?: Kept[];
 };
 
 /** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign }: Props) {
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -221,7 +224,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           photo={photo}
           old={old}
           left={had}
-          spending={making && !!had && !!photo /* after a reload it is in already */}
+          spending={making && !!had}
           buying={buying}
           onBuying={forSale ? onBuying : undefined}
           onPack={(credits) => onPack?.(credits)}
@@ -232,6 +235,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
           mainKey={mainKey}
           onPick={pick}
+          box={sprites?.length ? <SpritesBox sprites={sprites} /> : null}
         >
           <Privacy>
             <Line here={buying && account === "guest"}>

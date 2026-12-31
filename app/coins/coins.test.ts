@@ -8,7 +8,7 @@ import { Coins } from "./coins";
 const refresh = vi.fn();
 const push = vi.fn();
 const router = { refresh, push, prefetch: () => {} };
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/coins", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
 const CHECKOUT = "https://checkout.example/c/1";
 const buyPack = vi.fn<(...asked: unknown[]) => Promise<string | null>>();
@@ -33,7 +33,7 @@ const show = (account: Account, credits?: number, free?: boolean) => act(async (
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
-const back = () => [...body.querySelectorAll("button")].find((one) => one.textContent === "‹Back")!;
+const back = () => body.querySelector<HTMLElement>('a[href="/"][class*="goBack"]')!;
 const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
 const press = (coins: number) => act(async () => key(coins).click());
 
@@ -110,7 +110,6 @@ test.each(["Back to home", "35 coins"])("after paying the slot counts up to the 
   expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(push.mock.calls).toEqual([["/"]]);
-  expect(sessionStorage.getItem("home-starts")).toBe(""); // the home page starts empty
 });
 
 test("a photo that waited for an earlier checkout from the pack keys is gone once coins came from here, and stays after backing out", async () => {
@@ -123,6 +122,16 @@ test("a photo that waited for an earlier checkout from the pack keys is gone onc
   await press(30);
   await load("/coins?coins=added", ADA, 35);
   expect(sessionStorage.length).toBe(0);
+});
+
+test("coins that come while a policy page lies over are thanked for on the way back", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/privacy", ADA, 35);
+  expect(headline()).not.toBe("30 coins added!");
+  await load("/coins?coins=added", ADA, 35);
+  expect(headline()).toBe("30 coins added!");
+  expect(location.search).toBe("");
 });
 
 test("the slot counts a free sprite that is left, as the home page does, and the packs don't", async () => {

@@ -1,4 +1,5 @@
 import { cookies, headers } from "next/headers";
+import { cache } from "react";
 import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn, member } from "@/lib/auth/auth";
 import { canBuy, creditBalance } from "@/lib/credits";
@@ -6,11 +7,14 @@ import { guestKey } from "@/lib/guest";
 import { hasFreeSprite } from "@/lib/runs";
 import type { Account } from "./account";
 
+/** The member who is signed in, looked up once for a page. */
+export const signedIn = cache(async () => member(await headers()));
+
 /** Who is here, for the header. A member's credits include those that this browser holds as a guest. Undefined while the server can't sign anybody in. */
 export async function whoIsHere(): Promise<Account | undefined> {
-  const request = await headers(); // read first, so no page is built ahead with the build's settings
+  await headers(); // read first, so no page is built ahead with the build's settings
   if (!canSignIn()) return undefined;
-  const who = await member(request);
+  const who = await signedIn();
   if (!who) return "guest";
   return { email: who.email, credits: await balance(who.id, guestKey(await cookies())), canBuy: canBuy() };
 }

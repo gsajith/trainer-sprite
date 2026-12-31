@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Account, SignInLink } from "../account";
 import { useLook } from "../lineup/lineup";
+import { GoBack } from "../go-back";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
 import { type Checkout, Line, Privacy, UNOPENED } from "../sprite-screen";
@@ -31,6 +32,7 @@ export function CoinsView({ account, left, checkout, added, onPack, onHome, soon
   }, [here, onHome, goes]);
   return (
     <Machine account={account} counted={!here || !!added} face="input" news={here && added ? "Thank you!" : undefined}>
+      <GoBack gone={!!added /* the red key leads home then */} />
       <Input
         left={left}
         spending={false}

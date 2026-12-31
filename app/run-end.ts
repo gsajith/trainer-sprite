@@ -38,7 +38,7 @@ export function useEnd(run: string | undefined, onEnd: (end: SpriteReply) => voi
 }
 
 /** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */
-async function look(run: string, looks: number): Promise<SpriteReply | undefined> {
+export async function look(run: string, looks = Infinity): Promise<SpriteReply | undefined> {
   try {
     const response = await fetch(`/api/sprite?run=${run}`);
     // Unknown at first can mean that the server is still checking the photo, which takes up to 20 seconds. The page looks every 2.

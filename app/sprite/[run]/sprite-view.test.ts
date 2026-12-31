@@ -46,11 +46,10 @@ test.each([true, false])("a drawing becomes its sprite on the same page, for its
   expect(router.refresh).not.toHaveBeenCalled();
 });
 
-test("New photo leads to the home page with an empty spot", async () => {
+test("New photo leads to the home page, which starts with an empty spot", async () => {
   await open({ sprite: "data:," });
   screen().onNew();
   expect(router.push).toHaveBeenCalledWith("/");
-  expect(sessionStorage.getItem("home-starts")).toBe("");
 });
 
 test("a failed drawing leads its maker home with the message, and anybody else to no sprite", async () => {
@@ -59,7 +58,7 @@ test("a failed drawing leads its maker home with the message, and anybody else t
   await hear();
   screen().onFailed!();
   expect(router.replace).toHaveBeenCalledWith("/");
-  expect(sessionStorage.getItem("home-starts")).toBe("refused");
+  expect(sessionStorage.getItem("sprite-failed")).toBe("refused");
   await act(async () => root.unmount());
   await open({ mine: false });
   await hear();
