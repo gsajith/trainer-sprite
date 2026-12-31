@@ -9,6 +9,8 @@ import { Below } from "./below";
 import { SpriteView } from "./sprite-view";
 
 vi.mock("@/app/sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
+const fromBox = vi.hoisted(() => vi.fn(() => false));
+vi.mock("@/app/machine/hand-over", () => ({ openedFromBox: fromBox }));
 vi.mock("./actions", () => ({}));
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/sprite/1", useSearchParams: () => new URLSearchParams() }));
@@ -49,6 +51,16 @@ test("New photo leads to the home page, which starts with an empty spot", async 
   await open({ sprite: "data:," });
   screen().onNew();
   expect(router.push).toHaveBeenCalledWith("/");
+});
+
+test("the screen hears whether the sprite was opened from the box, as it was when the page came", async () => {
+  fromBox.mockReturnValueOnce(true);
+  await open({ sprite: "data:," });
+  expect(screen().opened).toBe(true);
+  expect(fromBox).toHaveBeenCalledWith("1");
+  await act(async () => root.unmount());
+  await open({ sprite: "data:," });
+  expect(screen().opened).toBe(false);
 });
 
 test("a failed drawing leads its maker home with the message, and anybody else to no sprite", async () => {

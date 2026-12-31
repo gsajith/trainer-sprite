@@ -72,8 +72,8 @@ type Props = {
 export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
-  // The page before had this machine too, so it starts as it stood there and changes from the first frame on.
-  const [as, setAs] = useState(startsAs);
+  // The page before had this machine too, so it starts as it stood there and changes from the first frame on. One that draws has something else on it.
+  const [as, setAs] = useState(() => (stage ? undefined : startsAs()));
   useEffect(() => {
     if (!as) return;
     const next = requestAnimationFrame(() => setAs(undefined));

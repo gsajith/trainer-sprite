@@ -141,7 +141,7 @@
 }
 
 /* It leaves while the machine makes a sprite, and comes back up with the machine that takes the next photo. Its room stays, so nothing moves up. */
-:global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box {
+:global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box:not([aria-hidden]) {
   visibility: hidden;
   opacity: 0;
 }
@@ -154,7 +154,7 @@
       visibility 0.25s;
   }
 
-  :global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box {
+  :global([data-machine]):is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) ~ .box.box:not([aria-hidden]) {
     translate: 0 24px;
   }
 

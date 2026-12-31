@@ -87,7 +87,7 @@ function Small({ sprite, size }: { sprite: string; size: Size }) {
   const { look, colors } = useLook();
   const [here, setHere] = useState(false); // the edge is drawn from the same picture, so it doesn't ask for it first
   return (
-    <span className={styles.sprite} style={sized(size)} data-group={isGroup(size)}>
+    <span className={styles.sprite} style={sized(size)} data-sprite data-group={isGroup(size)}>
       <Edge sprite={sprite} look={look} color={colors.lit} later={!here} />
       {/* eslint-disable-next-line @next/next/no-img-element -- a sprite is a few kilobytes, and has to stay as it is */}
       <img ref={(img) => void (img?.complete && setHere(true))} src={sprite} alt="Sprite, " loading="lazy" draggable={false} onLoad={() => setHere(true)} onError={() => setHere(true)} />

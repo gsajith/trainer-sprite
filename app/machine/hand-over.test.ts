@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
-import { lastSaid } from "./hand-over";
+import { lastSaid, openedFromBox } from "./hand-over";
 import { Input } from "./input";
 import { Cabinet, Machine } from "./machine";
 import styles from "./machine.module.css";
@@ -14,7 +14,7 @@ vi.mock("./coin", async (original) => ({ ...(await original<object>()), drawCoin
 vi.mock("next/navigation", () => ({ usePathname: () => location.pathname, useRouter: () => ({}) }));
 
 /** What moved, and how each move started: the machine's own first. */
-let moves: { part: Element; frames: Record<string, unknown[]>; how: KeyframeAnimationOptions; end: () => void }[];
+let moves: { part: Element; frames: Record<string, unknown>[]; how: KeyframeAnimationOptions; end: () => void }[];
 let still: boolean;
 let root: Root;
 /** Where each page has its machine. */
@@ -31,11 +31,11 @@ beforeEach(() => {
   });
   Object.assign(Element.prototype, {
     getAnimations: () => [],
-    animate(this: Element, frames: Record<string, unknown[]>, how: KeyframeAnimationOptions) {
+    animate(this: Element, frames: Record<string, unknown>[], how: KeyframeAnimationOptions) {
       let end = () => {};
       const finished = new Promise<void>((done) => (end = done));
       moves.push({ part: this, frames, how, end });
-      return { finished, cancel: () => {}, finish: () => {}, updatePlaybackRate: () => {} };
+      return { finished, cancel: () => {}, finish: () => {}, pause: () => {}, updatePlaybackRate: () => {} };
     },
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -69,7 +69,13 @@ async function go(path: string, shown = false) {
   moves = [];
   await act(async () => root.render(createElement(Page as React.ComponentType, null, createElement("div", { key: path, "data-stands": path }, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, PAGES[path]())))));
 }
-const body = () => moves.find(({ part }) => part.matches("[data-machine]"))?.frames.top;
+/** Where the machine starts, seen from its own place, and where it ends. */
+const body = () => {
+  const frames = moves.find(({ part }) => part.matches("[data-machine]"))?.frames;
+  return frames && [frames[0].top, frames.at(-1)!.top];
+};
+/** The way there is over. */
+const arrive = () => act(async () => moves.forEach(({ end }) => end()));
 const extra = () => document.querySelectorAll(`[data-machine] > .${styles.old}`).length;
 
 test("the next page's machine starts where the last one stood", async () => {
@@ -87,7 +93,7 @@ test("what was on the last machine is gone once the next one has arrived", async
   await go("/privacy");
   await go("/");
   expect(extra()).toBeGreaterThan(0);
-  await act(async () => moves.forEach(({ end }) => end()));
+  await arrive();
   expect(extra()).toBe(0);
 });
 
@@ -117,8 +123,9 @@ test("the box closes on the way to a page without it, without a fade and in the 
   await go("/sign-in");
   const { duration } = moves.find(({ part }) => part.matches("[data-machine]"))!.how as { duration: number };
   expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"], ["section", "normal"]]);
-  expect(Math.max(...boxMoves().map(ends))).toBe(duration);
+  expect(Math.max(...boxMoves().map(ends))).toBe(duration); // the first, with the machine
   expect(JSON.stringify(boxMoves().map(({ frames }) => frames))).not.toContain("opacity");
+  await arrive();
   await go("/");
   expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"], ["section", "reverse"]]);
   expect(Math.max(...boxMoves().map(ends))).toBe(duration);
@@ -127,7 +134,7 @@ test("the box closes on the way to a page without it, without a fade and in the 
 test("the box stays on the way to another page that has it, and only goes with the machine", async () => {
   await go("/");
   await go("/coins");
-  expect(boxMoves().map(({ part, frames }) => [part.localName, Object.keys(frames)])).toEqual([["section", ["left", "top", "width"]]]);
+  expect(boxMoves().map(({ part, frames }) => [part.localName, Object.keys(frames[0])])).toEqual([["section", ["left", "top", "width"]]]);
 });
 
 test("the part of the sign-in page that is folded away is not shown as the page goes", async () => {
@@ -139,6 +146,50 @@ test("the part of the sign-in page that is folded away is not shown as the page 
   expect(moves.filter(({ part }) => part.matches("p[data-screen]"))).toEqual([]);
 });
 
+test("only a sprite in the box under the machine in view opens from there", async () => {
+  await go("/");
+  expect(openedFromBox("one")).toBe(true);
+  expect(openedFromBox("another")).toBe(false);
+  await go("/privacy");
+  expect(openedFromBox("one")).toBe(false);
+});
+
+test("nothing on the way is see-through", async () => {
+  await go("/");
+  for (const path of ["/sign-in", "/", "/privacy", "/coins", "/"]) {
+    await go(path);
+    const films = moves.filter(({ part, frames }) => part.closest("[data-machine]") && frames.length > 9); // those made frame by frame
+    expect(films.length, path).toBeGreaterThan(0);
+    expect(JSON.stringify(films.map(({ frames }) => frames)), path).not.toContain("opacity");
+    await arrive();
+  }
+});
+
+test("a way whose start is chosen again runs back on the page that comes in, over the one that it leads to", async () => {
+  await go("/");
+  await go("/sign-in");
+  const leaving = document.querySelector("[data-stands='/sign-in'] main")!;
+  await go("/");
+  const mains = [...document.querySelectorAll<HTMLElement>("main")];
+  expect(mains).toHaveLength(2);
+  expect(mains[1]).toBe(leaving);
+  expect([mains[1].inert, mains[1].style.pointerEvents]).toEqual([true, "none"]);
+  expect(moves.filter(({ part }) => part.matches("[data-machine]"))).toEqual([]); // no second way over the first
+  await vi.waitFor(() => expect(document.querySelectorAll("main")).toHaveLength(1), 3000);
+  expect(document.querySelector("[style*=opacity]")).toBeNull();
+});
+
+test("a third page ends a way that runs back, with one machine left", async () => {
+  await go("/");
+  await go("/sign-in");
+  await go("/");
+  await go("/coins");
+  await arrive();
+  expect(document.querySelectorAll("[data-machine]")).toHaveLength(1);
+  expect(document.querySelector("[style*=opacity]")).toBeNull();
+});
+
+// The last one here, because the swipe is remembered for a second.
 test("nothing moves for somebody who asked for that, nor after a swipe back that the browser has shown", async () => {
   still = true;
   await go("/");

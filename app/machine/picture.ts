@@ -84,8 +84,13 @@ export function drawn(pixels: Pixels, solid = false) {
   return canvas;
 }
 
+const shownOn = new WeakMap<HTMLCanvasElement, Picture>();
+/** What was last drawn on this canvas, for the sprite's way between two pages (travel.ts). */
+export const pictureOn = (canvas: HTMLCanvasElement) => shownOn.get(canvas);
+
 /** Draws the picture on the page, in as many pixels as the window has for it, so that the browser doesn't scale it again. The files are laid by us instead, because a canvas can change a color a little. `marked` is the sticker that gets corners around it, or what lies behind them, which gets a frame. No file has either. `out` is how far the corners still are from their place, from 1 to 0. */
 export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: Size, marked?: Placed | "behind", out = 0) {
+  shownOn.set(canvas, picture);
   const context = drawPhoto(canvas, picture, shown);
   if (picture.behind && "color" in picture.behind) {
     context.fillStyle = picture.behind.color;

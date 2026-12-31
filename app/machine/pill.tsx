@@ -6,8 +6,7 @@ import { LOOK } from "@/lib/look";
 import styles from "./machine.module.css";
 import { isStill } from "./reshape";
 
-type Words = { words: Element; wide: number };
-type Stood = Words & { pill: HTMLElement; left: number; top: number };
+type Stood = { words: string | null; wide: number; pill: HTMLElement; left: number; top: number };
 /** The pill in view on this machine. The machine keeps it, because the pill itself is a new one when the one machine becomes the other. */
 export const LastPill = createContext<RefObject<Stood | undefined>>({ current: undefined });
 
@@ -17,17 +16,10 @@ export const SHRINK = { scale: [1, 0], visibility: ["visible", "visible"] };
 export const grows = { duration: 220, delay: LOOK.swap / 4, easing: "cubic-bezier(0.3, 1.5, 0.6, 1)", fill: "backwards" } satisfies KeyframeAnimationOptions;
 export const shrinks: KeyframeAnimationOptions = { duration: 150, easing: "ease-in" };
 
-/** The pill stays where it is, and its words become the new ones. */
-export function reword(pill: HTMLElement, { words, wide }: Words) {
-  const [own, ...older] = [...pill.children] as HTMLElement[];
-  older.forEach((one) => one.remove());
-  const copy = words.cloneNode(true) as HTMLElement;
-  copy.ariaHidden = "true";
-  Object.assign(copy.style, { position: "absolute", top: `${own.offsetTop}px`, left: `${own.offsetLeft}px` });
-  pill.append(copy);
+/** The pill stays where it is and has its new words at once. It gets as wide as they are from how `wide` it was. */
+export function reword(pill: HTMLElement, wide: number) {
   pill.animate({ width: [`${wide}px`, `${pill.offsetWidth}px`], boxSizing: ["border-box", "border-box"] }, { duration: 120, easing: "ease-out" });
-  own.animate({ opacity: [0, 1] }, { duration: 180, delay: 60, fill: "backwards" });
-  copy.animate({ opacity: [1, 0] }, { duration: 150, fill: "forwards" }).onfinish = () => copy.remove();
+  pill.firstElementChild!.animate({ maxWidth: ["100%", "100%"], overflow: ["clip", "clip"] }, 120); // longer words wait inside the edge until the pill is as wide
 }
 
 type Props = {
@@ -58,12 +50,12 @@ export function Pill({ children, more, back, gone = false, off, href, onClick, r
   useLayoutEffect(() => {
     const pill = place.current!;
     const before = lastRef.current;
-    const words = pill.firstElementChild!.cloneNode(true) as Element;
+    const words = pill.textContent;
     const now = gone ? undefined : { pill, words, wide: pill.offsetWidth, left: pill.offsetLeft, top: pill.offsetTop };
     lastRef.current = now;
     if (now && before && before.pill !== pill) pill.dataset.stays = "";
     if (!isStill()) {
-      if (now && before && before.words.textContent !== words.textContent) reword(pill, before);
+      if (now && before && before.words !== words) reword(pill, before.wide);
       else if (now && !before && stood.current) pill.animate(GROW, grows);
       else if (!now && before?.pill === pill) pill.animate(SHRINK, shrinks);
       // A phone's finished screen has no sign over it, so its corner is higher up on the machine.
