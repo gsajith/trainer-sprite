@@ -5,7 +5,7 @@ import { both } from "@/lib/palette";
 import { Art } from "../lineup/art";
 import styles from "./strip.module.css";
 
-export type Said = { title?: string; text?: ReactNode; /** It leaves the choice to the visitor. */ warns?: boolean };
+export type Said = { title?: string; text?: ReactNode; /** In yellow: nothing went wrong. */ warns?: boolean };
 
 /** What went wrong, or a warning, the same everywhere on the site. It pops open when there is something to say, and folds shut with its last words still in it when there isn't. */
 export function Strip({ said, id }: { said?: Said | string | null; id?: string }) {

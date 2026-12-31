@@ -62,8 +62,8 @@ const WARNINGS: Record<Warning, { title: string; text: string }> = {
 const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn.", "several-people": "Sprites get less detailed with more people." };
 
 /** What the strip says of a payment, here and on the page of packs. */
-export const UNCONFIRMED: { title: string; text?: string } = { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
-export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try again." };
+export const UNCONFIRMED: Said = { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed.", warns: true };
+export const UNOPENED: Said = { title: "Checkout didn't open. Try again." };
 
 /** What the strip above the keys says. */
 function said(state: State, groups?: boolean): Said | undefined {
