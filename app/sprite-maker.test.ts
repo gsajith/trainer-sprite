@@ -468,6 +468,23 @@ test("a finished sprite at its own address isn't swapped for its page while a pa
   expect(location.href).toMatch(/\/\?coins=wait$/); // where the wait goes on
 });
 
+test("a chosen photo is still there after a visit to the sign-in page, for the same visitor only", async () => {
+  const visitor = (email: string) => ({ left: 1, account: { email, credits: 0, canBuy: true as const } });
+  /** Somebody opens the home page and leaves it again. */
+  const visit = async (email: string) => {
+    const { root, screen } = await arrive(visitor(email));
+    const { photo } = screen();
+    await act(async () => root.unmount());
+    return photo;
+  };
+  const { root, screen } = await arrive(visitor("ada@example.com"));
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => root.unmount());
+  expect(await visit("ada@example.com")).toMatch(/^blob:/);
+  expect(await visit("bob@example.com")).toBeFalsy();
+  expect(await visit("ada@example.com")).toBeFalsy();
+});
+
 test("a payment that is confirmed under a policy page is there on the way back, with the photo", async () => {
   await (await pays()).leave();
   at("/?coins=wait");
