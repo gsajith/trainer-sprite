@@ -84,7 +84,7 @@ Until 2026-12-30 nobody could draw or buy without a code. Now only `/match`, `PO
 
 | Path | Its bound now |
 | --- | --- |
-| `/`, `/coins`, `/sprite/<run>` and `GET /api/sprite` | They call no paid service and only read our database. A sprite needs its run's id, which can't be guessed |
+| `/`, `/coins`, `/pricing`, `/sprite/<run>` and `GET /api/sprite` | They call no paid service and only read our database. A sprite needs its run's id, which can't be guessed |
 | Sending a photo to `POST /api/sprite` | 300 an hour per address, counted before the photo is read |
 | The check in `POST /api/sprite` | 30 an hour and 90 a day per address, 10 and 30 per browser, 40,000 a day for the whole site, 36,000 of them without a credit: $10 a day |
 | A free sprite | One per address and per browser, and the daily cap: $2 a day unless set |
