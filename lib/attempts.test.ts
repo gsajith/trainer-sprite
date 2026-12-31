@@ -154,7 +154,7 @@ test("a payment that Stripe confirms late shows that the buyer had to wait, and 
   await settled();
   pay(checkout);
   paid = false; // Stripe doesn't answer the return
-  expect(await goBack(checkout, "success_url")).toBe("303 /?coins=wait");
+  expect(await goBack(checkout, "success_url")).toEqual(expect.stringMatching(/^303 \/\?coins=wait&attempt=[-0-9a-f]{36}$/));
   await settled();
   await db.query("update checkout_events set at = at - interval '12 seconds'");
   await hear(checkout);

@@ -96,9 +96,8 @@ test.each<[string, ComponentProps<typeof Below>, string[]]>([
   if (lines.includes(SIGN_IN)) expect(html).toContain('<a href="/sign-in?next=%2Fsprite%2F1">Sign in</a>'); // back to this sprite
 });
 
-test("the way home keeps the word about a payment that is still waited for", async () => {
-  sessionStorage.setItem("attempt-paid", "");
+test("New photo leads home", async () => {
   await open({ sprite: "data:," });
   screen().onNew();
-  expect(router.push).toHaveBeenCalledWith("/?coins=wait");
+  expect(router.push).toHaveBeenCalledWith("/");
 });

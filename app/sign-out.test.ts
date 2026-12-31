@@ -22,7 +22,9 @@ test("signing out reads the page again, and leads from the account page straight
     body.remove();
     return [replace.mock.calls, refresh.mock.calls.length];
   };
+  for (const note of ["coins-wait", "credits-before", "from-pack-keys", "left-coins-page", "photo"]) sessionStorage.setItem(note, "ada@example.com");
   expect(await press("/")).toEqual([[], 1]);
+  expect(sessionStorage.length).toBe(0); // the notes of buying name the member
   expect(await press("/account")).toEqual([[["/sign-in?next=/account"]], 1]);
   // Who has left the account page before the answer is there stays where they went, and so does who has pressed a link that still loads.
   const during = (what: () => void) => signOut.mockImplementationOnce(async () => (what(), { error: null }));
@@ -32,4 +34,15 @@ test("signing out reads the page again, and leads from the account page straight
   expect(await press("/account")).toEqual([[], 1]);
   signOut.mockResolvedValueOnce({ error: true });
   expect(await press("/account")).toEqual([[], 0]);
+});
+
+test.each([["guest", 0], ["ada@example.com", 1]])("on any page a member's notes of buying go once %s is here", async (visitor, left) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  sessionStorage.clear();
+  sessionStorage.setItem("coins-wait", JSON.stringify({ by: "ada@example.com" }));
+  history.replaceState(null, "", "/privacy");
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(AccountMenu, { account: visitor === "guest" ? visitor : { email: visitor, credits: 1, canBuy: true } })));
+  expect(sessionStorage.length).toBe(left);
+  await act(async () => root.unmount());
 });
