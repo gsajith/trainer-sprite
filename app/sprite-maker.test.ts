@@ -945,6 +945,7 @@ test.each<[string, Arrival]>([["the dialog", SOME], ["the pack keys", NO_COINS]]
   await act(async () => screen().onBuying!(true, "coin slot"));
   await act(async () => screen().onPack!(10));
   await show(as("bob@example.com"));
+  expect(screen()).toMatchObject({ dialog: false, photo: undefined });
   await act(async () => opens("https://checkout.stripe.com/c/1"));
   await act(() => vi.advanceTimersByTimeAsync(100));
   expect(assign).not.toHaveBeenCalled();

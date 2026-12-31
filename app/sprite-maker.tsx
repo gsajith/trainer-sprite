@@ -81,6 +81,12 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     setPhoto(null);
     setState({ step: "ready" });
   }
+  // Nor was the dialog.
+  const [seen, setSeen] = useState(visitor);
+  if (seen !== visitor) {
+    setSeen(visitor);
+    if (packs === "dialog") setPacks(undefined);
+  }
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
   const path = usePathname();
@@ -238,7 +244,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     forgetVisit();
   }
 
-  // Back, coins that came or closing the dialog put the packs away, and `pay` goes no further.
+  // Back, coins that came while the keys were out, or closing the dialog put the packs away, and `pay` goes no further.
   useEffect(() => {
     if (!packs) press.current = undefined;
   }, [packs]);
