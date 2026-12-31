@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { whoCanMake } from "@/app/who";
+import { signedIn, whoCanMake } from "@/app/who";
 import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { creatureSource } from "@/lib/creatures";
 import { findSprite, isRunId } from "@/lib/runs";
@@ -19,7 +19,7 @@ export default async function SpritePage({ params }: { params: Promise<{ run: st
     throw new SafeError("sprite page: no answer from the database"); // the original can quote a setting, and Next.js logs what it gets
   };
   if (!isRunId(run)) notFound();
-  const found = await findSprite(run, browser && browserKey(browser)).catch(silent);
+  const found = await findSprite(run, browser && browserKey(browser), (await signedIn())?.id).catch(silent);
   if (!found) notFound();
   const { account, left } = await whoCanMake();
   return <SpriteView key={run} run={run} {...found} creatures={creatureSource()} account={account} left={found.mine ? left : undefined} />;

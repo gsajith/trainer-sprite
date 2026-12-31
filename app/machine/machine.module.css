@@ -959,6 +959,10 @@ button.frame:active .plus {
   background: var(--m-leaf);
 }
 
+.below div > a {
+  color: inherit;
+}
+
 .unseen {
   position: absolute;
   width: 1px;

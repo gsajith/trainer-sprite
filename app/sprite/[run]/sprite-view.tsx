@@ -8,7 +8,7 @@ import { shown, useEnd } from "@/app/run-end";
 import { SpriteScreen, type State } from "@/app/sprite-screen";
 import type { CreatureSource } from "@/lib/creatures";
 
-type Props = { run: string; /** None while it is drawn. */ sprite?: string; until: string; mine: boolean; account?: Account; /** How many sprites its maker can still make, for the wait. */ left?: number; creatures?: CreatureSource };
+type Props = { run: string; /** None while it is drawn. */ sprite?: string; until?: string; mine: boolean; account?: Account; /** How many sprites its maker can still make, for the wait. */ left?: number; creatures?: CreatureSource };
 
 /** One sprite's own page: the machine that makes it, and then the finished one. It has no photo, which the site never stores. */
 export function SpriteView({ run, sprite, until, mine, account, left, creatures }: Props) {

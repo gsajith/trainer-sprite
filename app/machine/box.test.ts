@@ -10,7 +10,7 @@ beforeEach(() => vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
-test.each([[0.9, "Just now"], [1, "1 min ago"], [59.9, "59 min ago"], [HOUR, "1 hr ago"], [DAY - 1, "23 hr ago"], [DAY, "1 day ago"], [30 * DAY - 1, "29 days ago"]])("%d minutes are %s", (minutes, words) => {
+test.each([[0.9, "Just now"], [1, "1 min ago"], [59.9, "59 min ago"], [HOUR, "1 hr ago"], [DAY - 1, "23 hr ago"], [DAY, "1 day ago"], [30 * DAY - 1, "29 days ago"], [30 * DAY, "1 mo ago"], [365 * DAY - 1, "12 mo ago"], [365 * DAY, "1 yr ago"], [900 * DAY, "2 yr ago"]])("%d minutes are %s", (minutes, words) => {
   expect(ago(minutes)).toBe(words);
 });
 
