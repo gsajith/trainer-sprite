@@ -6,6 +6,7 @@ import type { Box } from "@/lib/jev";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { type Account, inCredits } from "./account";
 import styles from "./lineup/lineup.module.css";
+import { GoBack } from "./go-back";
 import { type Kept, SpritesBox } from "./machine/box";
 import { Entrance } from "./machine/entrance";
 import { Input } from "./machine/input";
@@ -114,6 +115,8 @@ type Props = {
   /** Back to a machine without a photo. */
   onNew: () => void;
   onMake: () => void;
+  /** The sprite was opened from the box under the last page's machine. */
+  opened?: boolean;
   creatures?: CreatureSource;
   /** For /screens: the kind of sprite on the sign, and buddies that are there already. */
   arranged?: Arranged;
@@ -123,7 +126,7 @@ type Props = {
 };
 
 /** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, sprites }: Props) {
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -200,6 +203,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           sprite={state.sprite}
           saved={state.saved}
           mainKey={saveKey}
+          opened={opened}
           onNew={
             theirs
               ? undefined
@@ -217,6 +221,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
         </Output>
       ) : (
         <Input
+          head={opened ? <GoBack /> : undefined}
           watched={theirs}
           sign={sign}
           stage={stage}

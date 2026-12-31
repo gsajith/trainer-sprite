@@ -32,8 +32,7 @@ const last = { current: undefined };
 /** `key` stands for the machine it is on: another key is a new pill in the same place. */
 const show = (key: string, props: { children: string; gone?: boolean; off?: boolean }) => act(async () => root.render(createElement(LastPill, { value: last }, createElement(Pill, { key, ...props }))));
 const pill = () => body.querySelector<HTMLElement>("[data-pill]")!;
-/** Its words now, without the ones that fade away. */
-const words = () => pill().firstElementChild!.textContent;
+const words = () => pill().textContent;
 
 test("a pill that follows another changes its words in place, also on the next machine", async () => {
   await show("input", { children: "Change" });

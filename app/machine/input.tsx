@@ -6,7 +6,7 @@ import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
 import { Chosen, Dashes } from "./chosen";
-import { useFlip } from "./flip";
+import { BACK, FLIPS_IN, useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { startsAs } from "./hand-over";
 import { Cabinet, type Sign } from "./machine";
@@ -72,8 +72,8 @@ type Props = {
 export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
-  // The page before had this machine too, so it starts as it stood there and changes from the first frame on.
-  const [as, setAs] = useState(startsAs);
+  // The page before had this machine too, so it starts as it stood there and changes from the first frame on. One that draws has something else on it.
+  const [as, setAs] = useState(() => (stage ? undefined : startsAs()));
   useEffect(() => {
     if (!as) return;
     const next = requestAnimationFrame(() => setAs(undefined));
@@ -138,7 +138,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
       thanks={!!coins?.added}
       screen={
         <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
-          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
+          <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
           <Examples from={firstExample} holds={busy || buying || !!stage} />
           {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
           {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} /> : null}
@@ -208,18 +208,23 @@ function Wait({ closing }: { closing: boolean }) {
 }
 
 /** A blank spot at the start of the row, for the visitor's photo. */
-function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; /** Flipped away. */ away: boolean; onPick: () => void }) {
+function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; /** Flipped away. */ away: boolean; /** A photo comes in like the tiles beside it, once the chest has gone from there. */ flips: boolean; onPick: () => void }) {
   // The photo that was here last, which leaves when nothing takes its place.
   const [last, setLast] = useState(photo);
   if (photo && photo !== last) setLast(photo);
   const gone = last ?? old;
+  const { tileFlip } = useLook().look;
   // The photo plays its way in only when it lands in a spot that stood empty on screen, never when the screen opens with it or the making starts.
   const [before, setBefore] = useState(photo);
-  const [enters, setEnters] = useState(false);
+  const [enters, setEnters] = useState<"grows" | "flips">();
   if (photo !== before) {
     setBefore(photo);
-    setEnters(Boolean(photo) && !before);
+    setEnters(photo && !before ? (flips ? "flips" : "grows") : undefined);
   }
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (enters === "flips") frame.current?.animate(FLIPS_IN, { duration: tileFlip, delay: CHEST_GOES, easing: BACK, fill: "backwards" });
+  }, [enters, tileFlip]);
   if (!photo)
     return (
       <button type="button" className={styles.frame} data-part data-flips inert={away || busy} onClick={onPick}>
@@ -231,11 +236,11 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
       </button>
     );
   return (
-    <div className={styles.frame} data-part data-enters={enters || undefined}>
+    <div ref={frame} className={styles.frame} data-part data-enters={enters === "grows" || undefined}>
       <span className={styles.under} aria-hidden="true">
         <Blank />
       </span>
-      <Chosen photo={photo} />
+      <Chosen photo={photo} sync={enters === "flips"} />
     </div>
   );
 }

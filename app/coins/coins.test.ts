@@ -69,6 +69,15 @@ test("a sprite that is being made is asked about until it is done, and then the 
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
+test("the page isn't read again while the browser leaves for the checkout, or the thank you would be lost", async () => {
+  await load("/coins", ADA, 5);
+  await show(ADA, 5, false, [{ run: "one", minutes: 1 }]);
+  reports.mockResolvedValue(Response.json({ run: "one", state: "failed", error: "failed" }));
+  await press(30);
+  await act(() => vi.advanceTimersByTimeAsync(8000));
+  expect(refresh).not.toHaveBeenCalled();
+});
+
 test.each([["guest", "guest" as Account, true, 10], ["guest", "guest" as Account, true, 30], ["member", ADA, false, 100]])("a %s's press opens the checkout of that pack, which leads back here", async (_, account, guest, coins) => {
   await load("/coins", account, 5);
   await press(coins);

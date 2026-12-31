@@ -216,7 +216,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
 }
 
 /** The pill of shapes on the machine's upper edge is let down on ropes that lie over the machine: it comes forward flat on the machine's top, tips over the edge and slides down the front into its place. The edge is where they turn (output.module.css). */
-const FLIP: Keyframe[] = [
+export const FLIP: Keyframe[] = [
   { transform: "perspective(600px) rotateX(90deg) translateY(-40px)" },
   { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.3 },
   { transform: "perspective(600px) rotateX(0deg) translateY(0px)" },

@@ -6,9 +6,11 @@ import type { Box } from "@/lib/jev";
 import { cutClose, feetOf, firstMeadow, firstPlace, keepFeet, least, leastUnit, meadowBox, type MeadowPlace, MOST_UNIT, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
+import { GoBack } from "../go-back";
 import { useLook } from "../lineup/lineup";
 import { COLORS, loadScenery, part, type Scenery } from "./backdrops";
 import { type Added, Buddies, useCreatures } from "./buddy";
+import { TRAVELS } from "./hand-over";
 import { Icon } from "./icons";
 import { useJiggle } from "./jiggle";
 import { Cabinet, type Sign } from "./machine";
@@ -59,6 +61,8 @@ type Props = {
   mainKey?: RefObject<HTMLAnchorElement | null>;
   /** Without it the machine has no "New photo" key. */
   onNew?: () => void;
+  /** It was opened from the box under the last page's machine, and the sprite comes from there (hand-over.ts). Its pill leads back there. */
+  opened?: boolean;
   /** Where buddies come from. Without it there are none. */
   creatures?: CreatureSource;
   arranged?: Arranged;
@@ -75,7 +79,7 @@ type Props = {
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onNew, opened = false, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [next, setNext] = useState(arranged?.to); // a shape that /screens asks for, until everything is loaded
@@ -108,7 +112,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   const again = useRef<Point>(undefined); // where a finger came down on the photo or the meadow that was selected already, until it moves
   const quiet = arranged?.buddies.length ?? 0;
   const [grabbed, setGrabbed] = useState(false);
-  const busy = useRef(stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
+  const busy = useRef(stage === "arrive" ? (isStill() ? look.swap / 2 : controlsIn(look)) : opened ? TRAVELS : 0); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));
@@ -253,7 +257,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
     () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
     [alone, picture, cutStickers, fileWidth, fileHeight],
   );
-  const { changes, begin } = useChanges({ canvas, picture, selected, shown, onShown: setShown, quiet, arrives: stage === "arrive" });
+  const { changes, begin } = useChanges({ canvas, picture, selected, shown, onShown: setShown, quiet, arrives: opened || stage === "arrive" });
   useEffect(() => {
     if (drawnRef && behind !== "waiting") drawnRef.current = picture;
   }, [drawnRef, picture, behind]);
@@ -466,12 +470,14 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
       stage={stage}
       head={
         <>
-          {onNew ? (
+          {opened ? (
+            <GoBack />
+          ) : onNew ? (
             <Pill back onClick={onNew}>
               New photo
             </Pill>
           ) : null}
-          <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
+          <div className={`${machine.options} ${styles.shapes}`} data-hangs role="group" aria-label="Shape of the picture">
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
               one === "photo" && !hasPhoto ? null : (
                 <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => {

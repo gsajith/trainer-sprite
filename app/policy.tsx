@@ -15,7 +15,7 @@ export async function Policy({ title, updated, children }: { title: string; upda
         title={title}
         head={<GoBack />}
         screen={
-          <div className={styles.policy} data-screen>
+          <div className={styles.policy} data-screen data-text>
             <p>Last updated {updated}</p>
             {children}
             <p>

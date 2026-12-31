@@ -18,6 +18,8 @@ photo-clip: npm run photo-clip -s
 name-fit: npm run name-fit -s
 # Skips itself when the branch changes no file that moves the finished screen. Needs the same Chromium.
 arrive: npm run arrive -s
+# Skips itself when the branch changes no file that moves the machine from page to page. Needs Chromium and WebKit.
+ways: npm run ways -s
 # Skips itself when the branch changes no file that makes the saved PNG or vector. Needs the same Chromium.
 vector: npm run vector -s
 # What the self-tests of the drawing and finish steps have to notice, and the finish step for five or more people. Each is skipped when
