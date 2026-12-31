@@ -147,16 +147,22 @@ export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen
   );
 }
 
-/** A new title comes in softly. The first one is just there. */
+/** The old title goes up behind the machine's upper edge, and the new one comes down from there. The first one is just there. */
 function Title({ children: title }: { children: string }) {
-  const [first] = useState(title);
-  const [changed, setChanged] = useState(false);
-  if (title !== first && !changed) setChanged(true);
+  const [now, setNow] = useState<{ title: string; old?: string }>({ title });
+  if (now.title !== title) setNow({ title, old: now.title });
   const lastRef = useContext(LastSaid);
   useLayoutEffect(() => void (lastRef.current = undefined), [lastRef]); // the next sign has nothing to turn from
   return (
-    <h2 key={title} className={styles.title} data-new={changed}>
-      {title}
+    <h2 className={styles.title}>
+      <span key={now.title} data-comes={now.old ? "" : undefined}>
+        {now.title}
+      </span>
+      {now.old ? (
+        <span key={`${now.old} old`} data-leaves aria-hidden="true">
+          {now.old}
+        </span>
+      ) : null}
     </h2>
   );
 }
@@ -166,7 +172,7 @@ function Board({ sign = "trainer", says, stage, buying, thanks }: Pick<CabinetPr
   const { look } = useLook();
   const board = useRef<HTMLDivElement>(null);
   const lastRef = useContext(LastSaid);
-  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : sign;
+  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : (says ?? sign);
   useLayoutEffect(() => {
     const box = board.current!;
     const now = { name, side: box.firstElementChild as HTMLElement, hidden: getComputedStyle(box).visibility === "hidden" };

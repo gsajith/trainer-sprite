@@ -69,9 +69,8 @@ afterEach(async () => {
 
 const input = (buying: boolean, photo?: string) =>
   createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
-const folded = createElement("p", { hidden: true, "data-screen": "" }, "The link works for 15 minutes");
 const PAGES: Record<string, () => React.ReactNode> = {
-  "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", {}, folded, createElement("button", {}, "Google")), keys: null }),
+  "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", { "data-screen": "" }, createElement("button", {}, "Google")), keys: null }),
   "/": () => input(false),
   "/coins": () => input(true),
   ...Object.fromEntries(["/sprite/one", "/sprite/two"].map((path) => [path, () => createElement(Cabinet, { title: "Done", head: createElement(GoBack), screen: createElement("div", { className: styles.screen, "data-screen": "", "data-finished": "" }, createElement("canvas", { role: "img" })), keys: null })])),
@@ -168,13 +167,28 @@ test("the box stays on the way to another page that has it, and only goes with t
   expect(boxMoves().map(({ part, frames }) => [part.localName, Object.keys(frames[0])])).toEqual([["section", ["left", "top", "width"]]]);
 });
 
-test("the part of the sign-in page that is folded away is not shown as the page goes", async () => {
-  await go("/sign-in");
+test("a page that is empty at the same address comes in with the same moves, and any other machine there is just there", async () => {
+  const deleted = (empties: boolean) => createElement(Cabinet, { title: "No sprite here", screen: createElement("div", { "data-screen": "", ...(empties && { "data-empties": "" }) }), keys: null });
+  const shown = PAGES["/sprite/one"];
+  for (const empties of [false, true]) {
+    await go("/sprite/one");
+    await arrive();
+    moves = [];
+    PAGES["/sprite/one"] = () => deleted(empties);
+    await act(async () => root.render(createElement(Page as React.ComponentType, null, createElement("div", { key: `${empties}`, "data-stands": "/sprite/one" }, standsAt("/sprite/one")))));
+    expect([!!body(), extra() > 0]).toEqual([empties, empties]);
+    PAGES["/sprite/one"] = shown;
+    await arrive();
+  }
+});
+
+test("the sign turns over to the words of a page without a sprite", async () => {
   await go("/");
-  const faded = document.querySelector(`.${styles.old}`)!;
-  expect(faded.textContent).toContain("Google");
-  expect(faded.querySelector("p")!.hidden).toBe(true);
-  expect(moves.filter(({ part }) => part.matches("p[data-screen]"))).toEqual([]);
+  const shown = PAGES["/sprite/one"];
+  PAGES["/sprite/one"] = () => createElement(Cabinet, { says: "No sprite here", screen: createElement("div", { "data-screen": "" }), keys: null });
+  await go("/sprite/one");
+  PAGES["/sprite/one"] = shown;
+  expect(document.querySelector(`.${styles.block}`)?.textContent).toBe("Trainer spriteNo sprite here");
 });
 
 test("a chosen photo flips in where the chest was, once that has gone, and doesn't grow there", async () => {

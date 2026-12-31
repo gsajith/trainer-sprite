@@ -106,7 +106,7 @@ const partsOf = (stage: HTMLElement) => {
   const machine = stage.querySelector<HTMLElement>("[data-machine]")!;
   const next = machine.nextElementSibling as HTMLElement | null;
   const all = [...machine.children] as HTMLElement[];
-  const screen = all.find((one) => one.matches("[data-screen], :has([data-screen])"))!; // while signing in, only a folded part of it has the mark
+  const screen = all.find((one) => one.matches("[data-screen]"))!;
   return {
     machine,
     screen,
@@ -199,7 +199,8 @@ function ask() {
     if (!from || from.stage === to?.stage) return;
     if (to && under?.from === to.path && under.to === from.path && moves()) return under.back(to.stage);
     stop();
-    if (to && from.path !== to.path && moves()) take(from, to);
+    // A sprite that is deleted is gone at the same address. Any other new machine there, such as the home page's after signing out, is just there.
+    if (to && (from.path !== to.path || to.stage.querySelector("[data-empties]")) && moves()) take(from, to);
   });
 }
 
@@ -225,6 +226,8 @@ const WAITS = 600;
 const PAST = 48;
 /** What slides is cut off so far inside the machine's border. */
 const CLEAR = 8;
+/** What goes behind the shadow under the machine is cut off this far below that, because its edge can lie between two pixels. */
+export const CUT = 1;
 /** How round the dark screen's corners are, and how deep a machine's shadow is. */
 const [ROUND, SHADOW] = [18, 10];
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
@@ -321,6 +324,9 @@ function take(from: Left, { stage, path }: Standing) {
       move.currentTime = endOf(move) - from.pops[i];
     });
   }
+
+  // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
+  machine.querySelectorAll("[data-fold]").forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.finish()));
 
   const dark = screen.matches(`.${styles.screen}`);
   const both = dark && from.dark;
@@ -581,7 +587,13 @@ function take(from: Left, { stage, path }: Standing) {
   const screwless = [from.pill && from.sign?.node, pill && sign].map((one) => !!one && one.matches(`.${styles.title}`));
   if (screwless[1]) own(machine, screwless[0] ? { scale: [0, 0] } : SHRINK, { ...shrinks, fill: "forwards", pseudoElement: "::before" });
   else if (screwless[0]) own(machine, GROW, { ...grows, pseudoElement: "::before" });
-  if (pill && !from.pill) own(pill, GROW, { ...grows, delay: time / 2 });
+  if (pill && !from.pill) {
+    // On a phone the sign goes up over the pill's place as the finished screen comes. The pill waits until the sign's lower edge has passed there.
+    const low = from.sign && withScreen ? from.sign.at.y + from.sign.at.height - start.y - line : 0;
+    const passed = (low - (end.pill!.y - last.y - line)) / (low - CLEAR);
+    const free = low ? Array.from({ length: steps }, (_, i) => i / steps).find((at) => way(at) >= passed) ?? 1 : 0;
+    own(pill, GROW, { ...grows, delay: Math.max(1 / 2, free) * time });
+  }
   if (from.pill && !pill) {
     place(from.pill, machine, from.machine.x + line, from.machine.y + line);
     own(from.pill.copy, SHRINK, { ...shrinks, fill: "forwards" });
@@ -648,7 +660,7 @@ function take(from: Left, { stage, path }: Standing) {
       const up = stands.y + stands.height - machine.y - machine.height - SHADOW - low;
       film(part, (at) => {
         const y = stands.y + edge(at) - SHADOW - machine.y - machine.height - up * out(at);
-        return { top: px(base + y - stands.y), clipPath: `inset(${px(Math.max(edge(at) + low - y, 0))} 0 0)` };
+        return { top: px(base + y - stands.y), clipPath: `inset(${px(Math.max(edge(at) + low + CUT - y, 0))} 0 0)` };
       });
     };
     if (from.words) {
@@ -702,7 +714,7 @@ function take(from: Left, { stage, path }: Standing) {
   /** How far the way is once it has been turned round, in milliseconds, and how fast it goes. */
   let [at, speed] = [-1, 1];
   // This page goes on showing the way, now the other way round and over the page that it leads to, which takes the presses.
-  if (!starts)
+  if (!starts && path !== from.path)
     under = {
       from: from.path,
       to: path,
