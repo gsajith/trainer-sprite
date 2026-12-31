@@ -30,6 +30,7 @@ beforeEach(async () => {
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("CRON_SECRET", "the-cron-secret");
   log.mockClear();
+  consoleError.mockClear();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -44,6 +45,24 @@ test("the daily job deletes guests' sprites after 30 days and everybody's failur
   // What was emptied keeps its id and no picture, code of the photo or owner.
   const { rows } = await db.query("select made_by, sprite, scaled, fingerprint, problem from sprite_runs where visitor is null");
   expect(rows).toEqual(Array(3).fill({ made_by: null, sprite: null, scaled: null, fingerprint: null, problem: "gone" }));
+});
+
+test("with the rule from before accounts kept their sprites, the daily job empties no account sprite and fails, and guests' sprites still go", async () => {
+  const today = "when made_by is null then interval '30 days' end";
+  let changed = 0;
+  setQuery(async (text, values) => {
+    if (text.includes(today)) changed++;
+    return (await db.query<Record<string, unknown>>(text.replaceAll(today, "else interval '30 days' end"), values)).rows;
+  });
+  const adas = async () => (await db.query("select * from sprite_runs where made_by = 'ada' and sprite is not null order by visitor")).rows;
+  const before = await adas();
+  expect(before).toHaveLength(3);
+  expect((await call("Bearer the-cron-secret")).status).toBe(500);
+  expect(changed).toBe(2); // the update and the count
+  expect(await adas()).toEqual(before);
+  expect(await left()).toEqual(KEPT);
+  expect(log.mock.calls).toEqual([["expired sprites: 3 runs emptied"]]);
+  expect(consoleError.mock.calls).toEqual([["daily job: the rule in lib/runs.ts would empty 2 account sprites, the database kept them"]]);
 });
 
 test("the daily job deletes limits that are over, and the hash in them", async () => {

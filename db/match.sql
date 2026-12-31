@@ -36,7 +36,7 @@ create table if not exists sprite_runs (
   kind text not null default 'front', -- the only kind there is (GLOSSARY.md)
   started timestamptz not null default now(),
   cost numeric, -- dollars, once it has ended. A failed drawing can have a cost too
-  problem text, -- why there is no sprite, 'gone' once the row is emptied. Neither a problem nor a sprite means it is running
+  problem text, -- why there is no sprite, once the row is emptied 'deleted' if somebody deleted it, else 'gone'. Neither a problem nor a sprite means it is running
   sprite bytea,
   scaled bytea,
   fingerprint text -- its photo's, keyed with a secret (lib/fingerprint.ts), from the start. It goes with a failure and with the sprite

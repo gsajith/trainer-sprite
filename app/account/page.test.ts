@@ -102,7 +102,7 @@ test("deleting leaves nothing of the member but bare runs and a bare pack, and e
     credit_purchases: expect.arrayContaining([others.credit_purchases[1], { ...others.credit_purchases[0], member_id: null }]),
   });
   expect(bare).toHaveLength(4);
-  for (const row of bare) expect(row).toMatchObject({ problem: "gone", made_by: null, credit_from: null, sprite: null, scaled: null, fingerprint: null });
+  for (const row of bare) expect(row).toMatchObject({ problem: "deleted", made_by: null, credit_from: null, sprite: null, scaled: null, fingerprint: null });
   expect(JSON.stringify(left)).not.toMatch(/\bada\b/i); // a random id can have these letters in it
   expect(signOut).toHaveBeenCalled();
   for (const run of runs) await expect(startRun(run, "another browser", randomUUID())).rejects.toThrow("the run could not start");
@@ -132,7 +132,7 @@ test("a drawing that ends after its account was deleted keeps its cost and no pi
   await endRun(made, PICTURE, "a fingerprint");
   await endRun(failed, { problem: "refused", cost: 0.01 }, "unused");
   const rows = await query("select problem, cost, visitor, sprite, scaled, fingerprint from sprite_runs where id = any($1) order by cost", [[made, failed]]);
-  const bare = { problem: "gone", visitor: null, sprite: null, scaled: null, fingerprint: null };
+  const bare = { problem: "deleted", visitor: null, sprite: null, scaled: null, fingerprint: null };
   expect(rows).toEqual([{ ...bare, cost: "0.01" }, { ...bare, cost: "0.07" }]);
   expect(await query("select usd::float from free_spend", [])).toEqual([{ usd: 0.08 }]);
 });

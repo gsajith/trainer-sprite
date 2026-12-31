@@ -25,7 +25,8 @@ const LIVE = `visitor is not null and coalesce(started >= now() - ${KEPT}, true)
 /** The day a sprite goes, in words. Null for one that stays. */
 const UNTIL = `to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until`;
 // What stays is the id, so that nobody can use it again, and whose free sprite or credit it was: the address and the browser, or the pack.
-const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null";
+// The database lets go of an account's finished sprite only for 'deleted' (sprite_runs_keep in db/credits.sql), so only its maker's delete and the account's may say that.
+const emptied = (why: "gone" | "deleted") => `problem = '${why}', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null`;
 // The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice. The photo's fingerprint goes too: it is kept only for a drawing that runs and beside a sprite.
 const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
 const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
@@ -75,7 +76,12 @@ export async function deleteExpired(): Promise<number> {
   await sql(`update sprite_runs set free_for = null, free_slot = null, free_browser = null where free_for is not null and started < now() - interval '${FREE_HASH_DAYS} days'`, []);
   // Once every credit of a guest's pack made a sprite none can come back, so there is nothing to claim with the address.
   await sql(`update credit_purchases p set email = null where email is not null and credits <= (select count(*) from sprite_runs where credit_from = p.checkout_session and credit_slot is not null and not (${RUNNING}))`, []);
-  return (await sql(`update sprite_runs set ${EMPTIED} where visitor is not null and not (${LIVE}) returning id`, [])).length;
+  return (await sql(`update sprite_runs set ${emptied("gone")} where visitor is not null and not (${LIVE}) returning id`, [])).length;
+}
+
+/** How many account sprites the rule above would empty but the database keeps. More than none means the rule is wrong. The daily job asks after deleteExpired. */
+export async function keptByDatabase(): Promise<number> {
+  return (await sql(`select id from sprite_runs where made_by is not null and sprite is not null and not (${LIVE})`, [])).length;
 }
 
 /**
@@ -199,7 +205,7 @@ export async function findSprite(id: string, visitor = "", member?: string): Pro
 
 /** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing of its photo. */
 export const deleteOwnSprite = (id: string, visitor = "", member?: string) =>
-  sql(`update sprite_runs set ${EMPTIED} where id = $1 and ${MINE} and sprite is not null`, [id, visitor, member ?? null]);
+  sql(`update sprite_runs set ${emptied("deleted")} where id = $1 and ${MINE} and sprite is not null`, [id, visitor, member ?? null]);
 
 /** Gives a member who signs in the sprites that this browser made as a guest and that are still there, and what it is making. Another member's are never a guest's. */
 export const claimSprites = (member: string, visitor: string) =>
@@ -233,7 +239,7 @@ export async function spritePicture(id: string): Promise<Buffer | undefined> {
 }
 
 /** Empties every run of a member, a running one too: endRun then drops its picture. */
-export const emptyRunsOf = (member: string): Statement => [`update sprite_runs set ${EMPTIED} where made_by = $1`, [member]];
+export const emptyRunsOf = (member: string): Statement => [`update sprite_runs set ${emptied("deleted")} where made_by = $1`, [member]];
 
 /** Forgets a run that was started but never drawn, and so gives its free sprite or credit back. */
 const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id]);
@@ -248,7 +254,7 @@ export async function endRun(id: string, made: Made, fingerprint: string, most =
     "problem" in made
       ? [`problem = coalesce(problem, $4), ${GIVE_BACK}`, [made.problem]]
       : [
-          `problem = case when visitor is null then 'gone' end,
+          `problem = case when visitor is null then problem end,
            (sprite, scaled, fingerprint) = (select decode($4, 'base64'), decode($5, 'base64'), $6::text where visitor is not null)`,
           [made.sprite.toString("base64"), made.scaled.toString("base64"), fingerprint],
         ];
