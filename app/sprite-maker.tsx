@@ -74,12 +74,12 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const path = usePathname();
   /** The run whose address this page has: that of a press here, once the server knows it. */
   const [named, setNamed] = useState<string>();
-  /** The one it had last, and one that failed there. */
+  /** The run whose address it stands at, also while a policy page lies over it, and one that failed there. */
   const placed = useRef<string>(undefined);
   const lost = useRef<string>(undefined);
-  /** Not at a sprite's address, where it would bring that sprite's own page (see `follow`). The way home reads the page again. */
+  /** Not at a sprite's address, where it would bring that sprite's own page, or load everything anew from a policy page. The way home reads the page again (see `follow`). */
   const refresh = useCallback(() => {
-    if (!location.pathname.startsWith(SPRITES)) startRefresh(() => router.refresh());
+    if (!placed.current && !location.pathname.startsWith(SPRITES)) startRefresh(() => router.refresh());
   }, [router]);
   const mainKey = useRef<HTMLButtonElement>(null);
   const saveKey = useRef<HTMLAnchorElement>(null);
@@ -315,7 +315,6 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     setPhoto(null);
     setState({ step: "ready" });
     setNamed(undefined);
-    refresh();
   }
 
   const home = () => (awaiting ? `/?${COINS_WAIT}` : "/");
@@ -325,13 +324,18 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
    */
   const follow = useEffectEvent(() => {
     const here = location.pathname;
+    if (here === "/" && !named) {
+      if (!placed.current) return;
+      placed.current = undefined;
+      return refresh();
+    }
     if (here === "/") {
-      if (!named) return;
       if (placed.current === named && state.step === "done") return startOver(); // a link home was pressed
       placed.current = named;
       return history.replaceState(null, "", SPRITES + named);
     }
     if (!here.startsWith(SPRITES) || here === SPRITES + named) return;
+    placed.current = undefined;
     if (here === SPRITES + lost.current) history.replaceState(null, "", home());
     startRefresh(() => router.refresh()); // after a failure for the credits, else for the sprite that Back or Forward leads to
   });

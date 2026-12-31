@@ -350,7 +350,7 @@ test("a payment that isn't confirmed yet is waited for, and then the photo is st
   expect(sessionStorage.getItem("photo")).toBeNull();
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(4000));
-  expect(refreshes.length).toBe(before); // the sprite has its own address, and the way home reads the page again
+  expect(refreshes.length).toBe(before + 1);
   await show({ left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
   expect(location.search).toBe("");
@@ -368,10 +368,10 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
   await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(30_000));
-  expect(refreshes.length).toBe(before); // the sprite has its own address, and the way home reads the page again
+  expect(refreshes.length).toBe(before + 1);
   await show({ ...NO_COINS, left: 30, credits: 30 });
   await act(() => vi.advanceTimersByTimeAsync(60_000));
-  expect(refreshes.length).toBe(before); // the sprite has its own address, and the way home reads the page again // it is over
+  expect(refreshes.length).toBe(before + 1); // it is over
   expect(screen()).toMatchObject({ photo: chosen, state: { step: "ready", added: 30 } });
   expect(starts()).toBe(0);
   await act(async () => screen().onMake());
@@ -528,7 +528,7 @@ test("a file that isn't a photo doesn't end the wait for a payment", async () =>
   expect(screen().state).toEqual({ step: "error", error: "not-a-photo" });
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(4000));
-  expect(refreshes.length).toBe(before); // the sprite has its own address, and the way home reads the page again
+  expect(refreshes.length).toBe(before + 1);
   await act(async () => screen().onPhoto(photo));
   expect(screen().state).toEqual({ step: "unconfirmed" });
   await show({ left: 30, credits: 30, account: "guest" });
@@ -933,6 +933,21 @@ test("a failed drawing gives the address back, and the home page has the message
   await page.hear();
   expect(location.pathname).toBe("/");
   expect(page.screen().state).toMatchObject({ step: "error", error: "failed" });
+});
+
+test("a drawing that fails under a policy page has its message on the way back, with the photo", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ left: 1 });
+  await page.press();
+  const address = location.pathname;
+  history.pushState(null, "", "/privacy");
+  await page.hear();
+  expect(location.pathname).toBe("/privacy");
+  expect(refreshes).toHaveLength(0); // it would load everything anew
+  history.replaceState(null, "", address); // Back
+  await page.refresh({ left: 1 });
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "error", error: "failed" } });
 });
 
 test("without an answer to the start the address waits for the sprite, because there may be none", async () => {
