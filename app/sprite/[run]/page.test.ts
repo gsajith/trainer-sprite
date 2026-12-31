@@ -7,6 +7,7 @@ import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
 import { deleteSprite } from "./actions";
+import NotFound from "./not-found";
 import SpritePage, { metadata } from "./page";
 
 const jar = new Map<string, string>();
@@ -14,7 +15,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
   headers: async () => new Headers(),
 }));
-vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => {} }), usePathname: () => "/sprite/1", useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 const db = new PGlite();
@@ -61,12 +62,23 @@ test("without a sprite there is no page, and one that is still drawn says so", a
   for (const run of [randomUUID(), "1", "1' or true --"]) await expect(page(run)).rejects.toThrow(NOT_FOUND);
   const running = randomUUID();
   await startRun(running, browserKey("this browser"), randomUUID());
-  expect(await page(running)).toContain("Drawing your sprite...");
+  expect(await page(running)).toContain("Making...");
+  jar.set(VISITOR_COOKIE, "another browser");
+  const seen = await page(running);
+  expect(seen).toContain("20-30");
+  expect(seen).not.toMatch(/Making\.\.\.|coins/); // the maker's key and count
+  jar.set(VISITOR_COOKIE, "this browser");
   await endRun(running, { problem: "refused", cost: 0 }, "unused");
   await expect(page(running)).rejects.toThrow(NOT_FOUND);
   const old = await drawn();
   await db.query("update sprite_runs set started = now() - interval '31 days'");
   await expect(page(old)).rejects.toThrow(NOT_FOUND);
+});
+
+test("in place of a sprite that is gone stands an empty machine", async () => {
+  const text = renderToStaticMarkup(await NotFound());
+  for (const words of ["No sprite here", "It has been deleted.", "Make a sprite"]) expect(text).toContain(words);
+  expect(text).not.toMatch(/coins|30 days/);
 });
 
 test("the browser that made it can delete it, and only the id and what counts stay", async () => {

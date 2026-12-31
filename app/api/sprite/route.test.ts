@@ -116,7 +116,7 @@ test("a photo gives a sprite and its scaled copy, and the log says what it cost"
   expect(await start(undefined, { "x-run": run })).toEqual({ run, state: "running" });
   await drawAll();
   const { sprite, scaled, ...rest } = await look(run);
-  expect(rest).toEqual({ run, state: "done" });
+  expect(rest).toEqual({ run, state: "done", until: expect.stringMatching(/^[A-Z][a-z]+ \d+, \d{4}$/) });
   for (const [url, side] of [[sprite, 80], [scaled, 1024]])
     expect(await sharp(Buffer.from(url.replace("data:image/png;base64,", ""), "base64")).metadata()).toMatchObject({ format: "png", width: side, height: side });
   expect(log.mock.calls).toEqual([["check: fine"], ["sprite: made, $0.0000"]]);

@@ -54,8 +54,8 @@ function copyOf(part: HTMLElement): HTMLElement {
 
 const partsOf = (stage: HTMLElement) => {
   const machine = stage.querySelector<HTMLElement>("[data-machine]")!;
-  const screen = machine.querySelector<HTMLElement>("[data-screen]")!;
   const all = [...machine.children] as HTMLElement[];
+  const screen = all.find((one) => one.matches("[data-screen], :has([data-screen])"))!; // while signing in, only a folded part of it has the mark
   return {
     machine,
     screen,

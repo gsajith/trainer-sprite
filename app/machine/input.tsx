@@ -34,6 +34,8 @@ export const EXAMPLES: Example[] = [
 type Props = {
   /** A tab on the machine's upper edge. */
   head?: ReactNode;
+  /** Somebody else's drawing, which is only looked at: no keys and no slot. */
+  watched?: boolean;
   sign?: Sign;
   stage?: Stage;
   /** The chosen photo's address in the browser. */
@@ -69,7 +71,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ head, sign, stage, photo, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
+export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   // The page before had this machine too, so it starts as it stood there and changes from the first frame on.
@@ -80,6 +82,7 @@ export function Input({ head, sign, stage, photo, old, left, spending, buying: b
     return () => cancelAnimationFrame(next);
   }, [as]);
   const { buying, coins } = as ?? { buying: buys, coins: packs };
+  const photo = as ? undefined : chosen; // the page of packs has none
   const [firstExample] = useState(as?.first ?? 0);
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
@@ -130,7 +133,7 @@ export function Input({ head, sign, stage, photo, old, left, spending, buying: b
         </div>
       }
       keys={
-        <>
+        watched ? null : <>
           <Strip said={problem} />
           <Swap
             second={buying}

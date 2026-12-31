@@ -6,7 +6,7 @@ import type { Picture } from "../../machine/picture";
 import { SpinScreen } from "./spin-screen";
 
 // They paint on a canvas, which the fake DOM doesn't have.
-vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("i") }));
+vi.mock("../../lineup/edge", () => ({ Edge: () => createElement("img") }));
 vi.mock("../../machine/slot", () => ({ Slot: ({ spending }: { spending: boolean }) => createElement("i", { "data-spending": spending }) }));
 // It draws on a canvas too, and entrance.test.ts is about it.
 const entrance = vi.hoisted(() => vi.fn());
@@ -79,7 +79,7 @@ test("yours is on the far right, and after the coin the reels stop from left to 
   }
   expect(order).toEqual(landings.map(({ photo }) => photo));
   expect(front()).toEqual(landings.map(({ photo }) => photo));
-  expect(body.querySelector('[data-wins="true"]')!.querySelector("[data-sticker] img")!.getAttribute("src")).toBe(landings[3].sprite);
+  expect(body.querySelector('[data-wins="true"]')!.querySelector("[data-sticker] img:last-child")!.getAttribute("src")).toBe(landings[3].sprite);
 });
 
 test("the photo takes the visitor's place before the coin, and a resize starts the round over", async () => {

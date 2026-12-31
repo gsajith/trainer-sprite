@@ -99,6 +99,8 @@ type CabinetProps = {
   /** A tab on the machine's upper edge. */
   head?: ReactNode;
   sign?: Sign;
+  /** What the sign says in place of the kind of sprite, on a machine that never changes. */
+  says?: string;
   /** A plain title in place of the sign. */
   title?: string;
   stage?: Stage;
@@ -117,14 +119,14 @@ type CabinetProps = {
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ head, sign, title, stage, buying, thanks, screen, keys, box, children }: CabinetProps) {
+export function Cabinet({ head, sign, says, title, stage, buying, thanks, screen, keys, box, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
         {title ? (
           <Title>{title}</Title>
         ) : (
-          <Board sign={sign} stage={stage} buying={buying} thanks={thanks} />
+          <Board sign={sign} says={says} stage={stage} buying={buying} thanks={thanks} />
         )}
         {head}
         {screen}
@@ -149,7 +151,7 @@ function Title({ children: title }: { children: string }) {
 }
 
 /** The sign. It turns over when it has something else to say. A phone's finished screen has none, so there it goes into the screen's box (sign.ts). */
-function Board({ sign = "trainer", stage, buying, thanks }: Pick<CabinetProps, "sign" | "stage" | "buying" | "thanks">) {
+function Board({ sign = "trainer", says, stage, buying, thanks }: Pick<CabinetProps, "sign" | "says" | "stage" | "buying" | "thanks">) {
   const { look } = useLook();
   const board = useRef<HTMLDivElement>(null);
   const lastRef = useContext(LastSaid);
@@ -171,7 +173,7 @@ function Board({ sign = "trainer", stage, buying, thanks }: Pick<CabinetProps, "
   }, [stage, look]);
   return (
     <div ref={board} className={styles.sign}>
-      {name === "making" ? <Bar key={name} full={stage === "fall"} /> : <span key={name} data-asks={buying}>{name === "thanks" ? "Thank you!" : name === "asks" ? "Need coins?" : SIGNS[sign]}</span>}
+      {name === "making" ? <Bar key={name} full={stage === "fall"} /> : <span key={name} data-asks={buying}>{name === "thanks" ? "Thank you!" : name === "asks" ? "Need coins?" : (says ?? SIGNS[sign])}</span>}
     </div>
   );
 }

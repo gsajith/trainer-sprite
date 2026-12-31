@@ -20,10 +20,10 @@ export const FREE_HASH_DAYS = 85;
 /** Free sprites per network address until it is forgotten, FREE_HASH_DAYS after the start. A browser gets one, whatever this is. */
 export const FREE_SPRITES: number = 1;
 
-/** One drawing, by its run id. Both pictures are data URLs of PNGs: the sprite at its own size (lib/sprite-size.ts), and a large copy, 1024 pixels square. */
+/** One drawing, by its run id. A sprite is kept `until` that day. Both pictures are data URLs of PNGs: the sprite at its own size (lib/sprite-size.ts), and a large copy, 1024 pixels square. */
 export type SpriteRun = { run: string } & (
   | { state: "running" }
-  | { state: "done"; sprite: string; scaled: string }
+  | { state: "done"; sprite: string; scaled: string; until: string }
   | { state: "failed"; error: SpriteProblem }
 );
 /**

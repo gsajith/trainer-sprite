@@ -252,9 +252,7 @@ export function SpinScreen({ landings, passing, problems, creatures, query }: Sp
             <Machine face={part === "moved" ? "output" : "input"} stage={part === "moved" ? "arrive" : undefined} roomy>
               {part === "moved" ? (
                 <>
-                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} run="" onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={demo ? marks : undefined} sceneRow={demo ? SceneRow : undefined} drawnRef={drawn}>
-                    {bare ? <></> : undefined /* no link to the sprite's page in the video */}
-                  </Output>
+                  <Output stage="arrive" photo={whole?.photo ?? last[3].pair.photo} sprite={last[3].pair.sprite} onNew={demo ? undefined : () => replay()} creatures={buddy && creatures} arranged={{ buddies: buddy ? [buddy] : [], moved: { ...(demo && { 0: LANDS }), ...(buddy && { 1: BUDDY }) }, leads: true }} marks={demo ? marks : undefined} sceneRow={demo ? SceneRow : undefined} drawnRef={drawn} />
                   <Entrance stage="arrive" sprite={last[3].pair.sprite} drawnRef={drawn} from={start} />
                 </>
               ) : (
@@ -362,7 +360,7 @@ function winner(reel: HTMLElement, whole?: Whole & { picture: HTMLImageElement }
 /** Once every sticker has its white edge, which is drawn after the first render, and every picture can be shown. */
 async function ready(tiles: HTMLElement[]) {
   const until = performance.now() + 3000;
-  while (tiles.some((tile) => tile.querySelector("[data-sticker]")?.childElementCount === 1) && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
+  while (tiles.some((tile) => tile.querySelector("[data-sticker]")?.querySelectorAll("img").length === 1) && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
   await Promise.all(tiles.flatMap((tile) => [...tile.querySelectorAll("img")]).map((picture) => picture.decode().catch(() => {})));
 }
 

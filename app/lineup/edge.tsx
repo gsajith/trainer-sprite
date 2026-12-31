@@ -5,26 +5,30 @@ import type { Look } from "@/lib/look";
 import { grow } from "@/lib/sticker";
 import styles from "./edge.module.css";
 
-/** What lies behind a sprite: a border like a cut-out sticker's, a hard shadow, or both. A parent sets `--art`, the size of one of the sprite's pixels, and how many it has (`sized`). */
-export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = "#ffffff" }: { sprite: string; look: Look; color?: string }) {
+/** What lies behind a sprite: a border like a cut-out sticker's, a hard shadow, or both. The sprite comes after it in the same parent, and stays hidden until the border is there, so that both show at once. `later` is for a parent that isn't ready to load the sprite. A parent sets `--art`, the size of one of the sprite's pixels, and how many it has (`sized`). */
+export function Edge({ sprite, look: { sticker, stickerWidth, shadow }, color = "#ffffff", later }: { sprite: string; look: Look; color?: string; later?: boolean }) {
   const [edge, setEdge] = useState<{ url: string; width: number }>();
+  const [failed, setFailed] = useState(false); // then the sprite shows without a border
+  const [drawn, setDrawn] = useState(false); // a browser can take a frame or more to show even a data URL
 
   useEffect(() => {
-    if (!sticker) return;
+    if (!sticker || later) return;
     let gone = false;
     const picture = new Image();
     picture.onload = () => !gone && setEdge({ url: outline(picture, stickerWidth, color).toDataURL(), width: stickerWidth });
+    picture.onerror = () => !gone && setFailed(true);
     picture.src = sprite;
     return () => {
       gone = true;
     };
-  }, [sprite, sticker, stickerWidth, color]);
+  }, [sprite, sticker, stickerWidth, color, later]);
 
   // Without a border, a second copy of the sprite casts the shadow.
-  const behind = sticker ? edge : shadow ? { url: sprite, width: 0 } : undefined;
-  if (!behind) return null;
+  const behind = sticker ? edge : shadow && !later ? { url: sprite, width: 0 } : undefined;
+  if (!behind) return (sticker || shadow) && !failed ? <i className={styles.waits} /> : null;
+  const show = () => setDrawn(true);
   // eslint-disable-next-line @next/next/no-img-element -- a data URL, or the sprite itself
-  return <img src={behind.url} alt="" className={styles.edge} data-shadow={shadow} style={{ "--edge": behind.width } as CSSProperties} />;
+  return <img src={behind.url} alt="" ref={(img) => void (img?.complete && show())} onLoad={show} onError={show} className={`${styles.edge} ${drawn ? "" : styles.waits}`} data-shadow={shadow} style={{ "--edge": behind.width } as CSSProperties} />;
 }
 
 /** The sprite's shape in one color, `width` pixels larger on every side. */

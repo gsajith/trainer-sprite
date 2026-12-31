@@ -52,7 +52,7 @@ const drawn = () => {
 async function open(scene: number, moved?: Record<number, { x: number; y: number; times: number }>, names = ["mossy pebble"], to?: PictureShape) {
   const place = document.body.appendChild(document.createElement("div"));
   const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
-  await act(async () => createRoot(place).render(createElement(Output, { sprite: "sprite.png", photo: "photo.jpg", run: "run", creatures: { list: "list", pictures: "{id}.png" }, arranged: { buddies: names.map((name, i) => ({ id: String(i + 1), name })), moved, to } })));
+  await act(async () => createRoot(place).render(createElement(Output, { sprite: "sprite.png", photo: "photo.jpg", creatures: { list: "list", pictures: "{id}.png" }, arranged: { buddies: names.map((name, i) => ({ id: String(i + 1), name })), moved, to } })));
   await settle();
   for (let i = 0; i < scene; i++) await act(async () => place.querySelector<HTMLElement>("[aria-label='Next scene']")!.click());
   await settle();
