@@ -31,7 +31,7 @@ test.each(["Forum", "ada@example.com", "a b", "a_b", "", "x".repeat(41), RUN, RU
   expect(opened(`/?utm_source=${encodeURIComponent(label)}`)).toEqual({ landing_path: "/" });
 });
 
-test.each(["http://203.0.113.7/", "http://[2001:db8::1]/", "http://printer/"])("the site %s isn't named", (from) => {
+test.each(["http://203.0.113.7/", "http://[2001:db8::1]/", "http://printer/", "http://nas.local/", "https://wiki.corp.internal/", "http://router.home.arpa/", "https://box.tail1234.ts.net/"])("the site %s isn't named", (from) => {
   expect(opened("/", from)).toEqual({ landing_path: "/" });
 });
 

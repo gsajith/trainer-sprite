@@ -16,8 +16,10 @@ export type Source = { [name in (typeof UTM)[number] | "referring_site" | "landi
 
 const LABEL = /^[a-z0-9-]{1,40}$/;
 const ID = /[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}/; // such as a sprite's, also without its hyphens
-/** A public name. An IP address or the name of a machine in somebody's own network is none. */
+/** A name with a dot and no IP address. */
 const SITE = /^(?=.{1,60}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
+/** The endings of names in somebody's own network, which would say more about the visitor than about where they came from. */
+const PRIVATE = /\.(local|localhost|localdomain|internal|intranet|private|lan|home|corp|arpa|ts\.net)$/;
 
 /** What of this can be a source. Made anew, so nothing else that a browser or a link says gets through. */
 export function sourceOf(said: unknown): Source {
@@ -28,7 +30,7 @@ export function sourceOf(said: unknown): Source {
     if (typeof value === "string" && fits(value)) source[name] = value;
   };
   for (const name of UTM) add(name, (value) => LABEL.test(value) && !ID.test(value));
-  add("referring_site", (value) => SITE.test(value));
+  add("referring_site", (value) => SITE.test(value) && !PRIVATE.test(value));
   add("landing_path", (value) => LANDINGS.includes(value));
   return source;
 }
