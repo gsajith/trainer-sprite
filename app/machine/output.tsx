@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
@@ -8,7 +7,6 @@ import { cutClose, feetOf, firstMeadow, firstPlace, keepFeet, least, leastUnit, 
 import { type Size, spriteSize } from "@/lib/sprite-size";
 import { mirror, pieces, type Pixels, SAVED, sticker } from "@/lib/sticker";
 import { useLook } from "../lineup/lineup";
-import page from "../lineup/lineup.module.css";
 import { COLORS, loadScenery, part, type Scenery } from "./backdrops";
 import { type Added, Buddies, useCreatures } from "./buddy";
 import { Icon } from "./icons";
@@ -55,8 +53,6 @@ type Props = {
   /** Where in the photo the person is, so that they show and the sprite stands beside them. */
   person?: Box;
   sprite: string;
-  /** Its run, for the link to its page. */
-  run: string;
   /** It was drawn before, so this press made nothing new. */
   saved?: boolean;
   mainKey?: RefObject<HTMLAnchorElement | null>;
@@ -73,12 +69,12 @@ type Props = {
   sceneRow?: (scenes: { count: number; at: number; step: (by: number) => void }) => ReactNode;
   /** Gets what the picture shows, for the sprite's way onto it (entrance.tsx). */
   drawnRef?: RefObject<Picture | undefined>;
-  /** What stands below the machine in place of the way to the sprite's page. */
+  /** What stands below the machine. */
   children?: ReactNode;
 };
 
 /** The machine with a finished sprite: a picture of it on a scene, everything that changes the picture, and the files. All of it happens in the browser, and no photo is sent anywhere. */
-export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
+export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onNew, creatures, arranged, held: holdsBack, marks, sceneRow, drawnRef, children }: Props) {
   const { look } = useLook();
   const [shape, setShape] = useState<PictureShape>("tall");
   const [next, setNext] = useState(arranged?.to); // a shape that /screens asks for, until everything is loaded
@@ -575,11 +571,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       </div>
       <Strip said={missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : null} />
       {saved ? <div>You made this one already.</div> : null}
-      {children ?? (
-        <Link href={`/sprite/${run}`} className={page.quiet}>
-          Its page
-        </Link>
-      )}
+      {children}
     </Cabinet>
   );
 }

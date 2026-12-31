@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 const READY: State = { step: "ready" };
-const DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: false };
+const DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", until: "January 26, 2027", saved: false };
 
 test("after a failed drawing what came back is counted on the key, with another photo too", async () => {
   const body = document.createElement("div");
@@ -130,7 +130,7 @@ test("the coin goes in once the photo is found fine, not while it is looked at",
 
 test("a saved sprite goes through the machine too", async () => {
   const page = await open({ step: "checking" });
-  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: true });
+  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", until: "January 26, 2027", saved: true });
   expect(page.stage()).toBe("pressed");
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
@@ -17,6 +17,7 @@ import type { Picture } from "./machine/picture";
 import { isStill } from "./machine/reshape";
 import type { Said } from "./machine/strip";
 import { Policies } from "./policies";
+import { Below } from "./sprite/[run]/below";
 
 export type State =
   /** `added` is how many credits a payment just brought. */
@@ -31,7 +32,7 @@ export type State =
   // `mine` means that it is of a press on this page.
   // `person` is where the chosen photo's nearest person is, when that is known.
   | { step: "drawing"; run?: string; mine?: boolean; person?: Box }
-  | { step: "done"; run: string; sprite: string; scaled: string; saved: boolean; person?: Box }
+  | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes. */ until: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
@@ -83,7 +84,13 @@ function inWords(seconds: number): string {
 
 type Props = {
   account?: Account;
+  /** The machine shows a member's coins itself, so the header doesn't. Not where it opens on the finished sprite. */
+  counted?: boolean;
   state: State;
+  /** Somebody else makes the sprite or has made it, so there are no keys or coins of theirs, and nothing to delete. */
+  theirs?: boolean;
+  /** A drawing failed, and the machine has closed again. */
+  onFailed?: () => void;
   /** The chosen photo's address in the browser. */
   photo?: string;
   /** How many sprites this visitor can still make: the free one while they have it, and their credits. Unknown when the database didn't answer. */
@@ -104,7 +111,8 @@ type Props = {
   mainKey?: RefObject<HTMLButtonElement | null>;
   /** The key that saves the sprite. */
   saveKey?: RefObject<HTMLAnchorElement | null>;
-  onPhoto: (file: File) => void;
+  /** Without it no photo can be dropped here. */
+  onPhoto?: (file: File) => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
   onMake: () => void;
@@ -116,8 +124,8 @@ type Props = {
   sprites?: Kept[];
 };
 
-/** The home page in each of its states. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, state, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, sprites }: Props) {
+/** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
@@ -137,8 +145,13 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
     setStep(state.step);
     if (step === "checking" && (drawing || state.step === "done")) setStage("pressed");
   }
+  const failed = useEffectEvent(() => onFailed?.());
+  const closed = state.step === "error" && !stage;
+  useEffect(() => {
+    if (closed) failed();
+  }, [closed]);
   const pick = () => picker?.click();
-  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto(file);
+  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto?.(file);
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
@@ -179,7 +192,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
   return (
-    <Machine account={account} counted news={news} face={output ? "output" : "input"} stage={stage} onDrop={take}>
+    <Machine account={account} counted={counted} news={news} face={output ? "output" : "input"} stage={stage} onDrop={onPhoto && take}>
       {output && state.step === "done" ? (
         <Output
           sign={sign}
@@ -187,20 +200,26 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
           photo={photo}
           person={state.person}
           sprite={state.sprite}
-          run={state.run}
           saved={state.saved}
           mainKey={saveKey}
-          onNew={() => {
-            if (!photo) return onNew();
-            setOld(photo);
-            setStage("unturn");
-          }}
+          onNew={
+            theirs
+              ? undefined
+              : () => {
+                  if (!photo) return onNew();
+                  setOld(photo);
+                  setStage("unturn");
+                }
+          }
           creatures={creatures}
           arranged={arranged}
           drawnRef={drawn}
-        />
+        >
+          <Below run={state.run} until={state.until} theirs={theirs} />
+        </Output>
       ) : (
         <Input
+          watched={theirs}
           sign={sign}
           stage={stage}
           photo={photo}

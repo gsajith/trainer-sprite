@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
-import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn } from "@/lib/auth/auth";
 import { creatureSource } from "@/lib/creatures";
 import { canBuy } from "@/lib/credits";
 import { groupsOn } from "@/lib/groups";
 import { rowPairs } from "@/lib/pairs";
-import { hasFreeSprite, ownSprites } from "@/lib/runs";
+import { ownSprites } from "@/lib/runs";
 import { siteGenerator } from "@/lib/sprite-generator";
 import { Lineup } from "./lineup/lineup";
 import { SpriteMaker } from "./sprite-maker";
-import { guestCredits, signedIn, whoIsHere } from "./who";
+import { signedIn, whoCanMake } from "./who";
 
 // The home page's own title and description, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
 export const metadata: Metadata = {
@@ -25,16 +25,7 @@ export default async function Home() {
   const pairs = await rowPairs(request);
   if (!siteGenerator()) return <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" />;
   const browser = jar.get(VISITOR_COOKIE)?.value;
-  const whose = [freeSpriteKey(browser ?? "", request), browser && browserKey(browser)] as const;
-  const [sprites, account, asGuest, free] = await Promise.all([
-    mine(browser),
-    whoIsHere(),
-    guestCredits(),
-    hasFreeSprite(...whose).catch(() => undefined),
-  ]);
-  const credits = typeof account === "object" ? account.credits : asGuest;
-  // Both are unknown when the database doesn't answer, so the page promises nothing.
-  const left = credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0);
+  const [sprites, { account, credits, left }] = await Promise.all([mine(browser), whoCanMake()]);
   return <SpriteMaker sprites={sprites} account={account} credits={credits} left={left} forSale={canBuy() && canSignIn()} groups={groupsOn()} creatures={creatureSource()} />;
 }
 

@@ -1,27 +1,39 @@
-import Link from "next/link";
-import { type Account } from "@/app/account";
-import styles from "@/app/lineup/lineup.module.css";
-import { Machine } from "@/app/machine/machine";
-import { Output } from "@/app/machine/output";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Account } from "@/app/account";
+import { homeAddress, tellHome } from "@/app/checkout-notes";
+import { shown, useEnd } from "@/app/run-end";
+import { SpriteScreen, type State } from "@/app/sprite-screen";
 import type { CreatureSource } from "@/lib/creatures";
-import { DeleteSprite } from "./delete-sprite";
 
-type Props = { run: string; sprite: string; until: string; mine: boolean; account?: Account; creatures?: CreatureSource };
+type Props = { run: string; /** None while it is drawn. */ sprite?: string; until: string; mine: boolean; account?: Account; /** How many sprites its maker can still make, for the wait. */ left?: number; creatures?: CreatureSource };
 
-/** One finished sprite on its own page: the machine as it was when the sprite was done, without the photo, which the site never stores. Its maker can delete it there, and anybody else can go and make one. */
-export function SpriteView({ run, sprite, until, mine, account, creatures }: Props) {
+/** One sprite's own page: the machine that makes it, and then the finished one. It has no photo, which the site never stores. */
+export function SpriteView({ run, sprite, until, mine, account, left, creatures }: Props) {
+  const router = useRouter();
+  const [state, setState] = useState<State>(sprite ? { step: "done", run, sprite, until, saved: false } : { step: "drawing", run });
+  const [counted] = useState(!sprite && mine); // the coin slot has the coins then, and the header doesn't get them afterwards
+  useEnd(state.step === "drawing" ? run : undefined, (end) => {
+    if (mine || ("run" in end && end.state === "done")) setState(shown(end));
+    else router.refresh(); // there is no sprite here
+  });
   return (
-    <Machine face="output" account={account}>
-      <Output sprite={sprite} run={run} creatures={creatures}>
-        <div>This page is here until {until}.</div>
-        {mine ? (
-          <DeleteSprite run={run} />
-        ) : (
-          <Link href="/" className={styles.quiet}>
-            Make your own
-          </Link>
-        )}
-      </Output>
-    </Machine>
+    <SpriteScreen
+      account={account}
+      counted={counted}
+      state={state}
+      theirs={!mine}
+      left={left}
+      forSale={false}
+      creatures={creatures}
+      onNew={() => router.push(homeAddress())}
+      onFailed={() => {
+        if (state.step === "error") tellHome(state.error);
+        router.replace(homeAddress()); // which looks the same, and takes the next photo
+      }}
+      onMake={() => {}}
+    />
   );
 }

@@ -12,7 +12,7 @@ vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), sh
 vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 /** Each time the page is read again, which lasts until `refreshed`. */
 const refreshes: (() => void)[] = [];
-const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
+const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)), replace: vi.fn() };
 const refreshed = async () => refreshes.splice(0).forEach((end) => end());
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname }));
 const buyPack = vi.fn(async (): Promise<string | null> => "https://checkout.stripe.com/c/1");
@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetch);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fetch.mockClear();
+  router.replace.mockClear();
   sessionStorage.clear();
   history.replaceState(null, "", "/");
   answer = started;
@@ -55,13 +56,13 @@ afterEach(async () => {
 test("where the person is stays with the photo, also when it is chosen again after a reload", async () => {
   const person = { top: 0.5, bottom: 0.9, left: 0.2, right: 0.4 };
   answer = (run) => ({ run, state: "running", person });
-  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   const page = await open({ left: 1 });
   await page.press();
   await page.hear();
   expect(page.screen().state).toMatchObject({ step: "done", person });
   // Only this browser's storage is left. The saved sprite comes without a check.
-  answer = () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," });
+  answer = () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   expect(await ask(photo)).toMatchObject({ step: "done", saved: true, person });
   const other = await ask(new File(["another photo"], "you.jpg", { type: "image/jpeg" }));
   expect(other).toMatchObject({ step: "done", person: undefined });
@@ -75,7 +76,7 @@ async function open(home: Home) {
   const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { forSale: true, ...now })));
   const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
   await show(home);
-  const choose = () => act(async () => screen().onPhoto(photo));
+  const choose = () => act(async () => screen().onPhoto!(photo));
   await choose();
   return {
     screen,
@@ -112,7 +113,7 @@ test("a refused start gave nothing back", async () => {
 
 test.each<[string, (run: string) => SpriteReply]>([
   ["a server error", () => ({ error: "failed" })],
-  ["a saved sprite", () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," })],
+  ["a saved sprite", () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" })],
 ])("a start that took nothing leaves what came back before it: %s", async (_name, nothing) => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ left: 1 });
@@ -235,7 +236,7 @@ async function until(done: () => boolean) {
 async function pays(more: object = {}, chooses = true) {
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const { root, show, screen } = await arrive({ left: 0, credits: 0, account: "guest", ...more });
-  if (chooses) await act(async () => screen().onPhoto(photo));
+  if (chooses) await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true));
   await act(async () => screen().onPack!(30));
   await until(() => !screen().checkout!.opening || assign.mock.calls.length > 0);
@@ -291,7 +292,7 @@ test("nobody pays for a photo that can't be sent", async () => {
   buyPack.mockClear();
   vi.mocked(shrink).mockResolvedValueOnce("refused");
   const { screen } = await arrive({ left: 0, credits: 0 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onPack!(30));
   expect(screen()).toMatchObject({ buying: false, state: { step: "error", error: "refused" } });
   expect(buyPack).not.toHaveBeenCalled();
@@ -362,7 +363,7 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
   at("/?coins=wait");
   const { screen, show } = await arrive(NO_COINS);
   const paidWith = screen().photo;
-  await act(async () => screen().onPhoto(file));
+  await act(async () => screen().onPhoto!(file));
   const chosen = screen().photo;
   expect(chosen).not.toBe(paidWith);
   await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
@@ -386,7 +387,7 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
   at("/?coins=wait");
   const { screen, show } = await arrive({ ...NO_COINS, account });
   expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "unconfirmed" } });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "unconfirmed" } });
   await show({ left: 30, credits: 30, account });
   expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "ready", added: 30 } });
@@ -408,7 +409,7 @@ test("a reload while a payment is waited for goes on waiting, and makes nothing 
   await (await arrive(NO_COINS)).root.unmount();
   const { screen, show } = await arrive(NO_COINS);
   expect(screen().state).toEqual({ step: "unconfirmed" });
-  await act(async () => screen().onPhoto(photo)); // the first one is gone
+  await act(async () => screen().onPhoto!(photo)); // the first one is gone
   await show({ ...NO_COINS, left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
   expect(starts()).toBe(0);
@@ -430,18 +431,33 @@ test("a sprite that got done during the wait stays when the coins come", async (
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await (await pays({}, false)).leave();
   at("/?coins=wait");
-  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   const { screen, show } = await arrive(NO_COINS);
   answer = () => ({ run: "another tab's", state: "running" });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   await act(() => vi.advanceTimersByTimeAsync(2000));
   expect(screen().state).toMatchObject({ step: "done" });
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(4000));
-  expect(refreshes.length).toBe(before + 1);
+  expect(refreshes.length).toBe(before); // the sprite has its own address, and the way home reads the page again
   await show({ ...NO_COINS, left: 30, credits: 30 });
   expect(screen()).toMatchObject({ left: 30, state: { step: "done", run: "another tab's" } });
+});
+
+test("a finished sprite at its own address isn't swapped for its page while a payment is waited for", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  answer = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
+  const { screen } = await arrive(NO_COINS);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => screen().onMake());
+  expect(location.pathname).toMatch(/^\/sprite\//);
+  const before = refreshes.length;
+  await act(() => vi.advanceTimersByTimeAsync(8000));
+  expect(refreshes).toHaveLength(before);
+  await act(async () => screen().onNew());
+  expect(location.href).toMatch(/\/\?coins=wait$/); // where the wait goes on
 });
 
 test("a payment that is confirmed under a policy page is there on the way back, with the photo", async () => {
@@ -509,12 +525,12 @@ test("a file that isn't a photo doesn't end the wait for a payment", async () =>
   await (await pays()).leave();
   at("/?coins=wait");
   const { screen, show } = await arrive({ left: 0, credits: 0, account: "guest" });
-  await act(async () => screen().onPhoto(new File(["words"], "a.txt", { type: "text/plain" })));
+  await act(async () => screen().onPhoto!(new File(["words"], "a.txt", { type: "text/plain" })));
   expect(screen().state).toEqual({ step: "error", error: "not-a-photo" });
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(4000));
   expect(refreshes.length).toBe(before + 1);
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   expect(screen().state).toEqual({ step: "unconfirmed" });
   await show({ left: 30, credits: 30, account: "guest" });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
@@ -544,7 +560,7 @@ test.each(["the photo is made ready", "the checkout is asked for", "a checkout t
   buyPack.mockClear();
   const go = hold(when);
   const { screen } = await arrive({ left: 0, credits: 0, account: "guest" });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true));
   await act(async () => void screen().onPack!(30));
   await act(async () => screen().onBuying!(false));
@@ -585,7 +601,7 @@ test("the box follows the sprites that others draw, until each has ended", async
   await act(() => vi.advanceTimersByTimeAsync(4000));
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/sprite?run=b", "/api/sprite?run=a"]);
   expect(refreshes).toHaveLength(0);
-  outcome = (run) => (run === "a" ? { run, state: "done", sprite: "data:,", scaled: "data:," } : started(run));
+  outcome = (run) => (run === "a" ? { run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" } : started(run));
   await act(() => vi.advanceTimersByTimeAsync(4000));
   expect(refreshes).toHaveLength(1);
   await page.show({ left: 1, sprites: [{ run: "old", size: SIZE, minutes: 9 }] });
@@ -608,7 +624,7 @@ test("what the machine shows isn't in the box, nor what of it failed, and it is 
 
   await page.press();
   const { run: second } = page.screen().state as { run: string };
-  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   await page.hear();
   await page.refresh({ left: 0, sprites: [{ run: second, size: SIZE, minutes: 0 }, old] });
   expect(boxed(page)).toEqual([["old", "/api/sprite/old"]]);
@@ -720,7 +736,7 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
   buyPack.mockClear();
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const { screen } = await arrive(NO_COINS);
-  if (chooses) await act(async () => screen().onPhoto(photo));
+  if (chooses) await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true, by));
   const [{ attempt }] = reports();
   await act(async () => screen().onPack!(30));
@@ -737,7 +753,7 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
 async function late(before: Arrival, after: Arrival, forSale = true) {
   answer = () => ({ error: "free-used" });
   const page = await arrive({ ...before, forSale } as Arrival);
-  await act(async () => page.screen().onPhoto(photo));
+  await act(async () => page.screen().onPhoto!(photo));
   await act(async () => page.screen().onMake());
   expect(page.screen()).toMatchObject({ buying: false, state: { step: "checking" } }); // nothing is said from the old count
   await page.show({ ...after, forSale } as Arrival);
@@ -866,7 +882,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   } else await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
   expect(reports()).toEqual([{ attempt, stage: "back", detail: "cancelled" }]);
   await show({ ...NO_COINS, left: 10, credits: 10 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([null]);
   expect(sessionStorage.getItem("attempt-paid")).toBeNull();
@@ -886,9 +902,114 @@ test("another photo than the one that waited goes without the attempt", async ()
   await (await pays()).leave();
   at("/?coins=added");
   const { screen } = await arrive({ ...NO_COINS, left: 30, credits: 30 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([null]);
+});
+
+const finished = (run: string): SpriteReply => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
+const runOf = (page: { screen: () => { state: unknown } }) => (page.screen().state as { run: string }).run;
+
+test("a sprite has its address from the start on, with the photo still there, and New photo leads home from it", async () => {
+  outcome = finished;
+  const page = await open({ left: 1 });
+  await page.press();
+  const address = `/sprite/${runOf(page)}`;
+  expect(location.pathname).toBe(address);
+  await page.hear();
+  expect(page.screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "done" } });
+  expect(location.pathname).toBe(address);
+  expect(refreshes).toHaveLength(0); // it would bring the sprite's own page, without the photo
+  await act(async () => page.screen().onNew());
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: undefined, state: { step: "ready" } });
+  expect(refreshes).toHaveLength(1); // for the coins
+});
+
+test("a failed drawing gives the address back, and the home page has the message", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ left: 1 });
+  await page.press();
+  expect(location.pathname).toMatch(/^\/sprite\//);
+  await page.hear();
+  expect(location.pathname).toBe("/");
+  expect(page.screen().state).toMatchObject({ step: "error", error: "failed" });
+});
+
+test("a drawing that fails under a policy page has its message on the way back, with the photo", async () => {
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ left: 1 });
+  await page.press();
+  const address = location.pathname;
+  history.pushState(null, "", "/privacy");
+  await page.hear();
+  expect(location.pathname).toBe("/privacy");
+  expect(refreshes).toHaveLength(0); // it would load everything anew
+  history.replaceState(null, "", address); // Back
+  await page.refresh({ left: 1 });
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "error", error: "failed" } });
+});
+
+test("without an answer to the start the address waits for the sprite, because there may be none", async () => {
+  outcome = finished;
+  const page = await open({ left: 1 });
+  fetch.mockImplementationOnce(async () => Promise.reject(new TypeError("offline")));
+  await page.press();
+  expect(location.pathname).toBe("/");
+  await page.hear();
+  expect(location.pathname).toBe(`/sprite/${runOf(page)}`);
+});
+
+test("Back to an earlier sprite reads its page, and starts nothing", async () => {
+  const page = await open({ left: 1 });
+  history.pushState(null, "", "/sprite/earlier");
+  await page.refresh({ left: 1 });
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/sprite/earlier"); // a refresh would mix up the two pages
+  expect(location.pathname).toBe("/sprite/earlier");
+  expect(starts()).toBe(0);
+});
+
+test("a photo dropped on the finished sprite leaves its address, and its drawing gets one of its own", async () => {
+  outcome = finished;
+  const page = await open({ left: 2 });
+  await page.press();
+  await page.hear();
+  const first = location.pathname;
+  await page.choose();
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "ready" } });
+  await page.press();
+  expect(location.pathname).toBe(`/sprite/${runOf(page)}`);
+  expect(location.pathname).not.toBe(first);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("at a sprite's address the page doesn't ask about the visitor's others", async () => {
+  outcome = finished;
+  const page = await open({ left: 2, sprites: [{ run: "other", minutes: 0 }] } as Home);
+  await page.press();
+  await page.hear();
+  fetch.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("a link home from the finished sprite leads to an empty spot", async () => {
+  outcome = finished;
+  const page = await open({ left: 1 });
+  await page.press();
+  await page.hear();
+  history.pushState(null, "", "/");
+  await page.refresh({ left: 0 });
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: undefined, state: { step: "ready" } });
+});
+
+test("a drawing that failed on the sprite's own page says so on the home page, once", async () => {
+  sessionStorage.setItem("sprite-failed", "refused");
+  expect((await arrive(NO_COINS)).screen().state).toMatchObject({ step: "error", error: "refused" });
+  expect((await arrive(NO_COINS)).screen().state).toMatchObject({ step: "ready" });
 });
 
 test("a report that gets no answer stops nothing", async () => {

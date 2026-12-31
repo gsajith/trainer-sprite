@@ -1,6 +1,7 @@
-// What a tab keeps in session storage while its visitor is on Stripe's page, for the home page and the page of packs.
+// What a tab keeps in session storage while its visitor is on Stripe's page or on the way home, for the home page and the page of packs.
 import { forgetPhoto } from "@/lib/kept-photo";
 import { COINS_WAIT } from "@/lib/pack";
+import type { SpriteError } from "@/lib/sprite-api";
 import { reportBack } from "./report-stage";
 
 /** The credits before a visit to the checkout, to tell afterwards how many came. */
@@ -12,10 +13,21 @@ export const LEFT = "attempt-left";
 /** The attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was, and once another photo was chosen. */
 export const PAID = "attempt-paid";
 
+/** The way to the home page, which keeps the word about a payment that is still waited for. Without it the wait would end, and the buyer could pay twice. */
+export const homeAddress = () => (sessionStorage.getItem(PAID) === null ? "/" : `/?${COINS_WAIT}`);
+
 /** Who left for the checkout from the page of packs and the credits they had, as JSON. */
 export const LEFT_PACKS = "left-coins-page";
 /** The attempt that they left with. */
 export const PACKS_ATTEMPT = "attempt-coins-page";
+/** The error that ended a drawing on the sprite's own page, for the home page, which says it once. */
+const FAILED = "sprite-failed";
+export const tellHome = (error: SpriteError) => sessionStorage.setItem(FAILED, error);
+export function toldHome() {
+  const error = sessionStorage.getItem(FAILED) as SpriteError | null;
+  sessionStorage.removeItem(FAILED);
+  return error;
+}
 
 export function forgetBuying() {
   for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT, PAID]) sessionStorage.removeItem(note);

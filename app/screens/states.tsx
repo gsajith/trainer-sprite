@@ -13,8 +13,7 @@ import type { SpriteError, Warning } from "@/lib/sprite-api";
 import { Confirm } from "../sign-in/link/confirm";
 import { signInProblem } from "../sign-in/problem";
 import { SignInView } from "../sign-in/sign-in-view";
-import { Drawing } from "../sprite/[run]/drawing";
-import NoSprite from "../sprite/[run]/not-found";
+import { NoSprite } from "../sprite/[run]/no-sprite";
 import { SpriteView } from "../sprite/[run]/sprite-view";
 import { Machine, type Sign } from "../machine/machine";
 import type { Kept } from "../machine/box";
@@ -39,7 +38,7 @@ export type Sample = { pairs: Pair[]; sprite: string; scaled: string; /** For th
 /** One state of the site: the home page's own, or else another page, whose buttons work only when it is `live`. `left` is the count beside the coin, and `buying` opens it on the pack keys. */
 export type Screen = { id: string; name: string } & (
   | { page: (sample: Sample) => ReactNode; live?: boolean }
-  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged; sprites?: (sample: Sample) => Kept[] }
+  | { state: (sample: Sample) => State; photo?: boolean | "low"; account?: Account; next?: string; left?: number; sign?: Sign; groups?: boolean; buying?: boolean; unsold?: boolean; checkout?: Checkout; arranged?: Arranged; theirs?: boolean; sprites?: (sample: Sample) => Kept[] }
 );
 
 const EMAIL = "ada@example.com";
@@ -51,7 +50,7 @@ const UNTIL = "January 26, 2027";
 const ready = (): State => ({ step: "ready" });
 const paid = (): State => ({ step: "ready", added: 30 });
 const drawing = (): State => ({ step: "drawing" });
-const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => ({ step: "done", run: RUN, sprite, scaled, saved: false });
+const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => ({ step: "done", run: RUN, sprite, scaled, until: UNTIL, saved: false });
 const problem = (error: SpriteError) => (): State => ({ step: "error", error });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
@@ -127,7 +126,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
         page: ({ pairs, low }) => (
           <div data-held style={{ display: "contents" }}>
             <Machine face="output" account={guest}>
-              <Output sprite={pairs[0]?.sprite ?? ""} photo={low.photo} run={RUN} onNew={() => {}} held />
+              <Output sprite={pairs[0]?.sprite ?? ""} photo={low.photo} onNew={() => {}} held />
             </Machine>
           </div>
         ),
@@ -222,8 +221,8 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
     screens: [
       { id: "sprite", name: "Sprite page, its maker", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine account={guest} /> },
       { id: "sprite-other", name: "Sprite page, anybody else", page: (sample) => <SpriteView run={RUN} {...sample} until={UNTIL} mine={false} account={guest} /> },
-      { id: "sprite-drawing", name: "Sprite page, still drawn", page: () => <Drawing /> },
-      { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite /> },
+      { id: "sprite-drawing", name: "Sprite page, still drawn, anybody else", state: drawing, account: guest, theirs: true },
+      { id: "sprite-gone", name: "Sprite page, gone", page: () => <NoSprite account={guest} /> },
       { id: "account", name: "Account", page: () => <AccountView email={EMAIL} credits={7} canBuy /> },
       { id: "account-empty", name: "Account, no coins", page: () => <AccountView email={EMAIL} credits={0} canBuy /> },
       { id: "account-deleted", name: "Account deleted", page: () => <AccountDeleted /> },

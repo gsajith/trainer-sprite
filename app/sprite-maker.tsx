@@ -8,15 +8,16 @@ import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
 import { shrink } from "@/lib/shrink";
-import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprite-api";
+import { MAX_PHOTO_BYTES, type SpriteReply } from "@/lib/sprite-api";
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
-import { BEFORE_BUYING, forgetBuying, FROM_KEYS, LEFT, LEFT_PACKS, PAID, waitForPacks } from "./checkout-notes";
+import { BEFORE_BUYING, forgetBuying, FROM_KEYS, homeAddress, LEFT, LEFT_PACKS, PAID, toldHome, waitForPacks } from "./checkout-notes";
 import { clearWord } from "./clear-word";
 import type { Kept } from "./machine/box";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
+import { failed, look, shown, useEnd } from "./run-end";
 import type { CreatureSource } from "@/lib/creatures";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 import { useLooks } from "./use-looks";
@@ -34,9 +35,10 @@ const CHECKED = "photo-checked-";
 /** Session storage: where the person in a photo is, by the photo's hash. The same photo's saved sprite comes without a new check. */
 const PERSON = "photo-person-";
 
-const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
+/** Where sprites have their pages. */
+const SPRITES = "/sprite/";
 
-const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
+const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
 type Props = { sprites?: OwnSprite[]; account?: Account; credits?: number; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
@@ -69,7 +71,16 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const [own, setOwn] = useState<string>();
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
-  const refresh = useCallback(() => startRefresh(() => router.refresh()), [router]);
+  const path = usePathname();
+  /** The run whose address this page has: that of a press here, once the server knows it. */
+  const [named, setNamed] = useState<string>();
+  /** The run whose address it stands at, also while a policy page lies over it, and one that failed there. */
+  const placed = useRef<string>(undefined);
+  const lost = useRef<string>(undefined);
+  /** Not at a sprite's address, where it would bring that sprite's own page, or load everything anew from a policy page. The way home reads the page again (see `follow`). */
+  const refresh = useCallback(() => {
+    if (!placed.current && !location.pathname.startsWith(SPRITES)) startRefresh(() => router.refresh());
+  }, [router]);
   const mainKey = useRef<HTMLButtonElement>(null);
   const saveKey = useRef<HTMLAnchorElement>(null);
   const drawing = state.step === "drawing";
@@ -96,18 +107,19 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   }, [photo]);
 
   useEffect(() => {
+    const error = toldHome();
     const run = sessionStorage.getItem(SENT);
-    if (!run) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
+    if (error) setState(failed(error));
     setSent(run);
     sessionStorage.removeItem(SENT);
   }, []);
   useLooks(sent !== null && !sprites.some(({ run }) => run === sent), refresh, CHECK_TIME);
 
-  // The ones being made that this page doesn't draw itself.
+  // The ones being made that this page doesn't draw itself. At a sprite's address the box isn't there, and the page isn't read again.
   const others = sprites.filter((one) => !one.size && one.run !== own).map((one) => one.run).join();
   useEffect(() => {
-    if (!others) return;
+    if (!others || named) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout>;
     const again = () => {
@@ -123,13 +135,13 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       gone = true;
       clearTimeout(timer);
     };
-  }, [others, refresh]);
+  }, [others, named, refresh]);
   const busy = drawing || state.step === "done";
   const box = sprites.filter((one) => one.run !== own || (!busy && one.size)).map((one): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` }));
 
   const visitor = buyer(account);
   /** Not while a policy page lies over this one: the address is that page's then, and says nothing of a payment. */
-  const uncovered = usePathname() === "/";
+  const uncovered = path === "/";
   /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again. */
   const comeBack = useEffectEvent(() => {
     waitForPacks();
@@ -283,31 +295,57 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     if (way) leave(way);
   }, [way]);
 
-  // The server draws whether or not the page is open, so the page only asks how it goes.
-  useEffect(() => {
-    if (!run) return;
-    let gone = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let looks = 0;
-    const again = () => {
-      timer = setTimeout(async () => {
-        const next = await look(run, ++looks);
-        if (gone) return;
-        if (!next) return again();
-        const now = shown(next, false, person);
-        // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
-        // For the credits, which come back after a failure. And for the box, also when Next.js shows this page again on Back from the sprite's.
-        refresh();
-        const gaveBack = !!mine && "run" in next && next.state === "failed";
-        settle(now, gaveBack);
-      }, 2000);
-    };
-    again();
-    return () => {
-      gone = true;
-      clearTimeout(timer);
-    };
-  }, [run, mine, person, refresh, settle]);
+  useEnd(run, (end) => {
+    if (sessionStorage.getItem(SENT) === run) sessionStorage.removeItem(SENT);
+    const now = shown(end, false, person);
+    if ("run" in end && end.state === "done" && (mine || named)) setNamed(run);
+    else {
+      if (run === named) lost.current = run;
+      setNamed(undefined);
+      refresh(); // for the credits, which come back after a failure
+    }
+    // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
+    settle(now, !!mine && "run" in end && end.state === "failed");
+  });
+
+  /** From the finished sprite on to the next. It keeps its address, so the browser's Back leads to it. */
+  function leaveSprite() {
+    forgetPaidFor();
+    if (named && location.pathname !== "/") history.pushState(null, "", homeAddress());
+    setNamed(undefined);
+  }
+
+  /** An empty spot. */
+  function startOver() {
+    leaveSprite();
+    setPhoto(null);
+    setState({ step: "ready" });
+  }
+
+  /**
+   * Keeps the address and the machine together. Changing it here loads nothing, so the photo stays. A policy page's address is left alone, this page only lies under it.
+   */
+  const follow = useEffectEvent(() => {
+    const here = location.pathname;
+    if (here === "/" && !named) {
+      if (!placed.current) return;
+      placed.current = undefined;
+      return refresh();
+    }
+    if (here === "/") {
+      if (placed.current === named && state.step === "done") return startOver(); // a link home was pressed
+      placed.current = named;
+      return history.replaceState(null, "", SPRITES + named);
+    }
+    if (!here.startsWith(SPRITES) || here === SPRITES + named) return;
+    placed.current = undefined;
+    if (here === SPRITES + lost.current) {
+      history.replaceState(null, "", homeAddress());
+      return refresh(); // for the credits
+    }
+    router.replace(here); // Back or Forward led to another sprite. Not a refresh: the router would keep that sprite's page as the home page's
+  });
+  useEffect(() => follow(), [path, named]);
 
   async function make(file: File) {
     const goesOn = anyway || state.step === "warned";
@@ -327,7 +365,9 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
     const gone = next.step === "drawing" || (next.step === "error" && next.error === "too-many");
     settle(next, !gone && returned);
-    refresh(); // the start can have used a credit
+    // Without an answer to the start it isn't sure that there is a run.
+    if ("run" in next && next.run !== sessionStorage.getItem(SENT)) setNamed(next.run);
+    else refresh();
   }
 
   return (
@@ -348,17 +388,13 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       mainKey={mainKey}
       saveKey={saveKey}
       onNew={() => {
-        forgetPaidFor();
-        flushSync(() => {
-          setPhoto(null);
-          setState({ step: "ready" });
-        });
+        flushSync(startOver);
         mainKey.current?.focus();
       }}
       onPhoto={(file) => {
         const picked = check(file);
-        forgetPaidFor();
         flushSync(() => {
+          leaveSprite(); // a photo can be dropped on the finished sprite
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
           setState("file" in picked ? { step: "ready" } : failed(picked.error));
@@ -370,12 +406,6 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   );
 }
 
-export function shown(reply: SpriteReply, saved = false, person?: Box): State {
-  if ("error" in reply) return failed(reply.error, "wait" in reply ? reply.wait : undefined);
-  if ("warning" in reply) return { step: "warned", warning: reply.warning };
-  if (reply.state === "running") return { step: "drawing", run: reply.run, person };
-  return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, saved, person };
-}
 
 /** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
 export async function ask(file: File, anyway = false, attempt?: string): Promise<State> {
@@ -407,17 +437,4 @@ export async function ask(file: File, anyway = false, attempt?: string): Promise
 function whereIn(hash: string): Box | undefined {
   const kept = sessionStorage.getItem(PERSON + hash);
   return kept ? (JSON.parse(kept) as Box) : undefined;
-}
-
-/** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */
-async function look(run: string, looks = Infinity): Promise<SpriteReply | undefined> {
-  try {
-    const response = await fetch(`/api/sprite?run=${run}`);
-    // Unknown at first can mean that the server is still checking the photo, which takes up to 20 seconds. The page looks every 2.
-    if (response.status >= 500 || (response.status === 404 && looks < 12)) return undefined;
-    const reply = (await response.json()) as SpriteReply;
-    return "state" in reply && reply.state === "running" ? undefined : reply;
-  } catch {
-    return undefined;
-  }
 }

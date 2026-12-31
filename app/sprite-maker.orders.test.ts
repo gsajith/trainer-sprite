@@ -73,14 +73,14 @@ async function play(order: Event[], waiting: boolean): Promise<string | null> {
     "press a pack": () => screen().onPack!(30),
     "the checkout's answer": () => asked.splice(0).forEach((answer) => answer("https://checkout.stripe.com/c/1")),
     BACK: () => screen().onBuying!(false),
-    "another photo": () => screen().onPhoto(photo),
-    "a wrong file": () => screen().onPhoto(wrongFile),
+    "another photo": () => screen().onPhoto!(photo),
+    "a wrong file": () => screen().onPhoto!(wrongFile),
     "coins arrive": () => (coins = 30),
     "the page shown again": () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })),
   };
   try {
     await show();
-    await act(async () => screen().onPhoto(photo));
+    await act(async () => screen().onPhoto!(photo));
     let calledOff = false; // BACK came after the last press on a pack
     for (const [place, event] of order.entries()) {
       if (!possible[event]()) {

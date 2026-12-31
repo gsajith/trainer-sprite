@@ -31,6 +31,8 @@ export const EXAMPLES: Example[] = [
 ];
 
 type Props = {
+  /** Somebody else's drawing, which is only looked at: no keys and no slot. */
+  watched?: boolean;
   sign?: Sign;
   stage?: Stage;
   /** The chosen photo's address in the browser. */
@@ -66,7 +68,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
+export function Input({ watched, sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, other, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   const screen = useRef<HTMLDivElement>(null);
@@ -117,7 +119,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
         </div>
       }
       keys={
-        <>
+        watched ? null : <>
           <Strip said={problem} />
           <Swap
             second={buying}

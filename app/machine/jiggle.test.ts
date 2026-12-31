@@ -62,7 +62,7 @@ afterEach(async () => {
 });
 
 const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
-const show = (stage?: "arrive") => act(async () => root.render(createElement(Output, { sprite: "/sprite.png", run: "1", photo: "blob:photo", stage })));
+const show = (stage?: "arrive") => act(async () => root.render(createElement(Output, { sprite: "/sprite.png", photo: "blob:photo", stage })));
 /** When each jiggle began, in milliseconds since `from`. */
 const starts = (from: number) => ups.filter(({ t }, i) => !i || t - ups[i - 1].t > jiggleTime).map(({ t }) => t - from);
 const soon = (times: number[], wanted: number[]) => {

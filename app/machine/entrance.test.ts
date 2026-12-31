@@ -20,7 +20,7 @@ vi.mock(import("./picture"), async (original) => ({ ...(await original()), readP
 const SPRITE: Pixels = { width: 80, height: 80, data: new Uint8ClampedArray(80 * 80 * 4) };
 for (let y = 30; y < 50; y++) for (let x = 35; x < 45; x++) SPRITE.data.set(y < 40 ? [201, 13, 77, 255] : [9, 143, 211, 255], (y * 80 + x) * 4);
 
-const DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: false };
+const DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", until: "January 26, 2027", saved: false };
 const PHOTO = Object.assign({ width: 400, height: 500 }) as HTMLCanvasElement;
 
 let root: Root;
