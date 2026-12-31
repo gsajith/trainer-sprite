@@ -395,6 +395,17 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
   expect(sentAlong()).toEqual([null]);
 });
 
+test.each([
+  ["finished sprite", { run: "old", state: "done", sprite: "data:,", scaled: "data:," }, "ready"],
+  ["failed drawing", { run: "old", state: "failed", error: "failed" }, "ready"],
+  ["drawing that still runs", { run: "old", state: "running" }, "drawing"],
+])("after the thank-you screen the home page starts with an empty spot, once: the last run is a %s", async (_name, last, step) => {
+  sessionStorage.setItem("thanked", "1");
+  const home = { left: 30, credits: 30, account: "guest", last } as Arrival;
+  expect((await arrive(home)).screen()).toMatchObject({ photo: undefined, state: { step } });
+  expect((await arrive(home)).screen().state).toMatchObject({ step: { done: "done", failed: "error", running: "drawing" }[last.state] });
+});
+
 test("a wait for the pack keys' own payment keeps its photo, whatever the page of packs left before", async () => {
   sessionStorage.setItem("left-coins-page", JSON.stringify({ by: "guest", had: 0 }));
   await (await pays()).leave();

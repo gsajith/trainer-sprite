@@ -11,7 +11,7 @@ import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
-import { BEFORE_BUYING, forgetBuying, FROM_KEYS, LEFT, LEFT_PACKS, PAID, waitForPacks } from "./checkout-notes";
+import { BEFORE_BUYING, forgetBuying, FROM_KEYS, LEFT, LEFT_PACKS, PAID, THANKED, waitForPacks } from "./checkout-notes";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
 import type { CreatureSource } from "@/lib/creatures";
@@ -86,10 +86,13 @@ export function SpriteMaker({ last, account, credits, left, forSale, groups, cre
   }, [photo]);
 
   useEffect(() => {
+    // The server can't see the storage, so it is read after the first render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- as said
+    if (sessionStorage.getItem(THANKED)) setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
+    sessionStorage.removeItem(THANKED);
     const sent = sessionStorage.getItem(SENT);
     sessionStorage.removeItem(SENT);
     if (!sent || sent === loaded?.run) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
     setState({ step: "drawing", run: sent, before: loaded?.state === "failed" ? undefined : loaded });
   }, [loaded]);
 

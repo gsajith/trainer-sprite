@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useState, useTransition } from 
 import { COINS_ADDED, COINS_PAGE } from "@/lib/pack";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
-import { forgetPackKeys, LEFT_PACKS, PACKS_ATTEMPT } from "../checkout-notes";
+import { forgetPackKeys, LEFT_PACKS, PACKS_ATTEMPT, THANKED } from "../checkout-notes";
 import { newAttempt, reportBack } from "../report-stage";
 import type { Checkout } from "../sprite-screen";
 import { CoinsView } from "./coins-view";
@@ -75,6 +75,9 @@ export function Coins({ account, credits, free }: Props) {
     if (way) leave(way);
   }, [way]);
 
-  const goHome = useCallback(() => router.push("/"), [router]);
+  const goHome = useCallback(() => {
+    if (added) sessionStorage.setItem(THANKED, "1");
+    router.push("/");
+  }, [router, added]);
   return <CoinsView account={account} left={credits === undefined ? undefined : credits + (free ? 1 : 0)} checkout={checkout} added={added} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
 }

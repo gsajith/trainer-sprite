@@ -16,6 +16,8 @@ export const PAID = "attempt-paid";
 export const LEFT_PACKS = "left-coins-page";
 /** The attempt that they left with. */
 export const PACKS_ATTEMPT = "attempt-coins-page";
+/** They paid there and go home, which starts with an empty spot then and not with the last sprite. */
+export const THANKED = "thanked";
 
 export function forgetBuying() {
   for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT, PAID]) sessionStorage.removeItem(note);
