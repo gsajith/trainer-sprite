@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { getMigrations } from "better-auth/db/migration";
+import { Window } from "happy-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET, POST } from "@/app/api/auth/[...all]/route";
@@ -131,6 +132,20 @@ afterEach(() => vi.unstubAllEnvs());
 test("the tables are the ones Better Auth asks for", async () => {
   const { toBeCreated, toBeAdded } = await getMigrations(auth().options);
   expect([toBeCreated, toBeAdded]).toEqual([[], []]);
+});
+
+test("the sign-in email says the same in its text and in the site's layout", async () => {
+  const link = await emailedLink();
+  const expires = "The link expires in 15 minutes.";
+  const ignore = "If you didn't ask to sign in, ignore this email. Nobody can sign in without the link.";
+  const questions = "Questions? Write to support@spritebooth.com.";
+  expect(sent[0].text).toBe(["Sign in to SpriteBooth:", link, expires, ignore, questions].join("\n\n"));
+  const page = new (new Window().DOMParser)().parseFromString(sent[0].html, "text/html");
+  expect(page.querySelector("img")!.alt).toBe("SpriteBooth");
+  expect(page.body.textContent!.replace(/\s+/g, " ").trim()).toBe(
+    `Sign in to SpriteBooth ${expires} Sign in Or paste this address into your browser:${link} ${ignore} ${questions}`,
+  );
+  expect([...page.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([link, link, "mailto:support@spritebooth.com"]);
 });
 
 test("an emailed link signs in once and goes back to the page they came from", async () => {
