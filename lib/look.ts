@@ -7,12 +7,6 @@ export const LOOK = {
   photoWide: 264,
   mini: 2,
   miniWide: 2,
-  /** The visitor's sprite once it is done. The photo grows by the same factor, so no more of it is covered than before. */
-  yours: 3,
-  yoursWide: 3,
-  /** The same for a group's sprite. Four adults at 2 fill the narrowest phone. */
-  groupYours: 2,
-  groupYoursWide: 3,
   /** How much of a sprite's figure stands before its photo, in percent. */
   overlap: 90,
   drop: 22,
@@ -23,26 +17,6 @@ export const LOOK = {
   shadow: true,
   title: 44,
   titleWide: 68,
-  waiting: "shuffle" as "shuffle" | "build" | "rain",
-  tick: 140,
-  loop: 4000,
-  block: 4 as 4 | 5 | 8 | 10,
-  blockColors: "photo" as "photo" | "colors",
-  hop: true,
-  hopTime: 2000,
-  reveal: 650,
-  /** The move from waiting to done: headline, the visitor's pair and the buttons become one block in the middle of the screen. */
-  move: 700,
-  moves: "eased" as "eased" | "stepped",
-  /** From the headline to the visitor's photo. */
-  under: 16,
-  /** The others' photos, in percent, and their sprites in whole steps of their own. */
-  others: 67,
-  othersSprite: 1,
-  othersSpriteWide: 2,
-  /** From the visitor's photo to the next one. */
-  away: 24,
-  awayWide: 72,
   /** The machine on the home page: how long its coin takes to turn. */
   coinTurn: 900,
   /** From the press to the sprite, in milliseconds from the press: the sign shows the bar and the examples start to flip, then the machine starts to grow. */

@@ -230,7 +230,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "counts", name: "Counts, for the owner", page: () => <CountsView counts={COUNTS} newest={ATTEMPTS} /> },
       { id: "counts-none", name: "Counts, no attempts yet", page: () => <CountsView counts={[]} newest={[]} /> },
       { id: "code", name: "Match tab, access code", page: () => <Lineup title="Match"><Unlock /></Lineup> },
-      { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you={{}} title="Sprites aren't available yet" /> },
+      { id: "unavailable", name: "Not open yet", page: ({ pairs }) => <Lineup pairs={pairs} you title="Sprites aren't available yet" /> },
     ],
   },
 ];
