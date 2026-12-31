@@ -102,7 +102,7 @@ export function drawPicture(canvas: HTMLCanvasElement, picture: Picture, shown: 
     if (part.width <= 0) return;
     const [left, right] = [part.x, part.x + part.width].map((at) => Math.round((middle + (x + at * times - middle) * narrow) * across));
     const [top, bottom] = [part.y, part.y + part.height].map((at) => Math.round((y + at * times) * down));
-    onto.imageSmoothingEnabled = false;
+    onto.imageSmoothingEnabled = times * Math.min(across, down) < 1; // else whole rows and columns of it would be missing
     onto.drawImage(source(), left, top, right - left, bottom - top);
   };
   for (const layer of layers(picture, true)) {
