@@ -10,11 +10,35 @@ export const BEFORE_BUYING = "credits-before";
 export const FROM_KEYS = "from-pack-keys";
 /** The attempt that left for the checkout from the pack keys (lib/attempts.ts). */
 export const LEFT = "attempt-left";
-/** The attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was, and once another photo was chosen. */
-export const PAID = "attempt-paid";
+/** The wait for the coins of a payment that isn't confirmed yet, as JSON. */
+const WAIT = "coins-wait";
+/** How long that lasts. Meanwhile the home page makes no sprite. The coins still come after it, only without a word. */
+const WAIT_TIME = 30 * 60_000;
+type Wait = {
+  by: string;
+  /** Their credits before that checkout. */
+  had: number;
+  /** The attempt that paid. Empty when this tab doesn't know which that was, and once another photo was chosen. */
+  attempt: string;
+  /** When it is over, by this browser's clock. */
+  until: number;
+};
 
-/** The way to the home page, which keeps the word about a payment that is still waited for. Without it the wait would end, and the buyer could pay twice. */
-export const homeAddress = () => (sessionStorage.getItem(PAID) === null ? "/" : `/?${COINS_WAIT}`);
+/** The payment that this tab waits for, whatever the address says and whichever checkout was opened since. Also one whose time is over, because its coins can have come by then. */
+export function waited(): Wait | undefined {
+  const wait = sessionStorage.getItem(WAIT);
+  return wait ? (JSON.parse(wait) as Wait) : undefined;
+}
+export const isOver = ({ until }: Wait) => Date.now() >= until;
+const keepWait = (wait: Wait) => sessionStorage.setItem(WAIT, JSON.stringify(wait));
+export const startWait = (wait: Omit<Wait, "until">) => keepWait({ ...wait, until: Date.now() + WAIT_TIME });
+export const endWait = () => sessionStorage.removeItem(WAIT);
+
+/** The next sprite isn't of the photo that was paid for. */
+export function forgetPaidAttempt() {
+  const wait = waited();
+  if (wait) keepWait({ ...wait, attempt: "" });
+}
 
 /** Who left for the checkout from the page of packs and the credits they had, as JSON. */
 export const LEFT_PACKS = "left-coins-page";
@@ -29,14 +53,16 @@ export function toldHome() {
   return error;
 }
 
-export function forgetBuying() {
-  for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT, PAID]) sessionStorage.removeItem(note);
+/** The visit to the checkout is over. A payment that is waited for has its own note. */
+export function forgetVisit() {
+  for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT]) sessionStorage.removeItem(note);
 }
 
 /** A pack was paid for on the page of packs, so nothing of an earlier checkout from the pack keys turns up on the home page any more. */
 export function forgetPackKeys() {
   reportBack(LEFT);
-  forgetBuying();
+  forgetVisit();
+  endWait();
   forgetPhoto();
 }
 
@@ -46,9 +72,7 @@ export function waitForPacks() {
   if (!left || location.search.slice(1) !== COINS_WAIT) return;
   const { by, had } = JSON.parse(left) as { by: string; had: number };
   forgetPackKeys();
-  sessionStorage.setItem(BEFORE_BUYING, String(had));
-  sessionStorage.setItem(FROM_KEYS, by);
-  sessionStorage.setItem(PAID, "");
+  startWait({ by, had, attempt: "" });
   sessionStorage.removeItem(LEFT_PACKS);
   sessionStorage.removeItem(PACKS_ATTEMPT);
 }
