@@ -68,7 +68,7 @@ Saturation and brightness go from 0 to 1. Each piece of clothing counts the same
 What they say:
 
 - **The model follows measured colors.** Their hues are the closest to the photo, and the teal coat came out teal: 3.5 degrees off, against 23.3 today.
-- **The gain in saturation is one coat.** It went from 0.203 to 0.505. Without that photo the measured colors are 1% above today's.
+- **The gain in saturation comes from one photo, the one with the teal coat.** Its clothes went from 0.203 to 0.505. Without that photo the measured colors are 1% above today's.
 - **Measured colors come out darker.** Brightness of the clothes fell by 8%, though the prompt leaves it to the model.
 - **Measured colors copy the light of the photo.** The faded jeans of `cowboy-hat-denim` measure as grey, so they were drawn grey where today's are blue. The saturation there fell by 22%, from 0.441 to 0.342, and the owner picked today's sprite.
 - **The better list didn't fix the color it was written for.** It called the teal coat "grey" again. It also gave that person no trousers and no shoes ("the coat covers them"), and the model drew both anyway.
