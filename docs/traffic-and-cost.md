@@ -100,7 +100,7 @@ Every visitor counts as new, with an address of their own. The database rows cou
 | **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
 | **Next** | | Resend's 100 a day at 10,000 | Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at about 90,000 |
 
-Three limits aren't ranked in these tables. What the database may send on Free goes by how many servers the host starts, which is not known (see "Database"). The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
+Three limits aren't ranked in these tables. What the database sends goes by server starts, not by visitors (see "Database"). The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
 
 At 100,000 visitors with everybody drawing, the busiest hour starts about 85 drawings a minute, and about 35 run at the same moment.
 
@@ -158,7 +158,7 @@ A changed setting counts [only after a redeploy](https://vercel.com/docs/environ
 
 It is Neon Postgres, bought through Vercel's marketplace. The plan, the largest size it may grow to and any spending limit are not known: check the dashboard.
 
-What a drawing takes, measured on the dev database: one grey mannequin, about 1 KB as text. Each server also reads the example sheet (1.24 MB, 1.67 MB as text) and the reference sprites (0.19 MB as text) once, then keeps them in memory: about 1.86 MB for each server that starts. How many drawings one server makes before it stops is not known. If every drawing started a server of its own, 5 GB would last about 2,700 drawings. A finished sprite adds about 16 KB, a guest's for 30 days and an account's for good.
+What a drawing takes, measured on the dev database: one grey mannequin, about 1 KB as text. Each server also reads the example sheet (1.24 MB, 1.67 MB as text) and the reference sprites (0.19 MB as text) once, then keeps them in memory: about 1.86 MB for each server that starts. A finished sprite adds about 16 KB, a guest's for 30 days and an account's for good.
 
 | | Free | Launch |
 | --- | --- | --- |
