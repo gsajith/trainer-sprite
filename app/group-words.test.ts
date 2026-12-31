@@ -24,12 +24,12 @@ const UNDER_18 = "If someone under 18 has used SpriteBooth, tell us and we&#x27;
 test("without group sprites the terms ask for a photo of one adult", async () => {
   const off = await page(terms, "");
   expect(off).toContain(ADULTS_ONLY);
-  expect(off).toContain("December 27, 2026");
+  expect(off).toContain("December 31, 2026");
 });
 
-test("with group sprites only the rules for a photo and the date of the terms differ", async () => {
+test("with group sprites only the rules for a photo differ in the terms", async () => {
   const off = await page(terms, "");
-  expect(await page(terms, "1")).toBe(off.replace(ADULTS_ONLY, EVERYONE).replace("December 27, 2026", "December 29, 2026"));
+  expect(await page(terms, "1")).toBe(off.replace(ADULTS_ONLY, EVERYONE));
 });
 
 test("with group sprites the privacy page only gains the words about children", async () => {
