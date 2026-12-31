@@ -20,7 +20,8 @@ the main colors measured in the photo. Everything else that is sent, the picture
 DIR/people.json lists the photos: id, photo, cutout (from cut_out.swift), sprite (today's), request (what it was drawn from), and parts:
 {name: {"kind": "hair", "skin" or "clothes", "boxes": [[left, top, right, bottom], ...]}}, in percent of the photo. Paths are from DIR.
 DIR/sprite-parts.json has the same parts of each sprite by its letter, {id: {"A": {name: boxes}}}, in sprite pixels. A part that a sprite
-doesn't show is left out. DIR/verdicts.json is {id: "B>A=C"}, best first. Write both before you open key.json.
+doesn't show is left out. DIR/verdicts.json is {id: "B>A=C"}, best first. "B" alone says
+that B is the best, and leaves the order of the other two unknown. Write both files before you open key.json.
 
 Paid with AI_GATEWAY_TOKEN. Calls, limits and the log are candidate.py's: a call is written down before it is sent, and none is sent twice.
 """
@@ -198,10 +199,10 @@ def measure(sprite, boxes):
 
 
 def above(ranking, letter, other):
-    """Whether one letter stands before the other in a ranking such as "B>A=C"."""
+    """Whether one letter stands before the other in a ranking such as "B>A=C". None when the ranking names neither, as "B" does for A and C."""
     places = {name: n for n, group in enumerate(ranking.split(">")) for name in group.split("=")}
-    assert sorted(places) == ["A", "B", "C"], f"not a ranking: {ranking}"
-    return places[letter] < places[other]
+    assert set(places) <= set("ABC"), f"not a ranking: {ranking}"
+    return None if letter not in places and other not in places else places.get(letter, 9) < places.get(other, 9)
 
 
 def numbers(out):
@@ -221,8 +222,7 @@ def numbers(out):
             row[name] = {"saturation": np.mean([parts[piece]["vivid"][0] for piece in clothes]), "brightness": np.mean([parts[piece]["vivid"][1] for piece in clothes]),
                          "whole": whole, "colors": {part: seen["color"] for part, seen in parts.items()},
                          "hue": {part: hue_apart(photo[part], seen["color"]) for part, seen in parts.items()},
-                         "better": name != "today" and above(verdicts[one["id"]], letter[name], letter["today"]),
-                         "worse": name != "today" and above(verdicts[one["id"]], letter["today"], letter[name])}
+                         "better": above(verdicts[one["id"]], letter[name], letter["today"]), "worse": above(verdicts[one["id"]], letter["today"], letter[name])}
         rows.append(row)
     (out / "numbers.json").write_text(json.dumps(rows, indent=1))
     text = table(rows)
@@ -230,8 +230,11 @@ def numbers(out):
     print(text)
 
 
-def passes(better, saturation, today):
-    return better >= PICKED and saturation >= today * (1 - DULLER)
+def verdict(better, unknown, saturation, today):
+    """The rule on one way. Photos with an unknown order are not counted, but they can leave the answer open."""
+    if saturation < today * (1 - DULLER) or better + unknown < PICKED:
+        return "fails"
+    return "passes" if better >= PICKED else "not shown to pass"
 
 
 def table(rows):
@@ -247,8 +250,12 @@ def table(rows):
     def line(title, get):
         lines.append(f"| {title} | " + " | ".join(get(name) for name in NAMES) + " |")
 
-    line("Ranked above today's", lambda name: "" if name == "today" else str(sum(row.get(name, {}).get("better", False) for row in rows)))
-    line("Ranked below today's", lambda name: "" if name == "today" else str(sum(row.get(name, {}).get("worse", False) for row in rows)))
+    def ranked(name, way, value):
+        return sum(row.get(name, {}).get(way) is value for row in rows)
+
+    line("Ranked above today's", lambda name: "" if name == "today" else str(ranked(name, "better", True)))
+    line("Ranked below today's", lambda name: "" if name == "today" else str(ranked(name, "worse", True)))
+    line("Order against today's unknown", lambda name: "" if name == "today" else str(ranked(name, "better", None)))
     line("Mean saturation of the clothes", lambda name: f"{mean(name, lambda row: row['saturation']):.3f}")
     line("Mean brightness of the clothes", lambda name: f"{mean(name, lambda row: row['brightness']):.3f}")
     line("Mean saturation of the whole figure", lambda name: f"{mean(name, lambda row: row['whole'][0]):.3f}")
@@ -258,9 +265,8 @@ def table(rows):
     today = mean("today", lambda row: row["saturation"])
     lines.append("")
     for name in WAYS:
-        better = sum(row.get(name, {}).get("better", False) for row in rows)
-        saturation = mean(name, lambda row: row["saturation"])
-        lines.append(f"{name}: {'passes' if passes(better, saturation, today) else 'fails'}. Above today's on {better} of {len(rows)}, saturation {saturation / today - 1:+.1%}.")
+        better, unknown, saturation = ranked(name, "better", True), ranked(name, "better", None), mean(name, lambda row: row["saturation"])
+        lines.append(f"{name}: {verdict(better, unknown, saturation, today)}. Above today's on {better} of {len(rows)}, unknown on {unknown}, saturation {saturation / today - 1:+.1%}.")
     lines += ["", "| Photo | Part | Photo | " + " | ".join(NAMES) + " |", "| --- | --- | --- | --- | --- | --- |"]
     for row in rows:
         for part, color in row["photo colors"].items():
@@ -274,13 +280,15 @@ def table(rows):
 def self_test():
     refuses_repo(p, "--out")
     assert above("B>A=C", "B", "A") and not above("B>A=C", "A", "C") and not above("B>A=C", "C", "A")
+    assert above("B", "B", "A") and above("B", "A", "B") is False and above("B", "A", "C") is None, "a best alone says too much or too little"
     assert hue_apart((200, 20, 20), (200, 20, 40)) < 10 and hue_apart((250, 0, 10), (250, 10, 0)) < 10, "hues don't wrap around"
     assert hue_apart((90, 90, 92), (200, 0, 0)) is None and hue_apart((0, 90, 120), (90, 90, 92)) == "grey"
     assert vivid([(5, 5, 9), (200, 100, 100)]) == vivid([(200, 100, 100)]) and vivid([(5, 5, 9)]) is None, "the outline counts"
     noise = np.random.default_rng(1).normal(0, 4, (900, 3))
     assert np.abs(np.array(main_color(np.concatenate([(30, 90, 110) + noise, (240, 240, 240) + noise[:400]]))) - (30, 90, 110)).max() < 4, "a print mixes with the cloth"
-    # Both halves of the rule, on each side
-    assert passes(4, 0.381, 0.4) and not passes(3, 0.5, 0.4) and not passes(6, 0.379, 0.4)
+    # Both halves of the rule, on each side, and with photos whose order is unknown
+    assert [verdict(*case, 0.4) for case in ((4, 0, 0.381), (3, 0, 0.5), (6, 0, 0.379), (2, 2, 0.5), (2, 1, 0.5), (2, 2, 0.379))] == [
+        "passes", "fails", "fails", "not shown to pass", "fails", "fails"]
 
     lists = dict.fromkeys((*g.TRAITS, *MORE), "green") | {"sleeves": "to the elbow"}
     with tempfile.TemporaryDirectory() as tmp:
@@ -329,11 +337,11 @@ def self_test():
             assert (out / "key.json").read_text() == key, "a second sheet has another order"
             c.stops(lambda: numbers(out), "stays closed")
             (out / "key.json").write_text(json.dumps({"p0": ["colors", "today", "better"], "p1": ["today", "better", "colors"]}))
-            (out / "verdicts.json").write_text(json.dumps({"p0": "A>B>C", "p1": "C>A=B"}))
+            (out / "verdicts.json").write_text(json.dumps({"p0": "A>B>C", "p1": "C"}))
             (out / "sprite-parts.json").write_text(json.dumps({one: {letter: {"Coat": [[30, 30, 50, 60]]} for letter in "ABC"} for one in ("p0", "p1")}))
             numbers(out)
         text = said.getvalue()
-        assert "| Ranked above today's |  | 0 | 2 |" in text and "| Ranked below today's |  | 1 | 0 |" in text, text
+        assert "| Ranked above today's |  | 0 | 2 |" in text and "| Ranked below today's |  | 1 | 0 |" in text and "| Order against today's unknown |  | 1 | 0 |" in text, text
         assert "| Mean saturation of the clothes | 0.100 |" in text and "1 of 1" not in text and "| 2 of 2 |" in text, text
     print("ok")
 
