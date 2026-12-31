@@ -41,13 +41,16 @@ async function takeOver(member: string, browser?: string | null) {
   }
 }
 
+/** Which browser asked for this one link. Another link of the same browser has another, and it isn't the key that its sprites have. */
+const askedBy = (token: string, browser: string) => browserKey(`${token}:${browser}`);
+
 /**
  * Uses up an emailed link and signs in. `by` is the browser that asked for it, which the link says. Only there do sprites
  * move: anybody can send somebody else a link to their own account.
  */
 export async function spendLink(token: string, by: string, headers: Headers, browser?: string): Promise<void> {
   const { user } = await auth().api.magicLinkVerify({ query: { token }, headers });
-  if (browser && by === browserKey(browser)) await takeOver(user.id, browser);
+  if (browser && by === askedBy(token, browser)) await takeOver(user.id, browser);
 }
 
 const create = () =>
@@ -119,7 +122,7 @@ const create = () =>
         sendMagicLink: ({ email, token }, ctx) => {
           const visitor = (ctx?.headers && getIP(ctx.headers, ctx.context.options)) ?? "unknown";
           const browser = ctx?.getCookie(VISITOR_COOKIE);
-          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL), ...(browser && { by: browserKey(browser) }) });
+          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL), ...(browser && { by: askedBy(token, browser) }) });
           after(() => sendSignInEmail(email, `${process.env.BETTER_AUTH_URL}/sign-in/link?${query}`, visitor));
         },
       }),

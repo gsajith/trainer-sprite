@@ -470,9 +470,12 @@ test("a link opened in another browser than the one that asked for it signs in t
   const before = await owners();
   browser = { cookie: `${VISITOR_COOKIE}=another%20browser` };
   const link = await emailedLink();
-  const asked = [link, link.replace(/&by=[^&]*/, ""), link.replace(/&by=[^&]*/, "&by="), link.replace(/&by=[^&]*/, "&by=this browser")];
-  expect(new Set(asked).size).toBe(4);
+  const by = (value: string) => link.replace(/&by=[^&]*/, value && `&by=${value}`);
   browser = { cookie: HERE };
+  const others = new URL(await emailedLink("carol@example.com")).searchParams.get("by")!; // this browser's, of another link
+  await db.query("delete from verifications where value like '%carol%'");
+  const asked = [link, by(""), by("this browser"), by(browserKey("this browser")), by(others)];
+  expect(new Set(asked).size).toBe(5);
   for (const [i, one] of asked.entries()) {
     if (i) await db.query("insert into verifications select * from kept");
     else await db.query("create table kept as select * from verifications");
@@ -480,12 +483,14 @@ test("a link opened in another browser than the one that asked for it signs in t
     expect(await click(one)).toBe("/match?a=1");
     expect(await owners()).toEqual(before);
   }
-  expect(await rows("sessions")).toHaveLength(4);
+  expect(await rows("sessions")).toHaveLength(5);
 });
 
 test("the page that a link opens hands on which browser asked for it", async () => {
   browser = { cookie: HERE };
-  expect(await look(await emailedLink())).toContain(`name="by" value="${browserKey("this browser")}"`);
+  const link = await emailedLink();
+  expect(await look(link)).toContain(`name="by" value="${new URL(link).searchParams.get("by")}"`);
+  expect(link).not.toContain(browserKey("this browser")); // which its sprites are kept under
 });
 
 test("a sign-in goes on when its sprites can't be moved, and the next one moves them", async () => {
