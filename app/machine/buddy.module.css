@@ -269,17 +269,18 @@
 
 .picker::backdrop {
   background: rgb(11 15 36 / 0.6);
-  animation: dim 0.22s ease-out;
+  clip-path: inset(0); /* nothing moves to or from "none" */
+  animation: rises 0.22s ease-out;
 }
 
-/* It leaves the way it came, and the dark behind it goes with it. */
+/* It leaves the way it came, and the dark behind it goes down with it. */
 .picker[data-leaves] {
   pointer-events: none;
   animation: down var(--down) ease-in forwards;
 }
 
 .picker[data-leaves]::backdrop {
-  animation: clear var(--down) ease-in forwards;
+  animation: sinks var(--down) ease-in forwards;
 }
 
 .sheet {
@@ -499,14 +500,14 @@
   }
 }
 
-@keyframes dim {
+@keyframes rises {
   from {
-    opacity: 0;
+    clip-path: inset(100% 0 0);
   }
 }
 
-@keyframes clear {
+@keyframes sinks {
   to {
-    opacity: 0;
+    clip-path: inset(100% 0 0);
   }
 }

@@ -131,9 +131,10 @@ function frame(context: CanvasRenderingContext2D, { width, height }: Size) {
 
 /** Four corners around a box, as far as it is on the picture, in the yellow of a chosen key with a dark edge. */
 function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: number, out: number) {
-  const line = Math.max(2, Math.round(shown.width / 120));
-  const gap = line * 2 + Math.round(out * shown.width * 0.09);
-  context.globalAlpha = Math.min(1, 1.5 * (1 - out));
+  const full = Math.max(2, Math.round(shown.width / 120));
+  const gap = full * 2 + Math.round(out * shown.width * 0.09);
+  const line = Math.round(full * Math.min(1, 1.5 * (1 - out))); // they grow as they come
+  if (!line) return;
   const long = line * 6;
   const [left, top] = [Math.max(line, Math.round(box.x * scale) - gap), Math.max(line, Math.round(box.y * scale) - gap)];
   const [right, bottom] = [Math.min(shown.width - line, Math.round((box.x + box.width) * scale) + gap), Math.min(shown.height - line, Math.round((box.y + box.height) * scale) + gap)];
@@ -145,7 +146,6 @@ function mark(context: CanvasRenderingContext2D, box: Box, shown: Size, scale: n
         context.fillRect(x - edge, (y === top ? top : bottom - long) - edge, line + 2 * edge, long + 2 * edge);
       }
   }
-  context.globalAlpha = 1;
 }
 
 /** The picture as a PNG file of this size. Only a photo comes from a canvas (lib/png.ts says why). */

@@ -240,7 +240,10 @@ function drawMoved(old: Behind, behind: Behind, { x, y, width, height }: Box, at
   if (after.turned) context.scale(-1, 1);
   context.imageSmoothingEnabled = false;
   context.drawImage(drawn(before.whole), x, y, width, height);
-  context.globalAlpha = at; // only the gap in the fence is another one
+  // Only the gap in the fence is another one. It opens from the middle.
+  context.beginPath();
+  context.rect(x + (width * (1 - at)) / 2, y, width * at, height);
+  context.clip();
   if (before.whole !== after.whole) context.drawImage(drawn(after.whole), x, y, width, height);
   return canvas;
 }
