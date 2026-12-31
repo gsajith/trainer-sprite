@@ -630,6 +630,18 @@ test("after a reload before the start's answer the page looks until the sprite i
   expect(starts()).toBe(0);
 });
 
+test("somebody who comes back to the tab long after such a reload still gets a last look", async () => {
+  sessionStorage.setItem("sprite-run", "sent");
+  await arrive({ left: 1 });
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(refreshes).toHaveLength(0);
+  hidden.mockRestore();
+  for (let i = 0; i < 2; i++) await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(refreshes).toHaveLength(1);
+});
+
 test("a home page opened after a finished sprite shows the empty machine, and stays that way when it has been read again", async () => {
   const page = await arrive({ left: 0, sprites: [{ run: "just made", size: SIZE, minutes: 0 }] });
   for (let i = 0; i < 2; i++) {

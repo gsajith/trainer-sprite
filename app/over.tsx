@@ -56,6 +56,10 @@ function leaveCopy(part: HTMLElement, scrollTop: number, to: number) {
   const copy = part.cloneNode(true) as HTMLElement;
   copy.inert = true;
   document.body.append(copy);
+  // A copied canvas is empty, and what comes in on a page would come in again.
+  const drawn = part.querySelectorAll("canvas");
+  copy.querySelectorAll("canvas").forEach((canvas, i) => drawn[i].width && drawn[i].height && canvas.getContext("2d")?.drawImage(drawn[i], 0, 0));
+  copy.getAnimations({ subtree: true }).forEach((move) => move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
   copy.scrollTop = scrollTop;
   leaves(copy.querySelector("main"), to)!.onfinish = () => copy.remove();
 }
