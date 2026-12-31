@@ -36,7 +36,7 @@ test.each(["203.0.113.7", "[2001:db8::1]", "printer", "nas.local", "wiki.corp.in
 });
 
 test.each([
-  ["ada.example.com", "example.com"], ["203-0-113-7.dyn.example.net", "example.net"], ["192.168.1.5.example.io", "example.io"], ["www.example.co.uk", "example.co.uk"], ["203-0-113-7.abc.de", "abc.de"], ["a.co", "a.co"],
+  ["ada.example.com", "example.com"], ["203-0-113-7.dyn.example.net", "example.net"], ["192.168.1.5.example.io", "example.io"], ["ada.github.io", "github.io"], ["www.example.co.uk", "example.co.uk"], ["203-0-113-7.abc.de", "abc.de"], ["a.co", "a.co"],
 ])("of the site %s only %s is named", (host, named) => {
   expect(opened("/", `https://${host}/`)).toEqual({ landing_path: "/", referring_site: named });
 });

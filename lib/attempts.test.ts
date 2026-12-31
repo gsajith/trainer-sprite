@@ -372,7 +372,10 @@ describe("PostHog", () => {
     await hear(checkout);
     const events = await sent();
     expect(events.map(({ event }) => event)).toEqual(["start", "pack", "checkout opened", "back paid", "confirmed"]);
-    for (const { properties } of events) expect(properties).toMatchObject(source);
+    const { landing_path, ...from } = source;
+    for (const { properties } of events) expect(properties).toMatchObject(from);
+    expect(events.map(({ properties }) => properties.landing_path)).toEqual([landing_path, landing_path, landing_path, undefined, undefined]); // Stripe doesn't get the page
+    expect([...checkouts.values()].map((one) => JSON.parse((one as { metadata: { source: string } }).metadata.source))).toEqual([from]);
     expect(JSON.stringify(events)).not.toMatch(/ada@|made-up/);
   });
 
