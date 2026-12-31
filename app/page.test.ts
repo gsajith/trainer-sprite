@@ -155,7 +155,7 @@ test("a visit keeps a guest's credits in the browser for longer, and gives no su
 const ADA_BUYS = (credits: number) =>
   `insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true); insert into credit_purchases (checkout_session, member_id, credits) values ('cs_live_1', 'ada', ${credits})`;
 const useFreeSprite = () => db.query("insert into sprite_runs (id, visitor, sprite, free_for, free_slot) values (gen_random_uuid(), 'x', 'png', $1, 1)", [visitorKey(new Headers())]);
-const props = async () => ((await Home()) as ReactElement<{ usesCredit: boolean; left?: number; credits?: number }>).props;
+const props = async () => ((await Home()) as ReactElement<{ left?: number; credits?: number }>).props;
 
 test("a guest's credits show in the browser that bought them, whoever is signed in there", async () => {
   await db.exec(ADA_BUYS(10));
@@ -163,12 +163,12 @@ test("a guest's credits show in the browser that bought them, whoever is signed 
   await db.query("insert into credit_purchases (checkout_session, browser, credits) values ('cs_live_2', $1, 3)", [keyOfGuest(value)]);
   await useFreeSprite();
   jar.set(guestCookie(), value);
-  expect(await props()).toMatchObject({ credits: 3, left: 3, usesCredit: true });
+  expect(await props()).toMatchObject({ credits: 3, left: 3 });
   signedIn = { id: "ada", email: "ada" };
-  expect(await props()).toMatchObject({ credits: 13, left: 13, usesCredit: true });
+  expect(await props()).toMatchObject({ credits: 13, left: 13 });
   signedIn = null;
   jar.set(guestCookie(), newGuestValue());
-  expect(await props()).toMatchObject({ credits: 0, left: 0, usesCredit: false });
+  expect(await props()).toMatchObject({ credits: 0, left: 0 });
 });
 
 test("the count is how many sprites the server would let the visitor make now", async () => {
@@ -192,26 +192,6 @@ test("a browser that had its free sprite sees none at a new address, and without
   expect((await props()).left).toBe(1);
   await useFreeSprite();
   expect((await props()).left).toBe(0);
-});
-
-test("only a member whose free sprite has gone uses a credit", async () => {
-  await db.exec(ADA_BUYS(1));
-  signedIn = { id: "ada", email: "ada" };
-  expect((await props()).usesCredit).toBe(false);
-  await useFreeSprite();
-  expect((await props()).usesCredit).toBe(true);
-  signedIn = null;
-  expect((await props()).usesCredit).toBe(false);
-});
-
-test("with group sprites on, a member uses a credit once the day's cap has too little left for a large group's free sprite", async () => {
-  await db.exec(ADA_BUYS(1));
-  signedIn = { id: "ada", email: "ada" };
-  for (const [setting, cap, uses] of [["1", "0.13", false], ["1", "0.12", true], ["", "0.12", false]] as const) {
-    vi.stubEnv("GROUP_SPRITES", setting);
-    vi.stubEnv("DAILY_BUDGET_USD", cap);
-    expect(await props()).toMatchObject({ usesCredit: uses, left: 2 }); // the free sprite is still there for a smaller photo
-  }
 });
 
 test.each([[10, true], [1, true], [0, false], [undefined, false]])("with %s left, the machine's key names the coin: %s", (left, names) => {

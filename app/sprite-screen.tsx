@@ -27,11 +27,11 @@ export type State =
   /** It may not work out, and the visitor decides. */
   | { step: "warned"; warning: Warning }
   // Without a run only on /screens.
-  // `before` is the sprite or the drawing to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
+  // `before` is the sprite or the drawing to go back to when it turns out that the run never started. `mine` means that it is of a press on this page.
   // `person` is where the chosen photo's nearest person is, when that is known.
-  | { step: "drawing"; run?: string; before?: SpriteRun; paid?: boolean; person?: Box }
+  | { step: "drawing"; run?: string; before?: SpriteRun; mine?: boolean; person?: Box }
   | { step: "done"; run: string; sprite: string; scaled: string; saved: boolean; person?: Box }
-  | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
+  | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
 export type Checkout = { opening?: number; failed?: boolean };
@@ -65,14 +65,14 @@ const WITH_GROUPS = { refused: "Try a clear photo of the people you want drawn."
 export const UNCONFIRMED: { title: string; text?: string } = { title: "Your coins aren't here yet.", text: "They show up once your payment is confirmed." };
 export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try again." };
 
-/** What the strip above the keys says. `left` is the count beside the coin. */
-function said(state: State, left?: number, groups?: boolean): Said | undefined {
+/** What the strip above the keys says. */
+function said(state: State, groups?: boolean): Said | undefined {
   if (state.step === "unconfirmed") return UNCONFIRMED;
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
   const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: WITH_GROUPS.refused } : problem;
-  return { title, text: [text, state.error === "free-used" && !!left && "This one costs 1 coin.", state.wait && `Try again in ${inWords(state.wait)}.`, state.creditBack && "Your coin is back."].filter(Boolean).join(" ") };
+  return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`].filter(Boolean).join(" ") };
 }
 
 function inWords(seconds: number): string {
@@ -209,7 +209,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
           onPack={(credits) => onPack?.(credits)}
           busy={checking || making}
           opening={checkout?.opening}
-          problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, had, groups)}
+          problem={buying ? (checkout?.failed ? UNOPENED : undefined) : making ? undefined : said(state, groups)}
           main={main()}
           other={state.step === "warned" ? { label: "Choose another photo", press: pick } : undefined}
           mainKey={mainKey}

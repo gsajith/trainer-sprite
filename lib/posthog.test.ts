@@ -85,7 +85,7 @@ async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later:
 }
 
 test("a recording has a blank box for the photo spot and the sprite, and still the rest of the page", async () => {
-  const props = { pairs: [], usesCredit: false, forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
+  const props = { pairs: [], forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
   const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
   const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, saved: false } });
   for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save as image"]] as const) {

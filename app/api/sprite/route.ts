@@ -72,13 +72,12 @@ async function start(request: Request): Promise<Response> {
   const visitor = browserKey(browser);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
-  const mayPay = request.headers.get("x-credit") === "1"; // the next coin was a credit when the key was pressed
   const anyway = request.headers.get("x-anyway") === "1"; // the visitor has seen the warnings and goes on
 
   try {
     const owner = await member(request.headers);
     const holders = [owner?.id, guestKey(jar)].filter((holder) => holder !== undefined);
-    const wanted = [run, visitor, address, print, owner?.id, mayPay ? holders : []] as const;
+    const wanted = [run, visitor, address, print, owner?.id, holders] as const;
     const early = await beforeStart(...wanted, again);
     if (early) return instead(early, request);
 

@@ -40,9 +40,9 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** What the start answers to a press on the page as it is now, by a visitor who goes on after a warning. */
 async function press() {
-  const { credits, usesCredit } = ((await Home()) as ReactElement<{ credits: number; usesCredit: boolean }>).props;
+  const { credits } = ((await Home()) as ReactElement<{ credits: number }>).props;
   expect(credits).toBe(1);
-  const headers = { ...ADDRESS, host: "site", origin: "http://site", "x-run": randomUUID(), "x-anyway": "1", ...(usesCredit && { "x-credit": "1" }) };
+  const headers = { ...ADDRESS, host: "site", origin: "http://site", "x-run": randomUUID(), "x-anyway": "1" };
   const response = await POST(new Request("http://site/api/sprite", { method: "POST", body: new Uint8Array(photo), headers }));
   const { error, state } = await response.json();
   return error ?? state;

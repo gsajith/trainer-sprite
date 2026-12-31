@@ -154,7 +154,7 @@ test.each<[State & { step: "warned" }, string]>([
 test.each<[State, string, string]>([
   [{ step: "error", error: "refused" }, "We couldn't use that photoTry a clear photo of one adult.", "Choose a photo"],
   [{ step: "error", error: "unchecked" }, "Failed to render the sprite.Please try again.", "Make my sprite"],
-  [{ step: "error", error: "free-used" }, "The free sprite is used up.This one costs 1 coin.", "Make my sprite"],
+  [{ step: "error", error: "free-used" }, "The free sprite is used up.", "Make my sprite"],
   [{ step: "error", error: "too-many" }, "Our servers are overloaded right now, try again in a bit!", "Make my sprite"],
   [{ step: "error", error: "photo-limit", wait: 20 }, "Too many photos at once.Try again in 1 minute.", "Make my sprite"],
   [{ step: "error", error: "photo-limit", wait: 700 }, "Too many photos at once.Try again in 12 minutes.", "Make my sprite"],

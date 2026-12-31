@@ -42,16 +42,16 @@ const buyer = (account?: Account) => (typeof account === "object" ? account.emai
 const failed = (error: SpriteError, wait?: number): State => ({ step: "error", error, ...(wait && { wait }) });
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
-type Props = { last?: SpriteRun; account?: Account; credits?: number; usesCredit: boolean; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
+type Props = { last?: SpriteRun; account?: Account; credits?: number; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
 
 /** Photo in, sprite out. After a reload it goes on with the visitor's last run. */
-export function SpriteMaker({ last, account, credits, usesCredit, left, forSale, groups, creatures }: Props) {
+export function SpriteMaker({ last, account, credits, left, forSale, groups, creatures }: Props) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [state, setState] = useState<State>(() => (last ? shown(last) : { step: "ready" }));
   /** The visitor has seen the warning about the chosen photo and went on. */
   const [anyway, setAnyway] = useState(false);
-  /** What the last drawing gave back when it failed, for as long as `refreshing`. Undefined when nothing came back or nobody knows what. */
-  const [cameBack, setCameBack] = useState<"credit" | "free sprite">();
+  /** The last drawing failed and gave its credit or free sprite back, for as long as `refreshing`. */
+  const [cameBack, setCameBack] = useState(false);
   /** The machine shows the pack keys, and what came of a press on one. */
   const [buying, setBuying] = useState(false);
   const [checkout, setCheckout] = useState<Checkout>({});
@@ -75,12 +75,10 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   const drawing = state.step === "drawing";
   const run = drawing ? state.run : undefined;
   const before = drawing ? state.before : undefined;
-  const paid = drawing && state.paid;
+  const mine = drawing && state.mine;
   const person = drawing ? state.person : undefined;
-  // Until the page has been read again its props are from while the credit or free sprite that came back was gone. So the next one is of the same kind.
-  // Unless a credit came back and the props know of a free sprite, which goes first: something is left then, and it isn't a credit.
-  const returned = refreshing ? cameBack : undefined;
-  const nextIsCredit = returned ? returned === "credit" && (usesCredit || left === 0) : usesCredit;
+  // Until the page has been read again its props are from while that was gone.
+  const returned = refreshing && cameBack;
 
   // Coins can come while the keys are out: a payment that is confirmed late, or one made in another tab.
   if (buying && left) setBuying(false);
@@ -88,9 +86,9 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   const nothingLeft = state.step === "error" && state.error === "free-used" && forSale && credits === 0 && !left;
 
   /** Shows how a drawing went. */
-  const settle = useCallback((next: State, coin?: typeof cameBack) => {
+  const settle = useCallback((next: State, back = false) => {
     setState(next);
-    setCameBack(coin);
+    setCameBack(back);
   }, []);
 
   useEffect(() => {
@@ -269,8 +267,8 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
         // A run that ended without a sprite gave its credit or free sprite back. A refused start never took one.
         // For the credits, which come back after a failure. And Next.js keeps this page as it came in and shows that on Back from the sprite's page, so it has to know the new sprite.
         refresh();
-        const gaveBack = "run" in next && next.state === "failed" && paid !== undefined;
-        settle(now.step === "error" ? { ...now, creditBack: gaveBack && paid } : now, gaveBack ? (paid ? "credit" : "free sprite") : undefined);
+        const gaveBack = !!mine && "run" in next && next.state === "failed";
+        settle(now, gaveBack);
       }, 2000);
     };
     again();
@@ -278,7 +276,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       gone = true;
       clearTimeout(timer);
     };
-  }, [run, before, paid, person, refresh, settle]);
+  }, [run, before, mine, person, refresh, settle]);
 
   async function make(file: File) {
     const goesOn = anyway || state.step === "warned";
@@ -287,7 +285,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       setState({ step: "checking" });
     });
     mainKey.current?.focus(); // the pressed button can go away while it draws, and the keyboard's place with it
-    const next = await ask(file, nextIsCredit, goesOn, paidFor.current);
+    const next = await ask(file, goesOn, paidFor.current);
     if (next.step !== "warned") paidFor.current = undefined; // the visitor can still go on after a warning
     // The page's count still has that free sprite. The answer shows together with the new count, which says what comes next.
     if (next.step === "error" && next.error === "free-used")
@@ -297,7 +295,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       });
     // What came back is still there after a start that took nothing, unless the answer is that there was none to take.
     const gone = next.step === "drawing" || (next.step === "error" && next.error === "too-many");
-    settle(next, gone ? undefined : returned);
+    settle(next, !gone && returned);
     refresh(); // the start can have used a credit
   }
 
@@ -307,7 +305,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       state={nothingLeft ? { step: "ready" } : awaiting && state.step === "ready" ? { step: "unconfirmed" } : state}
       photo={photo?.url}
       left={left}
-      cameBack={!!returned}
+      cameBack={returned}
       forSale={forSale}
       creatures={creatures}
       buying={buying}
@@ -359,8 +357,8 @@ export function shown(reply: SpriteReply, saved = false, person?: Box): State {
   return { step: "done", run: reply.run, sprite: reply.sprite, scaled: reply.scaled, saved, person };
 }
 
-/** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `mayPay` says that the next coin was a credit when the button was pressed. Without it the server uses none, even if the free sprite has gone since the page loaded. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
-export async function ask(file: File, mayPay: boolean, anyway = false, attempt?: string): Promise<State> {
+/** Sends the photo, which the server checks before it draws. `anyway` says that the visitor has seen the warning. `attempt` is the purchase that this sprite was waiting for (lib/attempts.ts). */
+export async function ask(file: File, anyway = false, attempt?: string): Promise<State> {
   const body = await shrink(file);
   if (typeof body === "string") return failed(body);
   if (body.size > MAX_PHOTO_BYTES) return failed("too-large");
@@ -371,7 +369,7 @@ export async function ask(file: File, mayPay: boolean, anyway = false, attempt?:
   const run = crypto.randomUUID();
   sessionStorage.setItem(SENT, run);
   try {
-    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(mayPay && { "x-credit": "1" }), ...(anyway && { "x-anyway": "1" }), ...(checked && { "x-checked": checked }), ...(attempt && { "x-attempt": attempt }) } });
+    const response = await fetch("/api/sprite", { method: "POST", body, headers: { "x-run": run, ...(anyway && { "x-anyway": "1" }), ...(checked && { "x-checked": checked }), ...(attempt && { "x-attempt": attempt }) } });
     const reply = (await response.json()) as SpriteReply;
     sessionStorage.removeItem(SENT);
     if (reply.checked) sessionStorage.setItem(place, reply.checked);
@@ -379,10 +377,10 @@ export async function ask(file: File, mayPay: boolean, anyway = false, attempt?:
     // Another run of this photo is its saved sprite, or its drawing that another tab started. This press paid for neither.
     if ("run" in reply && reply.run !== run) return shown(reply, reply.state === "done", whereIn(hash));
     const next = shown(reply, false, reply.person);
-    return next.step === "drawing" ? { ...next, paid: mayPay } : next;
+    return next.step === "drawing" ? { ...next, mine: true } : next;
   } catch {
     // The answer got lost, but the drawing may have started. Asking for the run tells.
-    return { step: "drawing", run, paid: mayPay };
+    return { step: "drawing", run, mine: true };
   }
 }
 

@@ -321,7 +321,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                     if (!file.type.startsWith("image/")) return show("not-a-photo"); // as on the live page, where the photo leaves and a message says why
                     if (own) URL.revokeObjectURL(own);
                     setOwn(URL.createObjectURL(file)); // stays in the browser
-                    show(typeof screen.account === "object" && screen.usesCredit ? "member-chosen" : "chosen");
+                    show(typeof screen.account === "object" ? "member-chosen" : "chosen");
                   }}
                   onMake={() => play(screen.next)}
                 />

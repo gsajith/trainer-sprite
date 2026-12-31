@@ -56,7 +56,7 @@ async function play(order: Event[], waiting: boolean): Promise<string | null> {
   history.replaceState(null, "", waiting ? `/?${COINS_WAIT}` : "/");
   const root = createRoot(document.createElement("div"));
   let coins = 0;
-  const show = () => act(async () => root.render(createElement(SpriteMaker, { forSale: true, account: "guest", credits: coins, left: coins, usesCredit: coins > 0 })));
+  const show = () => act(async () => root.render(createElement(SpriteMaker, { forSale: true, account: "guest", credits: coins, left: coins })));
   const possible: Record<Event, () => boolean> = {
     "open the keys": () => !screen().buying && !coins,
     "press a pack": () => !!screen().buying && !screen().checkout?.opening,
