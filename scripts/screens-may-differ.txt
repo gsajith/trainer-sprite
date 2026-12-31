@@ -3,20 +3,4 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-done # the line about signing in under a finished sprite (#338)
-done-wide # the line about signing in under a finished sprite (#338)
-done-low # the line about signing in under a finished sprite (#338)
-done-reload # the line about signing in under a finished sprite (#338)
-done-before # the line about signing in under a finished sprite (#338)
-done-held # the line about signing in under a finished sprite (#338)
-done-missing # the line about signing in under a finished sprite (#338)
-done-buddy # the line about signing in under a finished sprite (#338)
-done-buddy-uneven # the line about signing in under a finished sprite (#338)
-done-buddy-apart # the line about signing in under a finished sprite (#338)
-done-buddies-three # the line about signing in under a finished sprite (#338)
-done-buddies-wide # the line about signing in under a finished sprite (#338)
-done-buddies-six # the line about signing in under a finished sprite (#338)
-guest-done # the line about signing in under a finished sprite (#338)
-member-done # no date under a member's sprite (#338)
-sprite # the line about signing in under a finished sprite (#338)
-box-many # sprites older than a month (#338)
+saved-files # the vector's edges are whole numbers, and no PNG differs (#308)

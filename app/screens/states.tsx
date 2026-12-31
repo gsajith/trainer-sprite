@@ -139,6 +139,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "done-buddy", name: "Done, with a buddy", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.38, y: 0.62, times: 10 }, 1: { x: 0.56, y: 0.73, times: 10 } } } },
       { id: "done-buddy-uneven", name: "Done, with a buddy of other pixels", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.35, y: 0.62, times: 8 }, 1: { x: 0.6, y: 0.68, times: 14 } } } },
       { id: "done-buddy-apart", name: "Done, with a buddy apart", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.25, y: 0.66, times: 8 }, 1: { x: 0.76, y: 0.75, times: 8 } } } },
+      { id: "done-buddy-far", name: "Done, with a buddy far apart", state: done, account: guest, photo: true, arranged: { buddies: [BUDDY], moved: { 0: { x: 0.12, y: 0.66, times: 6 }, 1: { x: 0.8, y: 0.7, times: 10 } } } },
       { id: "done-buddies-three", name: "Done, with three buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX.slice(0, 3) } },
       { id: "done-buddies-wide", name: "Done, with three buddies, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: SIX.slice(0, 3), moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },
       { id: "done-buddies-six", name: "Done, with six buddies", state: done, account: guest, photo: true, arranged: { buddies: SIX } },

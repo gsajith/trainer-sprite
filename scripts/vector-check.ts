@@ -1,21 +1,21 @@
 // The `vector` line of .github/local-checks: fails when a finished picture with buddies isn't the same as a PNG and as a vector, and says so when the
 // branch changes no file that makes them.
 //
-// It opens a few arrangements of /screens, saves both files of each shape and scene, as a visitor does, and lets the browser draw the vector as large as
-// the PNG. The photo is left out, because it can't be saved as a vector. The sprite and the buddies
+// It opens a few arrangements of /screens, saves both files of each shape and scene, as a visitor does, and lets Chromium and WebKit draw the vector as
+// large as the PNG. The photo is left out, because it can't be saved as a vector. The sprite and the buddies
 // are made up here, so the server's settings change nothing, and no other site is asked.
 //
-// It needs Chromium in Playwright's cache. It uses the server that .dev-url names, or starts one when none answers.
+// It needs Chromium and WebKit in Playwright's cache. It uses the server that .dev-url names, or starts one when none answers.
 import { readFile } from "node:fs/promises";
-import { type BrowserContext, chromium, type Page } from "playwright-core";
+import { type BrowserContext, chromium, type Page, webkit } from "playwright-core";
 import sharp from "sharp";
 import { applies, devServer } from "./outline-check.ts";
 import { exitCode, openTwice } from "./preflight.ts";
 
 const PATHS = [/^app\/machine\/(output|picture|backdrops|buddy|saving)\.tsx?$/, /^app\/lineup\/meadow\/.*\.png$/, /^app\/screens\/(page|states)\.tsx$/, /^lib\/(creatures|palette|png|scene|sticker)\.ts$/, /^scripts\/(vector-check|outline-check|preflight)\.ts$/];
 
-/** States of /screens with this many buddies: one with larger pixels than the sprite's, three beside each other, and six that overlap. */
-const ARRANGEMENTS = { "done-buddy-uneven": 1, "done-buddies-three": 3, "done-buddies-six": 6 };
+/** States of /screens with this many buddies: one with larger pixels than the sprite's, which are 17.5 of the clear picture's, one so far away that the clear picture is scaled down, three beside each other, and six that overlap. */
+const ARRANGEMENTS = { "done-buddy-uneven": 1, "done-buddy-far": 1, "done-buddies-three": 3, "done-buddies-six": 6 };
 /** The tall one comes last, because it is open at first and only another shape places everybody anew. Until then it matters whose picture loaded first. */
 const SHAPES = ["Square picture", "Wide picture", "Tall picture"];
 /** How often "Next scene" is pressed for each one, from the photo. The night has the same meadow as the day. */
@@ -23,10 +23,6 @@ const SCENES = { meadow: 1, color: 2, clear: 1 };
 
 /** How far a channel of 255 may differ. The browser and lib/sticker.ts round a color under the shadow in their own ways. */
 const NOISE = 1;
-/** What main gets wrong (#308), which has to differ until that is fixed. A clear picture longer than 1600 pixels is scaled down to that. Its pixels then
- * have edges between two of the file's, and the PNG and the browser can round those apart. None of the pictures here is that long. */
-const KNOWN: string[] = [];
-
 /** An uneven blob of many colors, in a size of its own for each creature. 0 is the sprite. */
 async function figure(id: number) {
   const [width, height] = id ? [40 + ((id * 7) % 50), 36 + ((id * 11) % 50)] : [44, 78];
@@ -82,7 +78,7 @@ const compare = (page: Page, png: string, svg: string) =>
     [png, svg, NOISE] as const,
   );
 
-async function measure(context: BrowserContext, url: string, state: string, buddies: number) {
+async function measure(context: BrowserContext, engine: string, url: string, state: string, buddies: number) {
   const [page, paper] = [await context.newPage(), await context.newPage()];
   await openTwice(async () => {
     await page.goto(`${url}/screens?${new URLSearchParams({ state, bare: "" })}`);
@@ -97,10 +93,8 @@ async function measure(context: BrowserContext, url: string, state: string, budd
     for (const [scene, presses] of Object.entries(SCENES)) {
       for (let i = 0; i < presses; i++) await page.getByLabel("Next scene").click();
       const { width, height, differing } = await compare(paper, await saved(page, "png"), await saved(page, "svg"));
-      const name = `${state}, ${shape.toLowerCase()}, ${scene}`;
-      const known = KNOWN.includes(name);
-      const verdict = known ? (differing ? "known" : "MATCHES, so take it out of KNOWN") : differing ? "DIFFERS" : "same";
-      results.push({ ok: known === differing > 0, line: `${verdict}: ${name}, ${width} x ${height}, ${differing} pixels differ` });
+      const name = `${engine}, ${state}, ${shape.toLowerCase()}, ${scene}`;
+      results.push({ ok: !differing, line: `${differing ? "DIFFERS" : "same"}: ${name}, ${width} x ${height}, ${differing} pixels differ` });
     }
     await page.getByLabel("Next scene").click(); // the photo again
   }
@@ -112,17 +106,19 @@ async function main() {
 
   const { url, child } = await devServer();
   try {
-    const browser = await chromium.launch({ executablePath: process.env.SHOT_BROWSER });
-    try {
-      const context = await browser.newContext({ viewport: { width: 1000, height: 1000 }, reducedMotion: "reduce" });
-      await context.exposeFunction("figure", figure);
-      await context.addInitScript(swap);
-      await context.route((to) => to.protocol.startsWith("http") && to.origin !== new URL(url).origin, (route) => route.abort());
-      const results = (await Promise.all(Object.entries(ARRANGEMENTS).map(([state, buddies]) => measure(context, url, state, buddies)))).flat();
-      for (const { line } of results) console.log(line);
-      if (results.some(({ ok }) => !ok)) process.exitCode = 1;
-    } finally {
-      await browser.close();
+    for (const type of [chromium, webkit]) {
+      const browser = await type.launch({ executablePath: type === chromium ? process.env.SHOT_BROWSER : undefined });
+      try {
+        const context = await browser.newContext({ viewport: { width: 1000, height: 1000 }, reducedMotion: "reduce" });
+        await context.exposeFunction("figure", figure);
+        await context.addInitScript(swap);
+        await context.route((to) => to.protocol.startsWith("http") && to.origin !== new URL(url).origin, (route) => route.abort());
+        const results = (await Promise.all(Object.entries(ARRANGEMENTS).map(([state, buddies]) => measure(context, type.name(), url, state, buddies)))).flat();
+        for (const { line } of results) console.log(line);
+        if (results.some(({ ok }) => !ok)) process.exitCode = 1;
+      } finally {
+        await browser.close();
+      }
     }
   } finally {
     child?.kill();

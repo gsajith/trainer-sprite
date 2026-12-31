@@ -83,6 +83,16 @@ test.each([...SETTINGS.map(([stroke, shadow]) => ["80 x 80", stroke, shadow, spr
   expect(most).toBeLessThanOrEqual(3); // the shadow's color is rounded through its half light
 });
 
+test.each([["a broken number of the file's pixels", 5.37, 7.518], ["half a pixel more than a whole number", 10, 17.5]])("both files are the same where a pixel takes %s", async (_name, times, other) => {
+  const made = sticker(sprite(), 1, false);
+  const layers = [{ pixels: made, x: -12.4, y: 3.7, times }, { pixels: made, x: 201 - 3 * other, y: 40 - 3 * other, times: other }];
+  const size = { width: 900, height: 800 };
+  const png: Pixels = { ...size, data: new Uint8ClampedArray(size.width * size.height * 4) };
+  for (const layer of layers) lay(png, layer);
+  const svg = await sharp(Buffer.from(vector(size, layers).replace("<svg ", `<svg width="${size.width}" height="${size.height}" `))).ensureAlpha().raw().toBuffer();
+  expect(png.data.findIndex((value, i) => value !== svg[i])).toBe(-1);
+});
+
 test("an 80 x 80 sprite saves as it did before sprites had other sizes", () => {
   const saved = SETTINGS.map(([stroke, shadow]) => {
     const made = sticker(sprite(), stroke, shadow);
