@@ -53,7 +53,7 @@ afterEach(async () => {
 });
 
 test.each([[true, "1"], [false, null]])("a start may use a credit only when the press was for one: %s", async (mayPay, sent) => {
-  expect(await ask(photo, mayPay)).toMatchObject({ step: "drawing", chosen: true });
+  expect(await ask(photo, mayPay)).toMatchObject({ step: "drawing" });
   expect(starts()).toEqual([sent]);
 });
 
@@ -196,7 +196,7 @@ test("a warning waits for the visitor, who goes on with the same photo, also aft
   expect(page.screen().state).toEqual({ step: "warned", warning: "unclear" });
   answer = started;
   await page.press();
-  expect(page.screen().state).toMatchObject({ step: "drawing", chosen: true });
+  expect(page.screen().state).toMatchObject({ step: "drawing" });
   await page.hear();
   await page.press();
   expect(sent("x-anyway")).toEqual([null, "1", "1"]);
@@ -231,7 +231,7 @@ test("while the photo is looked at the page says so, and only then draws", async
     reply();
     await pressed;
   });
-  expect(page.screen().state).toMatchObject({ step: "drawing", chosen: true });
+  expect(page.screen().state).toMatchObject({ step: "drawing" });
 });
 
 test("after a lost answer the page asks for longer than the check of a photo can take", async () => {
@@ -485,11 +485,11 @@ test("Back with the browser on its way loads the home page again, with the photo
   expect(sessionStorage.length).toBe(0);
 });
 
-test("back from paying while a drawing from another tab runs, the photo isn't shown as that drawing's", async () => {
+test("back from paying while a drawing from another tab runs, the photo is there and starts its own", async () => {
   await (await pays()).leave();
   at("/?coins=added");
   const { screen } = await arrive({ usesCredit: true, left: 30, credits: 30, last: { run: "earlier", state: "running" } } as Arrival);
-  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "drawing", run: "earlier", chosen: false } });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "ready", added: 30, starts: true } });
 });
 
 test("the browser's Back from a second checkout goes on waiting for the first payment", async () => {
@@ -716,18 +716,23 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   expect(sessionStorage.getItem("attempt-paid")).toBeNull();
 });
 
-test("a start that finds another drawing running keeps the attempt for the photo that was paid for", async () => {
-  await (await pays()).leave();
-  const { attempt } = reports()[0];
-  at("/?coins=added");
-  const { screen } = await arrive({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
-  answer = () => ({ run: "earlier", state: "running" });
-  outcome = (run) => ({ run, state: "failed", error: "failed" });
-  await act(async () => screen().onMake());
+test("a reload before the start is answered waits for this tab's drawing, and for another tab's when it never started", async () => {
+  sessionStorage.setItem("sprite-run", "mine");
+  outcome = () => ({ error: "failed" });
+  const { screen } = await arrive({ ...NO_COINS, last: { run: "another tab's", state: "running" } } as Arrival);
+  expect(screen().state).toMatchObject({ step: "drawing", run: "mine" });
   await act(() => vi.advanceTimersByTimeAsync(2000));
-  answer = started;
-  await act(async () => screen().onMake());
-  expect(sentAlong()).toEqual([attempt, attempt]);
+  expect(screen().state).toMatchObject({ step: "drawing", run: "another tab's" });
+});
+
+test("the same photo's drawing from another tab is shown, and when it fails this tab says nothing of a coin", async () => {
+  answer = () => ({ run: "another tab's", state: "running" });
+  outcome = (run) => ({ run, state: "failed", error: "failed" });
+  const page = await open({ usesCredit: true, left: 2 });
+  await page.press();
+  expect(page.screen().state).toMatchObject({ step: "drawing", run: "another tab's" });
+  await page.hear();
+  expect(page.screen()).toMatchObject({ cameBack: false, state: { step: "error", error: "failed", creditBack: false } });
 });
 
 test("another photo than the one that waited goes without the attempt", async () => {

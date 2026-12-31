@@ -65,8 +65,8 @@ async function start(request: Request): Promise<Response> {
   try {
     const owner = await member(request.headers);
     const holders = [owner?.id, guestKey(jar)].filter((holder) => holder !== undefined);
-    const wanted = [run, visitor, address, again ? undefined : print, owner?.id, mayPay ? holders : []] as const;
-    const early = await beforeStart(...wanted);
+    const wanted = [run, visitor, address, print, owner?.id, mayPay ? holders : []] as const;
+    const early = await beforeStart(...wanted, again);
     if (early) return instead(early, request);
 
     // Before the free sprite or credit is taken, so a photo that is turned away never holds one.
@@ -80,7 +80,7 @@ async function start(request: Request): Promise<Response> {
 
     // Takes the free sprite and its share of the daily cap, or a credit, before the paid calls, never after (ADR 0003).
     const most = mostFor(verdict.people);
-    const other = await startRun(...wanted, most);
+    const other = await startRun(...wanted, most, again);
     if (other) return instead(other, request);
 
     const oneOfSeveral = verdict.people !== "1" && !groupsOn();

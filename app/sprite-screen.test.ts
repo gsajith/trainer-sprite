@@ -29,17 +29,16 @@ afterEach(() => {
 });
 
 const READY: State = { step: "ready" };
-const EARLIER_FAILED: State = { step: "ready", earlierFailed: true };
-const EARLIER_DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
+const DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: false };
 
-test.each([["the machine's key", READY], ["the button after an earlier one that failed", EARLIER_FAILED], ["the button beside an earlier sprite", EARLIER_DONE]])("after a failed drawing from %s what came back is counted on the key, with another photo too", async (_from, from) => {
+test("after a failed drawing what came back is counted on the key, with another photo too", async () => {
   const body = document.createElement("div");
   const root = createRoot(body);
   const show = (more: Partial<ComponentProps<typeof SpriteScreen>>) =>
     act(async () => root.render(createElement(SpriteScreen, { state: READY, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
-  await show({ state: from, left: 1 });
+  await show({ left: 1 });
   await act(async () => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith("Make my sprite"))!.click());
-  await show({ state: { step: "drawing", chosen: true }, left: 0 });
+  await show({ state: { step: "drawing" }, left: 0 });
   await show({ state: { step: "error", error: "failed" }, left: 0, cameBack: true });
   await act(() => vi.advanceTimersByTimeAsync(20_000)); // the machine is back at rest
   expect(body.textContent).toContain("Costs 1 coin");
@@ -49,34 +48,11 @@ test.each([["the machine's key", READY], ["the button after an earlier one that 
   expect(body.textContent).not.toContain("Costs 1 coin");
 });
 
-test.each([["is ready", EARLIER_DONE, "Your sprite from earlier is ready."], ["failed", EARLIER_FAILED, "The one you started earlier didn't work."]])("a press while an earlier sprite is made uses no coin, and the machine is ready again once that one %s", async (_end, end, words) => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
-  const page = await open(READY);
-  await act(async () => page.key("Make my sprite")!.click());
-  await page.show({ step: "checking" });
-  await page.show({ step: "drawing", run: "1", chosen: false });
-  expect(page.stage()).toBe("blank"); // "pressed" is the coin's
-  await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(page.stage()).toBe("waiting");
-  expect(page.text()).toContain("Finishing your earlier sprite first.");
-  expect(page.text()).toContain("1 coin");
-
-  await page.show(end);
-  expect(page.stage()).toBe("closing");
-  expect(page.text()).toContain("Finishing your earlier sprite first."); // on its way out
-  expect(page.strip()).toBe(words);
-  await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(page.stage()).toBeNull();
-  await act(async () => page.key("Make my sprite")!.click());
-  expect(page.onMake).toHaveBeenCalledTimes(2);
-});
-
 test("after a reload the wait has no way to buy or choose, and a failure leads back to the empty spot with the coin", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
   const more = { photo: undefined, left: 0, onBuying: () => {} };
-  const page = await open({ step: "drawing", run: "1", chosen: true }, more);
+  const page = await open({ step: "drawing", run: "1" }, more);
   expect(page.stage()).toBe("waiting");
   expect(page.key("+Yours")!.hasAttribute("inert")).toBe(true);
   expect(page.text()).toContain("0 coins");
@@ -90,6 +66,18 @@ test("after a reload the wait has no way to buy or choose, and a failure leads b
   expect(page.key("+Yours")!.hasAttribute("inert")).toBe(false);
   expect(page.key("Choose a photo")).toBeDefined();
   expect(page.text()).toContain("1 coin");
+});
+
+test("back from paying while another tab's sprite is made, the machine closes and the photo starts its own", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const page = await open({ step: "drawing", run: "1" }, { photo: undefined, left: 10 });
+  expect(page.stage()).toBe("waiting");
+  await page.show({ step: "ready", added: 10, starts: true }, { photo: "blob:photo" });
+  expect(page.stage()).toBe("closing");
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(page.stage()).toBeNull();
+  expect(page.onMake).toHaveBeenCalledOnce();
 });
 
 /** The home page with a photo, one state after the other. */
@@ -136,13 +124,13 @@ test("the coin goes in once the photo is found fine, not while it is looked at",
   expect(page.onMake).toHaveBeenCalledTimes(1);
   expect(page.key("Change")!.hasAttribute("inert")).toBe(true);
   expect(page.stage()).toBeNull();
-  await page.show({ step: "drawing", chosen: true });
+  await page.show({ step: "drawing" });
   expect(page.stage()).toBe("pressed");
 });
 
 test("a saved sprite goes through the machine too", async () => {
   const page = await open({ step: "checking" });
-  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: true });
+  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: true });
   expect(page.stage()).toBe("pressed");
 });
 
@@ -223,7 +211,7 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));
   await isSaved(large);
 
-  const screen = createElement(SpriteScreen, { state: { ...EARLIER_DONE, sprite, chosen: true }, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
+  const screen = createElement(SpriteScreen, { state: { ...DONE, sprite }, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
   await act(async () => root.render(screen));
   await isSaved(large);
 
@@ -273,7 +261,7 @@ test("the examples on the machine have the size of their files", () => {
 test("the slot shows where a coin is missing once none is left, and already under the last one as it goes in", async () => {
   for (const [left, missing, coin] of [[0, 1, false], [1, 1, true], [2, 0, true]] as const) {
     const body = document.createElement("div");
-    await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: { step: "drawing", chosen: true }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: { step: "drawing" }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
     expect(slot.querySelectorAll("svg")).toHaveLength(missing);
     expect([...slot.querySelectorAll("canvas")].at(-1)!.hidden).toBe(!coin);

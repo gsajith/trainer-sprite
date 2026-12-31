@@ -20,7 +20,7 @@ vi.mock(import("./picture"), async (original) => ({ ...(await original()), readP
 const SPRITE: Pixels = { width: 80, height: 80, data: new Uint8ClampedArray(80 * 80 * 4) };
 for (let y = 30; y < 50; y++) for (let x = 35; x < 45; x++) SPRITE.data.set(y < 40 ? [201, 13, 77, 255] : [9, 143, 211, 255], (y * 80 + x) * 4);
 
-const DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: false };
+const DONE: State = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: false };
 const PHOTO = Object.assign({ width: 400, height: 500 }) as HTMLCanvasElement;
 
 let root: Root;
@@ -71,7 +71,7 @@ const over = () => document.querySelector("body > canvas");
 const picture = () => body.querySelector<HTMLElement>("[data-finished] canvas")!;
 
 test.each([["with the photo", "blob:photo"], ["after a reload, without one", undefined]])("after the wait %s the sprite falls, then travels while the picture is hidden, and leaves the finished screen as it is", async (_, photo) => {
-  await show({ step: "drawing", chosen: true }, { photo });
+  await show({ step: "drawing" }, { photo });
   await wait(100);
   expect(over()).toBeNull();
   await show(DONE, { photo });
@@ -94,7 +94,7 @@ test.each([["with the photo", "blob:photo"], ["after a reload, without one", und
 
 test("a photo that never loads leaves neither the picture nor a control hidden", async () => {
   vi.mocked(readPhoto).mockReturnValue(new Promise(() => {}));
-  await show({ step: "drawing", chosen: true });
+  await show({ step: "drawing" });
   await show(DONE);
   await wait(LOOK.fall + LOOK.rest + 100);
   expect(stage()).toBe("arrive");
@@ -117,7 +117,7 @@ test("a sprite that is there from the start has no entrance", async () => {
 
 test("with reduced motion the finished screen is there without a way to it", async () => {
   still = true;
-  await show({ step: "drawing", chosen: true });
+  await show({ step: "drawing" });
   await show(DONE);
   await wait(LOOK.swap / 2 + 20);
   expect(stage()).toBe("arrive");

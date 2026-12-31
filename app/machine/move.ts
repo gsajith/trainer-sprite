@@ -16,7 +16,7 @@ export type Stage =
   // After "New photo":
   | "unturn" // the controls and the keys go
   | "unarrive" // the picture becomes the small photo again, and the machine closes round it (back.ts)
-  // After a drawing without a sprite for the chosen photo:
+  // After a drawing without a sprite:
   | "closing";
 
 export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
@@ -44,7 +44,7 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   closing: (look) => (look.grow * look.back) / 100,
 };
 
-/** How the drawing went: its sprite's address, or that there is none for the chosen photo, because it failed or was of an earlier one. */
+/** How the drawing went: its sprite's address, or that there is none. */
 export type Answer = { sprite: string } | "none";
 
 /** The stage after this one. An answer that comes early waits for the machine to be ready for it, but one without a sprite keeps it from growing at all. */

@@ -231,24 +231,6 @@ test("only a guest hears that the coins stay in this browser, before paying", ()
   for (const account of ["guest", { email: "ada", credits: 0, canBuy: true }] as Account[]) expect(keys(account)).toMatch(/10 coins.*\$3.*30 coins.*\$7.*instead of \$9.*Save \$2.*100 coins.*\$20.*instead of \$30.*Save \$10/);
 });
 
-test("a drawing started earlier isn't taken for the chosen photo's, which can still be drawn", () => {
-  const link = (words: string) => `<a href="/sprite/1" target="_blank">${words}</a>`;
-  const waits = screen(shown({ run: "1", state: "running" }, false), { left: 9 });
-  expect(waits).toContain(`Finishing your ${link("earlier sprite")} first.`);
-  expect(vi.mocked(Input).mock.lastCall![0]).toMatchObject({ photo: "blob:photo", spending: false });
-  const ends = { [`Your ${link("sprite from earlier")} is ready.`]: { run: "1", state: "done", sprite: "data:,", scaled: "data:," }, "The one you started earlier didn&#x27;t work.": { run: "1", state: "failed", error: "refused" } } as const;
-  for (const [words, reply] of Object.entries(ends)) {
-    const onMake = vi.fn();
-    const html = screen(shown(reply, false), { left: 9, onMake });
-    expect(html).toContain(words);
-    expect(html).toContain("blob:photo");
-    expect(html).not.toContain("use that photo");
-    vi.mocked(Input).mock.lastCall![0].main!.press!();
-    expect(onMake).toHaveBeenCalledOnce();
-  }
-  expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
-});
-
 test("after a reload during a drawing the page comes from the server with the machine already waiting", () => {
   const html = screen(shown({ run: "1", state: "running" }), { photo: undefined, left: 2 });
   expect(html).toMatch(/data-machine="true" data-stage="waiting"/);

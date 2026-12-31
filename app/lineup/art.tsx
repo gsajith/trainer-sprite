@@ -1,7 +1,7 @@
 import { both, type Palette } from "@/lib/palette";
 
 // Small pictures as text, one letter for each pixel. A letter is a color of the palette, a dot is empty.
-const LETTERS: Record<string, keyof Palette> = { n: "line", s: "soft", p: "paper", f: "fold", w: "cloud", d: "leafDark", l: "leafLight", y: "sand", o: "sandDark", c: "coral", h: "coralLight", g: "coin", v: "done" };
+const LETTERS: Record<string, keyof Palette> = { n: "line", s: "soft", p: "paper", f: "fold", w: "cloud", d: "leafDark", l: "leafLight", y: "sand", o: "sandDark", c: "coral", h: "coralLight", g: "coin" };
 
 const ART = {
   sign: [
@@ -87,30 +87,6 @@ const ART = {
     ".nggggnnn....",
     "..nnnnnn.....",
     "...nnnn......",
-  ],
-  // Good news, as large and as slanted.
-  check: [
-    "................nnn...",
-    "...............nvvvnn.",
-    "..............nvvvvvnn",
-    ".............nvvvvvvnn",
-    "............nvvvvvvvnn",
-    "............nvvvvvvnnn",
-    "...........nvvvvvvvnn.",
-    "..........nvvvvvvvnnn.",
-    "..nnn.....nvvvvvvnnn..",
-    ".nvvvnn..nvvvvvvnnn...",
-    "nvvvvvnnnvvvvvvvnn....",
-    "nvvvvvvnvvvvvvvnnn....",
-    "nvvvvvvvvvvvvvnnn.....",
-    ".nvvvvvvvvvvvvnn......",
-    ".nnvvvvvvvvvvnnn......",
-    "..nvvvvvvvvvnnn.......",
-    "...nvvvvvvvnnn........",
-    "...nnvvvvvvnn.........",
-    "....nnvvvvnnn.........",
-    ".....nnnnnnn..........",
-    "......nnnnn...........",
   ],
   camera: [
     ".....sssss.....",

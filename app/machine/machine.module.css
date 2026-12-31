@@ -966,8 +966,8 @@ button.frame:active .plus {
   white-space: nowrap;
 }
 
-/* The row once it has grown. For an earlier photo's sprite it stays as it was, and the chosen photo with it. */
-.row[data-open="true"]:not([data-earlier]) {
+/* The row once it has grown. */
+.row[data-open="true"] {
   --art: round(1.6px, 1px / var(--dots)); /* whole pixels of the screen, so that the sprite stays sharp */
   --duo: clamp(11rem, 100dvh - 37rem, 17rem);
   --well: calc(90 * var(--art) + 6px); /* as wide as the largest sticker */
@@ -988,33 +988,13 @@ button.frame:active .plus {
 }
 
 /* Without a photo, as after a reload, its spot is shut and the box has the whole width. */
-.row[data-open="true"][data-alone]:not([data-earlier]) {
+.row[data-open="true"][data-alone] {
   grid-template-columns: 0 minmax(0, 1fr);
   column-gap: 0;
 }
 
 .row[data-alone]:is([data-open="true"], [data-moving]) > .frame {
   clip-path: inset(0);
-}
-
-.row[data-earlier] .wait,
-.row[data-earlier][data-open="true"] [data-example] {
-  grid-column: 2 / -1;
-}
-
-/* The next one, not the one that is drawn. */
-.machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"]) [data-earlier] .chosen .photo {
-  opacity: 0.45;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-earlier] .chosen .photo {
-    transition: opacity calc(var(--flip) * 2);
-  }
-}
-
-.wait a {
-  color: inherit;
 }
 
 /* In the empty box: how long it takes, and three squares that fill one after the other. */
@@ -1311,7 +1291,7 @@ button.frame:active .plus {
   .frame[data-enters] > .chosen:not([data-old]) .photo {
     animation:
       reveal var(--photo-in) var(--photo-ease),
-      show calc(var(--photo-in) * 0.8) ease-out;
+      show calc(var(--photo-in) * 0.8) ease-out both;
   }
 
   /* The key on the photo grows out of nothing once the photo has filled the spot. */
@@ -1831,7 +1811,7 @@ button.frame:active .plus {
     }
   }
 
-  .row[data-open="true"]:not([data-earlier]) {
+  .row[data-open="true"] {
     --art: 3px;
     --duo: 298px;
     --well: 282px;

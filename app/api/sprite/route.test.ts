@@ -146,12 +146,34 @@ test("a reload while a drawing runs finds the run and then its sprite, paid once
   expect(paid()).toBe(1);
 });
 
-test("a second start while one runs joins it, whatever its photo or id", async () => {
+test("a second start of a photo that is drawn joins it, and so does a repeated request", async () => {
   const { run } = await start();
-  const more = await Promise.all([start(), start(new Uint8Array(other)), start(undefined, { "x-run": run })]);
-  expect(more).toEqual(Array(3).fill({ run, state: "running" }));
+  const more = await Promise.all([start(), start(undefined, { "x-run": run })]);
+  expect(more).toEqual(Array(2).fill({ run, state: "running" }));
   await drawAll();
   expect([paid(), await runs()]).toEqual([1, 1]);
+});
+
+test.each([["two coins", false, 0], ["the free sprite and a coin", true, 1]])("two photos of one browser are drawn at the same time, for %s", async (_, free, coins) => {
+  await buyer(2);
+  if (free) await forgetBrowser();
+  const photos = await Promise.all(["#456", "#789"].map((background) => sharp({ create: { width: 300, height: 400, channels: 3, background } }).jpeg().toBuffer().then((jpeg) => new Uint8Array(jpeg))));
+  const both = await Promise.all(photos.map((one) => start(one, PAY)));
+  expect(both).toMatchObject(Array(2).fill({ state: "running" }));
+  expect(both[0].run).not.toBe(both[1].run);
+  expect(await creditBalance("ada")).toBe(coins);
+  expect(await newestRun(browserKey(jar.get(VISITOR_COOKIE)!))).toMatchObject({ state: "running" });
+  expect(await Promise.all(photos.map((one) => start(one)))).toEqual(both); // after a reload the photo finds its own
+  await drawAll();
+  for (const [i, one] of photos.entries()) expect(await start(one)).toMatchObject({ run: both[i].run, state: "done" });
+});
+
+test("a failed drawing leaves no code of its photo behind, nor one whose server died", async () => {
+  await end((await start()).run, 0.01, "refused");
+  await start(new Uint8Array(other));
+  await db.query("update sprite_runs set started = now() - interval '7 minutes'");
+  await deleteExpired();
+  expect((await db.query("select fingerprint from sprite_runs")).rows).toEqual([{ fingerprint: null }, { fingerprint: null }]);
 });
 
 test("starts at the same moment make one drawing", async () => {
@@ -836,7 +858,7 @@ test("a saved sprite, a running drawing and a visitor with nothing left need no 
   await forgetBrowser();
   const { run } = await start(new Uint8Array(other), ELSEWHERE);
   expect(checks()).toBe(2);
-  expect(await start(undefined, { ...ELSEWHERE, ...AGAIN })).toEqual({ run, state: "running" });
+  expect(await start(new Uint8Array(other), { ...ELSEWHERE, ...AGAIN })).toEqual({ run, state: "running" });
   vi.stubEnv("DAILY_BUDGET_USD", "0");
   newBrowser();
   expect(await start()).toEqual({ error: "too-many" });

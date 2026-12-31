@@ -7,7 +7,7 @@ import type { SpriteError, SpriteRun, Warning } from "@/lib/sprite-api";
 import { type Account, inCredits, SignInLink } from "./account";
 import styles from "./lineup/lineup.module.css";
 import { Entrance } from "./machine/entrance";
-import { EarlierLink, Input } from "./machine/input";
+import { Input } from "./machine/input";
 import { Machine, type Sign } from "./machine/machine";
 import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
@@ -18,19 +18,19 @@ import type { Said } from "./machine/strip";
 import { Policies } from "./policies";
 
 export type State =
-  /** `added` is how many credits a payment just brought, and with `starts` the first of them goes to the chosen photo without a press. `earlierFailed` means that a drawing of another photo came first and gave no sprite. */
-  | { step: "ready"; added?: number; starts?: boolean; earlierFailed?: boolean }
+  /** `added` is how many credits a payment just brought, and with `starts` the first of them goes to the chosen photo without a press. */
+  | { step: "ready"; added?: number; starts?: boolean }
   /** Back from paying, and the credits aren't there yet. */
   | { step: "unconfirmed" }
   /** The photo is on its way and is looked at. Nothing is used up yet. */
   | { step: "checking" }
   /** It may not work out, and the visitor decides. */
   | { step: "warned"; warning: Warning }
-  // Without a run only on /screens. `chosen` means it is of the chosen photo. It isn't when an earlier drawing was still running.
-  // `before` is the sprite to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
+  // Without a run only on /screens.
+  // `before` is the sprite or the drawing to go back to when it turns out that the run never started. `paid` means that the press used a credit, and is unknown when the drawing isn't of this press.
   // `person` is where the chosen photo's nearest person is, when that is known.
-  | { step: "drawing"; run?: string; chosen: boolean; before?: SpriteRun; paid?: boolean; person?: Box }
-  | { step: "done"; run: string; sprite: string; scaled: string; chosen: boolean; saved: boolean; person?: Box }
+  | { step: "drawing"; run?: string; before?: SpriteRun; paid?: boolean; person?: Box }
+  | { step: "done"; run: string; sprite: string; scaled: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; creditBack?: boolean; /** Seconds until a limit is over. */ wait?: number };
 
 /** What came of a press on a pack key: the pack whose checkout is opening, or that none opened. */
@@ -71,8 +71,6 @@ export const UNOPENED: typeof UNCONFIRMED = { title: "Checkout didn't open. Try 
 
 /** What the strip above the keys says. `left` is the count beside the coin. */
 function said(state: State, left?: number, groups?: boolean): Said | undefined {
-  if (state.step === "ready" && state.earlierFailed) return { title: "The one you started earlier didn't work." };
-  if (state.step === "done") return { title: <>Your <EarlierLink run={state.run} words="sprite from earlier" /> is ready.</>, done: true };
   if (state.step === "unconfirmed") return UNCONFIRMED;
   if (state.step === "warned") return { ...WARNINGS[state.warning], ...(groups && state.warning === "several-people" && { text: WITH_GROUPS[state.warning] }), warns: true };
   if (state.step !== "error") return undefined;
@@ -129,7 +127,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
   const drawing = state.step === "drawing";
   const checking = state.step === "checking";
   const [stage, setStage] = useMove({
-    answer: state.step === "done" && state.chosen ? state : state.step === "error" || state.step === "done" || (state.step === "ready" && state.earlierFailed) ? "none" : undefined,
+    answer: state.step === "done" ? state : drawing ? undefined : "none",
     waits: drawing,
     saveKey,
     onNew,
@@ -138,13 +136,8 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
   const [step, setStep] = useState(state.step);
   if (step !== state.step) {
     setStep(state.step);
-    if (step === "checking" && (drawing || state.step === "done")) setStage(state.chosen ? "pressed" : "blank"); // no coin goes in for a photo that has to wait
+    if (step === "checking" && (drawing || state.step === "done")) setStage("pressed");
   }
-  // The drawing on screen is of a photo from before this one. Kept until the machine has closed again.
-  const [earlier, setEarlier] = useState<{ run?: string }>();
-  if (drawing && (state.chosen ? earlier : !earlier || earlier.run !== state.run)) setEarlier(state.chosen ? undefined : { run: state.run });
-  // The sprite is of a photo chosen earlier, so the one chosen now isn't shown beside it and still has to be drawn.
-  const another = state.step === "done" && !state.chosen && !!photo;
   const pick = () => picker?.click();
   const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto(file);
   const making = isMaking(stage);
@@ -177,7 +170,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
   );
 
   // An answer that comes while the machine is still on its way waits for it, and so does everything it says.
-  const output = stage ? isOutput(stage) : state.step === "done" && !another;
+  const output = stage ? isOutput(stage) : state.step === "done";
   const error = state.step === "error" && !making ? state.error : undefined;
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
@@ -190,7 +183,6 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
   let news: string | undefined;
   if (buying) news = "You're out of coins!";
   else if (checking) news = "One moment...";
-  else if (making && earlier) news = "Finishing your earlier sprite first.";
   else if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
@@ -223,8 +215,7 @@ export function SpriteScreen({ account, state, photo, left, cameBack, forSale, g
           photo={photo}
           old={old}
           left={had}
-          earlier={earlier}
-          spending={making && !!had && !!photo && !earlier /* after a reload it is in already */}
+          spending={making && !!had && !!photo /* after a reload it is in already */}
           buying={buying}
           onBuying={forSale ? onBuying : undefined}
           onPack={(credits) => onPack?.(credits)}

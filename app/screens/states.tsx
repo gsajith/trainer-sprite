@@ -51,8 +51,8 @@ const UNTIL = "January 26, 2027";
 const ready = (): State => ({ step: "ready" });
 /** The sprite starts by itself, but not with reduced motion: `npm run screens` takes its pictures so, and would catch any moment of it. */
 const paid = (): State => ({ step: "ready", added: 30, starts: typeof window !== "undefined" && !isStill() });
-const drawing = (): State => ({ step: "drawing", chosen: true });
-const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
+const drawing = (): State => ({ step: "drawing" });
+const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
@@ -109,11 +109,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest, left: 0, next: "done-reload" },
       { id: "waiting-reload-fails", name: "Waiting, after a reload, the drawing will fail", state: drawing, account: guest, left: 0, next: "failed-reload" },
-      { id: "chosen-earlier", name: "Photo chosen, an earlier one is still drawn", state: ready, account: guest, photo: true, left: 1, next: "done-earlier" },
-      { id: "chosen-earlier-fails", name: "Photo chosen, an earlier one will fail", state: ready, account: guest, photo: true, left: 1, next: "failed-earlier" },
-      { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", run: RUN, chosen: false }), account: guest, photo: true, left: 1 },
-      { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true, left: 1 },
-      { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true, left: 1 },
       { id: "done-missing", name: "Done, the sprite didn't load", state: (sample) => ({ ...done(sample), sprite: "/not-there.png" }) as State, account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-wide", name: "Done, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: [], moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },

@@ -216,7 +216,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
     if (!playing) return;
     const timer = setTimeout(
       () => {
-        if (looks && !opens(playing)) return setId(playing.endsWith("-earlier") ? "waiting-earlier" : "waiting");
+        if (looks && !opens(playing)) return setId("waiting");
         setPlaying(undefined);
         setId(playing);
         setBuying(!!opens(playing));
