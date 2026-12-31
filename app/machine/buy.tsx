@@ -125,7 +125,7 @@ export function PaidKeys({ added, left, onPress }: { added: number; left: number
     return () => timers.forEach(clearTimeout);
   }, [added, left]);
   return (
-    <div className={`${styles.keys} ${styles.paid}`} data-climbs={count !== left || undefined}>
+    <div className={`${styles.keys} ${styles.makes} ${styles.paid}`} data-climbs={count !== left || undefined}>
       <button type="button" className={styles.key} onClick={onPress}>
         Back to home
       </button>

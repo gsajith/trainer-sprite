@@ -587,10 +587,10 @@ button.frame > :is(.under, .rides) {
   display: inline-block;
 }
 
-/* The pack keys. On a phone one line each, so that the machine stays as tall as it was. */
+/* The pack keys. On a phone one line each. */
 .packs {
   gap: 14px;
-  min-height: 173px; /* the two keys that stood there and their gap */
+  min-height: 173px;
 }
 
 /* After paying, quicker while the count climbs. */
@@ -735,15 +735,18 @@ button.frame:active .plus {
   box-shadow: 0 0 0 var(--m-rim);
 }
 
+/* On a phone a small box beside the main key, with the count on the coin's corner. */
 .slot {
+  --ring: var(--m-tileRing);
+  --tile: 92px;
   position: relative;
   box-sizing: border-box;
   padding: 0;
   justify-self: center;
-  width: min(100%, 262px); /* any wider and the panel is empty between the slot and the coin */
-  height: 91px;
+  width: var(--tile);
+  height: 75px;
   overflow: hidden;
-  background: var(--m-slot);
+  background: var(--m-tile);
   border: 5px solid var(--m-rim);
   border-radius: 16px;
 }
@@ -751,13 +754,13 @@ button.frame:active .plus {
 .hole {
   position: absolute;
   z-index: 1;
-  top: 14px;
-  left: 20px;
-  width: 16px;
-  height: 54px;
+  top: 12px;
+  left: 11px;
+  width: 8px;
+  height: 41px;
   background: var(--m-rim);
   border-radius: 8px;
-  box-shadow: 0 0 0 5px var(--m-slotRing);
+  box-shadow: 0 0 0 4px var(--ring);
   transition: box-shadow 0.15s;
 }
 
@@ -766,27 +769,16 @@ button.frame:active .plus {
 }
 
 .arrow {
-  position: absolute;
-  top: 33px;
-  left: 52px;
-  border: 8px solid transparent;
-  border-right-color: color-mix(in srgb, var(--m-slotRing) 83%, black);
-  border-left: 0;
+  display: none; /* a phone's box has no room for it */
 }
 
-/* Clipped at the slot's middle, so the coin disappears into it. The coin stands beside the count, a quarter of its own width away. With more digits it comes closer before it gets near the slot. */
+/* Clipped at the slot's middle, so the coin disappears into it. */
 .lane {
   position: absolute;
-  inset: 0 0 0 28px;
+  inset: 0 0 0 15px;
   display: grid;
-  grid-template: 100% / minmax(44px, 1fr) 84px minmax(4px, 21px) auto;
-  align-items: center;
+  grid-template: 100% / 15px 48px;
   overflow: hidden;
-  padding-right: 14px;
-}
-
-.lane:has([data-digits]:not([data-digits="1"])) {
-  padding-right: 8px;
 }
 
 .lane canvas {
@@ -795,8 +787,9 @@ button.frame:active .plus {
 
 .lane :is(canvas, .missing) {
   grid-area: 1 / 2;
-  width: 84px;
-  height: 84px;
+  width: 48px;
+  height: 48px;
+  margin-top: 3px;
   image-rendering: pixelated;
 }
 
@@ -806,29 +799,31 @@ button.frame:active .plus {
 }
 
 .missing {
-  color: color-mix(in srgb, var(--m-slotRing) 70%, var(--m-slot));
+  color: color-mix(in srgb, var(--ring) 70%, var(--m-tile));
   scale: 0.85; /* smaller than the coin, which sways over it */
 }
 
 .count {
-  position: relative;
-  grid-area: 1 / 4;
+  --high: 24px;
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  height: 54px;
-  padding: 0 14px 7px;
-  font: 400 50px/1 var(--count-font);
+  height: var(--high);
+  padding: 0 6px 3px;
+  font: 400 24px/1 var(--count-font);
   color: var(--m-lit);
   background: var(--m-rim);
-  border-radius: 12px;
+  border-radius: 7px;
   overflow: clip; /* the window that the digits roll behind */
   white-space: nowrap;
 }
 
 /* All as wide as a 0, so the count keeps its width while it changes. The font has no digits like that itself. */
 .digit {
-  --turn: -54px; /* the window's height, down */
+  --turn: calc(-1 * var(--high)); /* the window's height, down */
   --wide: 1ch;
   position: relative;
   display: inline-block;
@@ -841,7 +836,7 @@ button.frame:active .plus {
 }
 
 .digit[data-up] {
-  --turn: 54px;
+  --turn: var(--high);
 }
 
 /* The one before it, on the other side of the window once it has rolled. */
@@ -898,16 +893,8 @@ button.frame:active .plus {
   }
 }
 
-.count:not([data-digits="1"]) {
-  padding-inline: 8px;
-}
-
-.count[data-digits="3"] {
-  font-size: 34px;
-}
-
 .count[data-digits="4"] {
-  font-size: 28px; /* the widest, ×8888, just fits beside the coin */
+  font-size: 19px; /* ×8888 stays clear of the slot */
 }
 
 /* On the grass, on a plain patch of it, so that no flower runs through the words. */
@@ -1608,6 +1595,40 @@ button.frame:active .plus {
   }
 }
 
+/* On a phone the coin slot stands beside the main key, as tall as the key with its shadow. */
+@container (max-width: 47.99rem) {
+  .makes {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+  }
+
+  .makes > .key {
+    margin-bottom: 7px; /* its shadow */
+  }
+
+  .makes > .fold {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .makes > .slot {
+    grid-area: 1 / 2;
+    height: auto;
+  }
+
+  .makes small {
+    letter-spacing: 0.07em;
+  }
+}
+
+/* "Continue anyway", the longest words on the main key, come with a second key. */
+@container (max-width: 26.9rem) {
+  .makes:has(> .fold:not([hidden])) > .key {
+    font-size: min(4.85cqi, 1.3125rem);
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
+
 /* Out of coins on a phone without a photo: the chest in full size, and the words above and beside it. */
 @container (max-width: 47.99rem) {
   .offer[data-wide="true"] {
@@ -1662,6 +1683,40 @@ button.frame:active .plus {
 }
 
 @container (max-width: 23.4rem) {
+  .makes {
+    column-gap: 8px;
+  }
+
+  .makes > .key {
+    font-size: 5.3cqi;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .makes > .slot {
+    --tile: 80px;
+  }
+
+  .makes .hole {
+    left: 6px;
+  }
+
+  .makes .lane {
+    left: 12px;
+    grid-template-columns: 9px 48px;
+  }
+
+  /* Long counts stay clear of the slot. */
+  .makes .count[data-digits="3"] {
+    padding-inline: 4px;
+    font-size: 22px;
+  }
+
+  .makes .count[data-digits="4"] {
+    padding-inline: 4px;
+    font-size: 17px;
+  }
+
   .pack.pack {
     gap: 1.5cqi;
     padding: 0 2.4cqi 0 3cqi;
@@ -1829,6 +1884,75 @@ button.frame:active .plus {
 
   .key.other {
     font-size: 1.0625rem;
+  }
+
+  .slot {
+    --ring: var(--m-slotRing);
+    width: 262px; /* any wider and the panel is empty between the slot and the coin */
+    height: 91px;
+    background: var(--m-slot);
+  }
+
+  .hole {
+    top: 14px;
+    left: 20px;
+    width: 16px;
+    height: 54px;
+    box-shadow: 0 0 0 5px var(--ring);
+  }
+
+  .arrow {
+    position: absolute;
+    top: 33px;
+    left: 52px;
+    display: block;
+    border: 8px solid transparent;
+    border-right-color: color-mix(in srgb, var(--ring) 83%, black);
+    border-left: 0;
+  }
+
+  /* The coin stands beside the count, a quarter of its own width away. With more digits it comes closer before it gets near the slot. */
+  .lane {
+    left: 28px;
+    grid-template: 100% / minmax(44px, 1fr) 84px minmax(4px, 21px) auto;
+    align-items: center;
+    padding-right: 14px;
+  }
+
+  .lane:has([data-digits]:not([data-digits="1"])) {
+    padding-right: 8px;
+  }
+
+  .lane :is(canvas, .missing) {
+    width: 84px;
+    height: 84px;
+    margin: 0;
+  }
+
+  .missing {
+    color: color-mix(in srgb, var(--ring) 70%, var(--m-slot));
+  }
+
+  .count {
+    --high: 54px;
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 4;
+    padding: 0 14px 7px;
+    font-size: 50px;
+    border-radius: 12px;
+  }
+
+  .count:not([data-digits="1"]) {
+    padding-inline: 8px;
+  }
+
+  .count[data-digits="3"] {
+    font-size: 34px;
+  }
+
+  .count[data-digits="4"] {
+    font-size: 28px; /* the widest, ×8888, just fits beside the coin */
   }
 
   .back.new.new {

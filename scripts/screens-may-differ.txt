@@ -32,3 +32,41 @@ guest-done # new words on the save keys, in the pull request for #320 and #321
 member-done # new words on the save keys, in the pull request for #320 and #321
 sprite # new words on the save keys, in the pull request for #320 and #321
 sprite-other # new words on the save keys, in the pull request for #320 and #321
+empty # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+chosen # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+chosen-fails # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+empty-none # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+chosen-none # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+empty-unknown # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+overworld # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+checking # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+waiting # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+out-chosen # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+out # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+out-member # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+out-opening # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+out-failed # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+bought-chosen # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+bought-fails # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+bought-refused # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+bought # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+guest-coins # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+member-chosen # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+member-chosen-fails # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+member-998 # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+member-1010 # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+member-none # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+coins # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+coins-member # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+coins-opening # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+coins-failed # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+warned-people # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+warned-people-groups # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+warned-whole # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+warned-unclear # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+refused # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+refused-groups # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+not-a-photo # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+too-large # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+too-many-failed # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
+free-used-unsold # the Privacy and Terms links moved to the corner, in the pull request for #320 and #321
