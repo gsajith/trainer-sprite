@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { counts, faults, type Fit } from "./sprite-fit.ts";
 
 test("sprites are measured for styles and for what sizes them, not for other files", () => {
-  for (const file of ["app/account/account.module.css", "lib/sprite-size.ts", "lib/scene.ts", "app/machine/output.tsx", "app/account/account-view.tsx"]) expect(counts(file), file).toBe(true);
+  for (const file of ["app/account/account.module.css", "lib/sprite-size.ts", "lib/scene.ts", "app/machine/output.tsx", "app/machine/box.tsx"]) expect(counts(file), file).toBe(true);
   for (const file of ["README.md", "app/page.tsx", "lib/credits.ts"]) expect(counts(file), file).toBe(false);
 });
 
