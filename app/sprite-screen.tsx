@@ -49,7 +49,6 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   failed: { title: "That didn't work" },
   unchecked: { title: "That didn't work", text: "Please try again." },
   "photo-limit": { title: "No more photos right now" },
-  locked: { title: "Your access has ended", text: "Enter the code again." },
   unavailable: { title: "Sprites aren't available yet" },
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
   "not-a-photo": { title: "That file isn't a photo", text: "Try a JPEG or PNG." },
@@ -243,7 +242,6 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   const main = () => {
     if (checking || state.step === "unconfirmed") return { label: "One moment..." };
     const draw = { label: state.step === "warned" ? "Continue anyway" : "Make my sprite", costs: !!had, press: make };
-    if (error === "locked") return { label: "Enter the code", press: () => location.reload() };
     if (error === "unavailable" || error === "too-many-failed") return undefined;
     return photo && !(error && PHOTO_PROBLEMS.includes(error)) ? draw : { label: "Choose a photo", press: pick };
   };

@@ -36,12 +36,17 @@ jobs:
       - run: npm run build
         env:
           NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: phc_made_up
-      # Until launch, the home page tells search engines to stay away. Without its settings, as here, it stays closed.
+      # Until launch, the home page tells search engines to stay away. Without the settings that drawing needs, as here, it stays closed.
       - run: |
           npx --no next start --port 3111 &
           curl -s --retry 20 --retry-delay 1 --retry-connrefused http://localhost:3111 > home.html
           grep '<meta name="robots" content="noindex' home.html
           grep 'available yet</h1>' home.html
+          # Only the Match tab asks for the access code.
+          ! grep -q 'Access code' home.html || { echo "The home page asks for the access code"; exit 1; }
+          curl -s http://localhost:3111/match | grep -q 'Access code'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3111/api/match)" = 503
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3111/api/generate)" = 404
           # The title, description and picture a shared link shows.
           grep -qF "<title>SpriteBooth: turn a photo into a pixel sprite of you</title>" home.html
           for tag in 'property="og:title" content="SpriteBooth: turn a photo into a pixel sprite of you"' 'name="twitter:title" content="SpriteBooth: turn a photo into a pixel sprite of you"' \

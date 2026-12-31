@@ -8,7 +8,7 @@ import { AccountView } from "./account-view";
 
 export const metadata: Metadata = { title: "Your account" };
 
-/** For members only. It needs no access code, so that nobody is kept from deleting their account. */
+/** For members only. */
 export default async function AccountPage() {
   const who = await member(await headers());
   if (!who) redirect("/sign-in?next=/account");
