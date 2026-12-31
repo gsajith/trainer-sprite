@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayou
 import { sized } from "@/lib/sprite-size";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
-import { CHEST_GOES, type Coins, FullSlot, OutOfCoins, PackKeys } from "./buy";
+import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
 import { Chosen, Dashes } from "./chosen";
 import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
@@ -120,7 +120,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
             second={buying}
             next={
               coins ? (
-                <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<FullSlot added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
+                <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<PaidKeys added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
               ) : (
                 <PackKeys opening={opening} onPack={onPack} />
               )

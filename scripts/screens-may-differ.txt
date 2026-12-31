@@ -3,6 +3,9 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
+unconfirmed # a yellow warning in place of a pink error (#334)
+coins-added # the key that leads home (#334)
+coins-paid # the key that leads home (#334)
 waiting-reload # the machine in place of the old layout (#321)
 failed # new words (#321)
 failed-credit # new words (#321)

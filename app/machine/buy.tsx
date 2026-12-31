@@ -114,8 +114,8 @@ function Headline({ name, children }: { name: "added" | "tells"; children: React
 /** How the count climbs once the slot is in its place, in milliseconds. */
 const CLIMB = { after: SWAP + 120, step: 90, steps: 10 };
 
-/** The coin slot in place of the pack keys, after paying. Its count climbs from what they had to what they have now, and a press leads on. */
-export function FullSlot({ added, left, onPress }: { added: number; left: number; onPress: () => void }) {
+/** The way home and the coin slot in place of the pack keys, after paying. The count climbs from what they had to what they have now. */
+export function PaidKeys({ added, left, onPress }: { added: number; left: number; onPress: () => void }) {
   const { look } = useLook();
   const [count, setCount] = useState(left - added);
   useEffect(() => {
@@ -124,7 +124,10 @@ export function FullSlot({ added, left, onPress }: { added: number; left: number
     return () => timers.forEach(clearTimeout);
   }, [added, left]);
   return (
-    <div className={`${styles.keys} ${styles.packs} ${styles.full}`} data-climbs={count !== left || undefined}>
+    <div className={`${styles.keys} ${styles.paid}`} data-climbs={count !== left || undefined}>
+      <button type="button" className={styles.key} onClick={onPress}>
+        Back to home
+      </button>
       <Slot left={count} spending={false} fills={{ to: left, onPress }} look={look} />
     </div>
   );

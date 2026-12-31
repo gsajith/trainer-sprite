@@ -5,7 +5,8 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { COINS_WAIT } from "@/lib/pack";
-import { BEFORE_BUYING, SpriteMaker } from "./sprite-maker";
+import { BEFORE_BUYING } from "./checkout-notes";
+import { SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
 vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: async (file: Blob) => file }));

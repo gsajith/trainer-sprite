@@ -411,6 +411,8 @@ async function main() {
     await buy.click();
     await packKey(page, 10).click();
     const checkout = await payWithTestCard(page, settings, () => page.getByText("10 coins added!").waitFor({ timeout: 90_000 }));
+    await page.getByRole("button", { name: "Back to home" }).click();
+    await page.waitForURL(`${server.url}/`);
     await page.goto(`${server.url}/account`);
     const after = await balance(page);
     console.log(`balance after: ${after}`);

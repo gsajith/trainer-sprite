@@ -11,6 +11,7 @@ import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply, type SpriteRun } from "@/lib/sprite-api";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
+import { BEFORE_BUYING, forgetBuying, FROM_KEYS, LEFT, LEFT_PACKS, PAID, waitForPacks } from "./checkout-notes";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
 import type { CreatureSource } from "@/lib/creatures";
@@ -25,17 +26,6 @@ const CHECKED = "photo-checked-";
 
 /** Session storage: where the person in a photo is, by the photo's hash. The same photo's saved sprite comes without a new check. */
 const PERSON = "photo-person-";
-
-/** Session storage: the credits before a visit to the checkout, to tell afterwards how many came. */
-export const BEFORE_BUYING = "credits-before";
-
-/** Session storage: who opened the checkout from the pack keys, `buyer()`. Backing out leads that buyer to the keys again. */
-const FROM_KEYS = "from-pack-keys";
-
-/** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
-const LEFT = "attempt-left";
-/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was, and once another photo was chosen. */
-const PAID = "attempt-paid";
 
 const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
 
@@ -106,6 +96,7 @@ export function SpriteMaker({ last, account, credits, left, forSale, groups, cre
   const visitor = buyer(account);
   /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again, whatever the last run was. */
   const comeBack = useEffectEvent(() => {
+    waitForPacks();
     const had = sessionStorage.getItem(BEFORE_BUYING);
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
@@ -243,6 +234,7 @@ export function SpriteMaker({ last, account, credits, left, forSale, groups, cre
     sessionStorage.setItem(BEFORE_BUYING, String(had));
     sessionStorage.setItem(FROM_KEYS, visitor);
     sessionStorage.setItem(LEFT, attempt);
+    sessionStorage.removeItem(LEFT_PACKS); // of a checkout that nobody came back from
     if (small) await keepPhoto(small, visitor); // last, because it can fill the storage
     if (press.current !== mine) return forgetCheckout();
     mine.leaves = true;
@@ -341,13 +333,6 @@ export function SpriteMaker({ last, account, credits, left, forSale, groups, cre
 /** Takes the return route's word out of the address, so that a reload doesn't hear it again. */
 function clearSearch() {
   if ([COINS_ADDED, COINS_WAIT].includes(location.search.slice(1))) history.replaceState(null, "", "/");
-}
-
-function forgetBuying() {
-  sessionStorage.removeItem(BEFORE_BUYING);
-  sessionStorage.removeItem(FROM_KEYS);
-  sessionStorage.removeItem(LEFT);
-  sessionStorage.removeItem(PAID);
 }
 
 export function shown(reply: SpriteReply, saved = false, person?: Box): State {

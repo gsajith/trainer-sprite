@@ -9,7 +9,7 @@ import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
 import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
 
-/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page and the page of packs hear whether the pack was added or is still waited for. */
+/** The checkout comes from Stripe and names its buyer, so a made-up id, or somebody else's, gives the visitor nothing. The home page and the page of packs hear that the pack was added. One that is still waited for leads to the home page from both. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const id = query.get("session_id");
@@ -29,5 +29,6 @@ export async function GET(request: Request) {
   // Not from Stripe but from the address, so it counts only for an attempt that opened a checkout.
   if (!added) note(query.get("attempt"), id ? [{ stage: "back", detail: "paid" }, { stage: "unconfirmed" }] : [{ stage: "back", detail: "cancelled" }], "checkout");
   const page = safeNext(query.get("next"));
-  return new Response(null, { status: 303, headers: { Location: id && (page === "/" || page === COINS_PAGE) ? `${page}?${added ? COINS_ADDED : COINS_WAIT}` : page } });
+  const hears = id && (page === "/" || page === COINS_PAGE);
+  return new Response(null, { status: 303, headers: { Location: !hears ? page : added ? `${page}?${COINS_ADDED}` : `/?${COINS_WAIT}` } });
 }

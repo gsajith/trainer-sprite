@@ -23,5 +23,5 @@ export const COINS_PAGE = "/coins";
 
 /** In the address of the home page or the page of packs after paying, from the route that asked Stripe: the credits are there. */
 export const COINS_ADDED = "coins=added";
-/** Or they aren't there yet, because the payment isn't confirmed or something didn't answer. */
+/** In the home page's: they aren't there yet, because the payment isn't confirmed or something didn't answer. */
 export const COINS_WAIT = "coins=wait";

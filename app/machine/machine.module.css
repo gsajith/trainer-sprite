@@ -593,14 +593,8 @@ button.frame > :is(.under, .rides) {
   min-height: 173px; /* the two keys that stood there and their gap */
 }
 
-/* After paying: the slot alone, in the middle of the room that the packs had. */
-.packs.full {
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-}
-
-/* Quicker while the count climbs. */
-.full[data-climbs] .digit {
+/* After paying, quicker while the count climbs. */
+.paid[data-climbs] .digit {
   --roll: 0.09s;
 }
 

@@ -379,6 +379,29 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
   expect(sentAlong()).toEqual(Array(photos).fill(null)); // it isn't the photo that was paid for
 });
 
+test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of packs is waited for here, with no photo from before", async (by) => {
+  const account = by === "guest" ? by : { email: by, credits: 0, canBuy: true as const };
+  await (await pays({ account })).leave(); // from the pack keys, and nobody came back
+  sessionStorage.setItem("left-coins-page", JSON.stringify({ by, had: 0 }));
+  at("/?coins=wait");
+  const { screen, show } = await arrive({ ...NO_COINS, account });
+  expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "unconfirmed" } });
+  await act(async () => screen().onPhoto(photo));
+  expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "unconfirmed" } });
+  await show({ left: 30, credits: 30, account });
+  expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "ready", added: 30 } });
+  expect(location.search).toBe("");
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([null]);
+});
+
+test("a wait for the pack keys' own payment keeps its photo, whatever the page of packs left before", async () => {
+  sessionStorage.setItem("left-coins-page", JSON.stringify({ by: "guest", had: 0 }));
+  await (await pays()).leave();
+  at("/?coins=wait");
+  expect((await arrive(NO_COINS)).screen()).toMatchObject({ photo: expect.any(String), state: { step: "unconfirmed" } });
+});
+
 test("a reload while a payment is waited for goes on waiting, and makes nothing once the coins are there", async () => {
   await (await pays()).leave();
   at("/?coins=wait");

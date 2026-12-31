@@ -178,7 +178,6 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "coins-failed", name: "Coins page, the checkout didn't open", page: () => <CoinsView key="failed" account={guest} checkout={{ failed: true }} onPack={() => {}} /> },
       { id: "coins-paid", name: "Coins page, the coins arrive", page: () => <PaidScreen key="paid" />, live: true },
       { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} left={107} checkout={{}} added={100} onPack={() => {}} />, live: true },
-      { id: "coins-wait", name: "Coins page, not confirmed yet", page: () => <CoinsView key="wait" account={guest} checkout={{}} waits onPack={() => {}} /> },
       { id: "chest", name: "The chest", page: () => <ChestScreen key="full" />, live: true },
       { id: "chest-half", name: "The chest, half empty", page: () => <ChestScreen key="half" coins={12} />, live: true },
       { id: "chest-empty", name: "The chest, empty", page: () => <ChestScreen key="empty" coins={0} />, live: true },
