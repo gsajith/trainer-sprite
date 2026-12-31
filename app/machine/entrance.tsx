@@ -13,7 +13,7 @@ import { paint } from "./paint";
 import { controlsOf, pastEnd } from "./parts";
 import { GROW } from "./pill";
 import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
-import { isStill, settle, shift } from "./reshape";
+import { isStill, settle, shift, turnBack } from "./reshape";
 
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
 export type Start = {
@@ -218,7 +218,11 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     go();
     return () => {
       cancelAnimationFrame(next);
-      controls.forEach((control) => control.cancel()); // one that still waits for the picture would stay out of sight
+      // After "New photo" the ones that are still on their way in go back out. Else one that waits for the picture would stay out of sight.
+      queueMicrotask(() => {
+        if (page.dataset.stage === "unturn" && !isStill()) turnBack(controls.filter((control) => control.playState !== "idle"), look.swap / 2);
+        controls.forEach((control) => control.cancel());
+      });
       show();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the way starts once, when the finished screen comes

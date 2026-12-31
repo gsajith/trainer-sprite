@@ -8,7 +8,7 @@ import output from "./output.module.css";
 import { controlsOf, slit } from "./parts";
 import { drawPicture, type Picture, pictureOn } from "./picture";
 import { GROW, grows, reword, SHRINK, shrinks } from "./pill";
-import { isStill } from "./reshape";
+import { isStill, TURNS } from "./reshape";
 import { SWAP } from "./swap";
 import { between, fly, inFlight, onPicture, onTile, placeOn } from "./travel";
 
@@ -80,10 +80,12 @@ function copyOf(part: HTMLElement): HTMLElement {
   const [from, to] = [part, copy].map((one) => [one, ...one.querySelectorAll<HTMLElement>("*")]);
   for (const move of part.getAnimations({ subtree: true })) {
     const { target, pseudoElement } = move.effect as KeyframeEffect;
+    const names = new Set((move.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame)));
     const at = pseudoElement ? -1 : from.indexOf(target as HTMLElement);
     if (at < 0) continue;
     const { transform, translate, scale, opacity, visibility, clipPath, height } = getComputedStyle(from[at]);
     Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, animation: "none", transition: "none" });
+    for (const name of ["position", "left", "top", "width"] as const) if (names.has(name)) to[at].style[name] = getComputedStyle(from[at])[name];
   }
   from.forEach((one, i) => {
     const like = to[i];
@@ -219,8 +221,6 @@ const [PAGES, SAME] = [700, LOOK.swap];
 export const TRAVELS = 900;
 /** How long a way waits at most for the picture that it leads to, with the last page still in view. */
 const WAITS = 600;
-/** How long a way takes to turn round. */
-const TURNS = 130;
 /** How far past the window's edge a machine that is taller counts. */
 const PAST = 48;
 /** What slides is cut off so far inside the machine's border. */

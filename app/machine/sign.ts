@@ -183,7 +183,7 @@ export function emerge(sign: HTMLElement, room: number, time: number) {
   const over = parts + JOINT;
   hide(sign, { duration: over });
   const words = sign.cloneNode(true) as HTMLElement;
-  Object.assign(words.style, { left: `${sign.offsetLeft - parseFloat(box.style.left)}px`, width: `${sign.offsetWidth}px` });
+  Object.assign(words.style, { left: `${sign.offsetLeft - parseFloat(box.style.left)}px`, width: `${sign.offsetWidth}px`, height: `${sign.offsetHeight}px` });
   box.append(words);
   // It stays over the sign for a few frames, because that can show a frame late.
   const show = (now: number) => {

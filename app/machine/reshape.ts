@@ -4,6 +4,10 @@ import type { Box } from "@/lib/scene";
 const SMOOTH = "cubic-bezier(0.45, 0, 0.55, 1)";
 export const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** How long something on its way takes to turn round, in milliseconds. */
+export const TURNS = 130;
+const mix = (from: number, to: number, part: number) => from + (to - from) * part;
+
 /** What a part's `transform` is right now. */
 export const matrixOf = (part: Element) => new DOMMatrix(getComputedStyle(part).transform);
 
@@ -11,12 +15,32 @@ export const matrixOf = (part: Element) => new DOMMatrix(getComputedStyle(part).
 export const SOFT = "cubic-bezier(0.4, 0, 0.2, 1)";
 
 /** Moves a part of the page's flow to where it stands, by its `left` and `top`. Safari starts a `translate` a frame later than the heights that it has to go with. */
-export function shift(part: HTMLElement, x: number, y: number, how: KeyframeAnimationOptions): Animation {
-  part.style.position = "relative";
-  const back = () => void (part.style.position = "");
-  const move = settle(part, { left: [`${x}px`, "0px"], top: [`${y}px`, "0px"] }, how);
-  move.finished.then(back, back);
-  return move;
+export const shift = (part: HTMLElement, x: number, y: number, how: KeyframeAnimationOptions): Animation =>
+  settle(part, { position: ["relative", "relative"], left: [`${x}px`, "0px"], top: [`${y}px`, "0px"] }, how);
+
+/** Sends parts that are still on their way in back out, each from where it is, and in about `time`. They slow down first and then go the other way, as a way between pages does (hand-over.ts). They stay out there. */
+export function turnBack(moves: Animation[], time: number) {
+  const runs = moves.map((move) => {
+    const effect = move.effect as KeyframeEffect;
+    const { delay = 0, duration, easing } = effect.getTiming();
+    const back = effect.target!.animate(effect.getKeyframes(), { duration, easing, fill: "both" });
+    back.pause();
+    const at = Number(move.currentTime) - delay; // below 0 it hasn't started
+    return { back, at, out: -Math.max(at / (time - TURNS), 1) };
+  });
+  let [then, passed] = [Number(document.timeline.currentTime), 0];
+  const step = () => {
+    const now = Number(document.timeline.currentTime);
+    for (const run of runs) {
+      const rate = mix(1, run.out, Math.min(passed / TURNS, 1));
+      if (run.at > 0) run.at += rate * (now - then);
+      run.back.currentTime = Math.max(run.at, 0);
+    }
+    passed += now - then;
+    then = now;
+    if (runs.some(({ at, back }) => at > 0 && (back.effect as KeyframeEffect).target!.isConnected)) requestAnimationFrame(step);
+  };
+  step();
 }
 
 /** Where a part stands in its parent once it has moved there: `offsetTop` counts what `shift` or a style's `top` still moves it by. */

@@ -465,15 +465,14 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
     ? slide[back]
     : { min: low < TIMES.least ? below : TIMES.least, max: TIMES.most, step: TIMES.step, value: times < TIMES.least ? below : times, now: own(picked).times };
 
-  // After "New photo" the lines of controls go out to the sides that they came from.
+  // After "New photo" the lines of controls go out to the sides that they came from. Those that are still on their way in turn round (entrance.tsx).
   const place = useRef<HTMLDivElement>(null);
   const { swap } = look;
   useLayoutEffect(() => {
     if (stage !== "unturn" || isStill()) return;
     const screen = place.current!;
     controlsOf(screen).forEach(({ part, side }) => {
-      part.style.position = "relative";
-      part.animate({ left: ["0px", `${pastEnd(part, screen, side)}px`] }, { duration: swap / 2, easing: "cubic-bezier(0.4, 0, 0.7, 0.7)", fill: "forwards" }); // they stay there until this screen goes
+      part.animate({ position: ["relative", "relative"], left: ["0px", `${pastEnd(part, screen, side)}px`] }, { duration: swap / 2, easing: "cubic-bezier(0.4, 0, 0.7, 0.7)", fill: "forwards" }); // they stay there until this screen goes
     });
   }, [stage, swap]);
 

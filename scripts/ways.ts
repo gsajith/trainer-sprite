@@ -285,7 +285,7 @@ const sayable = (error: unknown) => {
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
 const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back, then browser forward halfway", "Back", "Back"];
 /** The same without another page: a photo and its drawing, which this script answers itself, so that none is asked for or paid. */
-const DRAWS = ["a photo", "another photo", "Make my sprite", "the sprite", "New photo", "a photo", "Make my sprite", "the sprite", "another photo", "Make my sprite", "no sprite"];
+const DRAWS = ["a photo", "another photo", "Make my sprite", "the sprite", "New photo", "a photo", "Make my sprite", "the sprite", "a photo", "Make my sprite", "the sprite, then New photo halfway", "another photo", "Make my sprite", "no sprite"];
 /** Until when each of them moves. */
 const OVER: Record<string, string> = { "Make my sprite": "waiting" };
 const WINDOWS = [
@@ -366,10 +366,15 @@ async function draw(browser: Browser, engine: string, url: string, viewport: (ty
     await page.waitForTimeout(60);
     if (step === "a photo") await choose("jersey");
     else if (step === "another photo") await choose("coat");
-    else if (step === "the sprite") answer = { state: "done", sprite, scaled: sprite };
+    else if (step.startsWith("the sprite")) answer = { state: "done", sprite, scaled: sprite };
     else if (step === "no sprite") answer = { state: "failed", error: "failed" };
     else await page.getByRole("button", { name: step }).click();
     await page.waitForFunction((from) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") !== from, (await stage()) ?? "", { timeout: step.includes("photo") ? 700 : 6000 }).catch(() => {});
+    if (step.endsWith("halfway")) {
+      await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage === "arrive");
+      await page.waitForTimeout(1000); // the controls slide in then
+      await page.getByRole("button", { name: "New photo" }).click();
+    }
     await page.waitForFunction((end) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") === end, OVER[step] ?? "", { timeout: 9000 });
     await page.waitForTimeout(800);
     const wrong = faults(await page.evaluate(() => window.ways.frames()));

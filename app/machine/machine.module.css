@@ -640,7 +640,7 @@ button.frame > .under {
 }
 
 /* What slides in the keys' place is cut off before the machine's edge. */
-.machine[data-stage="arrive"] > .keys {
+.machine:is([data-stage="arrive"], [data-stage="unturn"]) > .keys {
   clip-path: inset(-20px calc(-1 * var(--past)));
 }
 
