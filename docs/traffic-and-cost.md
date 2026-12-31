@@ -10,7 +10,7 @@ For Gautham. An agent can't do these, except where it says so.
 
 | What | Why | Price |
 | --- | --- | --- |
-| Decide `DAILY_BUDGET_USD` | At $2 the free sprites are gone after about 105 visitors, and everybody else hears that the free sprites are gone for today. The table under "What each daily cap allows" has the choices | The cap itself, per day |
+| Deploy once more, so that `DAILY_BUDGET_USD` counts | Production is set to $20 since 2026-12-30, and until the next deploy the cap is still $2. At $20 the free sprites are gone after about 1,100 visitors, and everybody else hears that our servers are overloaded. The table under "What each daily cap allows" has other choices | At most $20 a day, so $620 in a month of 31 days |
 | Raise the gateway's team budget and the production key's budget to fit | At either one all drawing stops, paid too. They have to cover the daily cap times the days left in the month, plus about $0.75 for each pack sold | What is drawn |
 | Check that the gateway has bought credits, and whether auto top-up is on | Not known. The free tier has [only some models and lower rate limits](https://vercel.com/docs/ai-gateway/pricing). At an empty balance drawing stops too | What is drawn |
 | Check the database's plan, and leave Free if it is on it | Not known. Free stops all drawing at [5 GB sent in a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings | Launch has [no monthly minimum](https://neon.com/docs/introduction/plans#price), then [$0.106 per CU-hour](https://neon.com/docs/introduction/plans#compute) |
@@ -67,23 +67,23 @@ Every visitor counts as new, with an address of their own. The access code is of
 
 ### With the daily cap as it is
 
-`DAILY_BUDGET_USD` is believed unset in Production, so $2, to confirm. That is about 25 free sprites whatever V is.
+`DAILY_BUDGET_USD` is set to $20 in Production, from the first deploy after 2026-12-30. That is about 265 free sprites a day at most. 1,000 visitors make about 240.
 
 | | 1,000 | 10,000 | 100,000 |
 | --- | --- | --- | --- |
-| Drawings, free and paid | 25 + 100 | 25 + 1,000 | 25 + 10,000 |
-| Photo checks | 131 | 1,031 | 10,031 |
-| Gateway | $9.30 | $76.26 | $745.86 |
-| Jev, with the checks | $0.10 | $0.77 | $7.52 |
+| Drawings, free and paid | 240 + 100 | 265 + 1,000 | 265 + 10,000 |
+| Photo checks | 400 | 1,331 | 10,331 |
+| Gateway | $25.30 | $94.12 | $763.72 |
+| Jev, with the checks | $0.27 | $0.97 | $7.72 |
 | Safety check | $0 expected | $0 expected | $0 expected |
-| Hosting, at most | $0.35 | $3.05 | $30.05 |
+| Hosting, at most | $0.78 | $3.53 | $30.53 |
 | Database, plan not known | $0 on Free, $0.64 to $40.70 of compute on Launch | The same | The same |
 | Email, wanted | 12 | 120 | 1,200 |
 | Email, cost on Free | $0 | $0 | $0 |
 | Google sign-in, daily job | $0 | $0 | $0 |
 | Stripe's fees, out of $30, $300 and $3,000 of sales | $4.92 | $49.20 | $492.00 |
-| **First limit that breaks** | The daily cap, at about 105 visitors | The same, at about 105 | The same, at about 105 |
-| **Next** | None in this table | Our cap on sign-in mail, at 8,000 visitors, then Resend's 100 a day at 10,000 | Sign-in mail at 8,000, Resend's 100 a day at 10,000, support mail at 20,000, then the database at about 29,000 if it is on Free |
+| **First limit that breaks** | None in this table | The daily cap, at about 1,100 visitors | The same, at about 1,100 |
+| **Next** | | Our cap on sign-in mail, at 8,000 visitors, then Resend's 100 a day at 10,000 | Sign-in mail at 8,000, Resend's 100 a day at 10,000, support mail at 20,000, then the database at about 27,000 if it is on Free |
 
 ### If the daily cap let everybody draw
 
@@ -123,7 +123,7 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
-| Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Free sprites are gone for today." Paid drawings go on |
+| Free sprites a day | $20 in Production, $2 unless set | `DAILY_BUDGET_USD` | "Our servers are overloaded right now, try again in a bit!" Paid drawings go on |
 | Photo checks a day | 40,000 unless set | `DAILY_CHECKS` | "Too many photos at once.", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
 | Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
 | Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |

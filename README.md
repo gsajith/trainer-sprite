@@ -41,7 +41,7 @@ A finished sprite has its own page at `/sprite/<run id>`, which search engines a
 SPRITE_FAKE=1 vercel env run -e development -- npm run dev
 ```
 
-On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that today's free sprites are gone (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
+On the dev server the fake generator leaves the daily cap alone. Every worktree uses the one dev database, so its drawings would otherwise use up the cap for the others, whose pages then say that our servers are overloaded (a 429). `DAILY_BUDGET_USD=0` shows that answer on purpose. The free sprite still counts: the second photo in one browser gets a 403, and a private window starts again.
 
 With `SPRITE_FAKE=slow` the figure takes 10 seconds, enough to reload the page meanwhile. With `SPRITE_FAKE=refused` or `failed` it answers with that problem instead, and with `SPRITE_FAKE=wide`, `square`, `tall`, `large-wide`, `large-square`, `large-tall` or `large-upright` with a group sprite of that shape. Without a shape and with `GROUP_SPRITES=1` it draws a group when the check counts one. The check is a fake too then and finds nothing wrong. `CHECK_FAKE` names what it finds instead: one refusal, such as `CHECK_FAKE=under-18`, or flaws, such as `CHECK_FAKE=several-people,dark`. A number says how many people it counts: `2`, `3`, `4`, or `more` for five and up. The names are in `lib/photo-check.ts`. Production ignores both variables.
 

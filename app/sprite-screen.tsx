@@ -50,7 +50,7 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
   "not-a-photo": { title: "That file isn't a photo", text: "Try a JPEG or PNG." },
   "free-used": { title: "The free sprite is used up." },
-  "too-many": { title: "Free sprites are gone for today.", text: "Try again tomorrow, or use coins." },
+  "too-many": { title: "Our servers are overloaded right now, try again in a bit!" },
   "too-many-failed": { title: "We can't draw more for you today.", text: "Please try again tomorrow." },
 };
 /** With these the photo is the trouble, so the way on is another one. */
