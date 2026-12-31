@@ -452,6 +452,21 @@ test("a sprite that got done during the wait stays when the coins come", async (
   expect(screen()).toMatchObject({ left: 30, state: { step: "done", run: "another tab's" } });
 });
 
+test("a finished sprite at its own address isn't swapped for its page while a payment is waited for", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  answer = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
+  const { screen } = await arrive(NO_COINS);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => screen().onMake());
+  expect(location.pathname).toMatch(/^\/sprite\//);
+  const before = refreshes.length;
+  await act(() => vi.advanceTimersByTimeAsync(8000));
+  expect(refreshes).toHaveLength(before);
+  await act(async () => screen().onNew());
+  expect(location.href).toMatch(/\/\?coins=wait$/); // where the wait goes on
+});
+
 test("a link that only says coins are on their way shows nothing of it", async () => {
   at("/?coins=wait");
   const { screen } = await arrive({ left: 0, credits: 0 });
