@@ -26,6 +26,7 @@ const byEmail: NonNullable<Props["send"]> = (email, next) => authClient.signIn.m
 /** An emailed link or Google. The first sign-in makes the account. The red key stays the same button through all steps: it opens the field, sends the link, and leads back to the field. */
 export function SignInForm({ google: hasGoogle, next, problem, typing, sent, send = byEmail }: Props) {
   const [email, setEmail] = useState(sent ?? "");
+  const [sentTo, setSentTo] = useState(sent); // never what is still typed: a recording of the visit masks only a whole address (lib/posthog.ts)
   const [step, setStep] = useState<"start" | "typing" | "sending" | "sent">(sent ? "sent" : typing ? "typing" : "start");
   const [asking, setAsking] = useState(false); // Google
   const [message, setMessage] = useState(problem);
@@ -61,6 +62,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
     setStep("sending");
     setMessage(null);
     const { error } = await send(email, next).catch(() => ({ error: { status: 0 } }));
+    if (!error) setSentTo(email);
     setStep(error ? "typing" : "sent");
     if (error) setMessage(error.status === 429 ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check the address and try again.");
   }
@@ -85,7 +87,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
           <Strip id="sign-in-error" said={message} />
           <Fold open={isSent} from="above">
             <div ref={words} tabIndex={-1} className={styles.words} data-screen>
-              Check <strong>{email}</strong> for a link. It expires in 15 minutes.
+              Check <strong>{sentTo}</strong> for a link. It expires in 15 minutes.
             </div>
           </Fold>
           <form onSubmit={sendLink}>

@@ -42,6 +42,8 @@ test("one button opens the field, sends the link and leads back to the field, wi
   expect(field().closest("[inert]")).toBeNull();
   expect(document.activeElement).toBe(field());
 
+  await type("ada@exa");
+  expect(body.textContent).not.toContain("ada"); // a recording would hold half an address
   await type("ada@example.com");
   await press(button);
   expect(magicLink.mock.calls).toEqual([[{ email: "ada@example.com", callbackURL: "/match?a=1" }]]);
