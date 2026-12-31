@@ -260,6 +260,14 @@ function visitor(address: string, key: string, sprites: number) {
   return { cookie, runs, making, add, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
 }
 
+/** What to print of an error. Any but the script's own is only named, because its message can hold what the database says, and the log can end up on a pull request. In a terminal WAYS_ALL shows all of it. */
+const sayable = (error: unknown) => {
+  if (error instanceof CouldNotRunError) return error.message;
+  if (process.env.WAYS_ALL && process.stdout.isTTY) return error instanceof Error ? error.stack : String(error);
+  const name = ["Error", "TypeError", "ReferenceError", "RangeError", "TimeoutError", "NeonDbError"].find((one) => error instanceof Error && error.name === one); // a browser takes the start of a thrown text for the name
+  return `an error (${name ?? "unknown"}). In a terminal WAYS_ALL=1 shows it`;
+};
+
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
 const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back, then browser forward halfway", "Back", "Back"];
 const WINDOWS = [
@@ -271,8 +279,8 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   const context = await browser.newContext({ viewport, colorScheme: "dark" });
   await context.addCookies([{ name: "visitor", value: cookie, url }]);
   const page = await context.newPage();
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  const errors: (string | undefined)[] = [];
+  page.on("pageerror", (error) => errors.push(sayable(error)));
   await page.addInitScript(watch);
   await openTwice(() => page.goto(url));
   await page.waitForTimeout(1500);
@@ -381,7 +389,6 @@ async function main() {
 
 if (import.meta.main)
   main().catch((error) => {
-    // Any other error is only named, because its message can hold what the database says, and the log can end up on a pull request. WAYS_ALL is for a run by hand.
-    console.error("ways:", error instanceof CouldNotRunError ? error.message : process.env.WAYS_ALL ? error : `stopped by an error (${error instanceof Error ? error.name : "unknown"}). WAYS_ALL=1 shows it`);
+    console.error(`ways: ${sayable(error)}`);
     process.exitCode = exitCode(error);
   });
