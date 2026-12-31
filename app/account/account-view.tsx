@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { inCredits } from "@/app/account";
+import { useLook } from "@/app/lineup/lineup";
 import { COIN, drawCoin, REST } from "@/app/machine/coin";
 import { Cabinet, Machine } from "@/app/machine/machine";
 import machine from "@/app/machine/machine.module.css";
+import { useResting } from "@/app/machine/slot";
 import { COINS_PAGE } from "@/lib/pack";
 import styles from "./account.module.css";
 import { DeleteAccount } from "./delete-account";
@@ -38,13 +40,15 @@ export function AccountView({ email, credits, canBuy }: Props) {
   );
 }
 
-/** The machine's coin, at rest, and how many there are. */
+/** The machine's coin, which moves as in its slot, and how many there are. */
 function Coins({ count }: { count: number }) {
+  const { look } = useLook();
   const coin = useRef<HTMLCanvasElement>(null);
+  const turn = useResting(coin, true, look);
   useEffect(() => drawCoin(coin.current!.getContext("2d")!, REST), []);
   return (
     <div className={styles.coins}>
-      <canvas ref={coin} width={COIN} height={COIN} aria-hidden="true" />
+      <canvas ref={coin} width={COIN} height={COIN} aria-hidden="true" onMouseEnter={turn} onClick={turn} />
       <span aria-hidden="true">×{count}</span>
       <span className={machine.unseen}>{inCredits(count)}</span>
     </div>

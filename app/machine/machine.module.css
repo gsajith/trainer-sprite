@@ -67,6 +67,30 @@
   box-shadow: calc(var(--by) * 5px) calc(var(--by) * 6px) 0 var(--m-rim);
 }
 
+/* Room for the header, because a long page starts at the top. */
+.stage[data-back="true"] {
+  padding-top: calc(4.25rem + env(safe-area-inset-top));
+}
+
+.back {
+  margin-right: auto;
+  margin-top: 0.75rem;
+  margin-left: -0.5rem;
+  padding: 0.6875rem 0.875rem;
+  font: 800 1rem / 1 var(--label-font);
+  color: var(--m-ink);
+  text-decoration: none;
+  background: var(--m-buy);
+  border: 3px solid var(--m-rim);
+  border-radius: 12px;
+  box-shadow: 0 4px 0 var(--m-rim);
+}
+
+.back:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--m-rim);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .header.header {
     transition: min-height var(--travel) ease-out;

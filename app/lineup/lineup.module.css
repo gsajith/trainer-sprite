@@ -535,37 +535,6 @@
 }
 
 /* A page of plain text. It starts near the top. */
-.page:has(.policy) .words {
-  min-height: 0;
-}
-
-.policy {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0 0.5rem;
-  overflow-wrap: anywhere;
-}
-
-.policy h2 {
-  margin: 2rem 0 0;
-  font: 800 1.25rem/1.4 var(--label-font);
-}
-
-.policy :is(p, ul) {
-  margin: 0.5rem 0 0;
-}
-
-.policy ul {
-  display: grid;
-  gap: 0.5rem;
-  padding-left: 1.25rem;
-}
-
-.policy a {
-  color: inherit;
-  text-underline-offset: 0.25em;
-}
-
 .form {
   display: flex;
   flex-direction: column;
