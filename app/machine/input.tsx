@@ -128,7 +128,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
               )
             }
             first={
-              <div className={styles.keys}>
+              <div className={`${styles.keys} ${styles.makes}`}>
                 <button ref={mainKey} type="button" className={styles.key} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
                   {making ? "Making..." : (main?.label ?? "Make my sprite")}
                   {main?.costs && !making ? <small>Costs 1 coin</small> : null}
