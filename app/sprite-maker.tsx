@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import type { Begin } from "@/lib/attempts";
@@ -113,8 +113,10 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
   }, [photo]);
 
   useEffect(() => {
+    const run = sessionStorage.getItem(SENT);
+    if (!run) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-    setSent(sessionStorage.getItem(SENT));
+    setSent(run);
     sessionStorage.removeItem(SENT);
   }, []);
   useLooks(sent !== null && !sprites.some(({ run }) => run === sent), refresh, CHECK_TIME);
@@ -143,6 +145,8 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
   const box = sprites.filter((one) => one.run !== mine || (!busy && one.size)).map((one): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` }));
 
   const visitor = buyer(account);
+  /** Not while a policy page lies over this one: the address is that page's then, and says nothing of a payment. */
+  const uncovered = usePathname() === "/";
   /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again. */
   const comeBack = useEffectEvent(() => {
     const had = sessionStorage.getItem(BEFORE_BUYING);
@@ -188,7 +192,7 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
     }
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- as above
-  useEffect(() => comeBack(), [credits, visitor]);
+  useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
 
   // The credits come once the payment is confirmed, and then the page goes on by itself.
   useLooks(awaiting && (state.step === "ready" || state.step === "error"), refresh);

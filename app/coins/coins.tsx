@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
 import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
 import type { Account } from "../account";
@@ -28,6 +28,8 @@ export function Coins({ account, credits, free }: Props) {
   const [bought, setBought] = useState<{ added?: number; waits?: boolean }>({});
   const visitor = account === "guest" ? account : account.email;
 
+  /** Not while a policy page lies over this one: the address is that page's then, and says nothing of a payment. */
+  const uncovered = usePathname() === COINS_PAGE;
   /** Back with new credits, without them, or before the payment is confirmed. Asked again whenever the page has been read again. */
   const comeBack = useEffectEvent(() => {
     const left = sessionStorage.getItem(LEFT);
@@ -42,7 +44,7 @@ export function Coins({ account, credits, free }: Props) {
     setBought(paid && added > 0 ? { added } : {});
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
-  useEffect(() => comeBack(), [credits, visitor]);
+  useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
 
   const refresh = useCallback(() => router.refresh(), [router]);
   useLooks(!!bought.waits, refresh);

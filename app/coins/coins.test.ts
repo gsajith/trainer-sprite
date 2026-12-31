@@ -8,7 +8,7 @@ import { Coins } from "./coins";
 const refresh = vi.fn();
 const push = vi.fn();
 const router = { refresh, push, prefetch: () => {} };
-vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/coins", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
 const CHECKOUT = "https://checkout.example/c/1";
 const buyPack = vi.fn<(...asked: unknown[]) => Promise<string | null>>();
@@ -107,6 +107,17 @@ test("after paying the slot counts up to the coins there are now, and a press le
   expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(push.mock.calls).toEqual([["/"]]);
+});
+
+test("coins that come while a policy page lies over are thanked for on the way back", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=wait", ADA, 5);
+  await load("/privacy", ADA, 35);
+  expect(headline()).not.toBe("30 coins added!");
+  await load("/coins?coins=wait", ADA, 35);
+  expect(headline()).toBe("30 coins added!");
+  expect(location.search).toBe("");
 });
 
 test("the slot counts a free sprite that is left, as the home page does, and the packs don't", async () => {

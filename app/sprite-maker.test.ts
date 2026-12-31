@@ -14,7 +14,7 @@ vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 const refreshes: (() => void)[] = [];
 const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
 const refreshed = async () => refreshes.splice(0).forEach((end) => end());
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname }));
 const buyPack = vi.fn(async (): Promise<string | null> => "https://checkout.stripe.com/c/1");
 vi.mock("./actions", () => ({ buyPack: (...asked: []) => buyPack(...asked) }));
 
@@ -390,6 +390,20 @@ test("a payment that isn't confirmed yet is waited for, and then the sprite star
   expect(refreshes.length).toBe(before + 1);
   await show({ usesCredit: true, left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30, starts: true });
+  expect(location.search).toBe("");
+});
+
+test("a payment that is confirmed under a policy page starts the sprite on the way back, once", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const { screen, show } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  at("/privacy");
+  await show({ usesCredit: true, left: 30, credits: 30 });
+  expect(screen().state).toEqual({ step: "unconfirmed" });
+  expect(location.pathname).toBe("/privacy");
+  at("/?coins=wait");
+  await show({ usesCredit: true, left: 30, credits: 30 });
+  expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "ready", added: 30, starts: true } });
   expect(location.search).toBe("");
 });
 

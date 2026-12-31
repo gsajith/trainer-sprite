@@ -92,13 +92,18 @@ function Layer({ path, children }: { path: string; children: ReactNode }) {
       const way = moves();
       queueMicrotask(() => {
         if (here.isConnected) return; // React only tries its effects twice on the dev server
-        const next = document.querySelector(`.${styles.over}:not([inert])`);
-        if (way) leaveCopy(here, scrollTop, next && open.includes(path) ? -WAY : WAY);
-        if (next) return;
+        const top = document.querySelector(`.${styles.over}:not([inert])`);
+        if (way) leaveCopy(here, scrollTop, top && open.includes(path) ? -WAY : WAY);
+        if (top) return;
         open.length = 0;
         delete page.dataset.covered;
         page.inert = false;
-        if (left instanceof HTMLElement) left.focus({ preventScroll: true });
+        // What had it can be gone, such as the key that started a drawing. Then the keyboard goes on from the top of the page.
+        const next = left?.isConnected ? left : page.querySelector("main");
+        if (next instanceof HTMLElement) {
+          if (next.matches("main")) next.tabIndex = -1;
+          next.focus({ preventScroll: true });
+        }
         if (way) comesBack();
       });
     };

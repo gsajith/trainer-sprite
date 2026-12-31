@@ -61,6 +61,16 @@ test("a policy page lies over the page, which keeps its photo and gets its focus
   expect([photo.isConnected, photo.textContent, document.activeElement]).toEqual([true, "chosen", photo]);
 });
 
+test("when what had the focus is gone, the keyboard goes on from the page", async () => {
+  still = true;
+  const { go, photo } = await site();
+  photo.focus();
+  await go("/privacy");
+  photo.remove();
+  await go("/");
+  expect(document.activeElement).toBe(document.getElementById("home"));
+});
+
 test("nothing moves for somebody who asked for that, nor after a swipe back that the browser has shown", async () => {
   still = true;
   const { go } = await site();

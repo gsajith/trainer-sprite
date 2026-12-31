@@ -14,7 +14,7 @@ vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 /** How often the page has been read again. */
 let reads = 0;
 const router = { refresh: () => void reads++ };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname }));
 /** The presses on a pack that have no answer yet. */
 const asked: ((address: string | null) => void)[] = [];
 vi.mock("./report-stage", () => ({ reportStage: () => {}, reportBack: (key: string) => sessionStorage.removeItem(key), newAttempt: () => ({ attempt: "an attempt" }) }));
