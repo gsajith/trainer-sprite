@@ -572,6 +572,14 @@ test.each(["/", "/?from=a-link"])("a second checkout that was backed out of, wit
   expect(screen().state).toEqual({ step: "ready", added: 30 });
 });
 
+test("backing out of a second checkout after the half hour of the wait leads to the pack keys again", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  await (await waits()).leave();
+  await (await pays()).leave();
+  vi.advanceTimersByTime(30 * 60_000);
+  expect((await arrive(NO_COINS)).screen()).toMatchObject({ buying: true, state: { step: "ready" } });
+});
+
 test("a second payment that isn't confirmed either is waited for with its own time", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   await (await waits()).leave();
@@ -596,7 +604,7 @@ test("the wait on an open page ends after half an hour, once a last look brought
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     await act(refreshed);
   };
-  for (let minutes = 0; minutes < 29; minutes++) await look(), await look();
+  for (let looks = 0; looks < 58; looks++) await look();
   expect(screen().state).toEqual({ step: "unconfirmed" });
   for (let i = 0; i < 3; i++) await look();
   expect(screen()).toMatchObject({ buying: false, state: { step: "ready" } });
