@@ -32,6 +32,13 @@ test("PostHog's answer can set no cookie and open as no page", async () => {
   expect(Object.fromEntries(headers)).toEqual({ "content-type": "application/json", "x-content-type-options": "nosniff" });
 });
 
+test("the page hears the country that the host names, and nobody else hears of it", async () => {
+  const where = async (country: string) => (await ask("country", { headers: { "x-vercel-ip-country": country, "x-forwarded-for": "203.0.113.7" } })).json();
+  expect(await where("NZ")).toEqual({ country: "NZ" });
+  for (const other of ["", "203.0.113.7", "nz<script>"]) expect(await where(other)).toEqual({});
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test.each([["login"], ["array/another-key/config"], ["static/array.js"], ["api/projects", event], ["e/../login", event]])("%s isn't passed on", async (path, init?: RequestInit) => {
   expect((await ask(path, init)).status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
@@ -44,7 +51,7 @@ test.each(["https://elsewhere.test", "null", ""])("nothing is passed on from ano
 
 test("without a key nothing is passed on", async () => {
   vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", undefined);
-  for (const answer of [await ask("e", event), await ask("array/undefined/config")]) expect(answer.status).toBe(404);
+  for (const answer of [await ask("e", event), await ask("array/undefined/config"), await ask("country")]) expect(answer.status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
 });
 

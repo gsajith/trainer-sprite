@@ -137,6 +137,15 @@ With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 2
 
 A changed setting counts [only after a redeploy](https://vercel.com/docs/environment-variables).
 
+### How many visits a month fit PostHog's free plan
+
+| What | Free in a month | What a visit takes | Visits |
+| --- | --- | --- | --- |
+| Events | 1 million, less at most 163,000 about the site's health | 2 when it only looks: the page view and the leaving. About 6 when it makes a sprite, with the server's event. A purchase adds up to 7. Assumed: 5 on average | About 167,000 |
+| Recordings | 5,000 | 1 | 5,000 |
+
+So recordings run out first. After that the events go on, and only the recordings of the rest of the month are missing. The billing limit stays at $0, so nothing is charged. Each visit also asks `app/relay` once for the country.
+
 ## Each service at its limit
 
 "Closed" means nobody can draw. "Slow" means that some requests fail or wait, and a later try works.

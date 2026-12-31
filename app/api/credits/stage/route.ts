@@ -7,7 +7,7 @@ import { take } from "@/lib/match-store";
 import { packOf } from "@/lib/pack";
 import { readUpTo } from "@/lib/upload";
 
-const MOST_BYTES = 500;
+const MOST_BYTES = 1000;
 /** Per address. A purchase takes two or three. */
 const REPORTS = { name: "stage", most: 200, hours: 1 };
 
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const who = await member(request.headers);
     const pack = packOf(report.pack);
     const press: Step[] = pack ? [{ stage: "pack", pack: pack.credits, guest: !who }] : [];
-    note(begin.attempt, [startOf(begin), ...press], undefined, begin.recording);
+    note(begin.attempt, [startOf(begin), ...press], undefined, begin);
   } else note(report?.attempt, [{ stage: "back", detail: "cancelled" }], "checkout");
   return reply(204);
 }

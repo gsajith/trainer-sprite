@@ -42,13 +42,14 @@ async function leave(site: string): Promise<Upload[]> {
 
     const page = await context.newPage();
     const early: string[] = [];
-    page.on("request", (request) => request.method() === "POST" && early.push(request.url()));
+    // The page view goes out at once, with about 1 KB. The recording has to wait until the page is left.
+    page.on("request", (request) => request.method() === "POST" && !/\/relay\/e\b/.test(request.url()) && early.push(request.url()));
     await page.goto(site);
     await page.waitForFunction(() => "__PosthogExtensions__" in window, undefined, { timeout: 15_000 }).catch(() => {
       throw new Error("the recorder didn't load: was the site built with a key?");
     });
-    await page.waitForTimeout(3000); // it has the whole page by then, and sends nothing while nobody touches it
-    if (early.length) throw new Error("the page sent something before it was left, so this measured nothing");
+    await page.waitForTimeout(3000); // it has the whole page by then, and sends no recording while nobody touches it
+    if (early.length) throw new Error("the page sent a recording before it was left, so this measured nothing");
     await page.goto("about:blank");
     await page.goto(new URL("/icon1.png", site).href); // a page of the site without the recorder, to read what was noted
     return JSON.parse(await page.evaluate(() => localStorage.uploads ?? "[]"));

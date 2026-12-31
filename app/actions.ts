@@ -35,14 +35,14 @@ export async function buyPack(page: string, guest: boolean, credits = PACK.credi
       const buyer = who ?? (guest ? await thisBrowser() : null);
       mayBuy = !!buyer && (await take(CHECKOUTS, visitorKey(request)));
       stuck = !buyer ? "no buyer" : mayBuy ? "payment page" : "limit";
-      if (buyer && mayBuy) address = await openCheckout(buyer, safeNext(page), pack, start.attempt);
+      if (buyer && mayBuy) address = await openCheckout(buyer, safeNext(page), pack, start.attempt, start.source);
     }
   } catch (error) {
     console.error(`checkout didn't open: ${reason(error)}`);
   }
   if (!address) tell({ event: "checkout not opened", reason: stuck });
   // Whoever may not buy can't start an attempt here either, or anybody could fill the table.
-  note(start.attempt, [startOf(start), { stage: "pack", pack: pack.credits, guest: asGuest }, { stage: "checkout", detail: address ? "opened" : "failed" }], mayBuy ? undefined : "start", start.recording);
+  note(start.attempt, [startOf(start), { stage: "pack", pack: pack.credits, guest: asGuest }, { stage: "checkout", detail: address ? "opened" : "failed" }], mayBuy ? undefined : "start", start);
   return address;
 }
 

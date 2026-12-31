@@ -6,12 +6,15 @@ import { findCheckout } from "./credits";
 import { run, take } from "./match-store";
 import { type Counted, sendStages } from "./posthog-stages";
 import { isRunId } from "./runs";
+import { type Source, sourceOf } from "./visit";
 
 /** What starts an attempt: a press that takes the pack keys out, a press on a pack after an attempt that ended, or one on the page of packs. Rows from before that page can say "account". */
 const STARTS = ["make key", "coin slot", "again", "coins page"] as const;
 export type Start = (typeof STARTS)[number];
-/** An attempt's number and how it started. `photo` says whether one was chosen, which the page of packs doesn't know. `recording` is PostHog's id of the page's recording. Only PostHog gets it. */
-export type Begin = { attempt: string; detail: Start; photo?: boolean; recording?: string };
+/** An attempt's number and how it started. `photo` says whether one was chosen, which the page of packs doesn't know. `recording` is PostHog's id of the page's recording, and `source` where the visit came from. Neither is kept in the table. */
+export type Begin = { attempt: string; detail: Start; photo?: boolean } & Visit;
+/** What only PostHog gets of the visit that an attempt belongs to. */
+export type Visit = { recording?: string; source?: Source };
 export type SpriteEnd = "made" | "failed" | "refused";
 
 /** The stages in their order. "back" is how Stripe's page ended: "paid" when Stripe says so, also of a buyer who never came back, or when it sent them to the address for those who paid. Only "confirmed" means that the coins are there. */
@@ -38,9 +41,10 @@ const isRecording = (id: unknown): id is string => isAttempt(id) && id[14] === "
 
 /** How an attempt started, from what a browser says. Made anew, so nothing else that it sent gets through. */
 export function beginOf(said: unknown): Begin | null {
-  const { attempt, detail, photo, recording } = (said ?? {}) as Record<string, unknown>;
+  const { attempt, detail, photo, recording, source: from } = (said ?? {}) as Record<string, unknown>;
   const start = STARTS.find((one) => one === detail);
-  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }), ...(isRecording(recording) && { recording }) } : null;
+  const source = sourceOf(from);
+  return isAttempt(attempt) && start ? { attempt, detail: start, ...(typeof photo === "boolean" && { photo }), ...(isRecording(recording) && { recording }), ...(Object.keys(source).length > 0 && { source }) } : null;
 }
 export const startOf = ({ detail, photo }: Begin): Step => ({ stage: "start", detail, photo });
 
@@ -50,17 +54,26 @@ export const startOf = ({ detail, photo }: Begin): Step => ({ stage: "start", de
  * itself: it adds nothing to an attempt that didn't get that far, so nobody can fill the table with made-up numbers. PostHog gets what was
  * counted, after that.
  */
-export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage, recording?: string): void {
+export function note(attempt: unknown, steps: Step[], onlyAfter?: Stage, visit?: Visit): void {
   if (!isAttempt(attempt)) return;
   later(async () => {
     const begins = !onlyAfter && steps.some(({ stage }) => stage === "start");
     if (begins && !(await take(NOTES))) return console.error("stage of a purchase not counted: the day's limit is reached");
-    await save(attempt, steps, onlyAfter, recording);
+    await save(attempt, steps, onlyAfter, visit);
   });
 }
 
-/** Notes that Stripe says this checkout is paid. */
-export const notePaid = ({ metadata }: Stripe.Checkout.Session) => note(metadata?.attempt, [{ stage: "back", detail: "paid" }, { stage: "confirmed" }]);
+/** Notes that Stripe says this checkout is paid. The checkout carries where the visit came from, because the page can be long gone. */
+export const notePaid = ({ metadata }: Stripe.Checkout.Session) =>
+  note(metadata?.attempt, [{ stage: "back", detail: "paid" }, { stage: "confirmed" }], undefined, { source: sourceIn(metadata?.source) });
+
+function sourceIn(kept = "{}"): Source {
+  try {
+    return sourceOf(JSON.parse(kept));
+  } catch {
+    return {};
+  }
+}
 
 /** Notes that the guest who bought these packs has signed in. Only Stripe knows which attempts they were. */
 export function noteSignIn(checkouts: string[]): void {
@@ -82,7 +95,7 @@ function later(work: () => Promise<unknown>) {
   });
 }
 
-async function save(attempt: string, steps: Step[], onlyAfter?: Stage, recording?: string) {
+async function save(attempt: string, steps: Step[], onlyAfter?: Stage, visit?: Visit) {
   const counted = await run(
     `insert into checkout_events as e (attempt, stage, detail, photo, pack, guest)
      select $1::uuid, stage, coalesce(detail, ''), photo, pack, guest
@@ -95,7 +108,7 @@ async function save(attempt: string, steps: Step[], onlyAfter?: Stage, recording
   );
   // Stages that were counted in one go have one time, so each is moved a millisecond further than the stage before it.
   const stages = (counted as unknown as Counted[]).map((one) => ({ ...one, at: one.at + STAGES.indexOf(one.stage) }));
-  await sendStages(attempt, stages, recording).catch(() => console.error("stage of a purchase not sent to PostHog"));
+  await sendStages(attempt, stages, visit).catch(() => console.error("stage of a purchase not sent to PostHog"));
 }
 
 /** How many attempts got to a stage in one way, by when they started. `wait` is only for "confirmed": the seconds from coming back to the coins, in three groups. */

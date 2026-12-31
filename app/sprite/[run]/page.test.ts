@@ -6,6 +6,7 @@ import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
+import { OWN_PAGE } from "@/lib/visit";
 import { GET as getPicture } from "@/app/api/sprite/[run]/route";
 import { deleteSprite } from "./actions";
 import NotFound from "./not-found";
@@ -156,4 +157,12 @@ test("a delete that the database doesn't answer says so, and the page fails with
   expect(await deleteSprite(randomUUID())).toBe("That didn't work. Try again.");
   await expect(page(randomUUID())).rejects.toThrow("sprite page: no answer from the database");
   expect(consoleError.mock.calls).toEqual([["delete failed: no answer from the database"]]);
+});
+
+test("only its maker's page says that it is their own, which keeps their visit from counting as a share", async () => {
+  const run = await drawn();
+  const own = `<meta name="${OWN_PAGE}"/>`;
+  expect(await page(run)).toContain(own);
+  jar.set(VISITOR_COOKIE, "another browser");
+  expect(await page(run)).not.toContain(own);
 });

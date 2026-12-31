@@ -21,9 +21,16 @@ async function pass(address: string, request: Request, init?: RequestInit) {
   }
 }
 
+/** The country that the host names for this visitor, for the page to put on its events. PostHog can't tell it, because it never gets the address. */
+function country(request: Request) {
+  const found = request.headers.get("x-vercel-ip-country") ?? "";
+  return Response.json(/^[A-Z]{2}$/.test(found) ? { country: found } : {}, { headers: { "Cache-Control": "no-store" } });
+}
+
 /** The project's settings, such as whether recordings are on. */
 export async function GET(request: Request, { params }: Context) {
   const path = (await params).path.join("/");
+  if (path === "country" && process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN) return country(request);
   if (path !== `array/${process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN}/config`) return new Response(null, { status: 404 });
   return pass(`${ASSETS}/${path}`, request);
 }

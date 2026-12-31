@@ -1,6 +1,6 @@
 // What the server sends PostHog, which no ad blocker drops: the events of lib/health.ts, and the stages of buying a pack, for a funnel
 // chart. Of those only the ones that lib/attempts.ts has just counted, so each goes out once.
-import type { Stage } from "./attempts";
+import type { Stage, Visit } from "./attempts";
 
 /** Where PostHog takes events and recordings, for projects in its US region. */
 export const EVENTS = "https://us.i.posthog.com";
@@ -16,13 +16,14 @@ const nameOf = ({ stage, detail }: Counted) => (detail && stage !== "start" ? `$
 
 /**
  * The attempt's number stands in for the visitor, so a funnel counts attempts. `recording` links a stage to the recording of the page
- * it began on.
+ * it began on, and `source` says where that visit came from.
  */
-export async function sendStages(attempt: string, stages: Counted[], recording?: string): Promise<void> {
+export async function sendStages(attempt: string, stages: Counted[], { recording, source }: Visit = {}): Promise<void> {
   const events = stages.map((counted) => ({
     event: nameOf(counted),
     timestamp: new Date(counted.at).toISOString(),
     properties: {
+      ...source,
       distinct_id: attempt,
       ...(counted.stage === "start" && { detail: counted.detail }),
       ...(counted.photo !== null && { photo: counted.photo }),
