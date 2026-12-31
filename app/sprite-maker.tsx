@@ -13,6 +13,7 @@ import { MAX_PHOTO_BYTES, type SpriteError, type SpriteReply } from "@/lib/sprit
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
+import { clearWord } from "./clear-word";
 import type { Kept } from "./machine/box";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
@@ -153,7 +154,8 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
     // A link home, such as a policy page's, drops the word about a payment that is still waited for. The keys would come out, and the buyer could pay twice.
-    if (!location.search && sessionStorage.getItem(PAID) !== null && sessionStorage.getItem(LEFT) === null) history.replaceState(null, "", `/?${COINS_WAIT}`);
+    // A fresh visit to the bare address does end the wait: a payment can also fail for good.
+    if (awaiting && !location.search) history.replaceState(null, "", `/?${COINS_WAIT}`);
     const says = location.search.slice(1);
     const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
     const kept = keptPhoto(visitor);
@@ -171,7 +173,7 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
       setPhoto(null);
       setBuying(false);
       setAwaiting(false);
-      return clearSearch();
+      return clearWord("/");
     }
     if (kept) {
       setPhoto({ file: kept, url: URL.createObjectURL(kept) });
@@ -184,7 +186,7 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
     }
     setAwaiting(false);
     forgetBuying();
-    clearSearch();
+    clearWord("/");
     if (added > 0) {
       if (paid) paidFor.current = paidAttempt;
       setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added, starts: boughtBy !== null && paid }));
@@ -362,11 +364,6 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
       onMake={() => photo && make(photo.file)}
     />
   );
-}
-
-/** Takes the return route's word out of the address, so that a reload doesn't hear it again. */
-function clearSearch() {
-  if ([COINS_ADDED, COINS_WAIT].includes(location.search.slice(1))) history.replaceState(null, "", "/");
 }
 
 function forgetBuying() {

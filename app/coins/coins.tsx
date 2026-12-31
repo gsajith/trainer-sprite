@@ -5,6 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useState, useTransition } from 
 import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
+import { clearWord } from "../clear-word";
 import { newAttempt, reportBack } from "../report-stage";
 import type { Checkout } from "../sprite-screen";
 import { useLooks } from "../use-looks";
@@ -35,12 +36,14 @@ export function Coins({ account, credits, free }: Props) {
     const left = sessionStorage.getItem(LEFT);
     if (!left || credits === undefined) return;
     const { by, had } = JSON.parse(left) as { by: string; had: number };
+    // "Buy more coins" on a policy page that lay over drops the word about a payment that is still waited for.
+    if (bought.waits && !location.search) history.replaceState(null, "", `${COINS_PAGE}?${COINS_WAIT}`);
     const says = location.search.slice(1);
     const paid = by === visitor && (says === COINS_ADDED || says === COINS_WAIT); // somebody else can be here now, whose count says nothing of it
     const added = credits - had;
     if (paid && added <= 0 && says === COINS_WAIT) return setBought({ waits: true });
     sessionStorage.removeItem(LEFT);
-    if (location.search) history.replaceState(null, "", COINS_PAGE); // so that a reload doesn't hear it again
+    clearWord(COINS_PAGE);
     setBought(paid && added > 0 ? { added } : {});
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render

@@ -120,6 +120,20 @@ test("coins that come while a policy page lies over are thanked for on the way b
   expect(location.search).toBe("");
 });
 
+test("\"Buy more coins\" on a policy page that lies over doesn't end the wait for a payment, and a fresh visit does", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=wait", ADA, 5);
+  for (const address of ["/privacy", "/coins"]) {
+    history.replaceState(null, "", address);
+    await show(ADA, 5);
+  }
+  expect(strip()).toContain("Your coins aren't here yet.");
+  expect(location.search).toBe("?coins=wait");
+  await load("/coins", ADA, 5);
+  expect(strip()).toBeUndefined();
+});
+
 test("the slot counts a free sprite that is left, as the home page does, and the packs don't", async () => {
   await load("/coins", "guest", 0);
   await press(30);

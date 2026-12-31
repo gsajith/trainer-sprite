@@ -422,6 +422,17 @@ test("a link home from a policy page doesn't end the wait for a payment", async 
   expect(location.search).toBe("");
 });
 
+test("a fresh visit to the home page ends the wait for a payment that never comes", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const waits = await arrive({ usesCredit: false, left: 1, credits: 0 });
+  expect(waits.screen().state).toEqual({ step: "unconfirmed" });
+  await act(async () => waits.root.unmount());
+  at("/");
+  const { screen } = await arrive({ usesCredit: false, left: 1, credits: 0 });
+  expect(screen()).toMatchObject({ buying: false, state: { step: "ready" } });
+});
+
 test("a link that only says coins are on their way shows nothing of it", async () => {
   at("/?coins=wait");
   const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0 });
