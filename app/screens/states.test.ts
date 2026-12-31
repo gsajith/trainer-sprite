@@ -5,5 +5,5 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/
 
 test("a state that is made of the visitor's sprite shows it, and no other", () => {
   const shown = SCREENS.filter(showsSprite).map(({ id }) => id);
-  expect(shown).toEqual(["box-one", "box-making", "box-many", "done", "done-wide", "done-low", "done-before", "done-buddy", "done-buddy-uneven", "done-buddy-apart", "done-buddies-three", "done-buddies-wide", "done-buddies-six", "guest-done", "member-done", "sprite", "sprite-other"]);
+  expect(shown).toEqual(["box-one", "box-making", "box-many", "done", "done-wide", "done-low", "done-before", "done-buddy", "done-buddy-uneven", "done-buddy-apart", "done-buddy-far", "done-buddies-three", "done-buddies-wide", "done-buddies-six", "guest-done", "member-done", "sprite", "sprite-other"]);
 });

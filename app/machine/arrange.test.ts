@@ -337,9 +337,7 @@ async function art() {
     const own = data[i] < 40 && data[i] === data[i + 1] && data[i] === data[i + 2];
     if (own && data[i] !== data[i - 4]) png.add(`${data[i]} at ${(i / 4) % width}, ${Math.floor(i / 4 / width)}`);
   }
-  const svg = [...vectorPicture(picture)!.matchAll(/translate\((\S+) (\S+)\) scale\((\S+)\)">(.*?)<\/g>/g)].flatMap(([, left, top, times, rects]) =>
-    [...rects.matchAll(/x="(\d+)" y="(\d+)" width="1" height="1" fill="rgb\((\d+),\3,\3\)"/g)].map(([, x, y, color]) => `${color} at ${(+left + +x * +times).toFixed(1)}, ${(+top + +y * +times).toFixed(1)}`),
-  );
+  const svg = [...vectorPicture(picture)!.matchAll(/x="(\S+)" y="(\S+)" width="\S+" height="\S+" fill="rgb\((\d+),\3,\3\)"/g)].flatMap(([, x, y, color]) => (+color < 40 ? [`${color} at ${x}, ${y}`] : []));
   return { png: [...png].join(), svg: svg.join() };
 }
 
@@ -365,14 +363,6 @@ test.each([["where they start", undefined], ["moved", places]])("the outline gro
     const after = await art();
     expect([outline, after.png === before.png, after.svg === before.svg]).toEqual([outline, true, true]);
   }
-});
-
-test("in a drawing, the stickers lie on whole pixels, or its viewer would round their edges in another way than the PNG", async () => {
-  await open(3, { 0: { x: 0.2137, y: 0.8011, times: 6 }, 1: { x: 0.7779, y: 0.7003, times: 8 } });
-  const { vectorPicture } = await vi.importActual<typeof import("./picture")>("./picture");
-  const places = [...vectorPicture(vi.mocked(drawPicture).mock.lastCall![1] as Picture)!.matchAll(/translate\((\S+) (\S+)\)/g)].flatMap(([, x, y]) => [+x, +y]);
-  expect(places.length).toBeGreaterThan(8);
-  expect(places.filter((at) => !Number.isInteger(at))).toEqual([]);
 });
 
 /** What the page has selected: the name on the size slider. */

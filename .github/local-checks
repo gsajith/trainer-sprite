@@ -20,7 +20,7 @@ name-fit: npm run name-fit -s
 arrive: npm run arrive -s
 # Skips itself when the branch changes no file that moves the machine from page to page. Needs Chromium and WebKit.
 ways: npm run ways -s
-# Skips itself when the branch changes no file that makes the saved PNG or vector. Needs the same Chromium.
+# Skips itself when the branch changes no file that makes the saved PNG or vector. Needs Chromium and WebKit.
 vector: npm run vector -s
 # What the self-tests of the drawing and finish steps have to notice, and the finish step for five or more people. Each is skipped when
 # the branch changes no file it uses. scripts/self-tests.sh leaves a .breaks file that a line here runs to that line.
