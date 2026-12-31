@@ -33,6 +33,7 @@ const show = (account: Account, credits?: number, free?: boolean) => act(async (
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
+const back = () => [...body.querySelectorAll("button")].find((one) => one.textContent === "‹Back")!;
 const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
 const press = (coins: number) => act(async () => key(coins).click());
 
@@ -90,9 +91,11 @@ test("back from paying, the page says how many coins came, once", async () => {
   await press(30);
   await load("/coins?coins=added", ADA, 35);
   expect(headline()).toBe("30 coins added!");
+  expect(back().inert).toBe(true); // the red key leads home
   expect(location.search).toBe("");
   await load("/coins", ADA, 35);
   expect(headline()).toBe("1 coin makes 1 sprite");
+  expect(back().inert).toBe(false);
 });
 
 test.each(["Back to home", "35 coins"])("after paying the slot counts up to the coins there are now, and %s leads to the home page", async (name) => {
