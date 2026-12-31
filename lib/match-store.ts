@@ -27,6 +27,7 @@ export function setQuery(query: Query) {
   };
   database = { query, together };
   enlarged = undefined;
+  sheet = undefined;
 }
 
 function connected() {
@@ -88,12 +89,23 @@ export async function shownSprites(ids: string[]): Promise<Map<string, string>> 
   return byId(rows);
 }
 
+const drawingPicture = async (name: string) => byId(await run("select name as id, encode(png, 'base64') as png from drawing_pictures where name = $1", [name])).get(name);
+
+let sheet: Promise<string | undefined> | undefined;
+
+/** The example sheet, by far the largest row. Read once per server like the sprites above, so a new load shows once it restarts. */
+function exampleSheet(): Promise<string | undefined> {
+  sheet ??= drawingPicture("sheet");
+  // As above, an error or a missing sheet mustn't stick.
+  sheet.then((png) => png || (sheet = undefined)).catch(() => (sheet = undefined));
+  return sheet;
+}
+
 /** What a drawing needs beside the photo: the example sheet and one grey mannequin, as base64 PNGs. */
 export async function drawingPictures(mannequin: string): Promise<{ sheet: string; mannequin: string }> {
-  const pictures = byId(await run("select name as id, encode(png, 'base64') as png from drawing_pictures where name = any($1)", [["sheet", mannequin]]));
-  const [sheet, grey] = [pictures.get("sheet"), pictures.get(mannequin)];
-  if (!sheet || !grey) throw new SafeError(`the database lacks ${sheet ? `mannequin ${mannequin}` : "the example sheet"}`);
-  return { sheet, mannequin: grey };
+  const [examples, grey] = await Promise.all([exampleSheet(), drawingPicture(mannequin)]);
+  if (!examples || !grey) throw new SafeError(`the database lacks ${examples ? `mannequin ${mannequin}` : "the example sheet"}`);
+  return { sheet: examples, mannequin: grey };
 }
 
 // Postgres breaks base64 into lines.

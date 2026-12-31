@@ -2,6 +2,7 @@
 // its content is read back from Resend first.
 import PostalMime from "postal-mime";
 import { type CreateEmailOptions, Resend } from "resend";
+import { emailHtml, escaped, paragraph } from "./email-layout";
 import { SafeError } from "./safe-error";
 
 const MOST_MS = 45_000; // for all calls together, so a failure is noted before the route's own limit
@@ -35,7 +36,8 @@ export async function forwardToOwner(id: string, sender: string): Promise<"forwa
   }
 
   const text = `A message from ${sender} couldn't be forwarded, for example because of its size or a file type Resend doesn't send. Read it in the Resend dashboard, under Emails, Receiving. Its id is ${id}.`;
-  const error = await send({ ...addresses, subject: "Support mail: a message that couldn't be forwarded", text }, `support-mail/${id}/notice`);
+  const subject = "Support mail: a message that couldn't be forwarded";
+  const error = await send({ ...addresses, subject, text, html: emailHtml(subject, paragraph(escaped(text))) }, `support-mail/${id}/notice`);
   if (error) throw failure("sending the notice", error);
   return "notice sent";
 }
