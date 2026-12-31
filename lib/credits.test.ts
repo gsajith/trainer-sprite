@@ -10,6 +10,7 @@ import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
 import { AccountMenu } from "@/app/account";
 import { whoIsHere } from "@/app/who";
+import { VISITOR_COOKIE } from "./access";
 import { eraseMember } from "./account";
 import { canBuy, claimPacks, creditBalance, RECEIPT } from "./credits";
 import { guestKey } from "./guest";
@@ -23,10 +24,8 @@ vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => s
 /** The browser's cookies. What a request sets is kept, with its settings. */
 const jar = new Map<string, { value: string; [setting: string]: unknown }>();
 let address = "203.0.113.1";
-/** The cookies that the request itself brings. */
-let sends: string;
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": address, ...(sends && { cookie: sends }) }),
+  headers: async () => new Headers({ "x-forwarded-for": address }),
   cookies: async () => ({ get: (name: string) => jar.get(name), set: (name: string, value: string, settings: object) => void jar.set(name, { value, ...settings }) }),
 }));
 vi.mock("next/server", () => ({ after: (work: () => Promise<void>) => void work() })); // the stages of buying, which lib/attempts.test.ts covers
@@ -81,7 +80,7 @@ beforeEach(async () => {
   for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.clear();
   address = "203.0.113.1";
-  sends = "other=1; visitor=this";
+  jar.set(VISITOR_COOKIE, { value: "this" });
   for (const [name, value] of Object.entries({ STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   signedIn = ADA;
@@ -286,7 +285,7 @@ test("one address opens at most 40 checkouts an hour as a guest", async () => {
 test("a guest whose browser keeps no cookies opens no checkout, because it couldn't hold the coins", async () => {
   await guestBuys();
   network.mockClear();
-  sends = "";
+  jar.delete(VISITOR_COOKIE);
   expect(await buyPack("/", true)).toBeNull();
   expect(network).not.toHaveBeenCalled();
 });

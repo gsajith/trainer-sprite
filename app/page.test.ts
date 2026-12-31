@@ -148,6 +148,12 @@ test("a new browser gets a value of its own, and keeps it on later visits", () =
   expect(visit(`${VISITOR_COOKIE}=${first.value}`).value).toBe(first.value);
 });
 
+test("a press on a pack brings no new value, so the server sees whether the browser keeps cookies", () => {
+  const press = (cookie?: string) => proxy(new NextRequest("http://site/", { method: "POST", headers: cookie ? { cookie } : {} })).cookies.get(VISITOR_COOKIE);
+  expect(press()).toBeUndefined();
+  expect(press(`${VISITOR_COOKIE}=1`)?.value).toBe("1");
+});
+
 test("a visit keeps a guest's credits in the browser for longer, and gives no such cookie to others", () => {
   const visit = (value: string) => proxy(new NextRequest("http://site/", { headers: { cookie: `coins=${value}` } })).cookies.get("coins");
   const value = newGuestValue();

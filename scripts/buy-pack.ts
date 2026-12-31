@@ -4,7 +4,7 @@
 //
 // `npm run buy-pack -- --guest` buys 30 coins with a photo chosen and without signing in, waits for the sprite that
 // makes itself, then signs in with the address it paid with and prints what moved. Then another browser buys as a
-// guest, gets a refund, and backs out of a second checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
+// guest, gets a refund, and backs out of a second checkout. A browser without cookies has to get no checkout. Each run also prints which stages were counted (lib/attempts.ts). Its server has the fake generator, no
 // free sprites.
 //
 // Before it starts it checks the database and Stripe, and exits with 2 when it could not run, which says nothing about the code.
@@ -348,6 +348,19 @@ async function refund(checkout: string, url: string, settings: NodeJS.ProcessEnv
   if (status !== 200) throw new Error(`the webhook answered ${status} to the refund`);
 }
 
+/** A browser that keeps no cookies couldn't hold the coins, so it gets no checkout. */
+async function pressWithoutCookies(page: Page, { url }: Server) {
+  await page.goto(url);
+  await coinSlot(page).click();
+  await page.context().clearCookies();
+  const reply = page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${url}/`);
+  await packKey(page, 10).click();
+  const sent = await (await reply).request().allHeaders();
+  if (sent.cookie) throw new Error("the press still brought a cookie, so it shows nothing");
+  if (await page.waitForURL((to) => to.hostname === "checkout.stripe.com", { timeout: 10_000 }).then(() => true, () => false)) throw new Error("a browser without cookies got a checkout");
+  console.log("a browser without cookies got no checkout");
+}
+
 async function main() {
   const settings = readSettings();
   const refused = refusal(settings.STRIPE_SECRET_KEY);
@@ -377,6 +390,7 @@ async function main() {
     };
     const page = await visitor();
     if (guest) {
+      await pressWithoutCookies(await visitor(), server);
       await spendAndClaim(page, server, settings);
       return await refundAndReturn(await visitor(), server, settings);
     }

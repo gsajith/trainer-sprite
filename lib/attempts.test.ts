@@ -7,7 +7,7 @@ import { buyPack } from "@/app/actions";
 import { GET as comeBack } from "@/app/api/credits/return/route";
 import { POST as report } from "@/app/api/credits/stage/route";
 import { POST as webhook } from "@/app/api/stripe/webhook/route";
-import { visitorKey } from "./access";
+import { VISITOR_COOKIE, visitorKey } from "./access";
 import { type Begin, counts, note, NOTES, noteSignIn, STAGES } from "./attempts";
 import { CHECKOUTS, creditBalance } from "./credits";
 import { guestKey } from "./guest";
@@ -21,7 +21,7 @@ vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => s
 const jar = new Map<string, { value: string }>();
 let address = "203.0.113.1";
 vi.mock("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": address, cookie: "visitor=this" }),
+  headers: async () => new Headers({ "x-forwarded-for": address }),
   cookies: async () => ({ get: (name: string) => jar.get(name), set: (name: string, value: string) => void jar.set(name, { value }) }),
 }));
 /** What runs once the reply is out. */
@@ -90,6 +90,7 @@ beforeEach(async () => {
   for (const [name, value] of Object.entries({ TYPESAFE_API_KEY: "set", DATABASE_URL: "set", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_PRICE_ID: "price_1", STRIPE_PRICE_ID_30: "price_30", STRIPE_PRICE_ID_100: "price_100", STRIPE_WEBHOOK_SECRET: SECRET, BETTER_AUTH_URL: SITE }))
     vi.stubEnv(name, value);
   jar.clear();
+  jar.set(VISITOR_COOKIE, { value: "this" });
   checkouts.clear();
   address = "203.0.113.1";
   signedIn = null;

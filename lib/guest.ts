@@ -22,7 +22,7 @@ export const guestCookieSettings = () => ({
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: 60 * 60 * 24 * 400, // the longest browsers allow, from the last visit to the home page (proxy.ts)
+  maxAge: 60 * 60 * 24 * 400, // the longest browsers allow, from the last visit to a page that renews it (proxy.ts)
 });
 
 /** The cookie's value, or undefined when there is none or it isn't one of ours. */
