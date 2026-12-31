@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "@/lib/check-questions";
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
@@ -15,10 +15,11 @@ import { SCHEMA } from "@/lib/test-schema";
 import { GET, POST } from "./route";
 
 const jar = new Map<string, string>();
+let keepsCookies = true;
 vi.mock("next/headers", () => ({
   cookies: async () => {
     const sent = new Map(jar); // as this request sent them, whatever a request at the same moment sends
-    return { get: (name: string) => (sent.has(name) ? { value: sent.get(name) } : undefined) };
+    return { get: (name: string) => (sent.has(name) ? { value: sent.get(name) } : undefined), set: (name: string, value: string) => void (keepsCookies && jar.set(name, value)) };
   },
 }));
 
@@ -88,7 +89,6 @@ beforeEach(async () => {
   await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
-  vi.stubEnv("MATCH_ACCESS_CODE", "open-sesame");
   vi.stubEnv("DATABASE_URL", "postgres://unused");
   vi.stubEnv("AI_GATEWAY_TOKEN", "");
   vi.stubEnv("SPRITE_FAKE", "1");
@@ -99,7 +99,6 @@ beforeEach(async () => {
   log.mockClear();
   consoleError.mockClear();
   jar.clear();
-  jar.set(ACCESS_COOKIE, accessToken());
   newBrowser();
   drawings = [];
   drawnPeople.length = 0;
@@ -289,20 +288,30 @@ test("without a provider key it says so, and nothing is called or counted", asyn
   expect(await runs()).toBe(0);
 });
 
-test("without the access code nothing is started, counted or shown", async () => {
-  const { run } = await draw();
-  jar.set(ACCESS_COOKIE, "open-sesame");
-  expect((await post()).status).toBe(401);
-  expect(await look(run)).toEqual({ error: "locked" });
-  expect(await runs()).toBe(1);
-});
-
-test("a request without a browser cookie or a run id is refused before it counts", async () => {
+test("a request without a run id is refused before it counts", async () => {
   expect((await post(undefined, { "x-run": "1" })).status).toBe(400);
   expect((await GET(new Request("http://site/api/sprite?run=1"))).status).toBe(404);
-  jar.delete(VISITOR_COOKIE);
-  expect((await post()).status).toBe(401);
   expect(await runs()).toBe(0);
+});
+
+test("a browser whose cookie is gone gets a new one with its sprite", async () => {
+  jar.clear();
+  const { run } = await draw();
+  expect(await newestRun(browserKey(jar.get(VISITOR_COOKIE)!))).toMatchObject({ run, state: "done" });
+});
+
+test("a browser that blocks cookies gets the free sprite of its address and no more", async () => {
+  jar.clear();
+  keepsCookies = false;
+  try {
+    expect(await draw(undefined, HOME)).toMatchObject({ state: "done" });
+    for (const body of [photo, other]) expect(await start(new Uint8Array(body), HOME)).toEqual({ error: "free-used" });
+    vi.stubEnv("DAILY_BUDGET_USD", "0");
+    expect(await start()).toEqual({ error: "too-many" });
+    expect([await runs(), drawings.length]).toEqual([1, 0]);
+  } finally {
+    keepsCookies = true;
+  }
 });
 
 test("another page is refused before anything is counted", async () => {

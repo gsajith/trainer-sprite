@@ -1,7 +1,7 @@
 // `npm run dev`: starts Next.js on a free port, so every worktree can run its own server, and
 // writes the address to .dev-url once it answers. The file goes when the server stops. PORT picks the port:
 // Google sign-in works on 3000 only. It doesn't start when the database lacks a column that db/*.sql has.
-// Without an access code or a key for the hashes it makes them up, so the home page opens on a fresh worktree.
+// Without a key for the hashes or an access code it makes them up, so the home page and the Match tab open on a fresh worktree.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";

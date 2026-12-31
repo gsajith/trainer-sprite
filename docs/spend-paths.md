@@ -19,7 +19,7 @@ Every photo is checked before a free sprite or a credit is taken (`lib/checked.t
 - **30 an hour and 90 a day per browser with a credit**, its member's or one it holds without an account, that is unspent when the check starts.
 - **30 an hour and 90 a day per address**, members too, because a cookie is easy to clear. More than for a browser without credits, because people share an address.
 - **40,000 a day for the whole site**, so $10 a day at most. `DAILY_CHECKS` sets another number, 0 stops every check, and so does a value that isn't a number. Then only a photo that was checked in the last 24 hours can still be drawn. Whoever has 445 addresses can use these up for everyone, and then no new photo gets a drawing until the day is over.
-- **Our page has the same photo checked once a day.** The answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only, and only while `GROUP_SPRITES` and the words of the questions are as they were when the photo was checked. After a switch, or a deploy with other words, a photo that comes back is checked once more. A script can leave it out and gets a new check, which counts toward the limits and can come out differently.
+- **Our page has the same photo checked once a day.** The answer goes to the browser, sealed with a key that only the server has, and comes back with the photo. It counts for that photo in that browser only, and only while `GROUP_SPRITES` and the words of the questions are as they were when the photo was checked. After a switch, or a deploy with other words, a photo that comes back is checked once more. A script can leave it out and gets a new check, which counts toward the limits and can come out differently. So does a browser that blocks our cookie.
 - **No check without a drawing to come.** A saved sprite, a drawing that already runs, and a visitor with no free sprite or credit left are answered before it. Only a buyer whose failed drawings have reached the day's limit hears so after a check.
 
 The limits are counted before the calls, each in one SQL statement (ADR 0003). A check that fails counts too. When either service gives no answer in 10 seconds, nothing is drawn or taken. We don't know how many safety checks a day the gateway allows. Past that they would fail, and nobody would get a new drawing.
@@ -31,7 +31,7 @@ We don't stop somebody's checks after a few refusals. That would bound trying sm
 ## What bounds a free sprite
 
 - **One per address.** `FREE_SPRITES` in `lib/sprite-api.ts` is how many free sprites one network address gets, now 1. An IPv6 address counts by its /64. The database holds a keyed hash of the address and forgets it 85 days after the start, and then the address gets another. Deleting a sprite or an account doesn't give it back.
-- **One per browser.** The browser that got a free sprite gets no other from a new address, such as mobile data or a VPN. It is told apart by the site's own cookie, and nothing else about the device is looked at. The database holds a keyed hash of that cookie beside the address's, and forgets it after a failed drawing, or else together with the address's. The cookie itself lasts 60 days from the last visit to the home page, so a browser that stays away longer counts as new. This stops the casual path only: a private window or a cleared cookie with a new address, or a script, still gets through, and the daily cap stays the ceiling.
+- **One per browser.** The browser that got a free sprite gets no other from a new address, such as mobile data or a VPN. It is told apart by the site's own cookie, and nothing else about the device is looked at. The database holds a keyed hash of that cookie beside the address's, and forgets it after a failed drawing, or else together with the address's. The cookie itself lasts 60 days from the last visit to the home page, so a browser that stays away longer counts as new. This stops the casual path only: a private window or a cleared cookie with a new address, or a script, still gets through, and the daily cap stays the ceiling. A browser that blocks the cookie counts as new at every start, so for it only the address and the cap count.
 - **The daily cap.** `DAILY_BUDGET_USD`, $2 unless set, is what free sprites may cost in one UTC day. Each start reserves the most its drawing can cost, $0.1055 (`MOST_SPRITE_COST`), or $0.1255 (`MOST_LARGE_SPRITE_COST`) for a photo that the check counts as five or more people while group sprites are on, and is refused when that doesn't fit. The end replaces the reservation with the real cost. That makes about 25 free sprites a day at $0.075. A value of 0, or one that isn't a number, stops free sprites. Only the fake generator on a dev server reserves nothing, as it costs nothing.
 - **One running drawing per browser.** A second start gets the first one. Deleting an account while its drawing runs makes room for another, which needs a free sprite or a credit of its own.
 - **The same photo is free.** The browser that sent it gets its saved sprite back.
@@ -49,9 +49,9 @@ A drawing uses a credit of the member, or of the browser that bought a pack with
 - **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So the failed drawings of 24 hours on the packs of one account or browser may cost ten times the most one of up to four people can, $1.055. A running one, or one whose server died, counts as $0.1055. While group sprites are on it counts as $0.1255, whoever is in its photo, because no row says how many people that shows. A start that could go over that is refused, and the credits stay. Ten of the dearest failures of up to four people reach it, or nine while group sprites are on, 13 at the price of a picture, or about 950 photos that the image model refuses. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
-### Set the live Stripe key before `AI_GATEWAY_TOKEN`
+### A test key on Production sells nothing
 
-Credits count only while the server's Stripe key is of the kind that sold them. What a test card bought works with the sandbox key and is worth nothing from the moment the live key is set. With `AI_GATEWAY_TOKEN` and the sandbox key together on Production, anybody with the access code could pay for real drawings with a test card. So the live key goes first.
+Credits count only while the server's Stripe key is of the kind that sold them. Anybody can pay with a test card, so a production server with the sandbox key would give real drawings away outside the daily cap. There the packs aren't for sale while the key is a test one, and credits that a test card bought are worth nothing (`takesTestCards` in `lib/credits.ts`). Both work on a dev server.
 
 ## People who share an address
 
@@ -63,20 +63,35 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 
 | Path | Paid calls | Bounds | Most per request |
 | --- | --- | --- | --- |
-| `POST /api/sprite`, free | The photo's check: one to OpenAI through the gateway, one to Jev. Then two to Jev and two to the gateway. A group photo, with group sprites on, makes one call to Jev and not three: the check's, because a group isn't matched. A photo that is turned away ends it after the check | The access code, our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575. Five or more people: $0.12525 |
+| `POST /api/sprite`, free | The photo's check: one to OpenAI through the gateway, one to Jev. Then two to Jev and two to the gateway. A group photo, with group sprites on, makes one call to Jev and not three: the check's, because a group isn't matched. A photo that is turned away ends it after the check | Our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575. Five or more people: $0.12525 |
 | `POST /api/sprite`, paid | The same | The same checks and a credit, then what bounds a paid sprite | $0.10575. Five or more people: $0.12525 |
-| `POST /api/match` | Two to Jev | The access code, our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
+| `POST /api/match` | Two to Jev | The access code (10 tries a day per address, 100 in total), our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
 | `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105, or $0.125 for five or more people |
 | `POST /api/finish` | None, but up to 60 seconds of a function | The same kind of key | Function time |
 | `POST /api/support-mail` | One email | Resend's signature, once per message, 20 in 24 hours | One email |
-| `POST /api/auth/sign-in/magic-link` | One email | No access code. 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |
-| `POST /api/generate` | One gateway run | Only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
+| `POST /api/auth/sign-in/magic-link` | One email | 5 per recipient, 20 per visitor and 80 in total in 24 hours (`lib/auth/email.ts`) | One email |
+| `POST /api/generate` | One gateway run | The access code, and only on a dev server with `SPRITE_FOLDER` set, never in production. The script stops at $2 a day | About $0.08 |
 
-Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code (10 tries a day per address, 100 in total), counting the stages of a purchase (200 reports an hour per address from the browser, 10,000 reports of a start a day in total), the page with those counts, the daily job and the `/cleanup` page.
+Nothing else calls a paid service: the pages, `GET /api/sprite`, deleting a sprite or an account, the rest of sign-in, entering the access code, counting the stages of a purchase (200 reports an hour per address from the browser, 10,000 reports of a start a day in total), the page with those counts, the daily job and the `/cleanup` page.
 
-Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale. An address gets 40 such calls an hour for buying (`lib/credits.ts`), and a guest needs the access code too. A sign-in that moves a guest's packs looks up the checkout of each.
+Buying credits and taking them back after a refund calls Stripe, which charges nothing for opening or looking up a checkout and takes its fee out of a sale. An address gets 40 such calls an hour for buying (`lib/credits.ts`), a guest and a member alike. A guest whose browser sends no cookie gets none, because it could not hold the credits. A sign-in that moves a guest's packs looks up the checkout of each.
 
 The scripts in `scripts/` that call a model run by hand with the keys, never from a request.
+
+## What the access code used to cover
+
+Until 2026-12-30 nobody could draw or buy without a code. Now only `/match`, `POST /api/match` and `POST /api/generate` ask for it. What bounds the others:
+
+| Path | Its bound now |
+| --- | --- |
+| `/`, `/coins`, `/sprite/<run>` and `GET /api/sprite` | They call no paid service and only read our database. A sprite needs its run's id, which can't be guessed |
+| The check in `POST /api/sprite` | 30 an hour and 90 a day per address, 10 and 30 per browser, 40,000 a day for the whole site: $10 a day |
+| A free sprite | One per address and per browser, and the daily cap: $2 a day unless set |
+| A paid sprite | One credit each, bought with real money, and $1.055 of failures a day for each account or browser that bought a pack |
+| Opening a checkout, `buyPack` | 40 an hour per address. The payment service charges nothing for one |
+| `POST /api/credits/stage` | 200 an hour per address and 10,000 new purchases a day. It writes a few short rows |
+
+A request that is turned away still takes a moment of a function, as opening a page does. No count of ours bounds that. The hosting's own spend limit does, when it is set (`docs/traffic-and-cost.md`).
 
 ## A limit outside the code
 

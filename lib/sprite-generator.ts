@@ -1,7 +1,7 @@
 // The one way from a photo to a sprite on the site (ADR 0001). Callers see the finished sprite and what it cost,
 // never a model or a raw picture.
 import { setTimeout as sleep } from "node:timers/promises";
-import { isSetUp } from "./access";
+import { hasBasics } from "./access";
 import { ADULT, draw, type Drawn, MOST_COST, MOST_LARGE_COST, type People as Counted } from "./draw";
 import { CANVASES, fakeSprite, type Shape } from "./fake-sprite";
 import { canFingerprint } from "./fingerprint";
@@ -25,10 +25,10 @@ export type Generator = (photo: Buffer, kind: Kind, people: People) => Promise<M
 
 /** Undefined while this server can't make sprites. */
 export function siteGenerator(): Generator | undefined {
-  if (!canFingerprint()) return undefined;
+  if (!canFingerprint() || !hasBasics()) return undefined;
   if (process.env.NODE_ENV !== "production" && process.env.SPRITE_FAKE) return fakeGenerator;
   // The address is where the Python functions are, and Vercel sets it. Vercel also gives every deployment a token of its own that the gateway takes too. Only the key that was set on purpose counts.
-  return isSetUp() && process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
+  return process.env.AI_GATEWAY_TOKEN && process.env.VERCEL_PROJECT_PRODUCTION_URL ? hostedGenerator : undefined;
 }
 
 /** Dollars for each question to Jev about a photo, from docs/cost-log.md: the match's two at the price from 2027-01-01, rounded up. */

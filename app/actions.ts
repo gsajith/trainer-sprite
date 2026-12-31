@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { ACCESS_COOKIE, hasAccess, visitorKey } from "@/lib/access";
+import { VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
 import { type Begin, beginOf, note, startOf } from "@/lib/attempts";
@@ -41,10 +41,11 @@ export async function buyPack(page: string, guest: boolean, credits = PACK.credi
   return address;
 }
 
-/** The browser as a buyer. It gets the cookie that will hold its credits, or the one it has for longer. Null without the access code. */
+/** The browser as a buyer. It gets the cookie that will hold its credits, or the one it has for longer. Null for a browser that keeps no cookies: it would pay for credits that it can't hold. */
 async function thisBrowser(): Promise<Buyer | null> {
+  // The pages with packs give every browser this cookie (proxy.ts). Asked of the request itself, because cookies() also has what proxy.ts has only just set.
+  if (!(await headers()).get("cookie")?.includes(`${VISITOR_COOKIE}=`)) return null;
   const jar = await cookies();
-  if (!hasAccess(jar.get(ACCESS_COOKIE)?.value)) return null;
   const value = guestValue(jar) ?? newGuestValue();
   jar.set(guestCookie(), value, guestCookieSettings());
   return { browser: keyOfGuest(value) };

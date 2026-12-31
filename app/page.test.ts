@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
+import { browserKey, VISITOR_COOKIE, visitorKey } from "@/lib/access";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
@@ -50,22 +50,27 @@ const buttons = (node: ReactNode): [string, () => void][] =>
 beforeEach(async () => {
   await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
+  for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   vi.stubEnv("SPRITE_FAKE", "1");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
-  jar.set(ACCESS_COOKIE, accessToken());
   jar.set(VISITOR_COOKIE, "this browser");
   signedIn = null;
 });
 afterEach(() => vi.unstubAllEnvs());
 
 // npm run dev makes these up when they are missing (scripts/dev.mjs). A production site has nothing in their place.
-test("without its access settings the site stays closed in production", async () => {
+test("in production a visitor without any cookie can start, and without a setting that drawing needs the site stays closed", async () => {
   for (const name of ["AI_GATEWAY_TOKEN", "VERCEL_PROJECT_PRODUCTION_URL"]) vi.stubEnv(name, "set");
   vi.stubEnv("NODE_ENV", "production");
+  jar.clear();
+  vi.stubEnv("MATCH_ACCESS_CODE", undefined); // the Match tab's alone
   expect(await page()).toMatch(BUTTON);
-  for (const name of ["MATCH_ACCESS_CODE", "TYPESAFE_API_KEY"]) vi.stubEnv(name, undefined);
-  expect(await page()).toContain("available yet</h1>");
+  for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL", "AI_GATEWAY_TOKEN", "PHOTO_FINGERPRINT_SECRET"]) {
+    const value = process.env[name];
+    vi.stubEnv(name, undefined);
+    expect(await page()).toContain("available yet</h1>");
+    vi.stubEnv(name, value);
+  }
 });
 
 test("the privacy page and the terms are linked beside the upload control, with or without a photo", () => {
@@ -263,5 +268,4 @@ test("a drawing started earlier isn't taken for the chosen photo's, which can st
   expect(failed).not.toContain("use that photo");
   expect(failed).toContain("blob:photo");
   expect(failed).toContain("Make my sprite, 1 coin");
-  expect(shown({ error: "locked" }, false)).toEqual({ step: "error", error: "locked" }); // the way back in stays
 });

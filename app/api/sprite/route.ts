@@ -1,14 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
 import { note, type SpriteEnd } from "@/lib/attempts";
 import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { groupsOn } from "@/lib/groups";
-import { guestKey } from "@/lib/guest";
+import { guestKey, visitorCookieSettings } from "@/lib/guest";
 import { JevError } from "@/lib/jev";
 import { checkedPhoto, cropTo } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
@@ -43,8 +44,6 @@ async function start(request: Request): Promise<Response> {
   const generate = siteGenerator();
   if (!generate) return fail(503, "unavailable");
   const jar = await cookies();
-  const browser = jar.get(VISITOR_COOKIE)?.value;
-  if (!hasAccess(jar.get(ACCESS_COOKIE)?.value) || !browser) return fail(401, "locked");
   // Every sprite spends money, so only our own page may ask for one. Our page never sees this refusal.
   if (fromElsewhere(request.headers)) return fail(403, "unavailable");
   const run = request.headers.get("x-run") ?? "";
@@ -55,6 +54,9 @@ async function start(request: Request): Promise<Response> {
   const photo = await checkedPhoto(file);
   if (!photo) return fail(415, "not-a-photo");
 
+  let browser = jar.get(VISITOR_COOKIE)?.value;
+  // Cleared since the page was opened, or blocked. A browser that blocks it is a new one each time, so its address and the daily cap bound it.
+  if (!browser) jar.set(VISITOR_COOKIE, (browser = randomUUID()), visitorCookieSettings());
   const visitor = browserKey(browser);
   const print = fingerprint(file, visitor); // of the file as sent, because a new version of sharp can change our copy
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
@@ -119,7 +121,6 @@ function unchecked(error: unknown): Response {
 
 /** How a run is going. */
 export async function GET(request: Request) {
-  if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
   const id = new URL(request.url).searchParams.get("run") ?? "";
   try {
     const run = isRunId(id) && (await findRun(id));
