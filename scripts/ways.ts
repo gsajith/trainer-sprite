@@ -10,6 +10,7 @@
 // - an old part that leaves, or a new one that comes, on more than one axis
 // - a part that shows within 8 pixels of the inside of the machine's border, and anything half see-through
 // The travelling sprite lies over both panels and goes its own way, so of these only the jumps count for it.
+// Once a way is over, nothing may be left paused either, and no tile edge-on.
 //
 // The sprites are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
 // key: it starts a server of its own with one, or takes one from the environment for the server that .dev-url names.
@@ -260,7 +261,7 @@ function visitor(address: string, key: string, sprites: number) {
 }
 
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
-const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back", "Back"];
+const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back, then browser forward halfway", "Back", "Back"];
 const WINDOWS = [
   { width: 390, height: 844 },
   { width: 1000, height: 900 },
@@ -300,6 +301,8 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
     await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
     await page.waitForTimeout(700); // what a page does after it has taken over, as the coins page's keys
     const wrong = faults(await page.evaluate(() => window.ways.frames()));
+    if (await page.evaluate(() => document.getAnimations().some((one) => one.playState === "paused"))) wrong.push("something is left standing halfway");
+    if (await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-flips]")].some((one) => one.checkVisibility({ visibilityProperty: true }) && Math.abs(new DOMMatrix(getComputedStyle(one).transform).m22) < 0.01))) wrong.push("a tile that has flipped away still shows, edge-on");
     const to = new URL(page.url()).pathname.replace(runs[0], "").replace(/\/sprite\/.*/, "a sprite");
     if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${from} to ${to} (${step}) at ${viewport.width} px in ${engine} with ${runs.length} in the box${wrong.map((one) => `\n    ${one}`).join("")}`);
     good &&= !wrong.length;
@@ -351,7 +354,7 @@ async function main() {
   const all = [1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites));
   try {
     const added = await Promise.allSettled(all.map((one) => one.add())); // both have ended before anything is cleared
-    for (const one of added) if (one.status === "rejected") throw one.reason;
+    if (added.some((one) => one.status === "rejected")) throw new CouldNotRunError("could not run: the dev database refused the made-up sprites"); // without its message, because the log can end up on a pull request
     for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
     const results = await Promise.all(
       Object.entries({ chromium, webkit }).flatMap(([engine, kind]) => WINDOWS.map(async (viewport) => {

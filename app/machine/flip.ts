@@ -5,10 +5,23 @@ import { CHEST_GOES } from "./buy";
 import { isStill } from "./reshape";
 
 const turned = (degrees: number) => `perspective(700px) rotateX(${degrees}deg)`;
-/** Edge-on they are hidden: Safari doesn't draw a tile at 90 degrees and leaves it as it was just before. */
-export const FLIPS_AWAY: Keyframe[] = [0, 89, 90].map((degrees, i) => ({ transform: turned(degrees), visibility: i < 2 ? "visible" : "hidden", offset: [0, 0.99, 1][i] }));
+/**
+ * Edge-on they are hidden: Safari doesn't draw a tile at 90 degrees and leaves it as it was just before. They are so from 89 degrees on, because an animation
+ * that has ended can stand a rounding error before its end there.
+ */
+export const FLIPS_AWAY: Keyframe[] = [
+  { transform: turned(0), visibility: "visible", offset: 0 },
+  { transform: turned(89), visibility: "visible", offset: 0.99 },
+  { transform: turned(89), visibility: "hidden", offset: 0.99 },
+  { transform: turned(90), visibility: "hidden", offset: 1 },
+];
 /** The way back, from the other side. */
-export const FLIPS_IN: Keyframe[] = [-90, -89, 0].map((degrees, i) => ({ transform: turned(degrees), visibility: i ? "visible" : "hidden", offset: [0, 0.01, 1][i] }));
+export const FLIPS_IN: Keyframe[] = [
+  { transform: turned(-90), visibility: "hidden", offset: 0 },
+  { transform: turned(-89), visibility: "hidden", offset: 0.01 },
+  { transform: turned(-89), visibility: "visible", offset: 0.01 },
+  { transform: turned(0), visibility: "visible", offset: 1 },
+];
 /** How they start and stop. */
 export const [AWAY, BACK] = ["cubic-bezier(0.5, 0, 0.85, 0.45)", "cubic-bezier(0.15, 0.55, 0.5, 1)"];
 
