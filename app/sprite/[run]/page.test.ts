@@ -6,6 +6,7 @@ import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { setQuery } from "@/lib/match-store";
 import { endRun, startRun } from "@/lib/runs";
 import { SCHEMA } from "@/lib/test-schema";
+import { GET as getPicture } from "@/app/api/sprite/[run]/route";
 import { deleteSprite } from "./actions";
 import NotFound from "./not-found";
 import SpritePage, { metadata } from "./page";
@@ -15,6 +16,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
   headers: async () => new Headers(),
 }));
+let signedIn: { id: string; email: string } | null = null;
+vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, member: async () => signedIn }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => {} }), usePathname: () => "/sprite/1", useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
@@ -29,10 +32,10 @@ const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 const rows = async () => (await db.query<Record<string, unknown>>("select * from sprite_runs")).rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)));
 const EMPTIED = { id: expect.any(String), kind: "front", started: expect.any(Date), cost: "0", problem: "gone", free_for: expect.any(String), free_slot: 1, free_browser: expect.any(String) };
 
-/** A finished sprite of this browser. */
-async function drawn() {
+/** A finished sprite of this browser, and of the member who was signed in there. */
+async function drawn(member?: string) {
   const run = randomUUID();
-  await startRun(run, browserKey("this browser"), randomUUID());
+  await startRun(run, browserKey("this browser"), randomUUID(), undefined, member);
   await endRun(run, { sprite: Buffer.from("small"), scaled: Buffer.from("big"), cost: 0 }, "a fingerprint");
   return run;
 }
@@ -42,6 +45,7 @@ beforeEach(async () => {
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   jar.set(VISITOR_COOKIE, "this browser");
+  signedIn = null;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -101,6 +105,40 @@ test("another browser sees the sprite but can't delete it", async () => {
     await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT"); // back to the page, which still shows it
   }
   expect(await rows()).toMatchObject([{ id: run, sprite: expect.any(Uint8Array) }]);
+});
+
+const members = () => db.exec(`insert into members (id, name, email, "emailVerified") values ('ada', '', 'ada', true), ('bob', '', 'bob', true)`);
+const ADA = { id: "ada", email: "ada" };
+
+test("an account's sprite opens for everybody long after 30 days, and says no day", async () => {
+  await members();
+  const run = await drawn("ada");
+  await db.query("update sprite_runs set started = now() - interval '400 days'");
+  for (const [who, browser] of [[ADA, "this browser"], [ADA, "another browser"], [null, "another browser"]] as const) {
+    signedIn = who;
+    jar.set(VISITOR_COOKIE, browser);
+    const html = await page(run);
+    expect(await shown(run)).toBe(SMALL);
+    expect(html).not.toMatch(/saved until|to save it to your account/);
+    expect(html).toContain(who ? ">Delete</button>" : "Make your own");
+    expect((await getPicture(new Request("http://site"), { params: Promise.resolve({ run }) })).status).toBe(200);
+  }
+});
+
+test("a member deletes their sprite in any browser, and nobody else's", async () => {
+  await members();
+  const run = await drawn("ada");
+  jar.set(VISITOR_COOKIE, "another browser");
+  for (const who of [null, { id: "bob", email: "bob" }]) {
+    signedIn = who;
+    expect(await page(run)).not.toContain(">Delete</button>");
+    await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT");
+    expect(await shown(run)).toBe(SMALL);
+  }
+  signedIn = ADA;
+  jar.delete(VISITOR_COOKIE);
+  await expect(deleteSprite(run)).rejects.toThrow("NEXT_REDIRECT");
+  expect(await rows()).toEqual([{ ...EMPTIED, id: run }]);
 });
 
 test("a running drawing can't be deleted, so there is never room for a second one", async () => {

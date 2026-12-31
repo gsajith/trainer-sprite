@@ -12,7 +12,7 @@ vi.mock("./who", () => ({ whoIsHere: async () => undefined }));
 const REFUSED = "It’s deleted immediately afterwards, also when we can’t use it.";
 const PHOTO = "The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time.";
 const WAITS = "If you buy coins with a photo chosen, the photo waits in your browser until you’re back from paying."; // lib/kept-photo.ts
-const SPRITE = "We keep it for 30 days and then delete it.";
+const SPRITE = "If you’re signed in, we keep it until you delete it or your account. If you’re not, we delete it after 30 days.";
 const SAME_PHOTO = "While we draw your sprite, and for as long as we keep it, we also keep a code that recognizes the same photo file but can’t show the photo.";
 const DRAWING = "It says things like when it was made and what it cost us, and it stays after the sprite is deleted.";
 const ACCOUNT = "We keep your email address, your sign-in, and which sprites and purchases are yours.";

@@ -32,7 +32,7 @@ create unique index if not exists sprite_runs_credit on sprite_runs (credit_from
 -- Held the balance until drawings held the credits.
 drop table if exists credit_balances;
 
--- Whose sprite a run makes: the member who was signed in at its start, null for a guest. An emptied run forgets it.
+-- Whose sprite a run makes: the member who was signed in at its start, or who signed in later in the browser that made it (lib/auth/auth.ts). Null for a guest. An emptied run forgets it.
 -- Without "on delete", the database refuses to delete a member whose runs weren't emptied first (lib/account.ts).
 alter table sprite_runs add column if not exists made_by text references members (id);
 create index if not exists sprite_runs_made_by on sprite_runs (made_by);

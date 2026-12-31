@@ -158,7 +158,7 @@ A changed setting counts [only after a redeploy](https://vercel.com/docs/environ
 
 It is Neon Postgres, bought through Vercel's marketplace. The plan, the largest size it may grow to and any spending limit are not known: check the dashboard.
 
-What a drawing takes, measured on the dev database: the example sheet is 1.24 MB, and each drawing reads it anew as text, about 1.7 MB. A finished sprite adds about 16 KB for 30 days.
+What a drawing takes, measured on the dev database: the example sheet is 1.24 MB, and each drawing reads it anew as text, about 1.7 MB. A finished sprite adds about 16 KB, a guest's for 30 days and an account's for good.
 
 | | Free | Launch |
 | --- | --- | --- |

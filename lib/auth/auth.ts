@@ -6,8 +6,10 @@ import { APIError, createAuthMiddleware, getIP, getSessionFromCtx } from "better
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { after } from "next/server";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { noteSignIn } from "@/lib/attempts";
 import { claimPacks } from "@/lib/credits";
+import { claimSprites } from "@/lib/runs";
 import { canEmail, sendSignInEmail } from "./email";
 import { safeNext } from "./safe-next";
 
@@ -26,6 +28,29 @@ function connect() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, maxUses: 1 });
   pool.on("error", () => console.error("sign-in: a database connection broke")); // without this, it ends the server
   return pool;
+}
+
+const LINK = "/magic-link/verify";
+
+/** Gives the member what this browser made as a guest. The sign-in goes on without it. */
+async function takeOver(member: string, browser?: string | null) {
+  try {
+    if (browser) await claimSprites(member, browserKey(browser));
+  } catch {
+    console.error("sprites made as a guest not moved: no answer from the database");
+  }
+}
+
+/** Which browser asked for this one link. Another link of the same browser has another, and it isn't the key that its sprites have. */
+const askedBy = (token: string, browser: string) => browserKey(`${token}:${browser}`);
+
+/**
+ * Uses up an emailed link and signs in. `by` is the browser that asked for it, which the link says. Only there do sprites
+ * move: anybody can send somebody else a link to their own account.
+ */
+export async function spendLink(token: string, by: string, headers: Headers, browser?: string): Promise<void> {
+  const { user } = await auth().api.magicLinkVerify({ query: { token }, headers });
+  if (browser && by === askedBy(token, browser)) await takeOver(user.id, browser);
 }
 
 const create = () =>
@@ -61,9 +86,10 @@ const create = () =>
             await ctx?.context.adapter.deleteMany({ model: "session", where: [{ field: "expiresAt", operator: "lt", value: new Date() }] });
             return { data: { ...session, ipAddress: null, userAgent: null } };
           },
-          // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits, and the next one tries again.
-          after: async ({ userId }) => {
+          // Every way of signing in makes a session, and only for an address that was checked. The sign-in goes on without the credits or the sprites, and the next one tries again.
+          after: async ({ userId }, ctx) => {
             await claimPacks(userId).then(noteSignIn).catch(() => console.error("credits bought as a guest not moved: no answer from the database"));
+            if (ctx && ctx.path !== LINK) await takeOver(userId, ctx.getCookie(VISITOR_COOKIE)); // Google leads back to the browser that left for it, and openLink sees to a link
           },
         },
       },
@@ -95,7 +121,8 @@ const create = () =>
         storeToken: { type: "custom-hasher", hash: async (token) => hashed(token) },
         sendMagicLink: ({ email, token }, ctx) => {
           const visitor = (ctx?.headers && getIP(ctx.headers, ctx.context.options)) ?? "unknown";
-          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL) });
+          const browser = ctx?.getCookie(VISITOR_COOKIE);
+          const query = new URLSearchParams({ token, next: safeNext(ctx?.body?.callbackURL), ...(browser && { by: askedBy(token, browser) }) });
           after(() => sendSignInEmail(email, `${process.env.BETTER_AUTH_URL}/sign-in/link?${query}`, visitor));
         },
       }),

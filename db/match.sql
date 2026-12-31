@@ -27,9 +27,9 @@ create table if not exists match_limits (
 );
 
 -- One row per drawing, from its start to its sprite or the reason there is none. The id comes from the
--- browser, so a repeated request finds its row (ADR 0003). No photo is ever stored (ADR 0002). 30 days after
--- the start, or after a day when there is no sprite, lib/runs.ts empties the row. It keeps the id, so that
--- nobody can use it again, and what the counts below need.
+-- browser, so a repeated request finds its row (ADR 0003). No photo is ever stored (ADR 0002). lib/runs.ts
+-- empties the row 30 days after the start, or after a day when there is no sprite. An account's sprite stays
+-- until it is deleted. The row keeps the id, so that nobody can use it again, and what the counts below need.
 create table if not exists sprite_runs (
   id uuid primary key,
   visitor text not null, -- a keyed hash of the cookie that tells browsers apart

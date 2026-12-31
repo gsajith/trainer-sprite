@@ -969,6 +969,10 @@ button.frame:active .plus {
   background: var(--m-leaf);
 }
 
+.below div > a {
+  color: inherit;
+}
+
 /* One place for the part about photos and for the line that covers it. */
 .shared {
   display: grid;
