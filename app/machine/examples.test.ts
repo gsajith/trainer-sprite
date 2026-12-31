@@ -46,30 +46,30 @@ async function row(more: Partial<ComponentProps<typeof Input>> = {}) {
   };
 }
 
-test("every few seconds the row steps one place to the right, through all seven and round again", async () => {
+test("every few seconds the row steps one place to the right, through all eight and round again", async () => {
   const { names, wait, ends } = await row();
-  expect(names()).toEqual(["jersey", "coat", "crouch"]);
+  expect(names()).toEqual(["jersey", "couple", "crouch"]);
   await wait();
-  expect(names()).toEqual(["beige", "jersey", "coat", "crouch"]); // the crouch is on its way out
+  expect(names()).toEqual(["beige", "jersey", "couple", "crouch"]); // the crouch is on its way out
   expect(animate).toHaveBeenCalledTimes(4);
   expect(animate).toHaveBeenLastCalledWith(expect.anything(), { duration: FOLD, fill: "forwards" });
   await ends();
-  expect(names()).toEqual(["beige", "jersey", "coat"]);
+  expect(names()).toEqual(["beige", "jersey", "couple"]);
 
   const arrived = ["beige"];
-  for (let i = 1; i < 7; i++) {
+  for (let i = 1; i < 8; i++) {
     await wait();
     await ends();
     arrived.push(names()[0]);
   }
-  expect(arrived).toEqual(["beige", "hat", "sweater", "bob", "crouch", "coat", "jersey"]);
-  expect(names()).toEqual(["jersey", "coat", "crouch"]);
+  expect(arrived).toEqual(["beige", "hat", "sweater", "bob", "coat", "crouch", "couple", "jersey"]);
+  expect(names()).toEqual(["jersey", "couple", "crouch"]);
 });
 
 test.each<[string, Partial<ComponentProps<typeof Input>>]>([["a photo is looked at", { busy: true }], ["a sprite is made", { stage: "waiting" }]])("the row holds while %s, and goes on after it", async (_when, props) => {
   const { show, names, wait } = await row(props);
   await wait();
-  expect(names()).toEqual(["jersey", "coat", "crouch"]);
+  expect(names()).toEqual(["jersey", "couple", "crouch"]);
   await show({});
   await wait();
   expect(names()[0]).toBe("beige");
@@ -86,14 +86,14 @@ test("the row holds for visitors who ask for less motion", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   const { names, wait } = await row();
   await wait();
-  expect(names()).toEqual(["jersey", "coat", "crouch"]);
+  expect(names()).toEqual(["jersey", "couple", "crouch"]);
 });
 
 test("the row waits for the next photo", async () => {
   vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
   const { names, wait } = await row();
   await wait();
-  expect(names()).toEqual(["jersey", "coat", "crouch"]);
+  expect(names()).toEqual(["jersey", "couple", "crouch"]);
 });
 
 test("every public photo is one of the row's, and has its source", () => {
