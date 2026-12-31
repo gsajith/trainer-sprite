@@ -10,13 +10,16 @@ import { clearWord } from "../clear-word";
 import { newAttempt, reportBack } from "../report-stage";
 import type { OwnSprite } from "@/lib/runs";
 import type { Checkout } from "../sprite-screen";
+import { beingMade, useOthers } from "../run-end";
 import { CoinsView } from "./coins-view";
+
+const NONE: OwnSprite[] = [];
 
 /** `credits` are those this visitor can spend here, unknown when the database didn't answer. `free` says that a free sprite is left too, which the slot counts as the home page's does. */
 type Props = { account: Account; credits?: number; free?: boolean; sprites?: OwnSprite[] };
 
 /** The page of packs, which a buyer leaves for the checkout and comes back to. */
-export function Coins({ account, credits, free, sprites }: Props) {
+export function Coins({ account, credits, free, sprites = NONE }: Props) {
   const router = useRouter();
   const [, startAsking] = useTransition();
   const [checkout, setCheckout] = useState<Checkout>({});
@@ -42,6 +45,7 @@ export function Coins({ account, credits, free, sprites }: Props) {
   useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
 
   const refresh = useCallback(() => router.refresh(), [router]);
+  useOthers(beingMade(sprites), refresh);
 
   // Back from the checkout, the browser can show this page as it was left.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {

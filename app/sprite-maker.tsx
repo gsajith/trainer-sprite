@@ -17,7 +17,7 @@ import { clearWord } from "./clear-word";
 import { withPicture } from "./machine/box";
 import { check } from "./photo-picker";
 import { newAttempt, reportBack, reportStage } from "./report-stage";
-import { failed, look, shown, useEnd } from "./run-end";
+import { beingMade, failed, shown, useEnd, useOthers } from "./run-end";
 import type { CreatureSource } from "@/lib/creatures";
 import { type Checkout, SpriteScreen, type State } from "./sprite-screen";
 import { useLooks } from "./use-looks";
@@ -42,6 +42,9 @@ const buyer = (account?: Account) => (typeof account === "object" ? account.emai
 
 /** `credits` are those this visitor can spend here, in their account or as a guest. */
 type Props = { sprites?: OwnSprite[]; account?: Account; credits?: number; left?: number; forSale: boolean; groups?: boolean; creatures?: CreatureSource };
+
+/** The photo on the machine is chosen and not used. */
+const isUnused = ({ step }: State) => step === "ready" || step === "warned" || step === "error";
 
 /** The photo that was chosen when its visitor went to another page of the site, such as the one for signing in, for the way back. */
 let waiting: { file: File; by: string } | undefined;
@@ -74,7 +77,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const [own, setOwn] = useState<string>();
   const visitor = buyer(account);
   // Somebody else is here now, such as a guest after a member has signed out. The photo wasn't theirs. A drawing or a sprite on the screen stays until it ends or is left.
-  if (photo && photo.by !== visitor && ["ready", "warned", "error"].includes(state.step)) {
+  if (photo && photo.by !== visitor && isUnused(state)) {
     setPhoto(null);
     setState({ step: "ready" });
   }
@@ -121,7 +124,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     };
   }, [photo]);
   const keep = useEffectEvent(() => {
-    if (photo && (state.step === "ready" || state.step === "warned")) waiting = { file: photo.file, by: photo.by };
+    if (photo && (isUnused(state) || state.step === "checking" /* which can still turn it down */)) waiting = { file: photo.file, by: photo.by };
   });
   useEffect(() => {
     waiting = undefined;
@@ -139,25 +142,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   useLooks(sent !== null && !sprites.some(({ run }) => run === sent), refresh, CHECK_TIME);
 
   // The ones being made that this page doesn't draw itself. At a sprite's address the box isn't there, and the page isn't read again.
-  const others = sprites.filter((one) => !one.size && one.run !== own).map((one) => one.run).join();
-  useEffect(() => {
-    if (!others || named) return;
-    let gone = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const again = () => {
-      timer = setTimeout(async () => {
-        const ends = await Promise.all(others.split(",").map((one) => look(one)));
-        if (gone) return;
-        if (ends.some(Boolean)) refresh();
-        again();
-      }, 4000);
-    };
-    again();
-    return () => {
-      gone = true;
-      clearTimeout(timer);
-    };
-  }, [others, named, refresh]);
+  const others = beingMade(sprites.filter((one) => one.run !== own));
+  useOthers(named ? "" : others, refresh);
   const busy = drawing || state.step === "done";
   const box = sprites.filter((one) => one.run !== own || (!busy && one.size)).map(withPicture);
 

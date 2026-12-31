@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
+import { lastSaid } from "./hand-over";
 import { Input } from "./input";
 import { Cabinet, Machine } from "./machine";
 import styles from "./machine.module.css";
@@ -99,6 +100,13 @@ test("the coins page starts as the home page's machine and then changes", async 
   await vi.waitFor(() => act(async () => expect(document.querySelector("[data-buying]")!.getAttribute("data-buying")).toBe("true")));
   watch.disconnect();
   expect(seen[0]).toBe("false");
+});
+
+test("the sign has nothing to turn from after a page with a title", async () => {
+  await go("/coins");
+  await vi.waitFor(() => act(async () => expect(document.querySelector("[data-asks=true]")).not.toBeNull()));
+  await go("/privacy");
+  expect(lastSaid()).toBeUndefined();
 });
 
 const boxMoves = () => moves.filter(({ part }) => part.closest("section") && !part.matches("[data-machine]"));

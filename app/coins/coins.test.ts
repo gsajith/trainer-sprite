@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "../account";
 import { Coins } from "./coins";
 
@@ -29,7 +30,7 @@ async function load(address: string, account: Account, credits?: number, free?: 
   root = createRoot(body);
   await show(account, credits, free);
 }
-const show = (account: Account, credits?: number, free?: boolean) => act(async () => root!.render(createElement(Coins, { account, credits, free })));
+const show = (account: Account, credits?: number, free?: boolean, sprites?: OwnSprite[]) => act(async () => root!.render(createElement(Coins, { account, credits, free, sprites })));
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
@@ -54,6 +55,18 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test("a sprite that is being made is asked about until it is done, and then the page is read again", async () => {
+  await load("/coins", "guest", 5);
+  await show("guest", 5, false, [{ run: "one", minutes: 1 }, { run: "two", minutes: 9, size: { width: 80, height: 80 } }]);
+  reports.mockResolvedValue(Response.json({ run: "one", state: "running" }));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(reports.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/api/sprite"))).toEqual(["/api/sprite?run=one"]);
+  expect(refresh).not.toHaveBeenCalled();
+  reports.mockResolvedValue(Response.json({ run: "one", state: "failed", error: "failed" }));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
 
 test.each([["guest", "guest" as Account, true, 10], ["guest", "guest" as Account, true, 30], ["member", ADA, false, 100]])("a %s's press opens the checkout of that pack, which leads back here", async (_, account, guest, coins) => {

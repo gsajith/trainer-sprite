@@ -485,6 +485,15 @@ test("a chosen photo is still there after a visit to the sign-in page, for the s
   expect(await visit("ada@example.com")).toBeFalsy();
 });
 
+test("a chosen photo is also there again when its last try ended in an error", async () => {
+  answer = () => ({ error: "too-many" });
+  const page = await open({ left: 1 });
+  await page.press();
+  expect(page.screen().state).toMatchObject({ step: "error" });
+  await act(async () => pages[0].unmount());
+  expect((await arrive({ left: 1 })).screen().photo).toMatch(/^blob:/);
+});
+
 test("a member's chosen photo goes when they sign out, and isn't there for the next guest", async () => {
   const guest = { left: 1, account: "guest" as const };
   const { root, show, screen } = await arrive({ left: 1, account: { email: "ada@example.com", credits: 0, canBuy: true } });

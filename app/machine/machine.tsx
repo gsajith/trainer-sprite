@@ -147,6 +147,8 @@ function Title({ children: title }: { children: string }) {
   const [first] = useState(title);
   const [changed, setChanged] = useState(false);
   if (title !== first && !changed) setChanged(true);
+  const lastRef = useContext(LastSaid);
+  useLayoutEffect(() => void (lastRef.current = undefined), [lastRef]); // the next sign has nothing to turn from
   return (
     <h2 key={title} className={styles.title} data-new={changed}>
       {title}
