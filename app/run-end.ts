@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
 import type { Box } from "@/lib/jev";
+import type { OwnSprite } from "@/lib/runs";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import type { State } from "./sprite-screen";
 
@@ -35,6 +36,31 @@ export function useEnd(run: string | undefined, onEnd: (end: SpriteReply) => voi
       clearTimeout(timer);
     };
   }, [run]);
+}
+
+/** The runs in the box that have no sprite yet, for `useOthers`. */
+export const beingMade = (sprites: OwnSprite[]) => sprites.filter((one) => !one.size).map((one) => one.run).join();
+
+/** Reads the page again with `refresh` whenever one of these runs has ended, until none is left. */
+export function useOthers(runs: string, refresh: () => void) {
+  useEffect(() => {
+    if (!runs) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => {
+      timer = setTimeout(async () => {
+        const ends = await Promise.all(runs.split(",").map((one) => look(one)));
+        if (gone) return;
+        if (ends.some(Boolean)) refresh();
+        again();
+      }, 4000);
+    };
+    again();
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [runs, refresh]);
 }
 
 /** How the run ended. Undefined while it runs, and while there is no answer: the drawing goes on without one. */

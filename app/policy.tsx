@@ -11,9 +11,9 @@ const SUPPORT = "support@spritebooth.com";
 export async function Policy({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
   return (
     <Machine face="input" account={await whoIsHere()}>
-      <GoBack />
       <Cabinet
         title={title}
+        head={<GoBack />}
         screen={
           <div className={styles.policy} data-screen>
             <p>Last updated {updated}</p>

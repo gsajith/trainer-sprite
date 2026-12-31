@@ -72,7 +72,7 @@
   position: relative;
   z-index: 1;
   grid-area: 1 / 1;
-  place-self: start;
+  place-self: start end; /* "New photo" has the left corner */
   height: 30px;
   padding: 0 6px;
   font: 800 0.6875rem/1 var(--label-font);
@@ -158,31 +158,25 @@
   transition-delay: 0.12s;
 }
 
-/* A tab on the machine's upper edge, where it covers nothing. */
-.new.new.new {
-  top: -9px;
-  left: 26px;
-}
-
-/* Both pills hang over the machine's upper edge, 9px above it. They turn round that edge as they come (entrance.tsx). */
-.new.new.new,
+/* This pill too hangs over the machine's upper edge, 9px above it, and turns round that edge as it comes (entrance.tsx). */
 .shapes.shapes {
   transform-origin: 50% 9px;
   transform-style: preserve-3d;
 }
 
 /* A pill's back is blank: what is on it shows from the front only. */
-.new.new.new > *,
 .shapes.shapes > * {
   backface-visibility: hidden;
 }
 
-.new.new.new > * {
-  display: inline-block;
+/* After "New photo" the two pills go the way they came: pulled up the front, over the edge and back along the machine's top. */
+:global([data-machine][data-stage="unturn"] [data-pill][data-pill]) {
+  opacity: 1;
+  scale: 0;
+  transition: scale 0.15s ease-in;
 }
 
-/* After "New photo" the two pills go the way they came: pulled up the front, over the edge and back along the machine's top. */
-:global([data-machine][data-stage="unturn"]) :is(.new.new.new, .shapes.shapes) {
+:global([data-machine][data-stage="unturn"]) .shapes.shapes {
   opacity: 1;
   animation: flipup var(--half) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
 }
@@ -503,6 +497,10 @@
     margin-top: 14px;
   }
 
+  :global([data-machine]):has(> [data-finished]) > :global([data-pill]) {
+    margin-top: calc(14px + 11px);
+  }
+
   .keys.keys {
     grid-template-columns: 1fr 1fr;
     gap: 7px;
@@ -564,11 +562,6 @@
     max-width: 100%;
   }
 
-  .new.new.new {
-    top: -18px;
-    left: 40px;
-  }
-
   .shapes.shapes {
     top: -18px;
     right: 40px;
@@ -580,7 +573,7 @@
     animation: none;
   }
 
-  :global([data-machine][data-stage="unturn"]) :is(.new.new.new, .shapes.shapes) {
+  :global([data-machine][data-stage="unturn"]) :is(:global([data-pill]), .shapes.shapes) {
     opacity: 0;
     animation: none;
   }

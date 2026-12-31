@@ -15,6 +15,7 @@ import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
+import { Pill } from "./pill";
 import { type Behind, body, bounds, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
@@ -466,13 +467,9 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
       head={
         <>
           {onNew ? (
-            <button type="button" className={`${machine.change} ${machine.new} ${styles.new}`} onClick={onNew}>
-              <span className={machine.chevron} aria-hidden="true">
-                ‹
-              </span>
-              {/* In a span, so that it can stay off the pill's back as the pill swings in. */}
-              <span>New photo</span>
-            </button>
+            <Pill back onClick={onNew}>
+              New photo
+            </Pill>
           ) : null}
           <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>

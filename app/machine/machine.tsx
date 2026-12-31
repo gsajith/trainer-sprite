@@ -10,6 +10,8 @@ import page from "../lineup/lineup.module.css";
 import { Scene } from "../lineup/scene";
 import styles from "./machine.module.css";
 import { comeBack, type Left } from "./back";
+import { lastSaid, stand } from "./hand-over";
+import { LastPill } from "./pill";
 import { isMaking, type Stage } from "./move";
 import { boxIn, isStill } from "./reshape";
 import { fuse, sink, turn } from "./sign";
@@ -46,7 +48,9 @@ const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined
 export function Machine({ account, counted, news, face, stage, roomy, narrow, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const said = useRef<Said>(undefined);
+  const said = useRef(useState(() => lastSaid() as Said | undefined)[0]);
+  const pill = useRef(undefined);
+  useLayoutEffect(() => stand(place.current!, said), []);
   const was = useRef<{ face: string; top: number; height: number; screen: number; logo: { x: number; y: number; wide: number; tilt: string }; picture?: Left }>(null);
 
   // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the controls. So the second one starts where the first one stood, as tall as it was.
@@ -83,7 +87,9 @@ export function Machine({ account, counted, news, face, stage, roomy, narrow, on
           <h1 className={styles.logo}>
             <Link href="/">spritebooth</Link>
           </h1>
-          <LastSaid value={said}>{children}</LastSaid>
+          <LastSaid value={said}>
+            <LastPill value={pill}>{children}</LastPill>
+          </LastSaid>
         </div>
         <div className={styles.unseen} aria-live="polite">
           {news}
@@ -141,6 +147,8 @@ function Title({ children: title }: { children: string }) {
   const [first] = useState(title);
   const [changed, setChanged] = useState(false);
   if (title !== first && !changed) setChanged(true);
+  const lastRef = useContext(LastSaid);
+  useLayoutEffect(() => void (lastRef.current = undefined), [lastRef]); // the next sign has nothing to turn from
   return (
     <h2 key={title} className={styles.title} data-new={changed}>
       {title}

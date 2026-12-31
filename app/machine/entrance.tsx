@@ -10,6 +10,7 @@ import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import output from "./output.module.css";
 import { paint } from "./paint";
+import { GROW } from "./pill";
 import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
 import { isStill } from "./reshape";
 
@@ -118,15 +119,16 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     if (stage !== "arrive" || isStill() || !from) return;
     const page = document.querySelector("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
-    const parts = [...page.querySelectorAll<HTMLElement>(`.${machine.new}, .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
-    const flips = (part: HTMLElement) => part.matches(`.${machine.new}, .${output.shapes}`);
-    const controls = parts.map((part, i) => part.animate(flips(part) ? FLIP : slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
+    const parts = [...page.querySelectorAll<HTMLElement>(`[data-pill]:not([data-stays]), .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
+    const flips = (part: HTMLElement) => part.matches(`.${output.shapes}`);
+    const controls = parts.map((part, i) => part.animate(flips(part) ? FLIP : part.matches("[data-pill]") ? GROW : slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;
     let { image } = from;
     let scene: HTMLCanvasElement | undefined; // what is behind the sprite, where no photo grows into it
     const buddies = new Map<Pixels, HTMLCanvasElement>();
+    const pill = page.querySelector<HTMLElement>("[data-pill]");
     const well = getComputedStyle(picture).backgroundColor;
     let next = 0;
     const show = () => {
@@ -191,6 +193,14 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
         context.imageSmoothingEnabled = false;
         context.drawImage(image, x, y - look.lift * zoom * 4 * time * (1 - time), width, height);
       }
+      // This canvas lies over the whole page, and the pill over the photo: it shows through a hole in its shape.
+      const hole = pill && boxOf(pill);
+      if (hole?.width) {
+        context.globalCompositeOperation = "destination-out";
+        rounded(context, hole, hole.height / 2);
+        context.fill();
+        context.globalCompositeOperation = "source-over";
+      }
       next = requestAnimationFrame(go);
     };
     go();
@@ -205,7 +215,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
   return createPortal(<canvas ref={canvas} className={machine.entrance} aria-hidden="true" />, document.body);
 }
 
-/** The two pills on the machine's upper edge are let down on ropes that lie over the machine: each comes forward flat on the machine's top, tips over the edge and slides down the front into its place. The edge is where they turn (output.module.css). */
+/** The pill of shapes on the machine's upper edge is let down on ropes that lie over the machine: it comes forward flat on the machine's top, tips over the edge and slides down the front into its place. The edge is where they turn (output.module.css). */
 const FLIP: Keyframe[] = [
   { transform: "perspective(600px) rotateX(90deg) translateY(-40px)" },
   { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.3 },

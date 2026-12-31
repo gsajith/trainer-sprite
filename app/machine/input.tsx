@@ -8,11 +8,13 @@ import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
 import { Chosen, Dashes } from "./chosen";
 import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
+import { startsAs } from "./hand-over";
 import { Cabinet, type Sign } from "./machine";
 import { type Said, Strip } from "./strip";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
 import { isStill, reshape } from "./reshape";
+import { Pill } from "./pill";
 import { Slot } from "./slot";
 import { Swap } from "./swap";
 
@@ -30,6 +32,8 @@ export const EXAMPLES: Example[] = [
 ];
 
 type Props = {
+  /** The pill of the page that this is on, instead of "Change" and "Back". */
+  head?: ReactNode;
   /** Somebody else's drawing, which is only looked at: no keys and no slot. */
   watched?: boolean;
   sign?: Sign;
@@ -65,14 +69,24 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ watched, sign, stage, photo, old, left, spending, buying, onBuying, onPack, coins, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
+export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
+  // The page before had this machine too, so it starts as it stood there and changes from the first frame on.
+  const [as, setAs] = useState(startsAs);
+  useEffect(() => {
+    if (!as) return;
+    const next = requestAnimationFrame(() => setAs(undefined));
+    return () => cancelAnimationFrame(next);
+  }, [as]);
+  const { buying, coins } = as ?? { buying: buys, coins: packs };
+  const photo = as ? undefined : chosen; // the page of packs has none
+  const [firstExample] = useState(as?.first ?? 0);
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
   const making = isMaking(stage);
   const [first] = useState(open); // from the server on, and `reshape` changes it
-  const backKey = useRef<HTMLButtonElement>(null);
+  const backKey = useRef<HTMLElement>(null);
   const slotKey = useRef<HTMLButtonElement>(null);
   const fromSlot = useRef(false);
   useFlip(screen, buying);
@@ -83,6 +97,9 @@ export function Input({ watched, sign, stage, photo, old, left, spending, buying
     setBought(buying);
     setChestGoes(!buying && !isStill());
   }
+  // With a photo it stands beside that. It goes from where it stood.
+  const [wide, setWide] = useState(!photo);
+  if (buying && wide !== !photo) setWide(!photo);
   useEffect(() => {
     if (!chestGoes) return;
     const timer = setTimeout(() => setChestGoes(false), CHEST_GOES);
@@ -102,16 +119,28 @@ export function Input({ watched, sign, stage, photo, old, left, spending, buying
 
   return (
     <Cabinet
+      head={
+        head ??
+        (buys ? (
+          <Pill ref={backKey} back onClick={() => onBuying?.(false)}>
+            Back
+          </Pill>
+        ) : (
+          <Pill ref={backKey} more="photo" gone={!chosen} off={busy} onClick={onPick}>
+            Change
+          </Pill>
+        ))
+      }
       box={box}
       sign={sign}
       stage={stage}
       buying={buying}
       thanks={!!coins?.added}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
-          <Examples holds={busy || buying || !!stage} />
-          {buying || chestGoes ? <OutOfCoins wide={!photo} leaves={!buying} coins={coins} back={backKey} onBack={() => onBuying?.(false)} /> : null}
+          <Examples from={firstExample} holds={busy || buying || !!stage} />
+          {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
           {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} /> : null}
         </div>
       }
@@ -199,11 +228,6 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
         </span>
         <Dashes />
         {gone ? <Chosen photo={gone} old leaves={leaves} sync /> : null}
-        {last ? (
-          <span className={styles.rides} data-leaves aria-hidden="true">
-            <span className={styles.change}>Change</span>
-          </span>
-        ) : null}
       </button>
     );
   return (
@@ -212,11 +236,6 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
         <Blank />
       </span>
       <Chosen photo={photo} />
-      <span className={styles.rides}>
-        <button type="button" className={styles.change} data-gone={busy || undefined} inert={busy} onClick={onPick}>
-          Change<span className={styles.unseen}> photo</span>
-        </button>
-      </span>
     </div>
   );
 }
@@ -234,11 +253,11 @@ export const Blank = () => (
 const SHOWN = 3;
 
 /** Three photos, or two on a phone, each with the sprite made from it, for the eye only. On its back each is a blank tile. Every few seconds the row steps to the right, unless it `holds` or isn't on screen. */
-function Examples({ holds }: { holds: boolean }) {
+function Examples({ from, holds }: { /** The first one in the row. */ from: number; holds: boolean }) {
   const { look, colors } = useLook();
   const row = useRef<HTMLDivElement>(null);
   const moves = useRef<Animation[]>([]);
-  const [{ first, folds }, setRow] = useState({ first: 0, folds: false });
+  const [{ first, folds }, setRow] = useState({ first: from, folds: false });
 
   useEffect(() => {
     if (holds) return void moves.current.forEach((move) => move.updatePlaybackRate(3)); // a step on its way ends before the tiles flip
@@ -264,7 +283,7 @@ function Examples({ holds }: { holds: boolean }) {
   const tiles = Array.from({ length: SHOWN + 1 }, (_, i) => ({ ...EXAMPLES[(first + i) % EXAMPLES.length], i }));
   const next = { ...EXAMPLES[(first || EXAMPLES.length) - 1], i: -1 };
   return (
-    <div ref={row} className={styles.examples} data-folds={folds} aria-hidden="true">
+    <div ref={row} className={styles.examples} data-folds={folds} data-first={first} aria-hidden="true">
       {(folds ? tiles : [...tiles.slice(0, SHOWN), next]).map(({ name, low, i, ...size }) => (
         <div key={name} className={styles.frame} data-part={i < 0 ? undefined : ""} data-waits={i < 0 ? "" : undefined} data-example>
           <div className={styles.card} data-flips style={{ "--i": Math.max(i, 0) } as CSSProperties}>

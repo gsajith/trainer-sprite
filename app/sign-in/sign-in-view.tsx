@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { GoBack } from "../go-back";
 import { Cabinet, Machine } from "../machine/machine";
 import { SignInForm } from "./sign-in-form";
 import styles from "./sign-in.module.css";
@@ -17,6 +18,7 @@ export function SignInView({ back, open, ...form }: Props) {
         <SignInForm next={back} {...form} />
       ) : (
         <Cabinet
+          head={<GoBack />}
           title="Sign in"
           screen={
             <div className={styles.words} data-screen>

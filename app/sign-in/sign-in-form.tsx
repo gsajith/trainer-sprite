@@ -3,6 +3,7 @@
 import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { authClient } from "@/lib/auth/client";
+import { GoBack } from "../go-back";
 import { Cabinet } from "../machine/machine";
 import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
@@ -87,6 +88,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   const says = { start: "Sign in with your email", typing: "Email me a link", sending: "Sending", sent: "Use a different email" }[step];
   return (
     <Cabinet
+      head={<GoBack />}
       title={isSent ? "Link sent" : "Sign in"}
       screen={
         <div className={styles.panel}>
