@@ -59,7 +59,7 @@ async function open(more: Partial<Parameters<typeof SpinScreen>[0]> = {}) {
 const reels = () => [...body.querySelectorAll("[data-screen] > div")];
 /** What faces the viewer in each slot, or nothing while a reel turns. */
 const front = () => reels().map((reel) => ([...reel.children] as HTMLElement[]).find((tile) => tile.style.transform === "")).map((tile) => tile?.querySelector("img")?.getAttribute("src"));
-const START = ["coat", "crouch", "bob"].map((name) => `/examples/${name}/photo.jpg`);
+const START = ["couple", "crouch", "coat"].map((name) => `/examples/${name}/photo.jpg`);
 
 test("yours is on the far right, and after the coin the reels stop from left to right, yours on the visitor's photo with its sprite", async () => {
   await open();
