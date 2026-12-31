@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Pack, PACKS, saved } from "@/lib/pack";
 import { inCredits } from "../account";
 import { useLook } from "../lineup/lineup";
@@ -15,10 +15,8 @@ type Props = {
   wide: boolean;
   /** It is on its way out, and goes once that is over. */
   leaves: boolean;
-  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. Its Back key is the page's own (app/go-back.tsx). */
+  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. */
   coins?: Coins;
-  back: Ref<HTMLButtonElement>;
-  onBack: () => void;
 };
 
 /** What the page of packs knows. `added` have just been paid for. */
@@ -28,7 +26,7 @@ export type Coins = { added?: number };
 export const CHEST_GOES = 260;
 
 /** What stands in the examples' place while nobody has a coin: the chest, the words and a line about coins, one after the other. */
-export function OutOfCoins({ wide, leaves, coins, back, onBack }: Props) {
+export function OutOfCoins({ wide, leaves, coins }: Props) {
   const { look } = useLook();
   const [told, setTold] = useState(false);
   const times = { "--pop": `${look.chestPop}ms`, "--words-at": `${look.wordsAt}ms`, "--link-at": `${look.linkAt}ms` } as CSSProperties;
@@ -45,46 +43,36 @@ export function OutOfCoins({ wide, leaves, coins, back, onBack }: Props) {
     return () => moves.forEach((move) => move.cancel());
   }, [leaves]);
   return (
-    <>
-      {coins ? null : (
-        <button ref={back} type="button" className={`${styles.change} ${styles.back}`} data-corner={wide || undefined} data-gone={leaves || undefined} inert={leaves} onClick={onBack}>
-          <span className={styles.chevron} aria-hidden="true">
-            ‹
-          </span>
-          Back
-        </button>
-      )}
-      <div ref={offer} className={styles.offer} data-wide={wide} style={times} inert={leaves}>
-        <div className={styles.chest}>
-          <Chest />
-        </div>
-        {!coins ? (
-          <h2 className={styles.gold}>
-            You&apos;re <span>out of</span> coins!
-          </h2>
-        ) : coins.added ? (
-          <Headline key="headline" name="added">
-            {inCredits(coins.added)} <span>added!</span>
-          </Headline>
-        ) : (
-          <Headline key="headline" name="tells">
-            1 coin <span>makes</span> <span>1 sprite</span>
-          </Headline>
-        )}
-        {coins ? null : <button type="button" className={styles.how} aria-live="polite" data-told={told} onClick={() => setTold(!told)}>
-          {told ? (
-            "1 coin makes 1 sprite"
-          ) : (
-            <>
-              <span>How to use coins</span>
-              <span className={styles.chevron} aria-hidden="true">
-                ›
-              </span>
-            </>
-          )}
-        </button>}
+    <div ref={offer} className={styles.offer} data-wide={wide} style={times} inert={leaves}>
+      <div className={styles.chest}>
+        <Chest />
       </div>
-    </>
+      {!coins ? (
+        <h2 className={styles.gold}>
+          You&apos;re <span>out of</span> coins!
+        </h2>
+      ) : coins.added ? (
+        <Headline key="headline" name="added">
+          {inCredits(coins.added)} <span>added!</span>
+        </Headline>
+      ) : (
+        <Headline key="headline" name="tells">
+          1 coin <span>makes</span> <span>1 sprite</span>
+        </Headline>
+      )}
+      {coins ? null : <button type="button" className={styles.how} aria-live="polite" data-told={told} onClick={() => setTold(!told)}>
+        {told ? (
+          "1 coin makes 1 sprite"
+        ) : (
+          <>
+            <span>How to use coins</span>
+            <span className={styles.chevron} aria-hidden="true">
+              ›
+            </span>
+          </>
+        )}
+      </button>}
+    </div>
   );
 }
 

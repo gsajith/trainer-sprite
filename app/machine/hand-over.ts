@@ -2,6 +2,7 @@ import { LOOK } from "@/lib/look";
 import { wasShown } from "../over";
 import type { Coins } from "./buy";
 import styles from "./machine.module.css";
+import { LIFT, lower, reword } from "./pill";
 import { isStill } from "./reshape";
 
 /*
@@ -129,9 +130,6 @@ export function startsAs(): { buying: boolean; coins?: Coins; first: number } | 
   return { buying: screen.dataset.buying === "true", coins: screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
 }
 
-/** The pill turns up over the machine's upper edge as it goes, and down over it as it comes, as on the finished screen (output.module.css). */
-const PILL = [{ transform: "perspective(600px) rotateX(0deg) translateY(0)" }, { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.7 }, { transform: "perspective(600px) rotateX(90deg) translateY(-40px)" }];
-
 /** The machine's border, and how far past the window's edge a machine that is taller counts. */
 const [BORDER, PAST] = [5, 48];
 const px = (value: number) => `${value}px`;
@@ -208,15 +206,22 @@ function take(from: Left, stage: HTMLElement) {
     from.tail.forEach(fade);
     if (!starts) tail.forEach((part) => move(part, { opacity: [0, 1] }, comes));
   }
-  // Nothing new shows past the body while that is still lower.
-  const past = (at: Rect, tall: number) => `inset(-30px -30px ${Math.max(at.y + at.height - end.machine.y - tall + BORDER, tall < rest ? 0 : -30)}px)`;
-  if (start.height < rest) [screen, ...tail].forEach((part, i) => (part !== screen || !both) && move(part, { clipPath: [past(i ? end.tail[i - 1] : end.screen, start.height), past(i ? end.tail[i - 1] : end.screen, high)] }));
+  // Nothing new shows past the body while that is still lower. A clip-path animation ran ahead of the body's height in Chrome, so each frame sets it.
+  const hidden = [...(both ? [] : [{ part: screen, foot: end.screen }]), ...tail.map((part, i) => ({ part, foot: end.tail[i] }))].map(({ part, foot }) => ({ part, foot: foot.y + foot.height - end.machine.y }));
+  let next = 0;
+  const cut = () => {
+    const tall = machine.offsetHeight;
+    for (const { part, foot } of hidden) part.style.clipPath = `inset(-30px -30px ${Math.max(foot - tall + BORDER, tall < rest ? 0 : -30)}px)`;
+    next = requestAnimationFrame(cut);
+  };
+  if (start.height < rest) cut();
 
-  if (pill && !from.pill) move(pill, PILL, { duration: time / 2, delay: time / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)", direction: "reverse", fill: "backwards" });
+  if (pill && !from.pill) move(pill, LIFT, { ...lower, delay: time / 2 });
+  if (pill && from.pill && pill.textContent !== from.pill.copy.textContent) reword(pill, { words: from.pill.copy.firstElementChild!, wide: from.pill.at.width });
   if (from.pill && !pill) {
     place(from.pill, machine, from.machine.x + BORDER, from.machine.y + BORDER);
     added.push(from.pill.copy);
-    move(from.pill.copy, PILL, { duration: time / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)", fill: "forwards" });
+    move(from.pill.copy, LIFT, { duration: time / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)", fill: "forwards" });
   }
 
   // The words on the grass would lie over a machine that is still lower, and the patch of grass behind them would cut into the box that goes.
@@ -236,6 +241,8 @@ function take(from: Left, stage: HTMLElement) {
   stop = () => {
     all.forEach((one) => one.cancel());
     added.forEach((one) => one.remove());
+    cancelAnimationFrame(next);
+    hidden.forEach(({ part }) => (part.style.clipPath = ""));
     stop = () => {};
   };
   const mine = stop;

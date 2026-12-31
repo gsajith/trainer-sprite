@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type MouseEvent, useLayoutEffect, useRef } from "react";
-import machine from "./machine/machine.module.css";
-import output from "./machine/output.module.css";
+import { Pill } from "./machine/pill";
 import { cameByLink, useLiesOver } from "./over";
 
-/** The pill on the machine's upper edge, where the finished screen has "New photo". Back to the page that led here, or home for somebody who came straight here or from the checkout. `gone` folds the key away, where another key is the way on. */
+/** Back to the page that led here, or home for somebody who came straight here or from the checkout. `gone` takes the key away, where another key is the way on. */
 export function GoBack({ gone }: { gone?: boolean }) {
   const router = useRouter();
   const over = useLiesOver();
@@ -22,11 +20,8 @@ export function GoBack({ gone }: { gone?: boolean }) {
     router.back();
   };
   return (
-    <Link href="/" onClick={back} className={`${machine.change} ${machine.new} ${output.new} ${machine.goBack}`} data-pill data-gone={gone || undefined} inert={gone}>
-      <span className={machine.chevron} aria-hidden="true">
-        ‹
-      </span>
-      <span>Back</span>
-    </Link>
+    <Pill back href="/" gone={gone} onClick={back}>
+      Back
+    </Pill>
   );
 }

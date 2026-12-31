@@ -15,6 +15,7 @@ import { type Said, Strip } from "./strip";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
 import { isStill, reshape } from "./reshape";
+import { Pill } from "./pill";
 import { Slot } from "./slot";
 import { Swap } from "./swap";
 
@@ -32,7 +33,7 @@ export const EXAMPLES: Example[] = [
 ];
 
 type Props = {
-  /** A tab on the machine's upper edge. */
+  /** What the pill on the machine's upper edge is instead of "Change" and "Back". */
   head?: ReactNode;
   /** Somebody else's drawing, which is only looked at: no keys and no slot. */
   watched?: boolean;
@@ -88,7 +89,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
   const open = isOpen(stage);
   const making = isMaking(stage);
   const [first] = useState(open); // from the server on, and `reshape` changes it
-  const backKey = useRef<HTMLButtonElement>(null);
+  const backKey = useRef<HTMLElement>(null);
   const slotKey = useRef<HTMLButtonElement>(null);
   const fromSlot = useRef(false);
   useFlip(screen, buying);
@@ -99,6 +100,9 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
     setBought(buying);
     setChestGoes(!buying && !isStill());
   }
+  // With a photo it stands beside that. It goes from where it stood.
+  const [wide, setWide] = useState(!photo);
+  if (buying && wide !== !photo) setWide(!photo);
   useEffect(() => {
     if (!chestGoes) return;
     const timer = setTimeout(() => setChestGoes(false), CHEST_GOES);
@@ -118,7 +122,18 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
 
   return (
     <Cabinet
-      head={head}
+      head={
+        head ??
+        (buys ? (
+          <Pill ref={backKey} back onClick={() => onBuying?.(false)}>
+            Back
+          </Pill>
+        ) : (
+          <Pill ref={backKey} more="photo" gone={!chosen} off={busy} onClick={onPick}>
+            Change
+          </Pill>
+        ))
+      }
       box={box}
       sign={sign}
       stage={stage}
@@ -128,7 +143,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
         <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples from={firstExample} holds={busy || buying || !!stage} />
-          {buying || chestGoes ? <OutOfCoins wide={!photo} leaves={!buying} coins={coins} back={backKey} onBack={() => onBuying?.(false)} /> : null}
+          {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
           {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} /> : null}
         </div>
       }
@@ -231,11 +246,6 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
         </span>
         <Dashes />
         {gone ? <Chosen photo={gone} old leaves={leaves} sync /> : null}
-        {last ? (
-          <span className={styles.rides} data-leaves aria-hidden="true">
-            <span className={styles.change}>Change</span>
-          </span>
-        ) : null}
       </button>
     );
   return (
@@ -244,11 +254,6 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
         <Blank />
       </span>
       <Chosen photo={photo} />
-      <span className={styles.rides}>
-        <button type="button" className={styles.change} data-gone={busy || undefined} inert={busy} onClick={onPick}>
-          Change<span className={styles.unseen}> photo</span>
-        </button>
-      </span>
     </div>
   );
 }

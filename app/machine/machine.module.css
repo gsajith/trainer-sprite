@@ -40,7 +40,7 @@
 }
 
 .frame,
-.change,
+.pill,
 .key,
 .how {
   font-family: var(--label-font);
@@ -305,7 +305,7 @@
 
 button.frame,
 .logo a,
-.change,
+.pill,
 .key,
 .how,
 button.slot {
@@ -372,19 +372,8 @@ div.frame > .under {
   z-index: 1;
 }
 
-button.frame > :is(.under, .rides) {
+button.frame > .under {
   inset: calc(-1 * var(--line));
-}
-
-/* Where the key on the photo stands. */
-.rides {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.rides > button {
-  pointer-events: auto;
 }
 
 /* The line stays flush with the spot's outer edge while it gets thinner, so its middle moves outwards. */
@@ -442,34 +431,6 @@ button.frame > :is(.under, .rides) {
   }
 }
 
-.change {
-  position: absolute;
-  top: 4px;
-  right: 50%;
-  padding: 3px 5px;
-  font-size: min(2.8cqi, 0.75rem);
-  color: var(--m-ink);
-  text-decoration: none;
-  text-transform: uppercase;
-  background: var(--m-pill);
-  border: 3px solid var(--m-rim);
-  border-radius: 30px;
-  translate: 50%;
-}
-
-/* A larger place to press than the pill. */
-.change::before {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
-
-/* As far in as when the spot had its dashes. */
-.frame .change,
-.change.back {
-  top: calc(4px + var(--line));
-}
-
 .sticker {
   position: absolute;
   right: -8px;
@@ -501,29 +462,6 @@ button.frame > :is(.under, .rides) {
   .sticker[data-low] {
     --art: calc(2px / 3);
   }
-}
-
-/* As large as "Change" and in its place, on the photo's spot. */
-.back {
-  grid-area: 1 / 1 / 2 / 2;
-  z-index: 1;
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  white-space: nowrap;
-}
-
-/* Without a photo it stands in the row's corner. */
-.back.back[data-corner] {
-  top: 8px;
-  right: auto;
-  left: 8px;
-  translate: none;
-}
-
-.change[data-gone] {
-  visibility: hidden;
-  scale: 0;
 }
 
 /* Out of coins: the chest and its words take the examples' place, or the whole row while no photo is chosen. */
@@ -1117,7 +1055,7 @@ button.frame:active .plus {
   animation: key-round var(--half) var(--round);
 }
 
-.machine[data-stage="unturn"] :is(.options, .new) {
+.machine[data-stage="unturn"] :is(.options, .pill) {
   opacity: 0;
   transition: opacity var(--half);
 }
@@ -1144,7 +1082,7 @@ button.frame:active .plus {
   pointer-events: none;
 }
 
-:is(.chosen, .rides)[data-leaves="true"] {
+.chosen[data-leaves="true"] {
   visibility: hidden;
 }
 
@@ -1155,34 +1093,46 @@ button.frame:active .plus {
   border-radius: 9px;
 }
 
-.new.new {
-  top: 6px;
-  right: auto;
-  left: 6px;
+/* "Back", "Change" and "New photo": one pill over the machine's upper edge, in one place on every screen. The sign turns behind it, and it turns itself round that edge as it comes and goes (pill.tsx). */
+.pill {
+  position: absolute;
+  z-index: 4;
+  top: -9px;
+  left: 26px;
+  padding: 4px 9px;
+  font-size: 0.875rem;
+  color: var(--m-ink);
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--m-pill);
+  border: 3px solid var(--m-rim);
+  border-radius: 30px;
+  transform-origin: 50% 9px;
+  transform-style: preserve-3d;
+}
+
+/* A larger place to press than the pill: taller, but no wider. */
+.pill::before {
+  content: "";
+  position: absolute;
+  inset: -10px -3px; /* the border */
+}
+
+/* The pill's back is blank: its words show from the front only. */
+.words {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 9px;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  translate: none;
+  backface-visibility: hidden;
 }
 
-/* Taller than the pill, but no wider. */
-.new.new::before {
-  inset-inline: -3px; /* the border */
+.pill[data-off] .words {
+  opacity: 0.45;
 }
 
-/* It folds away where another key is the way on. */
-.goBack[data-gone] {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .goBack[data-gone] {
-    transition: 0.15s ease-in;
-    transition-property: scale, opacity, visibility;
-  }
+.pill[data-gone] {
+  visibility: hidden;
 }
 
 /* What was on the last page's machine while this one takes over (hand-over.ts). */
@@ -1240,13 +1190,12 @@ button.frame:active .plus {
     box-shadow: 0 8px 0 var(--m-rim);
   }
 
-  /* `translate` places this one. */
-  .change:hover:not(:active) {
+  .pill:hover:not(:active) {
     box-shadow: 0 2px 0 var(--m-rim);
     transform: translateY(-2px);
   }
 
-  .change:hover .chevron {
+  .pill:hover .chevron {
     transform: translateX(-1px);
   }
 
@@ -1272,7 +1221,7 @@ button.frame:active .plus {
     border-radius: inherit;
   }
 
-  .change:hover::before {
+  .pill:hover::before {
     bottom: -12px;
   }
 }
@@ -1287,7 +1236,7 @@ button.frame:active .plus {
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .key,
   .plus,
-  .change,
+  .pill,
   .chevron,
   .how {
     transition: 0.14s ease-out;
@@ -1330,11 +1279,6 @@ button.frame:active .plus {
       show calc(var(--photo-in) * 0.8) ease-out both;
   }
 
-  /* The key on the photo grows out of nothing once the photo has filled the spot. */
-  .frame[data-enters] .rides .change {
-    animation: sprout 0.25s var(--photo-in) cubic-bezier(0.3, 1.5, 0.6, 1) both;
-  }
-
   /* The same way back. The spot's own dashes wait until the line has become them again. */
   .chosen[data-leaves="true"] {
     animation: stay var(--photo-in);
@@ -1353,14 +1297,6 @@ button.frame:active .plus {
   /* The examples flip in as the photo shrinks into the plus: all at once, in the same time and pace. The curve is the photo's own, which plays in reverse. */
   .frame:has(> .chosen[data-leaves="true"]) ~ .examples .card {
     transition: transform var(--photo-in) cubic-bezier(0.8, 0, 0.5, 1);
-  }
-
-  .rides[data-leaves="true"] {
-    animation: stay var(--photo-in);
-  }
-
-  .rides[data-leaves="true"] .change {
-    animation: sprout 0.15s ease-in reverse both;
   }
 
   .frame:has(> .chosen[data-leaves="true"]) {
@@ -1393,25 +1329,6 @@ button.frame:active .plus {
     animation:
       appear 0.26s calc(var(--after) + var(--at)) ease-out backwards,
       rise 0.3s calc(var(--after) + var(--at)) ease-out backwards;
-  }
-
-  /* "Change" and "Back" share a spot: the one shrinks away, and the other grows as it does. */
-  .rides .change,
-  .back {
-    transition:
-      scale 0.22s cubic-bezier(0.3, 1.5, 0.6, 1) 0.1s,
-      visibility 0s;
-  }
-
-  .rides .change[data-gone],
-  .back[data-gone] {
-    transition:
-      scale 0.15s ease-in,
-      visibility 0s 0.15s;
-  }
-
-  .back {
-    animation: sprout 0.22s 0.1s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
   }
 
   .gold {
@@ -1475,7 +1392,7 @@ button.frame:active .plus {
     animation: appear var(--half) ease-out;
   }
 
-  .machine[data-stage="arrive"] :is(.options, .new) {
+  .machine[data-stage="arrive"] :is(.options, .pill:not([data-stays])) {
     animation: appear var(--options) var(--options-at) ease-out backwards;
   }
 }
@@ -1573,12 +1490,6 @@ button.frame:active .plus {
 
   to {
     clip-path: circle(152px at 50% calc(50% - 6px - 0.55em));
-  }
-}
-
-@keyframes sprout {
-  from {
-    scale: 0;
   }
 }
 
@@ -1871,25 +1782,14 @@ button.frame:active .plus {
     font-size: 2.75rem;
   }
 
-  .change {
-    top: 6px;
-    right: 6px;
-    padding: 4px 9px;
-    border-width: 4px;
-    translate: none;
-  }
-
-  .frame .change,
-  .change.back {
-    top: calc(6px + var(--line));
-    right: calc(6px + var(--line));
-  }
-
-  .new.new {
+  .pill {
+    top: -18px;
+    left: 40px;
     font-size: 0.9375rem;
+    border-width: 4px;
   }
 
-  .new.new::before {
+  .pill::before {
     inset-inline: -4px;
   }
 
@@ -2012,11 +1912,6 @@ button.frame:active .plus {
 
   .count[data-digits="4"] {
     font-size: 28px; /* the widest, ×8888, just fits beside the coin */
-  }
-
-  .back.new.new {
-    top: 13px;
-    left: 13px;
   }
 
   .offer {

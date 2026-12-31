@@ -118,8 +118,8 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     if (stage !== "arrive" || isStill() || !from) return;
     const page = document.querySelector("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
-    const parts = [...page.querySelectorAll<HTMLElement>(`.${machine.new}, .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
-    const flips = (part: HTMLElement) => part.matches(`.${machine.new}, .${output.shapes}`);
+    const parts = [...page.querySelectorAll<HTMLElement>(`[data-pill]:not([data-stays]), .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
+    const flips = (part: HTMLElement) => part.matches(`[data-pill], .${output.shapes}`);
     const controls = parts.map((part, i) => part.animate(flips(part) ? FLIP : slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
