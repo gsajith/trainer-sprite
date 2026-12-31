@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Account } from "@/app/account";
-import { homeAddress, tellHome } from "@/app/checkout-notes";
+import { tellHome } from "@/app/checkout-notes";
 import { shown, useEnd } from "@/app/run-end";
 import { SpriteScreen, type State } from "@/app/sprite-screen";
 import { openedFromBox } from "@/app/machine/hand-over";
@@ -31,10 +31,10 @@ export function SpriteView({ run, sprite, until, mine, account, left, creatures 
       forSale={false}
       creatures={creatures}
       opened={opened}
-      onNew={() => router.push(homeAddress())}
+      onNew={() => router.push("/")}
       onFailed={() => {
         if (state.step === "error") tellHome(state.error);
-        router.replace(homeAddress()); // which looks the same, and takes the next photo
+        router.replace("/"); // which looks the same, and takes the next photo
       }}
       onMake={() => {}}
     />

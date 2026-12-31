@@ -3,6 +3,10 @@ import { expect, test, vi } from "vitest";
 import { clearWord } from "./clear-word";
 
 test("the word goes once the router listens to the history, and nothing else of an address does", async () => {
+  history.replaceState(null, "", "/?coins=wait&attempt=1");
+  clearWord("/");
+  await Promise.resolve();
+  expect(location.search).toBe("");
   history.replaceState(null, "", "/?coins=added");
   const byItself = vi.spyOn(history, "replaceState");
   clearWord("/");

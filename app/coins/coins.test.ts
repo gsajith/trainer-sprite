@@ -177,8 +177,10 @@ test("backing out says nothing, and coins that come later some other way aren't 
 test("somebody else who is here after the payment isn't told of coins that they didn't buy", async () => {
   await load("/coins", "guest", 0);
   await press(30);
+  sessionStorage.setItem("coins-wait", JSON.stringify({ by: "guest" }));
   await load("/coins?coins=added", ADA, 5);
   expect([headline(), strip(), location.search]).toEqual(["1 coin makes 1 sprite", undefined, ""]);
+  expect(sessionStorage.length).toBe(0);
 });
 
 test("a page that the browser shows as it was left can be used again", async () => {
