@@ -1,0 +1,373 @@
+// The `ways` line of .github/local-checks: fails when something on a way from one page to another jumps, lies over something else, fades, goes askew or
+// comes too near the machine's edge. It skips itself when the branch changes no file that moves the machine.
+//
+// It goes round the site in Chromium and in WebKit, Safari's engine, at a phone's and a desktop's width, with one sprite in the box and with twelve. In every
+// frame of every way it takes the place of the site's name, the machine, the box and each part on them, and as much of each as shows. `faults` then looks for:
+// - more or less than one machine and one name
+// - a name or a box that doesn't keep its distance to the machine, or a box that comes or goes at once
+// - a part over another, other than how they lie at rest
+// - an edge whose speed changes at once, which is a jump, or an abrupt start, stop or turn
+// - an old part that leaves, or a new one that comes, on more than one axis
+// - a part that shows within 8 pixels of the inside of the machine's border, and anything half see-through
+// The travelling sprite lies over both panels and goes its own way, so of these only the jumps count for it.
+//
+// The sprites are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
+// key: it starts a server of its own with one, or takes one from the environment for the server that .dev-url names.
+import { type ChildProcess, spawn } from "node:child_process";
+import { createHmac, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseEnv } from "node:util";
+import { neon } from "@neondatabase/serverless";
+import { type Browser, chromium, type Page, webkit } from "playwright-core";
+import { applies } from "./outline-check.ts";
+import { checkDatabase, CouldNotRunError, exitCode, openTwice } from "./preflight.ts";
+
+const PATHS = [/^app\/machine\/(?!.*\.test\.)/, /^app\/(go-back|over|policy|sprite-screen)\.tsx$/, /^app\/(globals|policy\.module)\.css$/, /^lib\/look\.ts$/, /^scripts\/(ways|outline-check|preflight)\.ts$/];
+/** Whether a change to this file can change a way. */
+export const counts = (file: string) => PATHS.some((path) => path.test(file));
+
+type Rect = { x: number; y: number; width: number; height: number };
+export type Part = Rect & {
+  id: number;
+  name: string;
+  /** Of the last page, of this one, on both, or none of them: words on the grass. */
+  of: "old" | "new" | "stays" | "grass";
+  /** It lies on the dark screen that stays. */
+  on?: boolean;
+  /** As much of it as shows. */
+  shows: Rect;
+  opacity: number;
+  /** It turns or grows where it stands, so its edges say little. */
+  turns: boolean;
+};
+export type Frame = { /** How high the window is. */ window: number; time: number; moving: boolean; machines: number; names: number; machine: Rect; name: Rect; boxes: Rect[]; parts: Part[]; /** How far inside the machine's border nothing shows. */ clear: number; travels: (Rect & { /** Its own clock, which this script would read a moment later. */ time: number })[] };
+
+/** How much the speed of an edge may change in a millisecond, in pixels per millisecond: of the machine, the name and the box, and of what goes a longer way in less time. */
+const [CALM, QUICK] = [0.02, 0.075];
+/** What a browser's own rounding does, in pixels. */
+const ROUNDS = 1.5;
+const CLEAR = 8;
+/** So much of a part can be under another at its rounded corner or in its shadow. */
+const TOUCH = 3;
+
+const over = (a: Rect, b: Rect) => Math.min(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x), Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/** What is wrong on one way. The first frame and the last are at rest. */
+export function faults(frames: Frame[]): string[] {
+  const wrong = new Map<string, string>(); // the first of each kind
+  const say = (kind: string, { time }: Frame, text: string) => void (wrong.has(kind) || wrong.set(kind, `${Math.round(time)} ms: ${text}`));
+  const [first, last] = [frames[0], frames.at(-1)!];
+  const moving = frames.filter((one) => one.moving);
+  if (moving.length < 5) return ["it doesn't move"];
+
+  const gaps = [first, last].map(({ name, machine }) => machine.y - name.y - name.height);
+  const pair = (a: Part, b: Part) => [a.name, b.name].sort().join("|");
+  const covers = (a: Part, b: Part) => over(a.shows, b.shows) > TOUCH && !(a.of === "stays" && b.on) && !(b.of === "stays" && a.on) && !(a.turns && b.turns && a.of === b.of); // tiles that flip side by side touch
+  const resting = [first, last].flatMap(({ parts }) => parts.flatMap((a, i) => parts.slice(i + 1).filter((b) => covers(a, b)).map((b) => pair(a, b))));
+  for (const frame of frames) {
+    const { machine, name, boxes, parts } = frame;
+    if (frame.machines !== 1) say("machines", frame, `${frame.machines} machines`);
+    if (frame.names !== 1) say("names", frame, `${frame.names} names`);
+    const gap = machine.y - name.y - name.height;
+    if (gap < Math.min(...gaps) - ROUNDS || gap > Math.max(...gaps) + ROUNDS) say("gap", frame, `the name is ${gap.toFixed(1)} px from the machine, and ${gaps.map((one) => one.toFixed(1)).join(" and ")} at rest`);
+    const wanted = [first, last].filter((one) => one.boxes[0]).map((one) => one.boxes[0].y - one.machine.y - one.machine.height);
+    for (const box of boxes) if (wanted.length && !wanted.some((one) => Math.abs(box.y - machine.y - machine.height - one) < ROUNDS)) say("box", frame, `the box is ${(box.y - machine.y - machine.height).toFixed(1)} px from the machine, and ${wanted[0].toFixed(1)} at rest`);
+    if (frame.moving && frame.clear < CLEAR) say("edge", frame, `parts show up to ${frame.clear} px from the machine's border`);
+    parts.forEach((a, i) => {
+      // A tile that is edge-on goes out of sight, because Safari doesn't draw it then.
+      if (a.opacity > 0.02 && a.opacity < 0.98 && Math.min(a.shows.width, a.shows.height) > 8) say(`fade ${a.name}`, frame, `${a.name} is see-through (${a.opacity.toFixed(2)})`);
+      for (const b of parts.slice(i + 1)) if (covers(a, b) && !resting.includes(pair(a, b))) say(`over ${a.name} ${b.name}`, frame, `${a.name} and ${b.name} overlap by ${over(a.shows, b.shows).toFixed(0)} px`);
+      if (a.of === "grass") for (const panel of [machine, ...boxes]) if (over(a.shows, panel) > TOUCH) say(`grass ${a.name}`, frame, `${a.name} lies on a panel`);
+    });
+  }
+
+  // A box shrinks to nothing and grows out of it, unless it is out of the window.
+  frames.slice(1).forEach((now, i) => {
+    const [a, b] = [frames[i].boxes[0], now.boxes[0]];
+    const one = a ?? b;
+    if (!a !== !b && one.width > 20 + 5 * (now.time - frames[i].time) && one.y < now.window) say("vanishes", now, `the box ${a ? "is gone" : "is there"} at once, ${one.width.toFixed(0)} px wide`);
+  });
+
+  // Each edge's way through the frames, with the time of each.
+  const ways = new Map<string, { frames: Frame[]; rects: (Rect & { time?: number })[]; most: number; sides: ("left" | "top" | "right" | "bottom")[] }>();
+  const add = (what: string, frame: Frame, rect: (Rect & { time?: number }) | undefined, most: number, sides: ("left" | "top" | "right" | "bottom")[] = ["left", "top", "right", "bottom"]) => {
+    if (!rect) return;
+    if (!ways.has(what)) ways.set(what, { frames: [], rects: [], most, sides });
+    ways.get(what)!.frames.push(frame);
+    ways.get(what)!.rects.push(rect);
+  };
+  for (const frame of frames) {
+    // Below the window's edge a page of text can be as long as it wants.
+    const inWindow = (one: Rect) => ({ ...one, height: Math.min(one.height, frame.window + 40 - one.y) });
+    add("the machine", frame, inWindow(frame.machine), CALM);
+    add("the name", frame, frame.name, CALM);
+    add("the box", frame, frame.boxes[0], CALM, ["top"]);
+    add("the sprite", frame, frame.travels[0], CALM);
+    for (const part of frame.parts) if (!part.turns && part.shows.width > 0 && part.shows.height > 0) add(`${part.name} #${part.id}`, frame, part, QUICK, ["left", "top"]);
+  }
+  const edge = { left: (r: Rect) => r.x, top: (r: Rect) => r.y, right: (r: Rect) => r.x + r.width, bottom: (r: Rect) => r.y + r.height };
+  for (const [what, way] of ways)
+    for (const side of way.sides) {
+      const at = way.rects.map(edge[side]);
+      for (let i = 2; i < at.length; i++) {
+        const [a, b, c] = [i - 2, i - 1, i].map((one) => way.rects[one].time ?? way.frames[one].time);
+        if (!(b > a && c > b)) continue;
+        const change = Math.abs((at[i] - at[i - 1]) / (c - b) - (at[i - 1] - at[i - 2]) / (b - a));
+        const allowed = (way.most * (c - a)) / 2 + ROUNDS / Math.min(c - b, b - a);
+        if (change > allowed) say(`jump ${what}`, way.frames[i], `${what} jumps: its ${side} edge goes ${at.slice(i - 2, i + 1).map((one) => one.toFixed(1)).join(", ")} within ${(c - a).toFixed(0)} ms`);
+      }
+    }
+  for (const id of new Set(moving.flatMap(({ parts }) => parts.filter(({ of }) => of === "old" || of === "new").map((one) => one.id)))) {
+    const its = moving.flatMap(({ parts }) => parts.filter((one) => one.id === id && !one.turns && one.shows.width > 0 && one.shows.height > 0));
+    const far = (places: number[]) => Math.max(...places) - Math.min(...places);
+    const [across, down] = [far(its.map(({ x, width }) => x + width / 2)), far(its.map(({ y }) => y))]; // the middle, because a sign is as wide as its machine
+    if (its.length && across > ROUNDS && down > ROUNDS) say(`askew ${id}`, moving[0], `${its[0].name} goes ${across.toFixed(0)} px across and ${down.toFixed(0)} px down`);
+  }
+  return [...wrong.values()];
+}
+
+/** Puts `window.ways` on the page: `start` keeps every frame until the way is over, and `frames` gives them. */
+function watch() {
+  const ids = new WeakMap<Element, number>();
+  let count = 0;
+  const rectOf = (one: Element) => {
+    const { x, y, width, height } = one.getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  const cross = (a: Rect, b: Rect): Rect => {
+    const [x, y] = [Math.max(a.x, b.x), Math.max(a.y, b.y)];
+    return { x, y, width: Math.max(Math.min(a.x + a.width, b.x + b.width) - x, 0), height: Math.max(Math.min(a.y + a.height, b.y + b.height) - y, 0) };
+  };
+  /** Within what an `inset()` leaves. */
+  const cut = (rect: Rect, clip: string): Rect => {
+    const inset = /^inset\(([^)]*?)( round .*)?\)$/.exec(clip.replace(/calc\(([^()]*)\)/g, (_, sum: string) => `${sum.replace(/ ([+-]) /g, "$1")}`));
+    if (!inset) return rect;
+    const length = (value: string, of: number) => [...value.matchAll(/([+-]?[\d.]+)(px|%)/g)].reduce((all, [, by, unit]) => all + (unit === "%" ? (+by * of) / 100 : +by), 0);
+    const [top, right = top, bottom = top, left = right] = inset[1].split(" ");
+    const by = [length(top, rect.height), length(right, rect.width), length(bottom, rect.height), length(left, rect.width)];
+    return { x: rect.x + by[3], y: rect.y + by[0], width: Math.max(rect.width - by[1] - by[3], 0), height: Math.max(rect.height - by[0] - by[2], 0) };
+  };
+  /** What the rim leaves of the machine. */
+  let inner: Rect | undefined;
+  const partOf = (one: HTMLElement, of: Part["of"], name = one.innerText?.trim().replace(/\s+/g, " ").slice(0, 24) || one.localName, turns = false): Part => {
+    if (!ids.has(one)) ids.set(one, ++count);
+    const rect = rectOf(one);
+    let [shows, opacity] = [rect, 1];
+    for (let up: HTMLElement | null = one; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      opacity *= +style.opacity;
+      if (up !== one && style.overflowX !== "visible") shows = cross(shows, rectOf(up));
+      if (style.clipPath !== "none") shows = cross(shows, cut(rectOf(up), style.clipPath));
+    }
+    if (getComputedStyle(one).visibility === "hidden") shows = { ...shows, width: 0, height: 0 };
+    // Of words only what they fill counts, and of a page of text as far as its last line that isn't hidden.
+    if (one.matches("h2, p")) {
+      const words = document.createRange();
+      words.selectNodeContents(one);
+      shows = cross(shows, rectOf(words as unknown as Element));
+    }
+    if (one.matches("[data-text]")) {
+      const end = Math.max(...[...one.querySelectorAll("p, li, h2")].filter((line) => getComputedStyle(line).visibility !== "hidden").map((line) => line.getBoundingClientRect().bottom));
+      shows = cross(shows, { ...rect, height: end - rect.y });
+    }
+    if (inner) shows = cross(shows, inner);
+    return { ...rect, id: ids.get(one)!, name: `"${name}"`, of, shows: cross(shows, { x: 0, y: 0, width: innerWidth, height: innerHeight }), opacity, turns: turns || getComputedStyle(one).transform.startsWith("matrix3d") };
+  };
+  const take = (time: number): Frame => {
+    const seen = <T extends Element>(all: Iterable<T>) => [...all].filter((one) => !one.closest("[data-covered], [hidden]") && (one as unknown as HTMLElement).offsetWidth > 0 && !one.closest("[style*='opacity: 0']"));
+    const machines = seen(document.querySelectorAll<HTMLElement>("[data-machine]"));
+    const machine = machines.at(-1)!;
+    const stage = machine.parentElement!;
+    const rim = machine.querySelector<HTMLElement>(":scope > [data-rim]");
+    const width = rim ? parseFloat(getComputedStyle(rim).borderTopWidth) : 0;
+    const outer = rectOf(machine);
+    inner = width ? { x: outer.x + width, y: outer.y + width, width: outer.width - 2 * width, height: outer.height - 2 * width } : undefined;
+    const parts: Part[] = [];
+    const lay = (all: Iterable<Element>, of: "old" | "new", stays: boolean) => {
+      for (const one of all as Iterable<HTMLElement>) {
+        if (!one.offsetWidth || one.matches("[data-pill], [data-hangs], [data-rim], [data-old]") || (of === "new" && one.ariaHidden === "true")) continue;
+        const screen = one.matches("[data-screen]") || !!one.querySelector("[data-screen]");
+        if (!screen || !stays) parts.push(partOf(one, of, screen ? `${of} screen` : undefined));
+        else {
+          if (of === "new") parts.push(partOf(one, "stays", "screen"));
+          for (const unit of one.querySelectorAll<HTMLElement>("[data-flips], [data-first] > *, canvas[role=img], [data-scene], [data-controls] > *")) if (unit.offsetWidth && !unit.closest("[data-flips]")?.parentElement?.closest("[data-flips]")) parts.push({ ...partOf(unit, of, unit.matches("canvas") ? "the picture" : unit.matches("[data-controls] > *") ? undefined : "a tile", unit.matches("[data-flips], [data-first] > *")), on: true });
+        }
+      }
+    };
+    const old = machine.querySelector(":scope > [data-old]");
+    // One dark screen that stays has the last one's parts on a copy without a background.
+    const stays = !!old && [...old.children].some((one) => (one as HTMLElement).style.borderColor === "transparent");
+    lay(machine.children, "new", stays);
+    if (old) lay(old.children, "old", stays);
+    // A dark screen lies under its own parts.
+    const boxes = seen(stage.querySelectorAll<HTMLElement>(":scope > section")).filter((one) => getComputedStyle(one).visibility !== "hidden").map(rectOf).filter(({ width }) => width > 1);
+    return {
+      window: innerHeight,
+      time,
+      moving: "moves" in machine.dataset,
+      machines: machines.length,
+      names: seen(document.querySelectorAll("h1")).length,
+      machine: rectOf(machine),
+      name: rectOf(stage.querySelector("h1")!),
+      boxes,
+      parts,
+      clear: rim ? rectOf(rim).x + width - outer.x - machine.clientTop : 0,
+      travels: [...document.querySelectorAll<HTMLElement>("canvas[data-travels]")].filter((one) => one.dataset.travels).map((one) => { const [x, y, width, height, time] = one.dataset.travels!.split(" ").map(Number); return { x, y, width, height, time }; }),
+    };
+  };
+  let frames: Frame[] = [];
+  let on = false;
+  // An observer of sizes hears of a change after all that the page itself does in a frame, and before the browser paints it.
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;height:1px";
+  let turn = 0;
+  new ResizeObserver(() => {
+    if (on && document.querySelector("[data-machine]")) {
+      const frame = take(Number(document.timeline.currentTime));
+      // One at rest before it all is enough.
+      if (!frame.moving && frames.every(({ moving }) => !moving)) frames = [frame];
+      else frames.push(frame);
+    }
+  }).observe(probe);
+  const look = () => {
+    if (!probe.isConnected) document.body?.append(probe);
+    probe.style.width = `${(turn = 1 - turn) + 1}px`;
+    requestAnimationFrame(look);
+  };
+  look();
+  window.ways = { start: () => ((frames = []), (on = true)), frames: () => ((on = false), frames.map((one) => ({ ...one, time: one.time - (frames.find(({ moving }) => moving)?.time ?? 0) }))) };
+}
+declare global {
+  interface Window {
+    ways: { start: () => void; frames: () => Frame[] };
+  }
+}
+
+/** A visitor with so many made-up sprites in the dev database, and one that is still being drawn. */
+async function visitor(address: string, key: string, sprites: number) {
+  const sql = neon(address);
+  const cookie = randomUUID();
+  const who = createHmac("sha256", key).update(`browser:${cookie}`).digest("hex"); // as browserKey in lib/access.ts
+  const image = readFileSync("public/examples/coat/sprite.png").toString("base64");
+  const runs = Array.from({ length: sprites }, () => randomUUID());
+  await sql.query("insert into sprite_runs (id, visitor, started, sprite, scaled) select id, $1, now() - n * interval '40 minutes', decode($3, 'base64'), decode($3, 'base64') from unnest($2::uuid[]) with ordinality as all_runs (id, n)", [who, runs, image]);
+  const making = randomUUID();
+  await sql.query("insert into sprite_runs (id, visitor, started) values ($1, $2, now())", [making, who]);
+  return { cookie, runs, making, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
+}
+
+/** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
+const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/coins", "/privacy", "Back", "Back"];
+const WINDOWS = [
+  { width: 390, height: 844 },
+  { width: 1000, height: 900 },
+];
+
+async function round(browser: Browser, engine: string, url: string, viewport: (typeof WINDOWS)[number], { cookie, runs, making }: { cookie: string; runs: string[]; making: string }, only?: string): Promise<boolean> {
+  const context = await browser.newContext({ viewport, colorScheme: "dark" });
+  await context.addCookies([{ name: "visitor", value: cookie, url }]);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(watch);
+  await openTwice(() => page.goto(url));
+  await page.waitForTimeout(1500);
+  const sprite = `/sprite/${runs[Math.min(1, runs.length - 1)]}`;
+  let good = true;
+  let from = "/";
+  const tour = runs.length > 1 ? TOUR : TOUR.slice(0, 2); // the box is the only difference
+  for (const step of tour) {
+    await page.evaluate(() => {
+      const row = document.querySelector("section ul");
+      if (row) row.scrollLeft = 60;
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.ways.start());
+    await page.waitForTimeout(60);
+    const [first, second] = step.split(", then ");
+    await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first);
+    await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
+    if (second) {
+      await page.waitForTimeout(450);
+      await press(page, second.replace(" halfway", ""));
+      await page.waitForFunction(() => location.pathname === "/", null, { timeout: 8000 });
+      await page.waitForTimeout(100);
+    }
+    await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
+    await page.waitForTimeout(700); // what a page does after it has taken over, as the coins page's keys
+    const wrong = faults(await page.evaluate(() => window.ways.frames()));
+    const to = new URL(page.url()).pathname.replace(runs[0], "").replace(/\/sprite\/.*/, "a sprite");
+    if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${from} to ${to} (${step}) at ${viewport.width} px in ${engine} with ${runs.length} in the box${wrong.map((one) => `\n    ${one}`).join("")}`);
+    good &&= !wrong.length;
+    from = to;
+  }
+  for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
+  await context.close();
+  if (good) console.log(`${engine} at ${viewport.width} px with ${runs.length} in the box: all ${tour.length} ways are good`);
+  return good && !errors.length;
+}
+
+async function press(page: Page, what: string) {
+  if (what === "browser back") return void (await page.evaluate(() => history.back()));
+  if (what === "browser forward") return void (await page.evaluate(() => history.forward()));
+  await page.evaluate((what) => {
+    const all = [...document.querySelectorAll<HTMLElement>(what === "Back" ? "[data-machine] > [data-pill]" : `a[href="${what}"]`)].filter((one) => !one.closest("[data-covered], [inert]"));
+    const next = (window as unknown as { next: { router: { push: (to: string) => void } } }).next;
+    if (all.length) all.at(-1)!.click();
+    else next.router.push(what); // no link to it on this page
+  }, what);
+}
+
+/** The server that .dev-url names when its key is known, or one of its own. */
+async function server(key: string | undefined): Promise<{ url: string; key: string; child?: ChildProcess }> {
+  const answers = async () => {
+    const url = existsSync(".dev-url") ? readFileSync(".dev-url", "utf8").trim() : "";
+    return url && (await fetch(url).catch(() => null)) ? url : undefined;
+  };
+  const running = await answers();
+  if (running && key) return { url: running, key };
+  if (running) throw new CouldNotRunError("could not run: a dev server runs here with a key of its own. Stop it, or give its TYPESAFE_API_KEY to this script");
+  const own = key ?? randomUUID();
+  const child = spawn(process.execPath, ["scripts/dev.mjs"], { stdio: "ignore", env: { ...process.env, TYPESAFE_API_KEY: own, SPRITE_FAKE: "1" } });
+  for (let waited = 0; waited < 60_000 && child.exitCode === null; waited += 500) {
+    await sleep(500);
+    const url = await answers();
+    if (url) return { url, key: own, child };
+  }
+  child.kill();
+  throw new CouldNotRunError("could not run: the dev server didn't start. npm run dev says why");
+}
+
+async function main() {
+  if (!applies(counts)) return console.log("Skipped: the branch changes no file that moves the machine.");
+  const settings = { ...(existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {}), ...process.env };
+  await checkDatabase(settings.DATABASE_URL);
+  const { url, key, child } = await server(settings.TYPESAFE_API_KEY);
+  const all = await Promise.all([1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites)));
+  try {
+    for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
+    const results = await Promise.all(
+      Object.entries({ chromium, webkit }).flatMap(([engine, kind]) => WINDOWS.map(async (viewport) => {
+        const browser = await kind.launch({ headless: true });
+        const good = [];
+        try {
+          for (const one of all) good.push(await round(browser, engine, url, viewport, one, process.env.WAYS_ALL));
+        } finally {
+          await browser.close();
+        }
+        return good;
+      })),
+    );
+    if (results.flat().includes(false)) process.exitCode = 1;
+  } finally {
+    await Promise.all(all.map((one) => one.clear()));
+    child?.kill();
+  }
+}
+
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(`ways: ${error instanceof Error ? error.message : error}`);
+    process.exitCode = exitCode(error);
+  });
