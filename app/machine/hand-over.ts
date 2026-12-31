@@ -2,7 +2,7 @@ import { LOOK } from "@/lib/look";
 import { wasShown } from "../over";
 import type { Coins } from "./buy";
 import styles from "./machine.module.css";
-import { LIFT, lower, reword } from "./pill";
+import { GROW, grows, reword, SHRINK, shrinks } from "./pill";
 import { isStill } from "./reshape";
 
 /*
@@ -14,7 +14,7 @@ import { isStill } from "./reshape";
 type Standing = { stage: HTMLElement; path: string; said: { current: unknown } };
 type Rect = { x: number; y: number; width: number; height: number };
 type Part = { node: HTMLElement; copy: HTMLElement; at: Rect };
-type Left = { stage: HTMLElement; path: string; machine: Rect; screen: Part; dark: boolean; sign?: Part; tail: Part[]; pill?: Part; box?: Part; logo: Logo };
+type Left = { stage: HTMLElement; path: string; machine: Rect; screen: Part; dark: boolean; sign?: Part; tail: Part[]; pill?: Part; box?: Part & { scrolled: number }; logo: Logo };
 type Logo = { x: number; y: number; wide: number; tilt: string };
 
 /** The machines on the page, the one in view last: a policy page's lies over the one below. */
@@ -43,8 +43,8 @@ function copyOf(part: HTMLElement): HTMLElement {
     const { target, pseudoElement } = move.effect as KeyframeEffect;
     const at = pseudoElement ? -1 : from.indexOf(target as HTMLElement);
     if (at < 0) continue;
-    const { transform, translate, scale, opacity, visibility, clipPath, height } = getComputedStyle(from[at]);
-    Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, animation: "none", transition: "none" });
+    const { transform, translate, scale, opacity, visibility, clipPath, height, paddingBlock } = getComputedStyle(from[at]);
+    Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, paddingBlock, animation: "none", transition: "none" });
   }
   // A copied canvas is empty.
   from.forEach((one, i) => one instanceof HTMLCanvasElement && one.width && one.height && (to[i] as unknown as HTMLCanvasElement).getContext("2d")?.drawImage(one, 0, 0));
@@ -55,6 +55,7 @@ function copyOf(part: HTMLElement): HTMLElement {
 
 const partsOf = (stage: HTMLElement) => {
   const machine = stage.querySelector<HTMLElement>("[data-machine]")!;
+  const next = machine.nextElementSibling as HTMLElement | null;
   const all = [...machine.children] as HTMLElement[];
   const screen = all.find((one) => one.matches("[data-screen], :has([data-screen])"))!; // while signing in, only a folded part of it has the mark
   return {
@@ -63,7 +64,7 @@ const partsOf = (stage: HTMLElement) => {
     sign: machine.firstElementChild as HTMLElement,
     tail: all.slice(all.indexOf(screen) + 1).filter((one) => !one.ariaHidden && one.offsetHeight), // not what a move has added
     pill: machine.querySelector<HTMLElement>(":scope > [data-pill]:not([data-gone])"),
-    box: machine.nextElementSibling?.matches("section") ? (machine.nextElementSibling as HTMLElement) : null,
+    box: next?.matches("section") && !next.ariaHidden ? next : null, // not the copy of one that still closes
     logo: stage.querySelector("h1")!,
   };
 };
@@ -86,7 +87,7 @@ function leave({ stage, path }: Standing): Left {
     sign: getComputedStyle(sign).visibility === "hidden" ? undefined : part(sign),
     tail: tail.map(part),
     pill: pill ? part(pill) : undefined,
-    box: box ? part(box) : undefined,
+    box: box ? { ...part(box), scrolled: box.querySelector("ul")!.scrollLeft } : undefined,
     logo: logoAt(logo),
   };
 }
@@ -132,6 +133,8 @@ export function startsAs(): { buying: boolean; coins?: Coins; first: number } | 
 
 /** The machine's border, and how far past the window's edge a machine that is taller counts. */
 const [BORDER, PAST] = [5, 48];
+/** How tall the box is once it is closed: its border, and it is gone by then. */
+const SHUT = 12;
 const px = (value: number) => `${value}px`;
 
 /** The machine on `stage` takes over from the one that was there. */
@@ -150,7 +153,7 @@ function take(from: Left, stage: HTMLElement) {
   const move = (part: HTMLElement, frames: Keyframe[] | PropertyIndexedKeyframes, timing = how) => void all.push(part.animate(frames, timing));
 
   // Everything is measured before anything moves. Of a machine that is taller than the window only the part in view counts.
-  const end = { machine: rect(machine), screen: rect(screen), logo: logoAt(logo), tail: tail.map(rect), box: box && rect(box) };
+  const end = { machine: rect(machine), screen: rect(screen), logo: logoAt(logo), tail: tail.map(rect), box: box && rect(box), pill: pill && rect(pill) };
   const foot = innerHeight + PAST;
   const start = { ...from.machine, y: Math.max(from.machine.y, -PAST) };
   start.height = Math.max(Math.min(from.machine.y + from.machine.height, foot) - start.y, 80);
@@ -207,36 +210,52 @@ function take(from: Left, stage: HTMLElement) {
     if (!starts) tail.forEach((part) => move(part, { opacity: [0, 1] }, comes));
   }
   // Nothing new shows past the body while that is still lower. A clip-path animation ran ahead of the body's height in Chrome, so each frame sets it.
-  const hidden = [...(both ? [] : [{ part: screen, foot: end.screen }]), ...tail.map((part, i) => ({ part, foot: end.tail[i] }))].map(({ part, foot }) => ({ part, foot: foot.y + foot.height - end.machine.y }));
+  const hidden = start.height < rest ? [...(both ? [] : [{ part: screen, foot: end.screen }]), ...tail.map((part, i) => ({ part, foot: end.tail[i] }))].map(({ part, foot }) => ({ part, foot: foot.y + foot.height - end.machine.y })) : [];
   let next = 0;
   const cut = () => {
     const tall = machine.offsetHeight;
     for (const { part, foot } of hidden) part.style.clipPath = `inset(-30px -30px ${Math.max(foot - tall + BORDER, tall < rest ? 0 : -30)}px)`;
     next = requestAnimationFrame(cut);
   };
-  if (start.height < rest) cut();
 
-  if (pill && !from.pill) move(pill, LIFT, { ...lower, delay: time / 2 });
-  if (pill && from.pill && pill.textContent !== from.pill.copy.textContent) reword(pill, { words: from.pill.copy.firstElementChild!, wide: from.pill.at.width });
+  if (pill && !from.pill) move(pill, GROW, { ...grows, delay: time / 2 });
   if (from.pill && !pill) {
     place(from.pill, machine, from.machine.x + BORDER, from.machine.y + BORDER);
     added.push(from.pill.copy);
-    move(from.pill.copy, LIFT, { duration: time / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)", fill: "forwards" });
+    move(from.pill.copy, SHRINK, { ...shrinks, fill: "forwards" });
+  }
+  // From the one corner to the other, on a machine that is on its own way.
+  if (pill && from.pill) {
+    move(pill, { translate: [`${from.pill.at.x - start.x - end.pill!.x + end.machine.x}px ${from.pill.at.y - start.y - end.pill!.y + end.machine.y}px`, "0px 0px"] });
+    if (pill.textContent !== from.pill.copy.textContent) reword(pill, { words: from.pill.copy.firstElementChild!, wide: from.pill.at.width });
   }
 
   // The words on the grass would lie over a machine that is still lower, and the patch of grass behind them would cut into the box that goes.
   const words = stage.querySelector<HTMLElement>(`.${styles.below}`);
   if (words && ((from.box && !box) || start.height > rest + 1)) move(words, { opacity: [0, 1] }, { duration: time * 0.4, delay: time * 0.7, fill: "backwards" });
 
-  // The box goes in behind the machine like a drawer, and comes out from there.
-  const drawer = (at: Rect, body: Rect) => -Math.min(at.y + at.height - body.y, body.height, at.height + 24);
-  if (box && !from.box) move(box, { translate: [`${x}px ${y + start.height - rest + drawer(end.box!, end.machine)}px`, "0px 0px"], zIndex: [-1, -1] });
+  // The box has a way of its own, the same to every page: what is in it slides out, and then it closes where it stands. It opens the other way round. A machine that is still on its way goes over it.
+  const closes = (part: HTMLElement, tall: number, comesIn: boolean) => {
+    const { marginTop, marginBottom, paddingTop, paddingBottom } = getComputedStyle(part);
+    const half = (tall - SHUT) / 2;
+    const open = { height: px(tall), marginTop, marginBottom, paddingTop, paddingBottom, zIndex: -1 };
+    const shut = { height: px(SHUT), marginTop: px(parseFloat(marginTop) + half), marginBottom: px(parseFloat(marginBottom) + half), paddingTop: "0px", paddingBottom: "0px", zIndex: -1 };
+    const [inside, body] = [time * 0.4, time * 0.6];
+    const way: KeyframeAnimationOptions = { fill: "both", direction: comesIn ? "reverse" : "normal" };
+    for (const one of part.children) move(one as HTMLElement, [{ opacity: getComputedStyle(one).opacity, translate: "0px 0px" }, { opacity: 0, translate: "0px 16px" }], { ...way, duration: inside, delay: comesIn ? body : 0, easing: "ease-in" });
+    move(part, [open, shut], { ...way, duration: body, delay: comesIn ? 0 : inside, easing: how.easing });
+    move(part, { opacity: [1, 1, 0], offset: [0, 0.7, 1] }, { ...way, duration: body, delay: comesIn ? 0 : inside });
+  };
+  if (box && !from.box) closes(box, end.box!.height, true);
   if (from.box && !box) {
+    const { copy, at, scrolled } = from.box;
     const page = rect(stage.offsetParent!);
     place(from.box, stage, page.x, page.y);
-    added.push(from.box.copy);
-    move(from.box.copy, { translate: ["0px 0px", `${-x}px ${-y + drawer(from.box.at, from.machine)}px`], zIndex: [-1, -1] }, { ...how, fill: "forwards" });
+    copy.querySelector("ul")!.scrollLeft = scrolled;
+    added.push(copy);
+    closes(copy, at.height, false);
   }
+  if (hidden.length) cut();
 
   stop = () => {
     all.forEach((one) => one.cancel());

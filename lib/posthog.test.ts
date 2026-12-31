@@ -127,7 +127,7 @@ async function recordedWith(person: Box) {
 
 test("a recording of the finished result is the same wherever in the photo the person is", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ measureText: () => ({ width: 100 }) } as never); // for the name on the size slider
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ measureText: () => ({ width: 100 }), drawImage: nothing } as never); // for the name on the size slider, and the copy of a machine that goes
   // happy-dom gives nothing a size, and the picture is only drawn into one.
   vi.stubGlobal("ResizeObserver", class {
     constructor(private heard: (entries: object[]) => void) {}

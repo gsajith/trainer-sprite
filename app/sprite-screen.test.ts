@@ -271,7 +271,7 @@ test("with nothing left the make key opens the pack keys and sends nothing, and 
 
   const shop = await open(READY, { left: 0, onBuying, buying: true });
   expect(shop.key("Make my sprite")).toBeUndefined();
-  expect(shop.key("Change")!.hasAttribute("inert")).toBe(true);
+  expect(shop.key("Change")).toBeUndefined(); // the pill says Back now
   await act(async () => shop.key("‹Back")!.click());
   expect(onBuying).toHaveBeenLastCalledWith(false);
 });

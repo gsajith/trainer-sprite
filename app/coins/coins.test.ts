@@ -33,7 +33,7 @@ const show = (account: Account, credits?: number, free?: boolean) => act(async (
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
-const back = () => body.querySelector<HTMLElement>('a[href="/"][class*="goBack"]')!;
+const back = () => body.querySelector<HTMLElement>('a[href="/"][data-pill]')!;
 const key = (coins: number) => [...body.querySelectorAll("button")].find((one) => one.textContent?.startsWith(`${coins} coins`))!;
 const press = (coins: number) => act(async () => key(coins).click());
 

@@ -6,6 +6,7 @@ import { SignInView } from "./sign-in-view";
 
 const { magicLink, social } = vi.hoisted(() => ({ magicLink: vi.fn(), social: vi.fn() }));
 vi.mock("@/lib/auth/client", () => ({ authClient: { signIn: { magicLink, social } } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "/sign-in" }));
 
 let root: Root;
 let body: HTMLElement;

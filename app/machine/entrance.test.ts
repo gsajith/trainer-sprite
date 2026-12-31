@@ -43,10 +43,9 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 10, top: 20, x: 10, y: 20, width: 300, height: 400 } as DOMRect);
   Object.assign(HTMLElement.prototype, {
-    animate: (_: unknown, how: { fill?: string }) => {
+    animate: () => {
       const move = { cancelled: false, played: false };
-      if (how.fill === "backwards") moves.push(move); // the controls'
-      return { pause: () => {}, play: () => (move.played = true), cancel: () => (move.cancelled = true), finish: () => {}, finished: new Promise(() => {}) };
+      return { pause: () => moves.push(move) /* the controls wait for the picture */, play: () => (move.played = true), cancel: () => (move.cancelled = true), finish: () => {}, finished: new Promise(() => {}) };
     },
     getAnimations: () => [],
   });
@@ -82,7 +81,7 @@ test.each([["with the photo", "blob:photo"], ["after a reload, without one", und
   await wait(LOOK.fall + LOOK.rest);
   expect(stage()).toBe("arrive");
   expect(picture().style.visibility).toBe("hidden");
-  expect(moves).toHaveLength(8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts
+  expect(moves).toHaveLength(photo ? 7 : 8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts. With a photo the pill is there already
   await wait(50); // the photo or the meadow is read
   expect(moves.every(({ played }) => played)).toBe(true);
   await wait(LOOK.travel);

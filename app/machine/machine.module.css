@@ -74,6 +74,7 @@
 }
 
 .machine {
+  --border: 5px;
   --past: 4px; /* how far what moves may go past the keys' own edges: the outer 8px of the machine's padding always stay clear */
   --strip-gap: 0.75rem; /* over a message, which is as wide as the machine allows (strip.module.css) */
   --strip-most: none;
@@ -82,7 +83,7 @@
   margin-bottom: 10px; /* its shadow */
   padding: 0.75rem;
   background: var(--m-body);
-  border: 5px solid var(--m-rim);
+  border: var(--border) solid var(--m-rim);
   border-radius: 24px;
   box-shadow: 0 10px 0 var(--m-rim);
 }
@@ -1093,12 +1094,11 @@ button.frame:active .plus {
   border-radius: 9px;
 }
 
-/* "Back", "Change" and "New photo": one pill over the machine's upper edge, in one place on every screen. The sign turns behind it, and it turns itself round that edge as it comes and goes (pill.tsx). */
+/* "Back", "Change" and "New photo": one pill in the upper left corner of the dark screen, at one distance on every page. It stands right before the screen, so without a top or left of its own it starts from that corner. */
 .pill {
   position: absolute;
   z-index: 4;
-  top: -9px;
-  left: 26px;
+  margin: 11px 0 0 14px;
   padding: 4px 9px;
   font-size: 0.875rem;
   color: var(--m-ink);
@@ -1108,8 +1108,24 @@ button.frame:active .plus {
   background: var(--m-pill);
   border: 3px solid var(--m-rim);
   border-radius: 30px;
-  transform-origin: 50% 9px;
-  transform-style: preserve-3d;
+}
+
+/* A page of text or a form has no dark screen, so there it is the corner of the machine itself. The title stands beside it. */
+.title + .pill {
+  top: calc(-1 * var(--border));
+  left: calc(-1 * var(--border));
+  margin-top: 19px;
+}
+
+.title:has(+ .pill) {
+  position: relative;
+  top: 8px; /* what is under it stays */
+  margin-top: -6px;
+}
+
+/* The pill lies on this screw. */
+.machine:has(> .title + .pill)::before {
+  content: none;
 }
 
 /* A larger place to press than the pill: taller, but no wider. */
@@ -1119,12 +1135,10 @@ button.frame:active .plus {
   inset: -10px -3px; /* the border */
 }
 
-/* The pill's back is blank: its words show from the front only. */
 .words {
   display: flex;
   align-items: center;
   gap: 5px;
-  backface-visibility: hidden;
 }
 
 .pill[data-off] .words {
@@ -1731,9 +1745,9 @@ button.frame:active .plus {
   }
 
   .machine {
+    --border: 6px;
     --past: 12px;
     padding: 18px 20px 22px;
-    border-width: 6px;
     border-radius: 28px;
   }
 
@@ -1782,9 +1796,15 @@ button.frame:active .plus {
     font-size: 2.75rem;
   }
 
+  .title:has(+ .pill) {
+    margin-top: -12px;
+  }
+
+  .title + .pill {
+    margin-left: 26px;
+  }
+
   .pill {
-    top: -18px;
-    left: 40px;
     font-size: 0.9375rem;
     border-width: 4px;
   }

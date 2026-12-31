@@ -7,17 +7,15 @@ import styles from "./machine.module.css";
 import { isStill } from "./reshape";
 
 type Words = { words: Element; wide: number };
+type Stood = Words & { pill: HTMLElement; left: number; top: number };
 /** The pill in view on this machine. The machine keeps it, because the pill itself is a new one when the one machine becomes the other. */
-export const LastPill = createContext<RefObject<(Words & { pill: HTMLElement }) | undefined>>({ current: undefined });
+export const LastPill = createContext<RefObject<Stood | undefined>>({ current: undefined });
 
-/** The pill hangs on ropes over the machine's top: it goes up the front, over the edge and back along the top, and comes the same way in reverse. */
-export const LIFT: Keyframe[] = [
-  { transform: "perspective(600px) rotateX(0deg) translateY(0)", visibility: "visible" },
-  { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.7 },
-  { transform: "perspective(600px) rotateX(90deg) translateY(-40px)", visibility: "visible" },
-];
-const lift: KeyframeAnimationOptions = { duration: LOOK.swap / 2, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" };
-export const lower = { ...lift, delay: LOOK.swap / 4, direction: "reverse", fill: "backwards" } satisfies KeyframeAnimationOptions;
+/** It grows out of nothing and shrinks away again. */
+export const GROW = { scale: [0, 1] };
+export const SHRINK = { scale: [1, 0], visibility: ["visible", "visible"] };
+export const grows = { duration: 220, delay: LOOK.swap / 4, easing: "cubic-bezier(0.3, 1.5, 0.6, 1)", fill: "backwards" } satisfies KeyframeAnimationOptions;
+export const shrinks: KeyframeAnimationOptions = { duration: 150, easing: "ease-in" };
 
 /** The pill stays where it is, and its words become the new ones. */
 export function reword(pill: HTMLElement, { words, wide }: Words) {
@@ -61,13 +59,15 @@ export function Pill({ children, more, back, gone = false, off, href, onClick, r
     const pill = place.current!;
     const before = lastRef.current;
     const words = pill.firstElementChild!.cloneNode(true) as Element;
-    const now = gone ? undefined : { pill, words, wide: pill.offsetWidth };
+    const now = gone ? undefined : { pill, words, wide: pill.offsetWidth, left: pill.offsetLeft, top: pill.offsetTop };
     lastRef.current = now;
     if (now && before && before.pill !== pill) pill.dataset.stays = "";
     if (!isStill()) {
       if (now && before && before.words.textContent !== words.textContent) reword(pill, before);
-      else if (now && !before && stood.current) pill.animate(LIFT, lower);
-      else if (!now && before?.pill === pill) pill.animate(LIFT, lift);
+      else if (now && !before && stood.current) pill.animate(GROW, grows);
+      else if (!now && before?.pill === pill) pill.animate(SHRINK, shrinks);
+      // A phone's finished screen has no sign over it, so its corner is higher up on the machine.
+      if (now && before && before.top !== now.top) pill.animate({ translate: [`${before.left - now.left}px ${before.top - now.top}px`, "0px 0px"] }, { duration: LOOK.travel, easing: "ease-out" });
     }
     stood.current = true;
     return () => queueMicrotask(() => lastRef.current === now && (lastRef.current = undefined));

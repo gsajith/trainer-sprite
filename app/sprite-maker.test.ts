@@ -48,6 +48,7 @@ beforeEach(() => {
 const pages: Root[] = [];
 afterEach(async () => {
   await act(async () => pages.splice(0).forEach((root) => root.unmount()));
+  await forget();
   await act(refreshed); // React counts a transition that never ends in the next test too
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -253,6 +254,12 @@ async function arrive(home: Arrival) {
   await show(home);
   return { root, show, screen: () => vi.mocked(SpriteScreen).mock.lastCall![0] };
 }
+/** The checkout is another site, so what the page had in memory is gone. Here somebody else's page makes it forget the photo. */
+async function forget() {
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(SpriteMaker, { forSale: true, left: 1, credits: 0, account: { email: "nobody@example.com", credits: 0, canBuy: true } })));
+  await act(async () => root.unmount());
+}
 const at = (address: string) => history.replaceState(null, "", address);
 
 test("a pack key goes to Stripe's page for that pack, and the photo stays in this browser", async () => {
@@ -383,6 +390,7 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
 test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of packs is waited for here, with no photo from before", async (by) => {
   const account = by === "guest" ? by : { email: by, credits: 0, canBuy: true as const };
   await (await pays({ account })).leave(); // from the pack keys, and nobody came back
+  await forget();
   sessionStorage.setItem("left-coins-page", JSON.stringify({ by, had: 0 }));
   at("/?coins=wait");
   const { screen, show } = await arrive({ ...NO_COINS, account });

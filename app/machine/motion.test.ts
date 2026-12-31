@@ -88,11 +88,12 @@ test.each([[7, 107], [0, 10], [998, 1008]])("after paying the count climbs from 
 test.each([[false, 400], [true, 0]])("the chest and Back are gone once the packs are put away, and what was under them works again (reduced motion: %s)", async (reduced, time) => {
   still = reduced;
   const input = (buying: boolean) => createElement(Input, { left: 0, spending: false, buying, onBuying: () => {}, onPack: () => {}, busy: false, photo: "blob:photo", main: { label: "Make", press: () => {} }, onPick: () => {} });
-  const button = (label: string) => [...body.querySelectorAll("button")].find((one) => one.textContent!.includes(label));
+  const button = (label: string) => [...body.querySelectorAll("button")].find((one) => one.firstElementChild?.textContent?.includes(label) || one.firstChild?.nodeValue?.includes(label)); // not the words that fade away
   await show(input(false));
   await show(input(true));
   await pass(1000);
-  expect(button("Change")!.inert).toBe(true);
+  expect(button("Change")).toBeUndefined();
+  expect(button("Back")!.inert).toBe(false);
   await show(input(false));
   await pass(time);
   expect(button("Back")).toBeUndefined();

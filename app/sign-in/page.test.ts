@@ -6,6 +6,8 @@ let signedIn: { id: string; email: string } | null;
 vi.mock("@/lib/auth/auth", () => ({ canSignIn: () => true, hasGoogle: () => true, member: async () => signedIn }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({}),
+  usePathname: () => "/sign-in",
   redirect: (to: string) => {
     throw new Error(`redirect to ${to}`);
   },
