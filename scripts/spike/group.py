@@ -55,7 +55,7 @@ def filled(name, values):
 
 def ask_traits(photo, people):
     # Not filled(): this prompt shows the model {colour} as a pattern.
-    text = (g.HERE / "prompts/traits-group.v1.txt").read_text().replace("{people}", str(people))
+    text = (g.HERE / "prompts/traits-group.v2.txt").read_text().replace("{people}", str(people))
     return g.chat(g.VISION_MODEL, text, photo, max_tokens=LONGEST_REPLY)
 
 
@@ -115,7 +115,7 @@ def inputs(photo, traits, sheet, grey):
     key = g.key_for(traits)
     listed = "\n".join(f"Person {n}:\n" + "\n".join(f"- {name.replace('_', ' ').capitalize()}: {one[name]}" for name in TRAITS)
                        for n, one in enumerate(people, 1))
-    prompt = filled("group.v1", {
+    prompt = filled("group.v2", {
         "people": len(people), "who": " and ".join(who), "columns": canvas.columns, "rows": canvas.rows, "width": canvas.width,
         "height": canvas.height, "canvas_width": canvas.columns * BLOCK, "canvas_height": canvas.rows * BLOCK,
         "size": size + (CHILDREN if children else ""), "background": BACKGROUND[key], "arrangement": traits["arrangement"], "traits": listed})

@@ -51,8 +51,8 @@ IMAGE_MODELS = {
     "spacexai/grok-imagine-image-2.0": 0.10,
 }
 MOST_PER_TRAITS_CALL = 0.005
-PROMPT_VERSION = {"trainer": "v5", "overworld": "v5"}
-TRAITS_VERSION = "v3"
+PROMPT_VERSION = {"trainer": "v6", "overworld": "v5"}
+TRAITS_VERSION = "v4"
 SIZE = "1024x1024"
 STOP_USD = 2.00
 PARALLEL = 4  # calls at once per model
