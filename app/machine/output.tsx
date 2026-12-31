@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Creature, CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import { cutClose, feetOf, firstMeadow, firstPlace, keepFeet, least, leastUnit, meadowBox, type MeadowPlace, MOST_UNIT, MOST_ZOOM, nearest, onGround, photoBox, type PhotoPlace, pictureSize, type PictureShape, placeBeside, placeMeadow, placePhoto, placeSprite, sizeOnPhoto, spriteBox, type SpritePlace, WHOLE, TIMES } from "@/lib/scene";
@@ -21,6 +21,7 @@ import { Pill } from "./pill";
 import { type Behind, body, bounds, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
+import { controlsOf, pastEnd } from "./parts";
 import { isStill } from "./reshape";
 import { useChanges } from "./changes";
 import { save } from "./saving";
@@ -464,6 +465,17 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
     ? slide[back]
     : { min: low < TIMES.least ? below : TIMES.least, max: TIMES.most, step: TIMES.step, value: times < TIMES.least ? below : times, now: own(picked).times };
 
+  // After "New photo" the lines of controls go out to the sides that they came from. Those that are still on their way in turn round (entrance.tsx).
+  const place = useRef<HTMLDivElement>(null);
+  const { swap } = look;
+  useLayoutEffect(() => {
+    if (stage !== "unturn" || isStill()) return;
+    const screen = place.current!;
+    controlsOf(screen).forEach(({ part, side }) => {
+      part.animate({ position: ["relative", "relative"], left: ["0px", `${pastEnd(part, screen, side)}px`] }, { duration: swap / 2, easing: "cubic-bezier(0.4, 0, 0.7, 0.7)", fill: "forwards" }); // they stay there until this screen goes
+    });
+  }, [stage, swap]);
+
   return (
     <Cabinet
       sign={sign}
@@ -492,7 +504,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
         </>
       }
       screen={
-        <div data-screen data-finished data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
+        <div ref={place} data-screen data-finished data-buddies={!!creatures} className={`${machine.screen} ${styles.screen}`} style={{ "--shape": width / height } as CSSProperties}>
           <div className={`${machine.well} ${styles.view}`}>
             <canvas
               ref={canvas}

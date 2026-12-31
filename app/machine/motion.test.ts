@@ -84,6 +84,25 @@ test.each([[7, 107], [0, 10], [998, 1008]])("after paying the count climbs from 
   expect(count()).toBe(`${to} coins`);
 });
 
+test("the chest and its words shrink from the size they have, as numbers: Chromium doesn't move from a matrix to nothing", async () => {
+  const input = (buying: boolean) => createElement(Input, { left: 0, spending: false, buying, onBuying: () => {}, onPack: () => {}, busy: false, main: { label: "Make", press: () => {} }, onPick: () => {} });
+  vi.stubGlobal("DOMMatrix", class { a = 0.7; });
+  await show(input(true));
+  vi.mocked(Element.prototype.animate).mockClear();
+  await show(input(false));
+  const shrinks = vi.mocked(Element.prototype.animate).mock.calls.map(([frames]) => (frames as PropertyIndexedKeyframes).transform).filter((one) => Array.isArray(one) && one.at(-1) === "scale(0)");
+  expect(shrinks.length).toBeGreaterThan(1);
+  for (const one of shrinks) expect(one).toEqual(["scale(0.7)", "scale(0)"]);
+});
+
+test("the chest that goes keeps the words that it had, when the page after that of packs has none", async () => {
+  const input = (buying: boolean) => createElement(Input, { left: 1, spending: false, buying, coins: buying ? {} : undefined, onBuying: () => {}, onPack: () => {}, busy: false, main: { label: "Make", press: () => {} }, onPick: () => {} });
+  await show(input(true));
+  await show(input(false));
+  const words = body.querySelector("[inert] h2")!;
+  expect(words.textContent).toBe("1 coin makes 1 sprite");
+});
+
 test.each([[false, 400], [true, 0]])("the chest and Back are gone once the packs are put away, and what was under them works again (reduced motion: %s)", async (reduced, time) => {
   still = reduced;
   const input = (buying: boolean) => createElement(Input, { left: 0, spending: false, buying, onBuying: () => {}, onPack: () => {}, busy: false, photo: "blob:photo", main: { label: "Make", press: () => {} }, onPick: () => {} });

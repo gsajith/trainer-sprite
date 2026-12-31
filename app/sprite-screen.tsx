@@ -112,6 +112,8 @@ type Props = {
   saveKey?: RefObject<HTMLAnchorElement | null>;
   /** Without it no photo can be dropped here. */
   onPhoto?: (file: File) => void;
+  /** One was dropped on the finished sprite. `onPhoto` gets it once the machine is back. */
+  onDropped?: (file: File) => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
   onMake: () => void;
@@ -126,12 +128,13 @@ type Props = {
 };
 
 /** The home page in each of its states, and a sprite's own page. /screens shows them all with made-up ones. */
-export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
+export function SpriteScreen({ account, counted = true, state, theirs, onFailed, photo, left, cameBack, forSale, groups, buying = false, checkout, onBuying, onPack, mainKey, saveKey, onPhoto, onDropped, onNew, onMake, opened, creatures, arranged, sign, sprites }: Props) {
   // What was left when a button that draws was pressed, null when that was unknown, and which photo went away with "New photo".
   const [before, setBefore] = useState<number | null>();
   const [old, setOld] = useState<string>();
   const [picker, setPicker] = useState<HTMLInputElement | null>(null);
   const drawn = useRef<Picture>(undefined); // on the finished screen
+  const dropped = useRef<File>(undefined); // on the finished sprite, for when that has gone
   const drawing = state.step === "drawing";
   const checking = state.step === "checking";
   const [stage, setStage] = useMove({
@@ -139,6 +142,10 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     waits: drawing,
     saveKey,
     onNew,
+    onBack: () => {
+      if (dropped.current) onPhoto?.(dropped.current);
+      dropped.current = undefined;
+    },
   });
   // The coin goes in once the photo is found fine, not at the press.
   const [step, setStep] = useState(state.step);
@@ -152,7 +159,18 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     if (closed) failed();
   }, [closed]);
   const pick = () => picker?.click();
-  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto?.(file);
+  /** The finished sprite goes back to its photo first, which is what stands on the machine that takes the next one. */
+  const leave = () => {
+    setOld(photo);
+    setStage("unturn");
+  };
+  const take = (file: File | undefined) => {
+    if (!file || drawing || checking || stage || buying || !onPhoto) return;
+    if (state.step !== "done" || !photo) return onPhoto(file);
+    dropped.current = file;
+    onDropped?.(file);
+    leave();
+  };
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
@@ -204,15 +222,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           saved={state.saved}
           mainKey={saveKey}
           opened={opened}
-          onNew={
-            theirs
-              ? undefined
-              : () => {
-                  if (!photo) return onNew();
-                  setOld(photo);
-                  setStage("unturn");
-                }
-          }
+          onNew={theirs ? undefined : photo ? leave : onNew}
           creatures={creatures}
           arranged={arranged}
           drawnRef={drawn}

@@ -5,9 +5,10 @@ import { FLIP } from "./entrance";
 import { AWAY, BACK, FLIPS_AWAY, FLIPS_IN } from "./flip";
 import styles from "./machine.module.css";
 import output from "./output.module.css";
+import { controlsOf, slit } from "./parts";
 import { drawPicture, type Picture, pictureOn } from "./picture";
 import { GROW, grows, reword, SHRINK, shrinks } from "./pill";
-import { isStill } from "./reshape";
+import { isStill, TURNS } from "./reshape";
 import { SWAP } from "./swap";
 import { between, fly, inFlight, onPicture, onTile, placeOn } from "./travel";
 
@@ -28,6 +29,8 @@ type Left = {
   dark: boolean;
   sign?: Part;
   tail: Part[];
+  /** How long each part of the chest still had to pop in, in milliseconds. */
+  pops: number[];
   /** What the machine before that had on it, on its way out. */
   late: Part[];
   pill?: Part;
@@ -77,10 +80,12 @@ function copyOf(part: HTMLElement): HTMLElement {
   const [from, to] = [part, copy].map((one) => [one, ...one.querySelectorAll<HTMLElement>("*")]);
   for (const move of part.getAnimations({ subtree: true })) {
     const { target, pseudoElement } = move.effect as KeyframeEffect;
+    const names = new Set((move.effect as KeyframeEffect).getKeyframes().flatMap((frame) => Object.keys(frame)));
     const at = pseudoElement ? -1 : from.indexOf(target as HTMLElement);
     if (at < 0) continue;
     const { transform, translate, scale, opacity, visibility, clipPath, height } = getComputedStyle(from[at]);
     Object.assign(to[at].style, { transform, translate, scale, opacity, visibility, clipPath, height, animation: "none", transition: "none" });
+    for (const name of ["position", "left", "top", "width"] as const) if (names.has(name)) to[at].style[name] = getComputedStyle(from[at])[name];
   }
   from.forEach((one, i) => {
     const like = to[i];
@@ -108,7 +113,7 @@ const partsOf = (stage: HTMLElement) => {
     sign: machine.firstElementChild as HTMLElement,
     tail: all.slice(all.indexOf(screen) + 1).filter((one) => !one.ariaHidden && one.offsetHeight), // not what a move has added
     pill: machine.querySelector<HTMLElement>(":scope > [data-pill]:not([data-gone])"),
-    box: next?.matches("section") && !next.ariaHidden ? next : null, // not the last page's, on its way out
+    box: next?.matches("section") && !next.ariaHidden && getComputedStyle(next).visibility !== "hidden" ? next : null, // not the last page's, on its way out, nor one that is away while a sprite is drawn
     logo: stage.querySelector("h1")!,
     hangs: machine.querySelector<HTMLElement>("[data-hangs]"),
     words: [...stage.querySelectorAll<HTMLElement>(`:scope > .${styles.below}`)].find((one) => !one.ariaHidden && !one.querySelector("nav")) ?? null, // the links to the policies stand in the page's corner
@@ -134,6 +139,10 @@ const logoAt = (logo: HTMLElement): Logo => {
   return { x: x + width / 2, y: y + height / 2, wide: logo.offsetWidth * (parseFloat(scale) || 1), tilt: rotate };
 };
 
+/** How the chest and its words pop in, each part's own move. */
+const popsOn = (screen: HTMLElement) => [...screen.querySelectorAll(`.${styles.offer} > *`)].map((part) => part.getAnimations({ subtree: true }).find((move) => move instanceof CSSAnimation));
+const endOf = (move: Animation) => Number(move.effect!.getComputedTiming().endTime);
+
 function leave({ stage, path }: Standing): Left {
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   if (box) scrolled = box.querySelector("ul")!.scrollLeft;
@@ -148,6 +157,7 @@ function leave({ stage, path }: Standing): Left {
     screen: part(screen),
     dark: screen.matches(`.${styles.screen}`),
     sign: getComputedStyle(sign).visibility === "hidden" ? undefined : part(sign),
+    pops: popsOn(screen).map((move) => (move ? endOf(move) - Number(move.currentTime) : 0)),
     tail: tail.map(part),
     pill: pill ? part(pill) : undefined,
     box: box ? part(box) : undefined,
@@ -211,8 +221,6 @@ const [PAGES, SAME] = [700, LOOK.swap];
 export const TRAVELS = 900;
 /** How long a way waits at most for the picture that it leads to, with the last page still in view. */
 const WAITS = 600;
-/** How long a way takes to turn round. */
-const TURNS = 130;
 /** How far past the window's edge a machine that is taller counts. */
 const PAST = 48;
 /** What slides is cut off so far inside the machine's border. */
@@ -253,12 +261,12 @@ function cover(box: HTMLElement, { node, copy }: Part) {
 const LOW = 48;
 /**
  * The box closes in `time`: its tiles flip away as on the machine, the words go up, and its lower edge comes up until only a bar is left, which shrinks away.
- * Meanwhile the box itself can move sideways and get narrower. What is in it doesn't. With `opens` it is the same backwards, at the end of the `whole` time that the machine moves.
+ * Meanwhile the box itself can move sideways and get narrower. What is in it doesn't. With `opens` it is the same backwards, at the end of the `whole` time that the machine moves. Each part ends with that, so that all of them can be turned round at once.
  */
-function closes(box: HTMLElement, opens: boolean, time: number, whole: number): Animation[] {
+export function closes(box: HTMLElement, opens: boolean, time: number, whole: number): Animation[] {
   const [title, hint, row] = box.querySelectorAll<HTMLElement>(":scope > :is(h2, p, ul)");
   const run = (part: HTMLElement, frames: Keyframe[], delay: number, duration: number, easing: string) =>
-    part.animate(frames, { duration, delay: opens ? whole - delay - duration : delay, easing, direction: opens ? "reverse" : "normal", fill: "both" });
+    part.animate(frames, { duration, delay: opens ? whole - delay - duration : delay, endDelay: opens ? delay : whole - delay - duration, easing, direction: opens ? "reverse" : "normal", fill: "both" });
   const [flip, gap] = [LOOK.flip, LOOK.flipGap].map((one) => (one * LOOK.back) / 100);
   const [left, right] = [rect(row).x, rect(row).x + rect(row).width];
   const tiles = ([...row.children] as HTMLElement[]).filter((tile) => rect(tile).x < right && rect(tile).x + rect(tile).width > left);
@@ -298,25 +306,21 @@ const inTurn = (places: Rect[]) => {
   return turns;
 };
 
-/** The lines of controls of a finished picture and the side that each goes to: by turns, or all to the right where they stand beside the picture. */
-const controlsOf = (screen: HTMLElement) => {
-  const picture = screen.querySelector("canvas[role=img]");
-  return [...screen.querySelectorAll<HTMLElement>("[data-controls] > *")].map((part, i) => {
-    const beside = !!picture && rect(part).x >= rect(picture).x + rect(picture).width;
-    return { part, side: !beside && i % 2 ? -1 : 1 };
-  });
-};
-
-/** The scene of a finished picture shows as far as a slit across its middle is `open`, with the line around it. */
-const slit = (open: number) => `inset(calc(${((1 - open) * 50).toFixed(2)}% - ${open ? 2 : 0}px) -2px round 11px)`;
-
 /** The machine on `stage` takes over from the one that was there. */
 function take(from: Left, { stage, path }: Standing) {
   const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
   const starts = "starts" in screen.dataset;
   const line = machine.clientTop; // how thick it is
-  // It is where the last one was already, so nothing comes in anew.
-  if (starts) machine.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
+  // It is where the last one was already, so nothing comes in anew. A chest that was still popping in goes on from there.
+  if (starts) {
+    const pops = popsOn(screen);
+    machine.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
+    pops.forEach((move, i) => {
+      if (!move || !from.pops[i]) return;
+      move.play();
+      move.currentTime = endOf(move) - from.pops[i];
+    });
+  }
 
   const dark = screen.matches(`.${styles.screen}`);
   const both = dark && from.dark;

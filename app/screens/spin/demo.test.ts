@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("ImageData", class {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ putImageData: () => {}, drawImage: () => {}, measureText: () => ({ width: 100 }) } as never);
   vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(100, 200, 400, 500));
-  Object.assign(HTMLElement.prototype, { animate: () => ({}), getAnimations: () => [] });
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
   Object.assign(HTMLImageElement.prototype, { decode: async () => {} });
 });
 afterEach(() => {

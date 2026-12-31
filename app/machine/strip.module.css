@@ -58,7 +58,9 @@
       margin-top 0.2s var(--smooth),
       padding-block 0.2s var(--smooth),
       border-width 0.2s var(--smooth);
-    animation: popin 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);
+    animation:
+      popin 0.32s cubic-bezier(0.3, 1.6, 0.5, 1),
+      room 0.2s var(--smooth);
   }
 
   /* The mark keeps swinging for a moment after the pop. */
@@ -86,11 +88,17 @@
 
 @keyframes popin {
   from {
+    scale: 0.6;
+  }
+}
+
+/* As softly as the row, because what is under it moves along. */
+@keyframes room {
+  from {
     min-height: 0;
     margin-top: 0;
     padding-block: 0;
     border-block-width: 0;
-    scale: 0.6;
   }
 }
 

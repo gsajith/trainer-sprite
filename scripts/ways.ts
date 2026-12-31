@@ -12,6 +12,9 @@
 // The travelling sprite lies over both panels and goes its own way, so of these only the jumps count for it.
 // Once a way is over, nothing may be left paused either, and no tile edge-on.
 //
+// It also goes through a drawing on the home page, from the photo to the finished sprite and back, and to one that fails. It answers for the server there, so
+// that none is asked for or paid. WAYS_ONLY=draw does only this part, in half a minute.
+//
 // The sprites are made-up rows in the dev database, taken away at the end. For that it has to know the server's TYPESAFE_API_KEY, which makes the visitor's
 // key: it starts a server of its own with one, or takes one from the environment for the server that .dev-url names.
 import { type ChildProcess, spawn } from "node:child_process";
@@ -189,7 +192,9 @@ function watch() {
       for (const one of all as Iterable<HTMLElement>) {
         if (!one.offsetWidth || one.matches("[data-pill], [data-hangs], [data-rim], [data-old]") || (of === "new" && one.ariaHidden === "true")) continue;
         const screen = one.matches("[data-screen]") || !!one.querySelector("[data-screen]");
-        if (!screen || !stays) parts.push(partOf(one, of, screen ? `${of} screen` : undefined));
+        // The two keys of a finished sprite come one from each side.
+        if (stays && !old && one.matches("[class*='keys']")) parts.push(...([...one.children] as HTMLElement[]).filter((key) => key.offsetWidth).map((key) => partOf(key, of)));
+        else if (!screen || !stays) parts.push(partOf(one, of, screen ? `${of} screen` : undefined));
         else {
           if (of === "new") parts.push(partOf(one, "stays", "screen"));
           for (const unit of one.querySelectorAll<HTMLElement>("[data-flips], [data-first] > *, canvas[role=img], [data-scene], [data-controls] > *")) if (unit.offsetWidth && !unit.closest("[data-flips]")?.parentElement?.closest("[data-flips]")) parts.push({ ...partOf(unit, of, unit.matches("canvas") ? "the picture" : unit.matches("[data-controls] > *") ? undefined : "a tile", unit.matches("[data-flips], [data-first] > *")), on: true });
@@ -198,7 +203,8 @@ function watch() {
     };
     const old = machine.querySelector(":scope > [data-old]");
     // One dark screen that stays has the last one's parts on a copy without a background.
-    const stays = !!old && [...old.children].some((one) => (one as HTMLElement).style.borderColor === "transparent");
+    const inside = !old && !!machine.dataset.stage; // on its way inside one page
+    const stays = inside || (!!old && [...old.children].some((one) => (one as HTMLElement).style.borderColor === "transparent"));
     lay(machine.children, "new", stays);
     if (old) lay(old.children, "old", stays);
     // A dark screen lies under its own parts.
@@ -206,14 +212,16 @@ function watch() {
     return {
       window: innerHeight,
       time,
-      moving: "moves" in machine.dataset,
+      // A drawing goes from stage to stage, the box closes and opens, and a photo grows into its spot.
+      moving: "moves" in machine.dataset || (!!machine.dataset.stage && machine.dataset.stage !== "waiting") || !!stage.querySelector("[data-shuts]") || [...machine.querySelectorAll("[data-photo]")].some((one) => one.getAnimations({ subtree: true }).some((move) => move.playState === "running")),
       machines: machines.length,
       names: seen(document.querySelectorAll("h1")).length,
       machine: rectOf(machine),
       name: rectOf(stage.querySelector("h1")!),
       boxes,
       parts,
-      clear: rim ? rectOf(rim).x + width - outer.x - machine.clientTop : 0,
+      // Without a rim on it, as near as anything on it shows.
+      clear: rim ? rectOf(rim).x + width - outer.x - machine.clientTop : Math.min(...parts.filter(({ shows }) => shows.width && shows.height).map(({ shows }) => Math.min(shows.x - outer.x, outer.x + outer.width - shows.x - shows.width) - machine.clientLeft)),
       travels: [...document.querySelectorAll<HTMLElement>("canvas[data-travels]")].filter((one) => one.dataset.travels).map((one) => { const [x, y, width, height, time] = one.dataset.travels!.split(" ").map(Number); return { x, y, width, height, time }; }),
     };
   };
@@ -260,6 +268,12 @@ function visitor(address: string, key: string, sprites: number) {
   return { cookie, runs, making, add, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
 }
 
+/** Errors in the page, and what the browser itself says is wrong, such as a shape with NaN in it. A page of a sprite that is gone answers 404, which is no fault. */
+function collect(page: Page, errors: (string | undefined)[]) {
+  page.on("pageerror", (error) => errors.push(sayable(error)));
+  page.on("console", (said) => said.type() === "error" && !said.text().startsWith("Failed to load resource") && errors.push(sayable(new Error(said.text()))));
+}
+
 /** What to print of an error. Any but the script's own is only named, because its message can hold what the database says, and the log can end up on a pull request. In a terminal WAYS_ALL shows all of it. */
 const sayable = (error: unknown) => {
   if (error instanceof CouldNotRunError) return error.message;
@@ -270,6 +284,10 @@ const sayable = (error: unknown) => {
 
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
 const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back, then browser forward halfway", "Back", "Back"];
+/** The same without another page: a photo and its drawing, which this script answers itself, so that none is asked for or paid. */
+const DRAWS = ["a photo", "another photo", "Make my sprite", "the sprite", "New photo", "a photo", "Make my sprite", "the sprite", "a photo", "Make my sprite", "the sprite, then New photo halfway", "another photo", "Make my sprite", "no sprite"];
+/** Until when each of them moves. */
+const OVER: Record<string, string> = { "Make my sprite": "waiting" };
 const WINDOWS = [
   { width: 390, height: 844 },
   { width: 1000, height: 900 },
@@ -280,7 +298,7 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   await context.addCookies([{ name: "visitor", value: cookie, url }]);
   const page = await context.newPage();
   const errors: (string | undefined)[] = [];
-  page.on("pageerror", (error) => errors.push(sayable(error)));
+  collect(page, errors);
   await page.addInitScript(watch);
   await openTwice(() => page.goto(url));
   await page.waitForTimeout(1500);
@@ -319,6 +337,53 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
   for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
   await context.close();
   if (good) console.log(`${engine} at ${viewport.width} px with ${runs.length} in the box: all ${tour.length} ways are good`);
+  return good && !errors.length;
+}
+
+/** Goes through a drawing on the home page. */
+async function draw(browser: Browser, engine: string, url: string, viewport: (typeof WINDOWS)[number], { cookie }: { cookie: string }, only?: string): Promise<boolean> {
+  const context = await browser.newContext({ viewport, colorScheme: "dark" });
+  await context.addCookies([{ name: "visitor", value: cookie, url }]);
+  const page = await context.newPage();
+  const errors: (string | undefined)[] = [];
+  collect(page, errors);
+  await page.addInitScript(watch);
+  const sprite = `data:image/png;base64,${readFileSync("public/examples/jersey/sprite.png").toString("base64")}`;
+  let run: string | undefined;
+  let answer: object = { state: "running" };
+  await page.route((to) => to.pathname === "/api/sprite", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") [run, answer] = [request.headers()["x-run"], { state: "running" }];
+    await route.fulfill({ json: { run, ...answer } });
+  });
+  await openTwice(() => page.goto(url));
+  await page.waitForTimeout(1500);
+  const stage = () => page.evaluate(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage);
+  const choose = (name: string) => page.locator("input[type=file]").first().setInputFiles(`public/examples/${name}/photo.jpg`);
+  let good = true;
+  for (const step of DRAWS) {
+    await page.evaluate(() => window.ways.start());
+    await page.waitForTimeout(60);
+    if (step === "a photo") await choose("jersey");
+    else if (step === "another photo") await choose("coat");
+    else if (step.startsWith("the sprite")) answer = { state: "done", sprite, scaled: sprite };
+    else if (step === "no sprite") answer = { state: "failed", error: "failed" };
+    else await page.getByRole("button", { name: step }).click();
+    await page.waitForFunction((from) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") !== from, (await stage()) ?? "", { timeout: step.includes("photo") ? 700 : 6000 }).catch(() => {});
+    if (step.endsWith("halfway")) {
+      await page.waitForFunction(() => document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage === "arrive");
+      await page.waitForTimeout(1000); // the controls slide in then
+      await page.getByRole("button", { name: "New photo" }).click();
+    }
+    await page.waitForFunction((end) => (document.querySelector<HTMLElement>("[data-machine]")!.dataset.stage ?? "") === end, OVER[step] ?? "", { timeout: 9000 });
+    await page.waitForTimeout(800);
+    const wrong = faults(await page.evaluate(() => window.ways.frames()));
+    if (wrong.length || only) console.log(`${wrong.length ? "WRONG" : "good"}: ${step} at ${viewport.width} px in ${engine}${wrong.map((one) => `\n    ${one}`).join("")}`);
+    good &&= !wrong.length;
+  }
+  for (const error of errors) console.log(`ERROR at ${viewport.width} px in ${engine}: ${error}`);
+  await context.close();
+  if (good) console.log(`${engine} at ${viewport.width} px: all ${DRAWS.length} steps of a drawing are good`);
   return good && !errors.length;
 }
 
@@ -369,7 +434,8 @@ async function main() {
         const browser = await kind.launch({ headless: true });
         const good = [];
         try {
-          for (const one of all) good.push(await round(browser, engine, url, viewport, one, process.env.WAYS_ALL));
+          if (process.env.WAYS_ONLY !== "draw") for (const one of all) good.push(await round(browser, engine, url, viewport, one, process.env.WAYS_ALL));
+          good.push(await draw(browser, engine, url, viewport, all[1], process.env.WAYS_ALL));
         } finally {
           await browser.close();
         }

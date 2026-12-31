@@ -123,8 +123,11 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       setTimeout(() => kept.current === photo || URL.revokeObjectURL(photo.url), 5000); // it is still on screen for a moment while it leaves
     };
   }, [photo]);
+  /** Dropped on the finished sprite, and not on the machine yet. */
+  const next = useRef<File>(undefined);
   const keep = useEffectEvent(() => {
-    if (photo && (isUnused(state) || state.step === "checking" /* which can still turn it down */)) waiting = { file: photo.file, by: photo.by };
+    if (next.current) waiting = { file: next.current, by: visitor };
+    else if (photo && (isUnused(state) || state.step === "checking" /* which can still turn it down */)) waiting = { file: photo.file, by: photo.by };
   });
   useEffect(() => {
     waiting = undefined;
@@ -400,8 +403,12 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
         flushSync(startOver);
         mainKey.current?.focus();
       }}
+      onDropped={(file) => {
+        if ("file" in check(file)) next.current = file;
+      }}
       onPhoto={(file) => {
         const picked = check(file);
+        next.current = undefined;
         flushSync(() => {
           leaveSprite(); // a photo can be dropped on the finished sprite
           setAnyway(false);

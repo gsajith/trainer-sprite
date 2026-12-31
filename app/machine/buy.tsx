@@ -6,7 +6,7 @@ import { inCredits } from "../account";
 import { useLook } from "../lineup/lineup";
 import { Chest } from "./chest";
 import styles from "./machine.module.css";
-import { isStill } from "./reshape";
+import { isStill, matrixOf } from "./reshape";
 import { Slot } from "./slot";
 import { SWAP } from "./swap";
 
@@ -31,15 +31,14 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
   const [told, setTold] = useState(false);
   const times = { "--pop": `${look.chestPop}ms`, "--words-at": `${look.wordsAt}ms`, "--link-at": `${look.linkAt}ms` } as CSSProperties;
   const offer = useRef<HTMLDivElement>(null);
-  // Each part goes from where it is, because Back can be pressed before they are all there.
+  // It goes with the words that it had: the page after that of packs knows nothing about those.
+  const [had, setHad] = useState(coins);
+  if (!leaves && (!had !== !coins || had?.added !== coins?.added)) setHad(coins);
+  const words = leaves ? had : coins;
+  // Each part goes from the size it has, because Back can be pressed before they are all there. Chromium doesn't move from a matrix to nothing, so it is a number.
   useLayoutEffect(() => {
     if (!leaves) return;
-    const [chest, ...words] = offer.current!.children;
-    const how: KeyframeAnimationOptions = { duration: CHEST_GOES, fill: "forwards" };
-    const moves = [
-      chest.animate({ transform: [getComputedStyle(chest).transform, "scale(0)"] }, { ...how, easing: "cubic-bezier(0.5, -0.4, 0.8, 0.5)" }),
-      ...words.map((part) => part.animate({ transform: [getComputedStyle(part).transform, "translateY(10px)"], opacity: [getComputedStyle(part).opacity, "0"] }, { ...how, duration: CHEST_GOES * 0.7, easing: "ease-in" })),
-    ];
+    const moves = [...offer.current!.children].map((part) => part.animate({ transform: [`scale(${matrixOf(part).a})`, "scale(0)"] }, { duration: CHEST_GOES, easing: "cubic-bezier(0.5, -0.4, 0.8, 0.5)", fill: "forwards" }));
     return () => moves.forEach((move) => move.cancel());
   }, [leaves]);
   return (
@@ -47,20 +46,20 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
       <div className={styles.chest}>
         <Chest />
       </div>
-      {!coins ? (
+      {!words ? (
         <h2 className={styles.gold}>
           You&apos;re <span>out of</span> coins!
         </h2>
-      ) : coins.added ? (
+      ) : words.added ? (
         <Headline key="headline" name="added">
-          {inCredits(coins.added)} <span>added!</span>
+          {inCredits(words.added)} <span>added!</span>
         </Headline>
       ) : (
         <Headline key="headline" name="tells">
           1 coin <span>makes</span> <span>1 sprite</span>
         </Headline>
       )}
-      {coins ? null : <button type="button" className={styles.how} aria-live="polite" data-told={told} onClick={() => setTold(!told)}>
+      {words ? null : <button type="button" className={styles.how} aria-live="polite" data-told={told} onClick={() => setTold(!told)}>
         {told ? (
           "1 coin makes 1 sprite"
         ) : (
@@ -76,7 +75,7 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
   );
 }
 
-/** The gold words. New ones slide up into the place of the old ones, which go up and out. */
+/** The gold words. Old ones shrink away, and new ones grow in their place. */
 function Headline({ name, children }: { name: "added" | "tells"; children: ReactNode }) {
   const [shown, setShown] = useState({ name, children });
   const [old, setOld] = useState<typeof shown>();

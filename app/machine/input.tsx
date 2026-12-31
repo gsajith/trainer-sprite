@@ -141,7 +141,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
           <Examples from={firstExample} holds={busy || buying || !!stage} />
           {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
-          {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait closing={stage === "closing"} /> : null}
+          {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait comes={!first} closing={stage === "closing"} /> : null}
         </div>
       }
       keys={
@@ -187,8 +187,8 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
   );
 }
 
-/** The words in the empty box. They go once the sprite falls into it, or as the machine closes after a failed drawing. */
-function Wait({ closing }: { closing: boolean }) {
+/** The words in the empty box. They come up from its lower edge once the machine has grown. They go down behind that once the sprite falls into it, or up as the machine closes after a failed drawing. */
+function Wait({ comes, closing }: { comes: boolean; closing: boolean }) {
   const words = useRef<HTMLDivElement>(null);
   const place = useRef("");
   // The box is gone as it closes, so they stay where they were.
@@ -198,7 +198,7 @@ function Wait({ closing }: { closing: boolean }) {
     else place.current = `position:absolute;grid-area:auto;box-sizing:border-box;left:${x}px;top:${y}px;width:${wide}px;height:${high}px`;
   }, [closing]);
   return (
-    <div ref={words} className={styles.wait}>
+    <div ref={words} className={styles.wait} data-comes={comes || undefined}>
       <span>
         Takes <span className={styles.whole}>20-30</span> seconds...
       </span>
@@ -216,10 +216,16 @@ function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?:
   const { tileFlip } = useLook().look;
   // The photo plays its way in only when it lands in a spot that stood empty on screen, never when the screen opens with it or the making starts.
   const [before, setBefore] = useState(photo);
-  const [enters, setEnters] = useState<"grows" | "flips">();
+  const [enters, setEnters] = useState<"grows" | "flips" | "over">();
+  // The photo that another one grows over: the one before, or that of the last sprite, whose picture has just shrunk into the spot.
+  const [under, setUnder] = useState<string>();
+  const [stayed, setStayed] = useState(leaves);
+  if (leaves !== stayed) setStayed(leaves);
   if (photo !== before) {
+    const lies = before ?? (stayed ? undefined : gone);
     setBefore(photo);
-    setEnters(photo && !before ? (flips ? "flips" : "grows") : undefined);
+    setUnder(photo && !isStill() ? lies : undefined);
+    setEnters(photo ? (lies ? "over" : flips ? "flips" : "grows") : undefined);
   }
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -236,11 +242,12 @@ function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?:
       </button>
     );
   return (
-    <div ref={frame} className={styles.frame} data-part data-enters={enters === "grows" || undefined}>
+    <div ref={frame} className={styles.frame} data-part data-enters={enters === "flips" ? undefined : enters} onAnimationEnd={() => setUnder(undefined)}>
       <span className={styles.under} aria-hidden="true">
         <Blank />
       </span>
-      <Chosen photo={photo} sync={enters === "flips"} />
+      {under ? <Chosen key={under} photo={under} old leaves={false} sync /> : null}
+      <Chosen key={photo} photo={photo} sync={enters === "flips"} />
     </div>
   );
 }

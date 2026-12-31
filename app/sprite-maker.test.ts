@@ -485,6 +485,13 @@ test("a chosen photo is still there after a visit to the sign-in page, for the s
   expect(await visit("ada@example.com")).toBeFalsy();
 });
 
+test.each([["a photo", photo, true], ["no photo", new File(["words"], "a.txt", { type: "text/plain" }), false]])("%s dropped on a finished sprite is there again when its visitor leaves before the machine is back: %#", async (_, file, stays) => {
+  const { root, screen } = await arrive({ left: 1 });
+  await act(async () => screen().onDropped!(file));
+  await act(async () => root.unmount());
+  expect(!!(await arrive({ left: 1 })).screen().photo).toBe(stays);
+});
+
 test("a chosen photo is also there again when its last try ended in an error", async () => {
   answer = () => ({ error: "too-many" });
   const page = await open({ left: 1 });

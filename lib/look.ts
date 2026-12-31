@@ -79,7 +79,7 @@ export const LOOK = {
   jiggleTime: 725,
   jiggleHeight: 10,
   jiggleHops: 2,
-  /** With reduced motion, and on the way back: the box and the keys go and come in this time, and after a pause the rest fades in. */
+  /** With reduced motion, and on the way back: the box and the keys go and come in this time. With reduced motion the rest fades in after a pause. */
   swap: 500,
   optionsAt: 300,
   options: 400,

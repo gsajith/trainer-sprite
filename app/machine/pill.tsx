@@ -4,7 +4,7 @@ import Link from "next/link";
 import { createContext, type MouseEvent, type Ref, type RefObject, useContext, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { LOOK } from "@/lib/look";
 import styles from "./machine.module.css";
-import { isStill } from "./reshape";
+import { isStill, SOFT } from "./reshape";
 
 type Stood = { words: string | null; wide: number; pill: HTMLElement; left: number; top: number };
 /** The pill in view on this machine. The machine keeps it, because the pill itself is a new one when the one machine becomes the other. */
@@ -59,7 +59,7 @@ export function Pill({ children, more, back, gone = false, off, href, onClick, r
       else if (now && !before && stood.current) pill.animate(GROW, grows);
       else if (!now && before?.pill === pill) pill.animate(SHRINK, shrinks);
       // A phone's finished screen has no sign over it, so its corner is higher up on the machine.
-      if (now && before && before.top !== now.top) pill.animate({ translate: [`${before.left - now.left}px ${before.top - now.top}px`, "0px 0px"] }, { duration: LOOK.travel, easing: "ease-out" });
+      if (now && before && before.top !== now.top) pill.animate({ translate: [`${before.left - now.left}px ${before.top - now.top}px`, "0px 0px"] }, { duration: LOOK.travel, easing: SOFT });
     }
     stood.current = true;
     return () => queueMicrotask(() => lastRef.current === now && (lastRef.current = undefined));

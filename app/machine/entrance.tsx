@@ -10,9 +10,10 @@ import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import output from "./output.module.css";
 import { paint } from "./paint";
+import { controlsOf, pastEnd } from "./parts";
 import { GROW } from "./pill";
 import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
-import { isStill } from "./reshape";
+import { isStill, settle, shift, turnBack } from "./reshape";
 
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
 export type Start = {
@@ -117,11 +118,19 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
   useLayoutEffect(() => {
     const from = start.current;
     if (stage !== "arrive" || isStill() || !from) return;
-    const page = document.querySelector("[data-machine]")!;
+    const page = document.querySelector<HTMLElement>("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
     const parts = [...page.querySelectorAll<HTMLElement>(`[data-pill]:not([data-stays]), .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
     const flips = (part: HTMLElement) => part.matches(`.${output.shapes}`);
-    const controls = parts.map((part, i) => part.animate(flips(part) ? FLIP : part.matches("[data-pill]") ? GROW : slide(i), { delay: look.controlsAt + i * look.stagger, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)", fill: "backwards" }));
+    const screen = page.querySelector<HTMLElement>("[data-screen]")!;
+    const keys = page.querySelector<HTMLElement>(`.${machine.keys}`)!;
+    // The keys come from both ends, so that neither lies on the other.
+    const slides = new Map<HTMLElement, number>([...controlsOf(screen).map(({ part, side }) => [part, pastEnd(part, screen, side)] as const), ...([...keys.children] as HTMLElement[]).map((part, i) => [part, pastEnd(part, page, i ? 1 : -1)] as const)]);
+    const controls = parts.map((part, i) => {
+      const [delay, far] = [look.controlsAt + i * look.stagger, slides.get(part)];
+      if (far !== undefined) return shift(part, far, 0, { delay, duration: look.control, easing: "cubic-bezier(0.3, 0.2, 0.3, 1)" });
+      return settle(part, flips(part) ? FLIP : GROW, { delay, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)" });
+    });
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;
@@ -168,9 +177,12 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.save();
       rounded(context, frame, radius);
       context.fill();
+      // Without a photo to grow, the scene opens from a slit across its middle.
+      const open = from.photo ? 1 : at;
+      const shown = { ...frame, y: frame.y + (frame.height * (1 - open)) / 2, height: frame.height * open };
+      rounded(context, shown, radius);
       context.clip();
       context.imageSmoothingQuality = "high";
-      if (!from.photo) context.globalAlpha = at;
       if (photo.image) context.drawImage(photo.image, photo.at.x, photo.at.y, photo.at.width, photo.at.height);
       // The buddies of the video on /screens come with the photo.
       context.globalAlpha = at;
@@ -182,10 +194,10 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.globalAlpha = 1;
       context.restore();
       context.strokeStyle = from.line;
-      context.globalAlpha = mix(from.photo ? 1 : 0, 0.45, at); // the picture's own line is as faint
+      context.globalAlpha = from.photo ? mix(1, 0.45, at) : 0.45; // the picture's own line is as faint
       context.lineWidth = 2 * zoom;
-      rounded(context, frame, radius, zoom * at);
-      context.stroke();
+      rounded(context, shown, radius, zoom * at);
+      if (open) context.stroke();
       context.globalAlpha = 1;
 
       if (image) {
@@ -206,7 +218,11 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     go();
     return () => {
       cancelAnimationFrame(next);
-      controls.forEach((control) => control.cancel()); // one that still waits for the picture would stay out of sight
+      // After "New photo" the ones that are still on their way in go back out. Else one that waits for the picture would stay out of sight.
+      queueMicrotask(() => {
+        if (page.dataset.stage === "unturn" && !isStill()) turnBack(controls.filter((control) => control.playState !== "idle"), look.swap / 2);
+        controls.forEach((control) => control.cancel());
+      });
       show();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the way starts once, when the finished screen comes
@@ -221,9 +237,6 @@ export const FLIP: Keyframe[] = [
   { transform: "perspective(600px) rotateX(90deg) translateY(-18px)", offset: 0.3 },
   { transform: "perspective(600px) rotateX(0deg) translateY(0px)" },
 ];
-
-/** How a control comes in: by turns from the right and from the left. */
-const slide = (i: number): Keyframe[] => [{ transform: `translateX(${i % 2 ? -60 : 60}%)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }];
 
 /** The place of one sticker on the picture, with the room for its outline and shadow. The last one is the sprite's, which is in front as it comes. */
 function boxIn({ stickers, size }: Picture, i: number): Box {

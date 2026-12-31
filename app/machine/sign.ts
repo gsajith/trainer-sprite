@@ -1,5 +1,5 @@
 import styles from "./machine.module.css";
-import { boxIn } from "./reshape";
+import { boxIn, restOf } from "./reshape";
 
 /** How long the sign takes to turn over, and to grow together with the screen or come off it, in milliseconds. */
 const [TURN, JOINT] = [850, 260];
@@ -170,11 +170,11 @@ export function sink(sign: HTMLElement, time: number) {
   const { box, draw, screenTop } = blob(sign);
   const top = sign.offsetTop;
   const start = top + sign.offsetHeight + SPACE;
-  const end = sign.parentElement!.querySelector<HTMLElement>("[data-screen]")!.offsetTop;
+  const end = restOf(sign.parentElement!.querySelector<HTMLElement>("[data-screen]")!).y;
   play(time, () => draw(mix(top, end, within((start - screenTop()) / (start - end))), screenTop(), 1), () => box.remove());
 }
 
-/** The screen's box gets higher, as the screen moves down by `room` in `time`. Then the sign comes off it and turns to what it says. */
+/** The screen's box gets higher, as the screen moves down by `room` in `time`. Then the sign comes off it. Its words come out of the screen with it: they stand where they do on the sign, and show as far as that is above the screen. */
 export function emerge(sign: HTMLElement, room: number, time: number) {
   const { box, draw, screenTop } = blob(sign);
   const top = sign.offsetTop;
@@ -182,8 +182,15 @@ export function emerge(sign: HTMLElement, room: number, time: number) {
   const parts = time * 0.76; // slow enough by then
   const over = parts + JOINT;
   hide(sign, { duration: over });
-  blank(sign, { duration: over + TURN / 2 });
-  turn(sign, undefined, sign.firstElementChild as HTMLElement, over);
-  // It stays behind the block for a few frames, because the browser can start the block's turn a frame late and nothing else is there.
-  play(over + 60, (now) => draw(mix(start, top, within((screenTop() - start) / room)), screenTop(), 1 - smooth(within((now - parts) / JOINT))), () => box.remove());
+  const words = sign.cloneNode(true) as HTMLElement;
+  Object.assign(words.style, { left: `${sign.offsetLeft - parseFloat(box.style.left)}px`, width: `${sign.offsetWidth}px`, height: `${sign.offsetHeight}px` });
+  box.append(words);
+  // It stays over the sign for a few frames, because that can show a frame late.
+  const show = (now: number) => {
+    const [at, end] = [mix(start, top, within((screenTop() - start) / room)), screenTop()];
+    draw(at, end, 1 - smooth(within((now - parts) / JOINT)));
+    words.style.top = `${at}px`;
+    words.style.clipPath = `inset(0 0 ${Math.max(at + sign.offsetHeight - end, 0)}px)`;
+  };
+  play(over + 60, show, () => box.remove());
 }
