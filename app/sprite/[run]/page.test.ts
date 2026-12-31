@@ -155,5 +155,5 @@ test("a delete that the database doesn't answer says so, and the page fails with
   });
   expect(await deleteSprite(randomUUID())).toBe("That didn't work. Try again.");
   await expect(page(randomUUID())).rejects.toThrow("sprite page: no answer from the database");
-  expect(consoleError.mock.calls.slice(0, 1)).toEqual([["delete failed: no answer from the database"]]);
+  expect(consoleError.mock.calls).toEqual([["delete failed: no answer from the database"]]);
 });

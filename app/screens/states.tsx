@@ -175,7 +175,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-998", name: "Member, 998 left", state: ready, account: member(998), photo: true, left: 998, next: "member-done" },
       { id: "member-1010", name: "Member, 1010 left", state: ready, account: member(1010), photo: true, left: 1010, next: "member-done" },
       { id: "member-none", name: "Member, none left", state: ready, account: member(0), left: 0 },
-      { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, next: "member-done" },
+      { id: "member-done", name: "Member, done", state: (sample) => ({ ...done(sample), until: undefined }) as State, account: member(9), photo: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
       { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} left={0} checkout={{}} onPack={() => {}} />, live: true },
