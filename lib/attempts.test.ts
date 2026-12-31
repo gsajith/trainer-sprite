@@ -411,6 +411,20 @@ describe("PostHog", () => {
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain(KEY);
   });
 
+  test.each<[string, () => unknown, string]>([
+    ["a missing setting", () => vi.stubEnv("STRIPE_PRICE_ID", ""), "settings"],
+    ["a browser that keeps no cookies", () => jar.clear(), "no buyer"],
+    ["the limit of an address", () => query("insert into match_limits values ($1, now(), $2)", [`${CHECKOUTS.name}:${visitorKey(new Headers({ "x-forwarded-for": address }))}`, CHECKOUTS.most]), "limit"],
+    ["no database", () => setQuery(() => Promise.reject(new Error("no answer"))), "database"],
+    ["no answer from the payment service", () => network.mockImplementation((url) => (String(url).includes("posthog") ? answer() : Promise.reject(new Error("no answer")))), "payment page"],
+  ])("hears that a checkout didn't open for %s, and nothing of the buyer", async (_, given, reason) => {
+    await given();
+    expect(await buyPack("/", true)).toBeNull();
+    expect((await sent()).filter(({ event }) => event === "checkout not opened")).toEqual([
+      { event: "checkout not opened", properties: { distinct_id: "server", reason, $process_person_profile: false, $ip: "192.0.2.1", $geoip_disable: true } },
+    ]);
+  });
+
   test("without the key nothing is sent and nothing is logged", async () => {
     vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "");
     await purchase();

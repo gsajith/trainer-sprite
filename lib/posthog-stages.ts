@@ -1,5 +1,5 @@
-// Sends PostHog the stages of buying a pack, for a funnel chart. Only the server sends them, so no ad blocker drops one, and only
-// those that lib/attempts.ts has just counted, so each goes out once.
+// What the server sends PostHog, which no ad blocker drops: the events of lib/health.ts, and the stages of buying a pack, for a funnel
+// chart. Of those only the ones that lib/attempts.ts has just counted, so each goes out once.
 import type { Stage } from "./attempts";
 
 /** Where PostHog takes events and recordings, for projects in its US region. */
@@ -19,9 +19,7 @@ const nameOf = ({ stage, detail }: Counted) => (detail && stage !== "start" ? `$
  * it began on.
  */
 export async function sendStages(attempt: string, stages: Counted[], recording?: string): Promise<void> {
-  const key = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
-  if (!key || !stages.length) return;
-  const batch = stages.map((counted) => ({
+  const events = stages.map((counted) => ({
     event: nameOf(counted),
     timestamp: new Date(counted.at).toISOString(),
     properties: {
@@ -31,6 +29,24 @@ export async function sendStages(attempt: string, stages: Counted[], recording?:
       ...(counted.pack !== null && { pack: counted.pack }),
       ...(counted.guest !== null && { guest: counted.guest }),
       ...(recording && { $session_id: recording }),
+    },
+  }));
+  await sendEvents(events);
+}
+
+/** Without it nothing is sent. */
+export const posthogKey = () => process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+
+type Event = { event: string; timestamp?: string; properties: { distinct_id: string } & Record<string, string | number | boolean> };
+
+/** Throws when PostHog doesn't take them. */
+export async function sendEvents(events: Event[]): Promise<void> {
+  const key = posthogKey();
+  if (!key || !events.length) return;
+  const batch = events.map((event) => ({
+    ...event,
+    properties: {
+      ...event.properties,
       $process_person_profile: false,
       $ip: NO_ADDRESS,
       $geoip_disable: true, // or PostHog looks up a place for it

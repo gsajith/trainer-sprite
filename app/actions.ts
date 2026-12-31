@@ -7,6 +7,7 @@ import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
 import { type Begin, beginOf, note, startOf } from "@/lib/attempts";
 import { type Buyer, canBuy, CHECKOUTS, openCheckout, reason } from "@/lib/credits";
+import { type Health, tell } from "@/lib/health";
 import { guestCookie, guestCookieSettings, guestValue, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
 import { PACK, packOf } from "@/lib/pack";
@@ -24,18 +25,22 @@ export async function buyPack(page: string, guest: boolean, credits = PACK.credi
   let asGuest = guest;
   let mayBuy = false;
   let address: string | null = null;
+  let stuck: Extract<Health, { event: "checkout not opened" }>["reason"] = "settings";
   try {
     if (canBuy()) {
+      stuck = "database";
       const request = await headers();
       const who = await member(request);
       asGuest = !who;
       const buyer = who ?? (guest ? await thisBrowser() : null);
       mayBuy = !!buyer && (await take(CHECKOUTS, visitorKey(request)));
+      stuck = !buyer ? "no buyer" : mayBuy ? "payment page" : "limit";
       if (buyer && mayBuy) address = await openCheckout(buyer, safeNext(page), pack, start.attempt);
     }
   } catch (error) {
     console.error(`checkout didn't open: ${reason(error)}`);
   }
+  if (!address) tell({ event: "checkout not opened", reason: stuck });
   // Whoever may not buy can't start an attempt here either, or anybody could fill the table.
   note(start.attempt, [startOf(start), { stage: "pack", pack: pack.credits, guest: asGuest }, { stage: "checkout", detail: address ? "opened" : "failed" }], mayBuy ? undefined : "start", start.recording);
   return address;

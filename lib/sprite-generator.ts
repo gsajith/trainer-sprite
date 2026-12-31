@@ -16,7 +16,9 @@ import type { SpriteProblem } from "./sprite-api";
 
 export type Kind = "front";
 /** The cost is in dollars, and a sprite that didn't work out can have one too. Both pictures are PNGs. */
-export type Made = { cost: number } & ({ sprite: Buffer; scaled: Buffer } | { problem: SpriteProblem });
+export type Made = { cost: number } & ({ sprite: Buffer; scaled: Buffer } | { problem: SpriteProblem; /** For a failure. The drawing itself, unless said. */ at?: FailedStep });
+/** Where a drawing can fail: matching the person, drawing the raw image, or the finish step. */
+export type FailedStep = "match" | "drawing" | "finish";
 /**
  * The photo is a JPEG that checkedPhoto made. `people` is the check's count of those the photo is about, and all of
  * them are drawn. With group sprites off one is, whatever the count, whom the route has cut out of a photo of several.
@@ -51,6 +53,7 @@ export const hostedGenerator: Generator = async (photo, _, people) => {
   if (count !== "1") return hostedGroup(photo, count === "more" ? count : (Number(count) as Counted));
   const picture = { format: "jpeg", base64: photo.toString("base64") } as const;
   let cost = LOOK_COST;
+  let step: FailedStep = "match";
   try {
     const seen = await lookAt(picture);
     if (top(seen.people) === "0") return { problem: "refused", cost }; // the check found somebody, so this is rare
@@ -59,25 +62,29 @@ export const hostedGenerator: Generator = async (photo, _, people) => {
 
     cost += LOOK_COST;
     const [best] = await findMatches(picture, answers);
+    step = "drawing";
     const drawn = await draw(photo, await drawingPictures(best.id));
     cost += drawn.cost;
+    step = "finish";
     return await finished(drawn, 1, cost);
   } catch (error) {
-    return failed(error, cost);
+    return failed(error, cost, step);
   }
 };
 
 /** Everybody in one sprite. The size guide of a group is always the same, so there is nothing to match. */
 async function hostedGroup(photo: Buffer, people: Counted | "more"): Promise<Made> {
   let cost = 0;
+  let step: FailedStep = "drawing";
   try {
     const drawn = await draw(photo, await drawingPictures(ADULT), people);
     cost = drawn.cost;
+    step = "finish";
     // The drawing step counts five or more, and can count too few. Under five the finish step would clean the picture as a small group's, which has room for fewer figures.
     const count = people !== "more" ? people : Math.max(5, ("people" in drawn && drawn.people) || 0);
     return await finished(drawn, count, cost);
   } catch (error) {
-    return failed(error, cost);
+    return failed(error, cost, step);
   }
 }
 
@@ -92,10 +99,10 @@ async function finished(drawn: Drawn, people: number, cost: number): Promise<Mad
   return { sprite, scaled, cost };
 }
 
-function failed(error: unknown, cost: number): Made {
+function failed(error: unknown, cost: number, at: FailedStep): Made {
   // Other errors can quote a setting that was pasted in wrongly, so only their kind is logged.
   console.error("sprite failed:", error instanceof SafeError ? error.message : error instanceof Error ? error.name : "unknown");
-  return { problem: "failed", cost };
+  return { problem: "failed", cost, at };
 }
 
 const PROBLEMS: SpriteProblem[] = ["refused", "failed"];
