@@ -132,7 +132,7 @@ test.each<[keyof typeof PLACES, keyof typeof WAYS, "nothing" | "an earlier payme
   await load(page, account, 0);
   if (earlier) {
     await out();
-    await load(`/?${COINS_WAIT}`, account, 0);
+    await load(`/?${COINS_WAIT}&attempt=${attempts[0]}`, account, 0);
     if (page !== "/") await load(page, account, 0);
   }
   await out();

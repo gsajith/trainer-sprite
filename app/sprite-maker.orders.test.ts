@@ -4,8 +4,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { COINS_WAIT } from "@/lib/pack";
-import { BEFORE_BUYING } from "./checkout-notes";
+import { startWait } from "./checkout-notes";
 import { SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
@@ -53,8 +52,8 @@ const settle = () => act(() => new Promise<void>((resolve) => setImmediate(() =>
  */
 async function play(order: Event[], waiting: boolean): Promise<string | null> {
   sessionStorage.clear();
-  if (waiting) sessionStorage.setItem(BEFORE_BUYING, "0");
-  history.replaceState(null, "", waiting ? `/?${COINS_WAIT}` : "/");
+  if (waiting) startWait({ by: "guest", had: 0, attempt: "" });
+  history.replaceState(null, "", "/");
   const root = createRoot(document.createElement("div"));
   let coins = 0;
   const show = () => act(async () => root.render(createElement(SpriteMaker, { forSale: true, account: "guest", credits: coins, left: coins })));
