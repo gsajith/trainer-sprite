@@ -360,7 +360,7 @@ function winner(reel: HTMLElement, whole?: Whole & { picture: HTMLImageElement }
 /** Once every sticker has its white edge, which is drawn after the first render, and every picture can be shown. */
 async function ready(tiles: HTMLElement[]) {
   const until = performance.now() + 3000;
-  while (tiles.some((tile) => tile.querySelector("[data-sticker]")?.childElementCount === 1) && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
+  while (tiles.some((tile) => tile.querySelector("[data-sticker]")?.querySelectorAll("img").length === 1) && performance.now() < until) await new Promise((next) => setTimeout(next, 50));
   await Promise.all(tiles.flatMap((tile) => [...tile.querySelectorAll("img")]).map((picture) => picture.decode().catch(() => {})));
 }
 
