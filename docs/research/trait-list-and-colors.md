@@ -2,7 +2,9 @@
 
 A test for issue #324: do sprites get closer to the photo when the prompt says more accurate things about the person? Nothing in the product changes here.
 
-Neither way is shown to pass. The owner picked the best sprite of each row with the ways hidden, and each of the three won 2 of 6: today's prompt, the better list and the colors from the photo. A way needed to beat today's sprite on 4. Each is known to beat it on 2 and known to lose on 2. The other 2 are unknown, because he named only the best of each row. Neither way dulls the clothes on average.
+The owner's decision, 2026-12-30: today's prompt stays, and the better trait list and the colors from the photo are both dropped. There is no bigger run and no follow-up.
+
+By the rule neither way is shown to pass. The owner picked the best sprite of each row with the ways hidden, and each of the three won 2 of 6: today's prompt, the better list and the colors from the photo. A way needed to beat today's sprite on 4. Each is known to beat it on 2 and known to lose on 2. The other 2 are unknown, because he named only the best of each row. Neither way dulls the clothes on average.
 
 ## The rule, written before the run
 
@@ -48,7 +50,7 @@ It cost $0.8999: $0.0039 for 6 trait lists and $0.8960 for 12 drawings. The limi
 | cowboy-hat-denim | today | worse | worse |
 | red-shirt-jeans | colors | unknown | better |
 
-If both unknown photos went its way, a way would reach 4 of 6 and pass. So this run doesn't show that a way fails either.
+Counting the unknown photos could still bring a way to 4 of 6, so the picks alone don't show that a way fails. The owner dropped both anyway.
 
 ## The numbers
 
@@ -61,25 +63,14 @@ If both unknown photos went its way, a way would reach 4 of 6 and pass. So this 
 | Hue from the photo, median degrees | 6.2 | 10.7 | 3.2 |
 | Parts drawn grey that have a hue in the photo | 2 of 19 | 2 of 19 | 1 of 19 |
 
-Saturation of the clothes per photo:
-
-| Photo | Today | Better list | Colors from the photo |
-| --- | --- | --- | --- |
-| white-hair-older-head-only | 0.203 | 0.253 | 0.505 |
-| navy-dress | 0.239 | 0.258 | 0.269 |
-| braids-jersey | 0.623 | 0.572 | 0.604 |
-| beige-top-white-trousers | 0.188 | 0.186 | 0.199 |
-| cowboy-hat-denim | 0.441 | 0.395 | 0.342 |
-| red-shirt-jeans | 0.345 | 0.394 | 0.439 |
-
 Saturation and brightness go from 0 to 1. Each piece of clothing counts the same within a photo, and each photo the same in the mean. Pixels darker than 0.15 are left out as outline. The pieces were marked by hand on the sprites, by letter, before the key was opened.
 
 What they say:
 
 - **The model follows measured colors.** Their hues are the closest to the photo, and the teal coat came out teal: 3.5 degrees off, against 23.3 today.
-- **The gain in saturation is one coat.** Without that photo the measured colors are 1% above today's.
+- **The gain in saturation is one coat.** It went from 0.203 to 0.505. Without that photo the measured colors are 1% above today's.
 - **Measured colors come out darker.** Brightness of the clothes fell by 8%, though the prompt leaves it to the model.
-- **Measured colors copy the light of the photo.** The faded jeans of `cowboy-hat-denim` measure as grey, so they were drawn grey where today's are blue. The saturation there fell by 22%, and the owner picked today's sprite.
+- **Measured colors copy the light of the photo.** The faded jeans of `cowboy-hat-denim` measure as grey, so they were drawn grey where today's are blue. The saturation there fell by 22%, from 0.441 to 0.342, and the owner picked today's sprite.
 - **The better list didn't fix the color it was written for.** It called the teal coat "grey" again. It also gave that person no trousers and no shoes ("the coat covers them"), and the model drew both anyway.
 
 ## Limits of this test
