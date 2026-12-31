@@ -61,15 +61,18 @@ export function SignInLink({ className, to }: { className?: string; to?: string 
 
 function SignOut() {
   const router = useRouter();
-  const here = usePathname();
   const [state, setState] = useState<"ready" | "leaving" | "failed">("ready");
 
   async function signOut() {
     setState("leaving");
+    let elsewhere = false; // a link was pressed meanwhile, whose page can still be on its way
+    const hear = ({ target }: MouseEvent) => void (elsewhere ||= target instanceof Element && !!target.closest("a"));
+    addEventListener("click", hear);
     const { error } = await authClient.signOut().catch(() => ({ error: true }));
+    removeEventListener("click", hear);
     setState(error ? "failed" : "leaving");
     if (error) return;
-    if (here === "/account") router.replace("/sign-in?next=/account"); // where that page sends a guest anyway, but it would leave nothing on the screen until then
+    if (location.pathname === "/account" && !elsewhere) router.replace("/sign-in?next=/account"); // where that page sends a guest anyway, but it would leave nothing on the screen until then
     router.refresh(); // renders the header again, without this button
   }
 

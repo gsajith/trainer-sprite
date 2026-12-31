@@ -134,14 +134,16 @@ test("a photo dropped on a finished sprite waits until the machine has gone back
 test("a photo dropped as the sprite comes waits until that is there and has gone again", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
-  const [onPhoto, onDropped, onNew] = [vi.fn(), vi.fn(), vi.fn()];
-  const page = await open({ step: "drawing", run: "1" }, { onPhoto, onDropped, onNew });
+  const [onPhoto, onDropped, onLeave, onNew] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+  const page = await open({ step: "drawing", run: "1" }, { onPhoto, onDropped, onLeave, onNew });
   await page.show(DONE);
   await vi.waitFor(() => expect(page.stage()).toBe("arrive"));
   const file = new File(["next"], "next.jpg", { type: "image/jpeg" });
   await page.drop(file);
   expect([page.stage(), onDropped.mock.calls, onPhoto.mock.calls]).toEqual(["arrive", [[file]], []]);
+  expect(onLeave).toHaveBeenCalledOnce(); // at the drop, so that the address of a link pressed after it wins
   for (let i = 0; i < 9 && page.stage(); i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(onLeave).toHaveBeenCalledOnce();
   expect([onNew.mock.calls.length, onPhoto.mock.calls]).toEqual([1, [[file]]]);
 });
 
@@ -168,6 +170,14 @@ test("New photo hands on no photo, also after one was dropped before", async () 
   await act(async () => page.key("‹New photo")!.click());
   await act(() => vi.advanceTimersByTimeAsync(2000));
   expect(onPhoto).toHaveBeenCalledTimes(1);
+});
+
+test("the key for a new photo shrinks away from who signs out, and never was there for anybody else", async () => {
+  const page = await open(DONE);
+  await page.show(DONE, { theirs: true });
+  expect(page.body.querySelector("[data-pill]")?.matches("[data-gone][inert]")).toBe(true);
+  const other = await open(DONE, { theirs: true });
+  expect(other.body.querySelector("[data-pill]")).toBeNull();
 });
 
 test("another photo grows over the one before, which stays under it until then", async () => {

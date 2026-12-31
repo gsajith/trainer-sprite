@@ -114,7 +114,7 @@ type Props = {
   onPhoto?: (file: File) => void;
   /** One was dropped on the finished sprite or while the machine moves. `onPhoto` gets it once the machine is back. */
   onDropped?: (file: File) => void;
-  /** The finished sprite starts to go. `onNew` follows once it has gone. */
+  /** The finished sprite is to go. `onNew` or `onPhoto` follows once it has gone. */
   onLeave?: () => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
@@ -165,7 +165,6 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   const pick = () => picker?.click();
   /** The finished sprite goes back to its photo first, which is what stands on the machine that takes the next one. */
   const leave = () => {
-    onLeave?.();
     setOld(photo);
     setStage("unturn");
   };
@@ -176,6 +175,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     if (!stage && !goes) return onPhoto(file);
     dropped.current = file;
     onDropped?.(file);
+    if (goes) onLeave?.(); // even while the sprite still comes, because a link pressed after the drop has to win
     if (!stage) leave();
   };
   const making = isMaking(stage);
@@ -229,7 +229,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           saved={state.saved}
           mainKey={saveKey}
           opened={opened}
-          onNew={theirs ? undefined : photo ? leave : onNew}
+          onNew={theirs ? undefined : photo ? () => (onLeave?.(), leave()) : onNew}
           creatures={creatures}
           arranged={arranged}
           drawnRef={drawn}
