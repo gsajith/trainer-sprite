@@ -47,7 +47,9 @@ from shade import INK, SKIN as SKIN_STEPS, face_box, face_skin, keep_lit, ladder
 from snap import DARK, Eyes, bend, face_weight, fit, free_lines, own_colors, read_blocks, reduce, resize, snap, snap_freely, spread, RARITY, SHADES
 
 MAX_RATIO_ERROR = 0.05  # how far width / height may move from the raw figure
-TINT = 45  # how much magenta or green marks a pixel as background; nothing on the figure has it
+TINT = 45  # how much magenta or green marks a pixel as background, unless it is on a thing of that tint (own_tint)
+PURE = 0.62  # of the key's own share of tint in its brightest channel. The key darkened by an outline has more, most purple or green cloth less
+OWN = 600  # pixels a thing of the key's tint has at least. What shows dully through a bag's handles is smaller
 SPECK = 0.05  # of one person's pixels. A piece this small is no figure
 ROOM = 3  # tries at fewer colors for the figure, each one less, before the outline's colors go too
 MANY = 256  # more colors than this are cut to this many first, or the color steps, which compare each with each, take minutes
@@ -114,6 +116,21 @@ def usable(settings, kind):
     return settings
 
 
+def own_tint(rgb, dist, tint, share):
+    """Where a thing on the figure has the key's tint itself, such as a purple ball on magenta.
+
+    Background holds the key itself, blends of it are thin and beside it, and dull bits of it in a gap are small or pure.
+    share is how much of the key's brightest channel is tint. A thing nearly as vivid as the key can't be told from it.
+    """
+    own = ((dist < 90) | (tint > TINT)) & ~ndimage.binary_dilation(dist < 45, iterations=3)
+    labels, _ = ndimage.label(ndimage.binary_dilation(own, iterations=5))  # shades of one thing are a few pixels apart
+    labels[~own] = 0
+    sizes, tints, brightest = (np.bincount(labels.ravel(), of) for of in (None, tint.ravel(), rgb.max(axis=2).ravel()))
+    whole = (sizes >= OWN) & (tints < PURE * share * brightest)
+    whole[0] = False  # what isn't own
+    return whole[labels]
+
+
 def figures(rgb, people=1):
     """Which separate figure each pixel is of, 0 for none, the numbers of the figures from the largest down, and the background's
     color and how even it is at the border.
@@ -124,15 +141,17 @@ def figures(rgb, people=1):
                              rgb[:, :8].reshape(-1, 3), rgb[:, -8:].reshape(-1, 3)])
     key = np.median(border, axis=0)
     dist = np.abs(rgb.astype(int) - key).max(axis=2)
-    # The magenta or green we asked for is not on the figure, so it goes anywhere, such as
-    # between arm and body. Any other background the model chose may also be skin or a shirt,
+    # The magenta or green we asked for goes anywhere, such as between arm and body, but not off
+    # a thing of that tint. Any other background the model chose may also be skin or a shirt,
     # so only what touches the image edge goes.
     r, g, b = key
     asked_for = min(r, b) - g > 90 or g - max(r, b) > 90
     near = dist < (90 if asked_for else 28)
     if asked_for:  # blends of the key and the outline are further off, but keep its tint
         red, green, blue = np.moveaxis(rgb.astype(int), 2, 0)
-        near |= (np.minimum(red, blue) - green if g < r else green - np.maximum(red, blue)) > TINT
+        tint = np.minimum(red, blue) - green if g < r else green - np.maximum(red, blue)
+        share = (min(r, b) - g if g < r else g - max(r, b)) / key.max()
+        near = (near | (tint > TINT)) & ~own_tint(rgb, dist, tint, share)
     if not asked_for:
         labels, _ = ndimage.label(near)
         edge = np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))
@@ -1060,6 +1079,20 @@ def self_test():
     ringed = np.full((916, 316, 3), (110, 10, 110), np.uint8)
     ringed[2:-2, 2:-2] = BLACK
     assert key_background(raw(ringed, (255, 0, 255)))[0].sum() == 912 * 312, "tinted edge kept"
+    # A held thing of the key's tint stays whole, also where its outline has a gap, and in each of its shades. The key goes
+    # from between arm and body, and so do a dull bit of it in a small gap and one darkened by the outline in a larger one.
+    for background, shades, dull, dark in (((255, 0, 255), ((185, 90, 190), (110, 40, 130), (75, 30, 95)), (200, 75, 160), (120, 12, 110)),
+                                           ((0, 255, 0), ((90, 190, 95), (60, 120, 65), (35, 75, 45)), (75, 200, 90), (12, 120, 14)),
+                                           ((60, 200, 80), ((120, 180, 125), (90, 140, 95), (35, 75, 45)), (90, 200, 105), (42, 140, 56))):  # as models miss it
+        figure = np.full((900, 330, 3), HAIR, np.uint8)
+        figure[100:250, 20:170] = BLACK
+        for n, shade in enumerate(shades):
+            figure[110 + 44 * n:154 + 44 * n, 30:160] = shade
+        figure[120:122, :30] = shades[0]
+        figure[400:600, 100:140], figure[400:420, 200:210], figure[500:540, 200:230] = background, dull, dark
+        mask = key_background(raw(figure, background))[0][40:940, 50:380]
+        assert mask[100:250, 30:170].all(), (background, "a hole in a held thing")
+        assert not mask[400:600, 100:140].any() and not mask[402:418, 202:208].any() and not mask[502:538, 202:228].any(), (background, "the key stayed in a gap")
 
     # A few eye whites outlast many shades of blue cloth.
     cloth = np.full((60, 30, 4), 255, np.uint8)
