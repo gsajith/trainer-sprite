@@ -22,14 +22,14 @@ let body: HTMLElement;
 const assign = vi.fn();
 
 /** Loads the page at an address, as a browser does on the way back from the checkout. */
-async function load(address: string, account: Account, credits?: number) {
+async function load(address: string, account: Account, credits?: number, free?: boolean) {
   await leave();
   history.replaceState(null, "", address);
   body = document.createElement("div");
   root = createRoot(body);
-  await show(account, credits);
+  await show(account, credits, free);
 }
-const show = (account: Account, credits?: number) => act(async () => root!.render(createElement(Coins, { account, credits })));
+const show = (account: Account, credits?: number, free?: boolean) => act(async () => root!.render(createElement(Coins, { account, credits, free })));
 const leave = () => act(async () => { root?.unmount(); root = undefined; });
 const headline = () => body.querySelector("h2")!.textContent;
 const strip = () => body.querySelector('[data-machine] :not([hidden]) > [role="alert"]')?.textContent || undefined;
@@ -107,6 +107,15 @@ test("after paying the slot counts up to the coins there are now, and a press le
   expect(push).not.toHaveBeenCalled(); // the page turns into the home page first
   await act(() => vi.advanceTimersByTimeAsync(3000));
   expect(push.mock.calls).toEqual([["/"]]);
+});
+
+test("the slot counts a free sprite that is left, as the home page does, and the packs don't", async () => {
+  await load("/coins", "guest", 0);
+  await press(30);
+  await load("/coins?coins=added", "guest", 30, true);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(headline()).toBe("30 coins added!");
+  expect(body.querySelector("[data-digits]")!.lastElementChild!.textContent).toBe("31 coins");
 });
 
 test("before the payment is confirmed it says so and looks again, also after a reload, until the coins are there", async () => {

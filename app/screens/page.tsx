@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { DotGothic16, Jersey_20, Pixelify_Sans, Silkscreen } from "next/font/google";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { type CreatureSource, creatureSource } from "@/lib/creatures";
@@ -11,12 +10,6 @@ import { Tuner } from "./tuner";
 
 export const metadata: Metadata = { title: "Screens" };
 
-const pixelify = Pixelify_Sans({ subsets: ["latin"] });
-const silkscreen = Silkscreen({ subsets: ["latin"], weight: "400" });
-const dotGothic = DotGothic16({ subsets: ["latin"], weight: "400" });
-const jersey = Jersey_20({ subsets: ["latin"], weight: "400" });
-const FONTS = { "Jersey 20": jersey.style.fontFamily, Pixelify: pixelify.style.fontFamily, Silkscreen: silkscreen.style.fontFamily, DotGothic: dotGothic.style.fontFamily };
-
 const address = (photo: Buffer) => `data:image/jpeg;base64,${photo.toString("base64")}`;
 
 async function group(shape: Shape): Promise<[Shape, Pair]> {
@@ -27,6 +20,7 @@ async function group(shape: Shape): Promise<[Shape, Pair]> {
 // On the dev server only. Every state of the site by its own link, with nothing sent to a model.
 export default async function ScreensPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   if (!screensOpen(await headers())) notFound();
+  const { FONTS } = await import("./fonts");
   const query = (await searchParams) ?? {};
   if (query.state === "spin") return <SpinScreen {...await spinPairs(String(query.set))} creatures={creatureSource()} query={query} />;
   const shapes: Shape[] = ["wide", "square", "tall", "large-wide", "large-square", "large-tall", "large-upright"];

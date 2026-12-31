@@ -52,7 +52,7 @@ const ready = (): State => ({ step: "ready" });
 /** The sprite starts by itself, but not with reduced motion: `npm run screens` takes its pictures so, and would catch any moment of it. */
 const paid = (): State => ({ step: "ready", added: 30, starts: typeof window !== "undefined" && !isStill() });
 const drawing = (): State => ({ step: "drawing" });
-const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, saved: false });
+const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => ({ step: "done", run: RUN, sprite, scaled, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
@@ -109,7 +109,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "waiting", name: "Waiting", state: drawing, account: guest, photo: true, left: 1 },
       { id: "waiting-reload", name: "Waiting, after a reload", state: drawing, account: guest, left: 0, next: "done-reload" },
       { id: "waiting-reload-fails", name: "Waiting, after a reload, the drawing will fail", state: drawing, account: guest, left: 0, next: "failed-reload" },
-      { id: "done-missing", name: "Done, the sprite didn't load", state: (sample) => ({ ...done(sample), sprite: "/not-there.png" }) as State, account: guest, photo: true },
+      { id: "done-missing", name: "Done, the sprite didn't load", state: () => done({ sprite: "/not-there.png", scaled: "/not-there.png" }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-wide", name: "Done, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: [], moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
@@ -175,12 +175,12 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "member-done", name: "Member, done", state: done, account: member(9), photo: true, usesCredit: true, next: "member-done" },
       { id: "cap", name: "Free sprites gone today, guest", state: problem("too-many"), account: guest, photo: true, left: 0 },
       { id: "cap-member", name: "Free sprites gone today, member", state: problem("too-many"), account: member(0), photo: true, left: 0 },
-      { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} credits={0} checkout={{}} onPack={() => {}} />, live: true },
-      { id: "coins-member", name: "Coins page, member", page: () => <CoinsView key="member" account={member(7)} credits={7} checkout={{}} onPack={() => {}} />, live: true },
+      { id: "coins", name: "Coins page, guest", page: () => <CoinsView key="guest" account={guest} left={0} checkout={{}} onPack={() => {}} />, live: true },
+      { id: "coins-member", name: "Coins page, member", page: () => <CoinsView key="member" account={member(7)} left={7} checkout={{}} onPack={() => {}} />, live: true },
       { id: "coins-opening", name: "Coins page, the checkout opens", page: () => <CoinsView key="opening" account={guest} checkout={{ opening: 30 }} onPack={() => {}} /> },
       { id: "coins-failed", name: "Coins page, the checkout didn't open", page: () => <CoinsView key="failed" account={guest} checkout={{ failed: true }} onPack={() => {}} /> },
       { id: "coins-paid", name: "Coins page, the coins arrive", page: () => <PaidScreen key="paid" />, live: true },
-      { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} credits={107} checkout={{}} added={100} onPack={() => {}} />, live: true },
+      { id: "coins-added", name: "Coins page, back from paying", page: () => <CoinsView key="added" account={member(107)} left={107} checkout={{}} added={100} onPack={() => {}} />, live: true },
       { id: "coins-wait", name: "Coins page, not confirmed yet", page: () => <CoinsView key="wait" account={guest} checkout={{}} waits onPack={() => {}} /> },
       { id: "chest", name: "The chest", page: () => <ChestScreen key="full" />, live: true },
       { id: "chest-half", name: "The chest, half empty", page: () => <ChestScreen key="half" coins={12} />, live: true },
