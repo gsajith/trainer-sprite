@@ -131,6 +131,34 @@ test("a photo dropped on a finished sprite waits until the machine has gone back
   expect([page.stage(), onPhoto.mock.calls]).toEqual([null, [[file]]]);
 });
 
+test("a photo dropped as the sprite comes waits until that is there and has gone again", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const [onPhoto, onDropped, onNew] = [vi.fn(), vi.fn(), vi.fn()];
+  const page = await open({ step: "drawing", run: "1" }, { onPhoto, onDropped, onNew });
+  await page.show(DONE);
+  await vi.waitFor(() => expect(page.stage()).toBe("arrive"));
+  const file = new File(["next"], "next.jpg", { type: "image/jpeg" });
+  await page.drop(file);
+  expect([page.stage(), onDropped.mock.calls, onPhoto.mock.calls]).toEqual(["arrive", [[file]], []]);
+  for (let i = 0; i < 9 && page.stage(); i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect([onNew.mock.calls.length, onPhoto.mock.calls]).toEqual([1, [[file]]]);
+});
+
+test("a photo dropped while the machine closes after a failure is there once it has closed", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const onPhoto = vi.fn();
+  const page = await open({ step: "drawing", run: "1" }, { onPhoto });
+  await page.show({ step: "error", error: "failed" });
+  expect(page.stage()).toBe("closing");
+  const file = new File(["next"], "next.jpg", { type: "image/jpeg" });
+  await page.drop(file);
+  expect(onPhoto).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect([page.stage(), onPhoto.mock.calls]).toEqual([null, [[file]]]);
+});
+
 test("New photo hands on no photo, also after one was dropped before", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   const onPhoto = vi.fn();

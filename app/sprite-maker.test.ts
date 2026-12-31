@@ -978,6 +978,20 @@ test("a sprite has its address from the start on, with the photo still there, an
   expect(refreshes).toHaveLength(1); // for the coins
 });
 
+test("a link that is pressed while the sprite still goes after New photo keeps its address", async () => {
+  outcome = finished;
+  const page = await open({ left: 1 });
+  await page.press();
+  await page.hear();
+  await act(async () => page.screen().onLeave!());
+  expect(location.pathname).toBe("/");
+  expect(page.screen().state).toMatchObject({ step: "done" }); // still on its way out
+  history.pushState(null, "", "/account"); // the link
+  await act(async () => page.screen().onNew());
+  expect(location.pathname).toBe("/account");
+  expect(page.screen()).toMatchObject({ photo: undefined, state: { step: "ready" } });
+});
+
 test("a failed drawing gives the address back, and the home page has the message", async () => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ left: 1 });
