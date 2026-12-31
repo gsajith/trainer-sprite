@@ -725,8 +725,8 @@ function take(from: Left, { stage, path }: Standing) {
           instead.closest("main")!.after(page0);
           rows.forEach(([row, left]) => (row.scrollLeft = left || scrolled));
         }
-        // The sign turns by itself, and so do some others.
-        const others = page0.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation || one instanceof CSSTransition) && !all.includes(one));
+        // The sign of a new page turns by itself, and so do some others. What runs or has run on a page that stayed is no part of the way.
+        const others = kept !== undefined ? [] : page0.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation || one instanceof CSSTransition) && !all.includes(one));
         const run = [...all, ...others];
         run.forEach((one) => one.pause());
         // It slows down, stands and goes the other way, all within a moment. From here on each frame is set by hand: browsers show one that has ended for a moment as if it had never run, when it is played backwards.

@@ -217,9 +217,12 @@ test("a page under a policy page is still there, as it was, after the way back t
   await go("/privacy", false, "/");
   await arrive();
   await go("/");
+  const older = { pause: vi.fn() }; // a tile of that page that flipped long ago, say
+  home.getAnimations = () => [older] as never;
   await go("/privacy", false, "/");
   expect([home.isConnected, home.style.opacity]).toEqual([true, "1"]); // it shows the way back over the policy page
   await vi.waitFor(() => expect(home.getAttribute("style")).toBe(look), 3000);
+  expect(older.pause).not.toHaveBeenCalled();
   await go("/");
   await arrive();
   expect([...document.querySelectorAll("main")]).toEqual([home]);
