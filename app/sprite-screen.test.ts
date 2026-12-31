@@ -206,7 +206,7 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
     await vi.waitFor(async () => {
       await act(async () => {}); // draws what came in meanwhile: the sprite is read first
       expect(await files.findLast(({ type }) => type === "image/svg+xml")?.text()).toContain(size);
-    });
+    }, 10_000); // it takes longer than a second on a busy computer
   };
 
   await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));

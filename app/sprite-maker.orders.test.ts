@@ -39,6 +39,9 @@ type Event = (typeof EVENTS)[number];
 const LENGTH = 4;
 const ORDERS = Array.from({ length: EVENTS.length ** LENGTH }, (_, nr) => Array.from({ length: LENGTH }, (_, place) => EVENTS[Math.floor(nr / EVENTS.length ** place) % EVENTS.length]));
 
+/** The first events of every order that got to one the screen doesn't offer. No order that begins with them can be played. */
+const dead = new Set<string>();
+
 const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
 /** Lets everything that is under way finish, except what waits for `asked`. */
 const settle = () => act(() => new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve))));
@@ -78,8 +81,11 @@ async function play(order: Event[], waiting: boolean): Promise<string | null> {
     await show();
     await act(async () => screen().onPhoto(photo));
     let calledOff = false; // BACK came after the last press on a pack
-    for (const event of order) {
-      if (!possible[event]()) return "impossible";
+    for (const [place, event] of order.entries()) {
+      if (!possible[event]()) {
+        dead.add([waiting, ...order.slice(0, place + 1)].join());
+        return "impossible";
+      }
       if (event === "press a pack") calledOff = false;
       if (event === "BACK") calledOff = true;
       const departures = assign.mock.calls.length;
@@ -108,6 +114,7 @@ test("no order of four events breaks a rule of the buy screen", async () => {
   let played = 0;
   for (const waiting of [false, true])
     for (const order of ORDERS) {
+      if (order.some((_, place) => dead.has([waiting, ...order.slice(0, place + 1)].join()))) continue;
       const rule = await play(order, waiting);
       if (rule === "impossible") continue;
       played++;
