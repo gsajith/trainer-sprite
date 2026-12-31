@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shrink } from "@/lib/shrink";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import type { Account } from "./account";
+import { startWait } from "./checkout-notes";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 
@@ -260,7 +261,11 @@ async function forget() {
   await act(async () => root.render(createElement(SpriteMaker, { forSale: true, left: 1, credits: 0, account: { email: "nobody@example.com", credits: 0, canBuy: true } })));
   await act(async () => root.unmount());
 }
-const at = (address: string) => history.replaceState(null, "", address);
+/** Comes to an address. A payment that isn't confirmed yet leads back with the attempt that the tab left with. */
+const at = (address: string) => {
+  const left = sessionStorage.getItem("attempt-left") ?? sessionStorage.getItem("attempt-coins-page");
+  history.replaceState(null, "", address === "/?coins=wait" && left ? `${address}&attempt=${left}` : address);
+};
 
 test("a pack key goes to Stripe's page for that pack, and the photo stays in this browser", async () => {
   buyPack.mockClear();
@@ -392,6 +397,8 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
   await (await pays({ account })).leave(); // from the pack keys, and nobody came back
   await forget();
   sessionStorage.setItem("left-coins-page", JSON.stringify({ by, had: 0 }));
+  sessionStorage.setItem("attempt-coins-page", "packs-1");
+  sessionStorage.removeItem("attempt-left");
   at("/?coins=wait");
   const { screen, show } = await arrive({ ...NO_COINS, account });
   expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "unconfirmed" } });
@@ -634,6 +641,13 @@ test("a link that only says coins are on their way shows nothing of it", async (
   const { screen } = await arrive({ left: 0, credits: 0 });
   expect(screen().state).toEqual({ step: "ready" });
   at("/");
+});
+
+test.each(["/?coins=wait", "/?coins=wait&attempt=null", "/?coins=wait&attempt=another"])("a link to %s starts no wait in a tab that left a checkout unpaid", async (address) => {
+  await (await pays()).leave();
+  history.replaceState(null, "", address);
+  expect((await arrive(NO_COINS)).screen()).toMatchObject({ buying: true, state: { step: "ready" } });
+  expect(sessionStorage.length).toBe(0);
 });
 
 test.each([["guest", "guest"], ["member", { email: "ada@example.com", credits: 0, canBuy: true }]] as [string, Account][])("the pack keys go away when a %s's coins come, so no coin is spent while the page says that there are none", async (_who, account) => {
@@ -999,7 +1013,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
 });
 
 test.each([["as it was left", false], ["loaded again", true]])("backing out of a checkout while an earlier payment is waited for is reported, on the page %s", async (_, again) => {
-  sessionStorage.setItem("credits-before", "0"); // all that is left here of that payment
+  startWait({ by: "guest", had: 0, attempt: "" }); // all that is left here of that payment
   at("/?coins=wait");
   const page = await pays();
   const { attempt } = reports()[0];

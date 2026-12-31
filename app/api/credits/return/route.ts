@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { visitorKey } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { safeNext } from "@/lib/auth/safe-next";
-import { note, notePaid } from "@/lib/attempts";
+import { isAttempt, note, notePaid } from "@/lib/attempts";
 import { addPack, canBuy, CHECKOUTS, findCheckout, reason } from "@/lib/credits";
 import { guestValue } from "@/lib/guest";
 import { take } from "@/lib/match-store";
@@ -30,5 +30,7 @@ export async function GET(request: Request) {
   if (!added) note(query.get("attempt"), id ? [{ stage: "back", detail: "paid" }, { stage: "unconfirmed" }] : [{ stage: "back", detail: "cancelled" }], "checkout");
   const page = safeNext(query.get("next"));
   const hears = id && (page === "/" || page === COINS_PAGE);
-  return new Response(null, { status: 303, headers: { Location: !hears ? page : added ? `${page}?${COINS_ADDED}` : `/?${COINS_WAIT}` } });
+  const attempt = query.get("attempt");
+  const wait = `/?${COINS_WAIT}${isAttempt(attempt) ? `&attempt=${attempt}` : ""}`; // the page waits only for the attempt that its tab left with
+  return new Response(null, { status: 303, headers: { Location: !hears ? page : added ? `${page}?${COINS_ADDED}` : wait } });
 }

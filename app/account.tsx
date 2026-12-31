@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE } from "@/lib/pack";
+import { forgetBuyer } from "./checkout-notes";
 import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
 
@@ -72,6 +73,7 @@ function SignOut() {
     removeEventListener("click", hear);
     setState(error ? "failed" : "leaving");
     if (error) return;
+    forgetBuyer();
     if (location.pathname === "/account" && !elsewhere) router.replace("/sign-in?next=/account"); // where that page sends a guest anyway, but it would leave nothing on the screen until then
     router.refresh(); // renders the header again, without this button
   }

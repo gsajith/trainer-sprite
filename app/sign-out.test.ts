@@ -22,7 +22,9 @@ test("signing out reads the page again, and leads from the account page straight
     body.remove();
     return [replace.mock.calls, refresh.mock.calls.length];
   };
+  for (const note of ["coins-wait", "credits-before", "from-pack-keys", "left-coins-page", "photo"]) sessionStorage.setItem(note, "ada@example.com");
   expect(await press("/")).toEqual([[], 1]);
+  expect(sessionStorage.length).toBe(0); // the notes of buying name the member
   expect(await press("/account")).toEqual([[["/sign-in?next=/account"]], 1]);
   // Who has left the account page before the answer is there stays where they went, and so does who has pressed a link that still loads.
   const during = (what: () => void) => signOut.mockImplementationOnce(async () => (what(), { error: null }));

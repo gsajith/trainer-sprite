@@ -53,6 +53,12 @@ export function toldHome() {
   return error;
 }
 
+/** The address says that the payment of the attempt kept under `key` isn't confirmed yet. A link from somebody else can't name that number, so it starts no wait. */
+export function isUnconfirmed(key: string) {
+  const attempt = sessionStorage.getItem(key);
+  return !!attempt && location.search.slice(1) === `${COINS_WAIT}&attempt=${attempt}`;
+}
+
 /** The visit to the checkout is over. A payment that is waited for has its own note. */
 export function forgetVisit() {
   for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT]) sessionStorage.removeItem(note);
@@ -69,10 +75,17 @@ export function forgetPackKeys() {
 /** A payment from the page of packs that isn't confirmed yet leads to the home page. That waits for it as for one of its own, without a photo. */
 export function waitForPacks() {
   const left = sessionStorage.getItem(LEFT_PACKS);
-  if (!left || location.search.slice(1) !== COINS_WAIT) return;
+  if (!left || !isUnconfirmed(PACKS_ATTEMPT)) return;
   const { by, had } = JSON.parse(left) as { by: string; had: number };
   forgetPackKeys();
   startWait({ by, had, attempt: "" });
+  sessionStorage.removeItem(LEFT_PACKS);
+  sessionStorage.removeItem(PACKS_ATTEMPT);
+}
+
+/** The member has signed out, and the notes name them. */
+export function forgetBuyer() {
+  forgetPackKeys();
   sessionStorage.removeItem(LEFT_PACKS);
   sessionStorage.removeItem(PACKS_ATTEMPT);
 }

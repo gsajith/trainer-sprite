@@ -6,13 +6,13 @@ import { flushSync } from "react-dom";
 import type { Begin } from "@/lib/attempts";
 import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
-import { COINS_ADDED, COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED } from "@/lib/pack";
 import { shrink } from "@/lib/shrink";
 import { MAX_PHOTO_BYTES, type SpriteReply } from "@/lib/sprite-api";
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
-import { BEFORE_BUYING, endWait, forgetPaidAttempt, forgetVisit, FROM_KEYS, isOver, LEFT, LEFT_PACKS, startWait, toldHome, waited, waitForPacks } from "./checkout-notes";
+import { BEFORE_BUYING, endWait, forgetPaidAttempt, forgetVisit, FROM_KEYS, isOver, isUnconfirmed, LEFT, LEFT_PACKS, startWait, toldHome, waited, waitForPacks } from "./checkout-notes";
 import { clearWord } from "./clear-word";
 import { withPicture } from "./machine/box";
 import { check } from "./photo-picker";
@@ -160,12 +160,13 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     if (had === null && !waited()) return setAwaiting(false); // it can have ended on another page of this tab
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
     const says = location.search.slice(1);
+    const unconfirmed = isUnconfirmed(LEFT);
     const kept = keptPhoto(visitor);
     forgetPhoto();
     const gone = sessionStorage.getItem(LEFT) ?? "";
-    const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
+    const paid = says === COINS_ADDED || unconfirmed; // more coins alone can have come some other way
     if (!paid) reportBack(LEFT);
-    else if (had !== null && says === COINS_WAIT) startWait({ by: boughtBy ?? visitor, had: Number(had), attempt: gone });
+    else if (had !== null && unconfirmed) startWait({ by: boughtBy ?? visitor, had: Number(had), attempt: gone });
     const wait = waited();
     forgetVisit();
     clearWord("/");
