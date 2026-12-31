@@ -15,4 +15,4 @@ export function proxy(request: NextRequest) {
 }
 
 /** The pages that a visitor can start or buy from. */
-export const config = { matcher: ["/", "/coins"] };
+export const config = { matcher: ["/", "/coins", "/pricing"] };

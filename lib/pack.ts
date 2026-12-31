@@ -18,8 +18,16 @@ export const packOf = (credits: unknown): Pack | undefined => PACKS.find((pack) 
 /** How many dollars fewer it costs than as many credits in packs of the smallest size. */
 export const saved = ({ credits, dollars }: Pack) => (credits / PACK.credits) * PACK.dollars - dollars;
 
+/** What a visitor reads for so many credits. */
+export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} coins`);
+
+/** How many credits a sprite takes. The drawing takes exactly one (lib/runs.ts), so this only says so. */
+export const CREDITS_A_SPRITE: number = 1;
+
 /** The page that sells all of them. */
 export const COINS_PAGE = "/coins";
+/** The page that says what is free and what coins buy. Its packs lead to the page above once they are paid for. */
+export const PRICING_PAGE = "/pricing";
 
 /** In the address of the home page or the page of packs after paying, from the route that asked Stripe: the credits are there. */
 export const COINS_ADDED = "coins=added";

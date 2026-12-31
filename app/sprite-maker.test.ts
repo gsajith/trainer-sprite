@@ -526,6 +526,19 @@ test("a payment that is confirmed under a policy page is there on the way back, 
   expect(location.search).toBe("");
 });
 
+test("on the way back from the page with the prices the packs are still out, and the photo is there", async () => {
+  const NONE_LEFT = { left: 0, credits: 0, account: "guest" as const };
+  const { screen, show } = await arrive(NONE_LEFT);
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => screen().onBuying!(true));
+  const before = screen().photo;
+  at("/pricing");
+  await show(NONE_LEFT);
+  at("/");
+  await show(NONE_LEFT);
+  expect(screen()).toMatchObject({ photo: before, buying: true, state: { step: "ready" } });
+});
+
 test("a link home from a policy page doesn't end the wait for a payment", async () => {
   await (await pays()).leave();
   at("/?coins=wait");

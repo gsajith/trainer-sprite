@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { inCredits } from "@/app/account";
 import { GoBack } from "@/app/go-back";
 import { useLook } from "@/app/lineup/lineup";
 import { COIN, drawCoin, REST } from "@/app/machine/coin";
 import { Cabinet, Machine } from "@/app/machine/machine";
 import machine from "@/app/machine/machine.module.css";
 import { useResting } from "@/app/machine/slot";
-import { COINS_PAGE } from "@/lib/pack";
+import { COINS_PAGE, inCredits } from "@/lib/pack";
 import styles from "./account.module.css";
 import { DeleteAccount } from "./delete-account";
 

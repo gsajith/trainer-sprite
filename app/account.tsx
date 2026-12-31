@@ -4,14 +4,12 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
-import { COINS_PAGE } from "@/lib/pack";
+import { COINS_PAGE, inCredits } from "@/lib/pack";
 import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
 
 /** Who is here. `credits` is missing when the database didn't answer, because 0 would look like lost credits. */
 export type Account = "guest" | { email: string; credits?: number; canBuy: boolean };
-
-export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} coins`);
 
 /** At the right of the header, with a member's credits unless the page shows them itself. A member's credits open a small menu with their address, which leads to their account, the page of packs unless they are on it, and the way out. */
 export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {
