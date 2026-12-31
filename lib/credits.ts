@@ -12,8 +12,16 @@ const priceOf = (pack: Pack) => process.env[priceSetting(pack)];
 /** Whether what Stripe reports can be read. Without the signing secret, a buyer who never comes back gets no credits. */
 export const hearsStripe = () => !!process.env.STRIPE_SECRET_KEY && !!process.env.STRIPE_WEBHOOK_SECRET;
 
+const hasTestKey = () => !!process.env.STRIPE_SECRET_KEY?.includes("_test_");
+
+/**
+ * Whether packs bought with a test card count. Anybody can pay with one, and on the deployed site each credit is a real drawing
+ * outside the daily cap. So there a test key sells nothing, and what test cards bought before is worth nothing.
+ */
+const takesTestCards = () => hasTestKey() && process.env.NODE_ENV !== "production";
+
 /** Selling also needs the price of every pack, so that no key leads nowhere, and the key for the hash that counts a buyer's checkouts (lib/access.ts). What Stripe reports of packs already sold doesn't. */
-export const canBuy = () => hearsStripe() && PACKS.every(priceOf) && !!process.env.TYPESAFE_API_KEY;
+export const canBuy = () => hearsStripe() && (takesTestCards() || !hasTestKey()) && PACKS.every(priceOf) && !!process.env.TYPESAFE_API_KEY;
 
 const stripe = () =>
   new Stripe(process.env.STRIPE_SECRET_KEY!, { httpClient: Stripe.createFetchHttpClient(), timeout: 10_000, maxNetworkRetries: 1 });
@@ -105,11 +113,11 @@ export const HELD = "coalesce(p.member_id, p.browser) = any($1::text[])";
 
 /**
  * The credits that the holders $1 can spend, a row for each: its pack, its number there and when it was bought. Packs count
- * only while the server has a key of the same kind, so what a test card bought is worth nothing on a server with the live key.
+ * only while the server has a key of the same kind, so what a test card bought is worth nothing on a server with the live key, or on the deployed site.
  */
 export const unspentCredits = () =>
   `select p.checkout_session as pack, n, p.bought from credit_purchases p, generate_series(1, p.credits) n
-   where ${HELD} and p.refunded is null and starts_with(p.checkout_session, '${process.env.STRIPE_SECRET_KEY?.includes("_test_") ? "cs_test_" : "cs_live_"}')
+   where ${HELD} and p.refunded is null and starts_with(p.checkout_session, '${takesTestCards() ? "cs_test_" : "cs_live_"}')
      and not exists (select from sprite_runs where credit_from = p.checkout_session and credit_slot = n)`;
 
 export async function creditBalance(...holders: string[]): Promise<number> {

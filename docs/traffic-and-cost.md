@@ -17,7 +17,7 @@ For Gautham. An agent can't do these, except where it says so.
 | Move email to Pro | Free sends and receives [100 a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits). An agent then has to raise our own cap in `lib/auth/email.ts` | [$20 a month for 50,000](https://resend.com/pricing) |
 | Look up Jev's rate limits and balance | Not known. Every drawing needs it, and it has no fallback | [Higher limits are on custom plans](https://docs.typesafe.ai/models#rate-limits), price not found |
 | Look at hosting's Spend Management | Not known. A budget that pauses takes the whole site down when it is reached, and without one nothing stops the bill | [No cost](https://vercel.com/docs/spend-management) |
-| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | Production still has the sandbox key, so nobody can pay with real money. Once the gateway key is on Production too, a test card buys real drawings, outside the daily cap. So this comes before the gateway key and before the access code comes off. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
+| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | While Production has the sandbox key nothing is for sale there: a test key sells no packs on the deployed site, and what a test card bought is worth nothing (`docs/spend-paths.md`). Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
 | Check that the Google app is published | Not known. See "Google sign-in" | None found |
 
 ## What one visitor costs
@@ -56,7 +56,7 @@ All assumed. Change one here, and redo the sums with the formulas below. V is th
 | Writes to support | 0.1%, and each message counts twice at Resend, received and sent on |
 | Falls in the busiest hour | 15% |
 
-Every visitor counts as new, with an address of their own. The access code is off. The database rows count one day, with nothing used earlier that month. The private Match tab isn't counted: at most $0.25 a day.
+Every visitor counts as new, with an address of their own. The database rows count one day, with nothing used earlier that month. The private Match tab isn't counted: at most $0.25 a day, behind its access code.
 
 - Free drawings: 0.24 x V, but no more than the daily cap allows.
 - Paid drawings: 0.1 x V.
@@ -98,7 +98,7 @@ Every visitor counts as new, with an address of their own. The access code is of
 | Email and Stripe | As above | As above | As above |
 | `DAILY_BUDGET_USD` it takes | $19 | $185 | $1,850 |
 | **First limit that breaks** | None in this table | Our cap on sign-in mail, at 8,000 visitors | The same, at 8,000 |
-| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at 100,000 |
+| **Next** | | The database at about 8,700 if it is on Free, then Resend's 100 a day at 10,000 | The database at about 8,700 if it is on Free, Resend's 100 a day at 10,000, support mail at 20,000, then `DAILY_CHECKS` at about 90,000 |
 
 Two limits aren't ranked in these tables. The gateway's budgets are set, but their amounts are kept off this page. Jev's, OpenAI's and Google's rate limits for our calls are not known. Any of them can break earlier than the one named.
 
@@ -124,11 +124,11 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
 | Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Free sprites are gone for today." Paid drawings go on |
-| Photo checks a day | 40,000 unless set | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
+| Photo checks a day | 40,000 unless set, and 90% of it for visitors without a credit | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
 | Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
 | Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |
 | Matches on the private tab | 500 a day | The code, `app/api/match/route.ts` | "That's the limit for now. Try again later." |
-| Tries at the access code | 100 in 24 hours, right ones too | The code, `app/match/actions.ts` | "Too many tries. Try again later." Matters only while the code is on |
+| Tries at the access code | 100 in 24 hours, right ones too | The code, `app/match/actions.ts` | "Too many tries. Try again later." Only the Match tab asks for it |
 
 With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 20 support messages that each count as received and as sent. That is more than the free plan's 100, so the last ones fail.
 

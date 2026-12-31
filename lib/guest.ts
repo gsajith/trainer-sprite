@@ -1,5 +1,14 @@
-// The cookie that holds a guest's credits. Whoever has its value can spend them, so only its hash leaves the browser's own requests.
+// The cookies of a visitor without an account. The first tells browsers apart (VISITOR_COOKIE in lib/access.ts), the other holds a guest's credits.
+// Whoever has that one's value can spend them, so only its hash leaves the browser's own requests.
 import { createHash, randomBytes } from "node:crypto";
+import { VISITOR_COOKIE_DAYS } from "./sprite-api";
+
+export const visitorCookieSettings = () => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const, // with strict, a visitor who follows a link here would look new and get a new value
+  maxAge: 60 * 60 * 24 * VISITOR_COOKIE_DAYS, // from the last visit, so it outlasts every sprite, which goes after 30 days. A browser away for longer counts as new for the free sprite (docs/spend-paths.md)
+});
 
 /** The cookies of a request, as Next.js gives them. */
 type Jar = { get(name: string): { value: string } | undefined };
@@ -13,7 +22,7 @@ export const guestCookieSettings = () => ({
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: 60 * 60 * 24 * 400, // the longest browsers allow, from the last visit to the home page (proxy.ts)
+  maxAge: 60 * 60 * 24 * 400, // the longest browsers allow, from the last visit to a page that renews it (proxy.ts)
 });
 
 /** The cookie's value, or undefined when there is none or it isn't one of ours. */
