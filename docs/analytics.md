@@ -40,6 +40,6 @@ Every event has the same `distinct_id`, `server`, so none belongs to a visitor a
 
 `free sprite used` and `daily cap` are far lower than the number of visitors who meet these limits. While packs are for sale, the page of a visitor with nothing left opens the packs at the make key and asks the server for nothing. Those presses are the stage `start` with the detail `make key`. The event comes only from a page that was opened while something was left, or while no packs are for sale. A press that gets `free sprite used` there and then opens the packs has both, so don't add the two.
 
-One visitor who tries five times can be five events. Read the counts as a trend, not as exact totals. Only drawings that ran are all counted.
+One visitor who tries five times can be five events. Read the counts as a trend, not as exact totals. Only drawings that ran are all counted. Of any other event with one value, 250 in 24 hours means "250 or more".
 
 A failed checkout is counted twice under two names: `checkout failed` is the stage of an attempt, once per attempt and for the funnel, and `checkout not opened` can come again at each press, with the reason.
