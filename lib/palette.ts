@@ -3,8 +3,8 @@
 export type Palette = Record<
   | "line" | "text" | "soft" | "paper" | "fold" | "skyLow" | "sky" | "skyHigh" | "cloud" | "leafLight" | "leaf" | "leafDark" | "leafDeep"
   | "sand" | "sandDark" | "coral" | "coralDark" | "coralLight" | "onCoral" | "coin" | "coinDark" | "onCoin"
-  // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones. `gold` is the lower edge of its yellow letters.
-  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "fault" | "off" | "onOff" | "blocked" | "wrong" | "gold" | "link",
+  // The machine on the home page, its outline and shadow first. `lit` is the text on its red and dark parts, and `ink` the text on its light ones. `tile` is the coin slot of a phone, further from the machine's own shade than the wide `slot`. `gold` is the lower edge of its yellow letters.
+  | "rim" | "ink" | "lit" | "body" | "pill" | "screen" | "well" | "frame" | "slot" | "slotRing" | "tile" | "tileRing" | "sign" | "signText" | "signGlow" | "buy" | "warn" | "fault" | "off" | "onOff" | "blocked" | "wrong" | "gold" | "link",
   string
 >;
 
@@ -41,6 +41,8 @@ const DAY: Palette = {
   frame: "#8fa2f0",
   slot: "#e2dccb",
   slotRing: "#b9b3a4",
+  tile: "#c9bf9f",
+  tileRing: "#a0967a",
   sign: "#0b0f24",
   signText: "#ddf1ff",
   signGlow: "#3c8dff",
@@ -88,6 +90,8 @@ const NIGHT: Palette = {
   frame: "#8fa2f0",
   slot: "#343974",
   slotRing: "#6f74b0",
+  tile: "#262a5a",
+  tileRing: "#6f74b0",
   sign: "#070918",
   signText: "#ddf1ff",
   signGlow: "#3c8dff",

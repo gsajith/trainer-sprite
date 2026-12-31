@@ -7,13 +7,26 @@ export const REST = 0.035;
 const MIDDLE = 15.5;
 const RADIUS = 13; // gives flats of 8 pixels at the top, bottom and sides, so no point sticks out
 const THICK = 5;
-const COLORS = { ink: "#131a3a", rim: "#ffe98a", face: "#ffc928", ring: "#e09b00", letters: "#a86400", shine: "#fff8d6", ridge: "#c27c00", groove: "#8f5a00", back: "#f0b414" };
-const LETTERS = ["01111011110", "11111011111", "11000011011", "11000011011", "11110011110", "01111011111", "00011011011", "00011011011", "11111011111", "11110011110"];
+const COLORS = { ink: "#131a3a", rim: "#ffe98a", face: "#ffc928", ring: "#e09b00", letter: "#a86400", shine: "#fff8d6", ridge: "#c27c00", groove: "#8f5a00", back: "#f0b414" };
+const LETTER = [
+  "0011111100",
+  "0111111110",
+  "1111111111",
+  "1111001111",
+  "1110000111",
+  "1110000000",
+  "1110000000",
+  "1110000111",
+  "1111001111",
+  "1111111111",
+  "0111111110",
+  "0011111100",
+];
 
-/** Whether a letter is on this pixel, counted from the coin's middle. */
-const letter = (across: number, down: number) => LETTERS[Math.floor(down + 5)]?.[Math.floor(across + LETTERS[0].length / 2)] === "1";
+/** Whether the letter is on this pixel, counted from the coin's middle. */
+const letter = (across: number, down: number) => LETTER[Math.floor(down + LETTER.length / 2)]?.[Math.floor(across + LETTER[0].length / 2)] === "1";
 
-/** Where a coin is missing: its face from the front, flat, as the paths of a drawing of COIN pixels. `lines` are its rim and letters. */
+/** Where a coin is missing: its face from the front, flat, as the paths of a drawing of COIN pixels. `lines` are its rim and letter. */
 export const MISSING = (() => {
   const paths = { face: "", lines: "" };
   for (let y = 0; y < COIN; y++)
@@ -25,7 +38,7 @@ export const MISSING = (() => {
   return paths;
 })();
 
-/** `turn` goes from 0 to 1 for one full turn. The letters are on the front, and the back is blank. */
+/** `turn` goes from 0 to 1 for one full turn. The letter is on the front, and the back is blank. */
 export function drawCoin(context: CanvasRenderingContext2D, turn: number) {
   const angle = turn * Math.PI * 2;
   const front = Math.cos(angle) >= 0;
@@ -39,7 +52,7 @@ export function drawCoin(context: CanvasRenderingContext2D, turn: number) {
       const across = ((dx - near) / wide) * RADIUS;
       const out = Math.hypot(across, dy) / RADIUS;
       if (out > 0.84) return across + dy < -9 ? COLORS.shine : COLORS.rim;
-      if (front && out < 0.68 && letter(across, dy)) return COLORS.letters;
+      if (front && out < 0.68 && letter(across, dy)) return COLORS.letter;
       if (Math.abs(across + dy + ((turn * 2) % 1) * 60 - 30) < 1.6) return COLORS.shine; // sweeps across as it turns
       return out > 0.68 ? COLORS.ring : front ? COLORS.face : COLORS.back;
     }
