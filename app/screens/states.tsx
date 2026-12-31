@@ -52,7 +52,7 @@ const ready = (): State => ({ step: "ready" });
 /** The sprite starts by itself, but not with reduced motion: `npm run screens` takes its pictures so, and would catch any moment of it. */
 const paid = (): State => ({ step: "ready", added: 30, starts: typeof window !== "undefined" && !isStill() });
 const drawing = (): State => ({ step: "drawing", chosen: true });
-const done = ({ sprite, scaled }: Sample): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
+const done = ({ sprite, scaled }: Pick<Sample, "sprite" | "scaled">): State => ({ step: "done", run: RUN, sprite, scaled, chosen: true, saved: false });
 const problem = (error: SpriteError, creditBack?: boolean) => (): State => ({ step: "error", error, creditBack });
 const warned = (warning: Warning) => (): State => ({ step: "warned", warning });
 
@@ -110,7 +110,7 @@ export const GROUPS: { name: string; screens: Screen[] }[] = [
       { id: "waiting-earlier", name: "Waiting for an earlier one", state: () => ({ step: "drawing", run: RUN, chosen: false }), account: guest, photo: true },
       { id: "done-earlier", name: "Done, an earlier one", state: (sample) => ({ ...done(sample), chosen: false }) as State, account: guest, photo: true },
       { id: "failed-earlier", name: "An earlier one failed", state: () => ({ step: "ready", earlierFailed: true }), account: guest, photo: true },
-      { id: "done-missing", name: "Done, the sprite didn't load", state: (sample) => ({ ...done(sample), sprite: "/not-there.png" }) as State, account: guest, photo: true },
+      { id: "done-missing", name: "Done, the sprite didn't load", state: () => done({ sprite: "/not-there.png", scaled: "/not-there.png" }), account: guest, photo: true },
       { id: "done", name: "Done", state: done, account: guest, photo: true },
       { id: "done-wide", name: "Done, moved and then wide", state: done, account: guest, photo: true, arranged: { buddies: [], moved: { 0: { x: 0.5, y: 0.6, times: 10 } }, to: "wide" } },
       { id: "done-low", name: "Done, people low in the photo", state: (sample) => ({ ...done(sample), person: sample.low.person }) as State, account: guest, photo: "low" },
