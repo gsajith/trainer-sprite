@@ -69,7 +69,7 @@ const SERVICES = {
   database: "Our database provider stores your sprites, account and purchase records.",
   // lib/posthog.test.ts holds the rest of what the page says about it.
   PostHog: "Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll. Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser.",
-  // lib/visit.test.ts and lib/posthog.test.ts hold what is in them. The choosing of a photo and the page's errors come with #387 and #388.
+  // lib/visit.test.ts and lib/posthog.test.ts hold what is in them. The page's errors come with #388.
   "PostHog, visits":
     "It also learns which pages you open, which site or link brought you here, your country, language, device, browser and window size, and whether you opened our site inside another app. It sees the steps you take, such as choosing a photo, making, saving or sharing a sprite, signing in or buying, and errors the page runs into. We don’t send it your IP address.",
   // The tests of the sprite route, lib/attempts.ts and lib/auth hold what is in them.

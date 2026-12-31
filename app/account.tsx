@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE, inCredits } from "@/lib/pack";
+import { memberHere } from "@/lib/visit";
 import { forgetBuyer, forgetOthers } from "./checkout-notes";
 import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
@@ -20,6 +21,7 @@ export function AccountMenu({ account, counted }: { account: Account; counted?: 
   // The home page and the page of packs read the notes first, and drop them themselves.
   const notes = here !== "/" && here !== COINS_PAGE;
   useEffect(() => void (notes && forgetOthers(visitor)), [notes, visitor]);
+  useEffect(() => void (visitor !== "guest" && memberHere()), [visitor]);
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
   return (

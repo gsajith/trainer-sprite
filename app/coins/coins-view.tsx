@@ -6,6 +6,7 @@ import { GoBack } from "../go-back";
 import { SpritesBox, withPicture } from "../machine/box";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
+import { useScreen } from "../use-screen";
 import { type Checkout, Privacy, UNOPENED } from "../sprite-screen";
 
 type Props = {
@@ -28,6 +29,7 @@ export function CoinsView({ account, left, checkout, sprites, added, onPack, onH
   const { look } = useLook();
   const [here, setHere] = useState(true);
   const mainKey = useRef<HTMLButtonElement>(null);
+  useScreen(added ? "coins added" : "packs page");
   const goes = look.tileFlip + 3 * look.backGap + 260;
   useEffect(() => {
     if (here || !onHome) return;

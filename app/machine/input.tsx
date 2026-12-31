@@ -2,6 +2,7 @@
 
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sized } from "@/lib/sprite-size";
+import { tellVisit } from "@/lib/visit";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
 import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
@@ -163,7 +164,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
               }
               first={
                 <div className={`${styles.keys} ${styles.makes}`}>
-                  <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={making ? undefined : main?.press}>
+                  <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={(!making && main?.press) || (() => tellVisit("make pressed", { leads_to: "nothing" }))}>
                     {making ? "Making..." : (main?.label ?? "Make my sprite")}
                     {main?.costs && !making ? <small>Costs 1 coin</small> : null}
                   </button>

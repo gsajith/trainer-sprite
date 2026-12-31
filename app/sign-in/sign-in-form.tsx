@@ -3,11 +3,13 @@
 import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { authClient } from "@/lib/auth/client";
+import { backFromGoogle, tellVisit } from "@/lib/visit";
 import { GoBack } from "../go-back";
 import { Cabinet } from "../machine/machine";
 import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
 import { Swap } from "../machine/swap";
+import { useScreen } from "../use-screen";
 import google from "./google.png";
 import styles from "./sign-in.module.css";
 
@@ -37,6 +39,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   const isSent = step === "sent";
   const fieldOut = step === "typing" || step === "sending";
   const busy = step === "sending" || asking;
+  useScreen(isSent ? "sign-in link sent" : fieldOut ? "sign-in email" : "sign-in");
   const deaf = useRef(0); // until this time a press is the second of a double press, which would send
   const words = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -69,6 +72,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
       setMessage(error.status === 429 ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check the address and try again.");
       return;
     }
+    tellVisit("sign-in asked", { by: "email" });
     flushSync(() => {
       setSentTo(email);
       setStep("sent");
@@ -81,11 +85,12 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
     setAsking(true);
     setMessage(null);
     const { error } = await authClient.signIn
-      .social({ provider: "google", callbackURL: next, errorCallbackURL: `/sign-in?error=google&next=${encodeURIComponent(next)}` })
+      .social({ provider: "google", callbackURL: backFromGoogle(next), errorCallbackURL: `/sign-in?error=google&next=${encodeURIComponent(next)}` })
       .catch(() => ({ error: true }));
     // Without an error the browser is on its way to Google. Going back shows this page as it was left, so it has to work then.
     setAsking(false);
-    if (error) setMessage("Google sign-in didn't start. Try again, or use an email link.");
+    if (!error) return tellVisit("sign-in asked", { by: "google" });
+    setMessage("Google sign-in didn't start. Try again, or use an email link.");
   }
 
   const says = { start: "Sign in with your email", typing: "Email me a link", sending: "Sending", sent: "Use a different email" }[step];

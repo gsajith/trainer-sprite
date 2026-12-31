@@ -5,6 +5,7 @@ import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
 import { inCredits } from "@/lib/pack";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
+import { type Screen, tellFinished, tellVisit } from "@/lib/visit";
 import type { Account } from "./account";
 import styles from "./lineup/lineup.module.css";
 import { GoBack } from "./go-back";
@@ -75,6 +76,18 @@ function said(state: State, groups?: boolean): Said | undefined {
   const problem = PROBLEMS[state.error] ?? PROBLEMS.refused; // a drawing that failed before issue #26 can have a reason that is gone
   const { title, text } = groups && problem === PROBLEMS.refused ? { ...problem, text: WITH_GROUPS.refused } : problem;
   return { title, text: [text, state.wait && `Try again in ${inWords(state.wait)}.`].filter(Boolean).join(" ") };
+}
+
+/** Its name for lib/visit.ts. */
+function screenOf({ step }: State, { output, making, buying, dialog, photo }: Record<"output" | "making" | "buying" | "dialog" | "photo", boolean>): Screen {
+  if (output) return "finished";
+  if (dialog) return "packs dialog";
+  if (buying) return "packs";
+  if (making || step === "drawing") return "drawing";
+  if (step === "checking" || step === "warned") return step;
+  if (step === "error") return "problem";
+  if (step === "unconfirmed") return "waiting for coins";
+  return photo ? "photo" : "start";
 }
 
 function inWords(seconds: number): string {
@@ -165,7 +178,10 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   useEffect(() => {
     if (closed) failed();
   }, [closed]);
-  const pick = () => picker?.click();
+  const pick = () => {
+    tellVisit("photo chooser opened");
+    picker?.click();
+  };
   /** The finished sprite goes back to its photo first, which is what stands on the machine that takes the next one. */
   const leave = () => {
     setOld(photo);
@@ -184,7 +200,9 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
-    if (had === 0 && forSale) return onBuying?.(true, "make key"); // nothing to spend, so nothing is sent either
+    const buys = had === 0 && forSale; // nothing to spend, so nothing is sent either
+    tellVisit("make pressed", { leads_to: buys ? "packs" : "drawing" });
+    if (buys) return onBuying?.(true, "make key");
     setBefore(had ?? null);
     onMake();
   };
@@ -206,6 +224,9 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   // An answer that comes while the machine is still on its way waits for it, and so does everything it says.
   const output = stage ? isOutput(stage) : state.step === "done";
   const error = state.step === "error" && !making ? state.error : undefined;
+  const seen = screenOf(state, { output, making, buying, dialog, photo: !!photo });
+  const tell = useEffectEvent(() => (seen === "finished" ? tellFinished(!!photo) : tellVisit("screen seen", { screen: seen })));
+  useEffect(() => tell(), [seen]);
   /** What the machine's key does next. After some refusals there is nothing to do. */
   const main = () => {
     if (checking || state.step === "unconfirmed") return { label: "One moment..." };

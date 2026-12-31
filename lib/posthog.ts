@@ -64,8 +64,24 @@ function cleanProperties(properties: Record<string, unknown>) {
   );
 }
 
-/** The events that leave the page, besides recordings. */
-const EVENTS = new Set<string>(["$pageview", "$pageleave", "sprite made", "sprite shared"] satisfies (VisitEvent | `$${string}`)[]);
+/** The events that leave the page, besides recordings, each with the fields of its own (lib/visit.ts). */
+const OWN: Record<VisitEvent, string[]> = {
+  "screen seen": ["screen", "seconds"],
+  "first press": ["seconds"],
+  "photo chooser opened": [],
+  "photo chosen": [],
+  "photo checked": ["outcome"],
+  "make pressed": ["leads_to"],
+  "sprite made": [],
+  "sprite edited": ["edit"],
+  "sprite saved": ["file"],
+  "share sheet opened": [],
+  "sprite shared": [],
+  "make another pressed": [],
+  "sign-in asked": ["by"],
+  "sign-in finished": ["by"],
+};
+const EVENTS = new Map<string, string[]>(Object.entries({ $pageview: [], $pageleave: [], ...OWN }));
 /** Which of PostHog's own fields they keep. It adds many more, such as the query of the address and the browser's full name. */
 const FIELDS = new Set([
   "token", "distinct_id", "$session_id", "$window_id", "$pageview_id", "$insert_id", "$time", "$lib", "$lib_version", "$process_person_profile",
@@ -84,22 +100,35 @@ async function findCountry() {
   if (answer.ok) country = ((await answer.json()) as { country?: string }).country;
 }
 
+/** Which commit the page was built from, to compare the numbers before and after a change. Only on the host (next.config.ts). */
+const version = process.env.NEXT_PUBLIC_PAGE_VERSION;
+
 /** What every event of a visit has, so that none has to be joined to its first. */
 const visitProperties = () => ({
   ...visitSource(),
+  ...(version && { version }),
   ...(country && { country }),
   language: navigator.language.slice(0, 2).toLowerCase(),
   in_app: inApp(navigator),
 });
+
+let landed = false;
+/** The first page view counts from the page load and not from when PostHog was there, or a quick visitor's first press would come before it. */
+function timeOf({ event, timestamp }: CaptureResult) {
+  if (event !== "$pageview" || landed) return timestamp;
+  landed = true;
+  return new Date(performance.timeOrigin);
+}
 
 /** What is sent of an event, or nothing. */
 export function cleanEvent(event: CaptureResult | null): CaptureResult | null {
   if (!event) return null;
   const $geoip_disable = true; // the relay hides the visitor's address, so a place would be the server's
   if (event.event === "$snapshot") return { ...event, properties: { ...cleanProperties(event.properties), $geoip_disable } };
-  if (!EVENTS.has(event.event)) return null;
-  const kept = Object.fromEntries(Object.entries(event.properties).filter(([name]) => FIELDS.has(name)));
-  return { uuid: event.uuid, event: event.event, timestamp: event.timestamp, properties: { ...(cleanProperties(kept) as typeof event.properties), ...visitProperties(), $geoip_disable } };
+  const own = EVENTS.get(event.event);
+  if (!own) return null;
+  const kept = Object.fromEntries(Object.entries(event.properties).filter(([name]) => FIELDS.has(name) || own.includes(name)));
+  return { uuid: event.uuid, event: event.event, timestamp: timeOf(event), properties: { ...(cleanProperties(kept) as typeof event.properties), ...visitProperties(), $geoip_disable } };
 }
 
 /** Autocapture, heatmaps, surveys and the like aren't in the build that `startPostHog` loads, so PostHog's own settings can't turn them on either. */
@@ -145,7 +174,7 @@ export async function startPostHog(key: string) {
     ]);
     posthog.init(key, { ...settings, extensionClasses: { ...SessionReplayExtensions, historyAutocapture: AnalyticsExtensions.historyAutocapture } });
     readWith(() => posthog.get_session_id());
-    sendWith((event) => void posthog.capture(event));
+    sendWith((event, about, timestamp) => void posthog.capture(event, about, { timestamp }));
   } finally {
     Storage.prototype.setItem = write;
   }

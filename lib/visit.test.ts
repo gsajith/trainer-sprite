@@ -70,3 +70,71 @@ test("the longest source fits in what the payment service takes", () => {
   expect(Object.keys(longest)).toHaveLength(7);
   expect(JSON.stringify(longest).length).toBeLessThan(500);
 });
+
+/** A page load with the site's key, and what it told. */
+async function visitAt(address: string) {
+  vi.resetModules();
+  const visit = await import("./visit");
+  history.replaceState(null, "", address);
+  visit.startVisit();
+  const told: [string, object | undefined][] = [];
+  return { ...visit, told, start: () => visit.sendWith((event, about) => void told.push([event, about])) };
+}
+
+test("the way back from Google is a sign-in only with the site's own word, and only once a member is here", async () => {
+  const back = await visitAt("/coins?a=1&signed-in=google#x");
+  expect(location.href).toBe("https://site.test/coins?a=1#x");
+  back.start();
+  expect(back.told).toEqual([]); // a guest: the sign-in was cancelled, or the address typed
+  back.memberHere();
+  back.memberHere();
+  expect(back.told).toEqual([["sign-in finished", { by: "google" }]]);
+  for (const other of ["email", "Google", "", "ada@example.com"]) {
+    const typed = await visitAt(`/?signed-in=${other}`);
+    typed.start();
+    typed.memberHere();
+    expect(typed.told).toEqual([]);
+    expect(location.search).toBe("");
+  }
+});
+
+test("the address to come back to has the word only with the site's key", async () => {
+  const { backFromGoogle } = await visitAt("/");
+  expect(backFromGoogle("/coins?a=1#x")).toBe("/coins?a=1&signed-in=google#x");
+  vi.resetModules();
+  const without = await import("./visit");
+  expect(without.backFromGoogle("/coins?a=1#x")).toBe("/coins?a=1#x");
+});
+
+test("only the first press on something that can be pressed counts, and it is kept until PostHog is there", async () => {
+  const { told, start } = await visitAt("/");
+  document.body.innerHTML = "<p>words</p><button><b>key</b></button>";
+  document.querySelector("p")!.click();
+  for (let i = 0; i < 2; i++) document.querySelector("b")!.click();
+  expect(told).toEqual([]);
+  start();
+  expect(told).toEqual([["first press", { seconds: expect.any(Number) }]]);
+});
+
+test("a slider counts once for each finished sprite", async () => {
+  const { told, start, edited, tellFinished } = await visitAt("/");
+  start();
+  for (let sprite = 0; sprite < 2; sprite++) {
+    tellFinished(false);
+    for (let i = 0; i < 3; i++) edited("outline");
+  }
+  expect(told.map(([event]) => event)).toEqual(["screen seen", "sprite edited", "screen seen", "sprite edited"]);
+});
+
+test("without the site's key nothing is kept for later, and an error of PostHog's stops no press", async () => {
+  vi.resetModules();
+  const { sendWith, tellVisit } = await import("./visit");
+  tellVisit("photo chosen");
+  const send = vi.fn(() => {
+    throw new Error("broken");
+  });
+  sendWith(send);
+  expect(send).not.toHaveBeenCalled();
+  expect(() => tellVisit("photo chosen")).not.toThrow();
+  expect(send).toHaveBeenCalledOnce();
+});
