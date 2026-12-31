@@ -81,7 +81,7 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   const says = { start: "Sign in with your email", typing: "Email me a link", sending: "Sending", sent: "Use a different email" }[step];
   return (
     <Cabinet
-      says={isSent ? "Link sent" : "Sign in"}
+      title={isSent ? "Link sent" : "Sign in"}
       screen={
         <div className={styles.panel}>
           <Strip id="sign-in-error" said={message} />

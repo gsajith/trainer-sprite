@@ -17,7 +17,7 @@ export function SignInView({ back, open, ...form }: Props) {
         <SignInForm next={back} {...form} />
       ) : (
         <Cabinet
-          says="Sign in"
+          title="Sign in"
           screen={
             <div className={styles.words} data-screen>
               Sign-in isn&apos;t available yet.

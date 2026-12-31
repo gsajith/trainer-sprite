@@ -97,8 +97,8 @@ type CabinetProps = {
   /** A tab on the machine's upper edge. */
   head?: ReactNode;
   sign?: Sign;
-  /** What the sign says in place of a kind of sprite. */
-  says?: string;
+  /** A plain title in place of the sign. */
+  title?: string;
   stage?: Stage;
   /** The pack keys are out, and the sign asks about coins. */
   buying?: boolean;
@@ -113,11 +113,15 @@ type CabinetProps = {
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ head, sign, says, stage, buying, thanks, screen, keys, children }: CabinetProps) {
+export function Cabinet({ head, sign, title, stage, buying, thanks, screen, keys, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        <Board sign={sign} says={says} stage={stage} buying={buying} thanks={thanks} />
+        {title ? (
+          <Title>{title}</Title>
+        ) : (
+          <Board sign={sign} stage={stage} buying={buying} thanks={thanks} />
+        )}
         {head}
         {screen}
         {keys}
@@ -127,12 +131,24 @@ export function Cabinet({ head, sign, says, stage, buying, thanks, screen, keys,
   );
 }
 
+/** A new title comes in softly. The first one is just there. */
+function Title({ children: title }: { children: string }) {
+  const [first] = useState(title);
+  const [changed, setChanged] = useState(false);
+  if (title !== first && !changed) setChanged(true);
+  return (
+    <h2 key={title} className={styles.title} data-new={changed}>
+      {title}
+    </h2>
+  );
+}
+
 /** The sign. It turns over when it has something else to say. A phone's finished screen has none, so there it goes into the screen's box (sign.ts). */
-function Board({ sign = "trainer", says, stage, buying, thanks }: Pick<CabinetProps, "sign" | "says" | "stage" | "buying" | "thanks">) {
+function Board({ sign = "trainer", stage, buying, thanks }: Pick<CabinetProps, "sign" | "stage" | "buying" | "thanks">) {
   const { look } = useLook();
   const board = useRef<HTMLDivElement>(null);
   const lastRef = useContext(LastSaid);
-  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : (says ?? sign);
+  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : sign;
   useLayoutEffect(() => {
     const box = board.current!;
     const now = { name, side: box.firstElementChild as HTMLElement, hidden: getComputedStyle(box).visibility === "hidden" };
@@ -150,7 +166,7 @@ function Board({ sign = "trainer", says, stage, buying, thanks }: Pick<CabinetPr
   }, [stage, look]);
   return (
     <div ref={board} className={styles.sign}>
-      {name === "making" ? <Bar key={name} full={stage === "fall"} /> : <span key={name} data-asks={buying}>{name === "thanks" ? "Thank you!" : name === "asks" ? "Need coins?" : (says ?? SIGNS[sign])}</span>}
+      {name === "making" ? <Bar key={name} full={stage === "fall"} /> : <span key={name} data-asks={buying}>{name === "thanks" ? "Thank you!" : name === "asks" ? "Need coins?" : SIGNS[sign]}</span>}
     </div>
   );
 }

@@ -8,7 +8,7 @@ export function Confirm({ email, current, token, next }: { email: string; curren
   return (
     <Machine face="input" narrow>
       <Cabinet
-        says="Sign in"
+        title="Sign in"
         screen={
           <div className={styles.words} data-screen>
             This signs you in as <strong>{email}</strong>

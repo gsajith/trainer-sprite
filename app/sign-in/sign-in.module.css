@@ -9,6 +9,11 @@
   margin-top: 0.75rem;
 }
 
+/* The field's label sits closer to the title than the key does. */
+.panel form:has(> .fold[data-open="true"]) {
+  margin-top: 0;
+}
+
 .panel :focus-visible {
   outline-color: var(--ink);
 }
@@ -42,19 +47,19 @@
   visibility: visible;
 }
 
-/* Cut off just under the key's upper edge. The sides leave room for the ring of the focus. The cut is on the fold, because on its way the row in it is shorter than it is. */
+/* Cut off 6px above the key, so that nothing shows behind the key or round its corners. The sides leave room for the ring of the focus. The cut is on the fold, because on its way the row in it is shorter than it is. */
 .fold {
-  clip-path: inset(-8px -8px -4px);
+  clip-path: inset(-8px -8px 6px);
 }
 
 .fold > * {
   min-height: 0;
 }
 
-/* Cut off at the sign, 12px higher, with the words' last line first. */
+/* Cut off under the title, with the words' last line first. */
 .fold[data-from="above"] {
   align-content: end;
-  clip-path: inset(-12px -8px 0);
+  clip-path: inset(0 -8px 0);
 }
 
 .fold[data-from="above"] > * {
@@ -69,7 +74,7 @@
 }
 
 .field label {
-  margin-left: -2px;
+  margin-left: 4px;
   font: 800 1rem/1.2 var(--label-font);
   color: var(--ink);
 }
@@ -138,6 +143,7 @@
 .google img {
   width: 20px;
   height: auto;
+  mix-blend-mode: multiply; /* its white ground takes the key's shade */
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -152,9 +158,24 @@
       visibility 0s var(--time);
   }
 
+  .panel form {
+    transition: margin-top var(--time) var(--ease);
+  }
+
   /* At once, because the field takes the focus within the press. */
   .fold[data-open="true"] {
     transition: grid-template-rows var(--time) var(--ease);
+  }
+
+  /* No edge to come out from under, so it gets clear on the way. */
+  .fold[data-from="above"] > * {
+    opacity: 0;
+    transition: opacity 0.25s ease-out;
+  }
+
+  .fold[data-from="above"][data-open="true"] > * {
+    opacity: 1;
+    transition: opacity 0.3s 0.15s ease-out;
   }
 
   .main.main {
