@@ -215,8 +215,9 @@ export const lastSaid = () => (standing.length && moves() ? inView()?.said.curre
 /** How the machine in view stands, for the next page's: with the pack keys or without them, and with which examples. The next one starts like that and changes as it would on one page. */
 export function startsAs(): { buying: boolean; coins?: Coins; first: number } | undefined {
   const screen = standing.length && moves() ? inView()?.stage.querySelector<HTMLElement>("[data-buying]") : null;
-  if (!screen || screen.dataset.open === "true" || screen.dataset.coins === "added") return undefined;
-  return { buying: screen.dataset.buying === "true", coins: screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
+  const buying = screen?.dataset.buying === "true";
+  if (!screen || screen.dataset.open === "true" || (buying && screen.dataset.coins === "added")) return undefined;
+  return { buying, coins: buying && screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
 }
 
 /** How long a way takes, in milliseconds: between two pages, between two that have the same machine, and with a sprite that travels. */
@@ -328,7 +329,7 @@ function take(from: Left, { stage, path }: Standing) {
   }
 
   // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
-  machine.querySelectorAll("[data-fold]").forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.finish()));
+  machine.querySelectorAll("[data-fold]").forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => (move instanceof CSSAnimation || move instanceof CSSTransition) && move.finish()));
 
   const dark = screen.matches(`.${styles.screen}`);
   const both = dark && from.dark;
@@ -381,18 +382,19 @@ function take(from: Left, { stage, path }: Standing) {
   const foots = [[from.machine, from.screen.at], [end.machine, end.screen]].map(([machine, screen]) => screen.y + screen.height - machine.y);
   const [lower, higher] = [foots[1] - foots[0], start.y - last.y];
   const goesFirst = both ? lower < -12 : higher > 12;
-  const way = starts ? within(0, 1) : goesFirst ? within(0, both ? 0.7 : 0.8) : both && lower > 12 ? within(0.3, 1) : within(0, 1);
+  const way = starts ? within(0.05, 0.05 + SWAP / SAME) /* as this page's own keys change places */ : goesFirst ? within(0, both ? 0.7 : 0.8) : both && lower > 12 ? within(0.3, 1) : within(0, 1);
   const body = (at: number): Rect => between(start, last, way(at));
   /** How far the machine is from its place. */
   const off = (at: number) => ({ x: body(at).x - last.x, y: body(at).y - last.y });
 
-  // The body. Its margin makes up for the height, so that nothing else on the page moves with it.
-  const below = parseFloat(getComputedStyle(machine).marginBottom);
+  // The body. Its margin makes up for the height, so that nothing else on the page moves with it. Where this page's own keys change next, their height comes on top.
+  const [below, pads] = [getComputedStyle(machine).marginBottom, getComputedStyle(machine).paddingBottom].map(parseFloat);
   const [resizes, widens] = [Math.abs(start.height - rest) > 0.5, Math.abs(start.width - last.width) > 0.5];
   film(machine, (at) => ({
     left: px(off(at).x),
     top: px(off(at).y),
-    ...(resizes && { height: px(body(at).height), marginBottom: px(below + rest - body(at).height) }),
+    ...(resizes && (starts ? { paddingBottom: px(Math.max(pads + body(at).height - last.height, 0)) } : { height: px(body(at).height) })),
+    ...(resizes && { marginBottom: px(below + (starts ? last.height : rest) - body(at).height) }),
     ...(widens && { width: px(body(at).width) }),
   }));
   loose(logo);
@@ -466,7 +468,7 @@ function take(from: Left, { stage, path }: Standing) {
   };
 
   // One sign turns to the other by itself (sign.ts). Where a title or nothing stands in for one of the two, the old one goes up behind the machine's edge, and the new one comes down from there.
-  const shows = getComputedStyle(sign).visibility !== "hidden";
+  const shows = getComputedStyle(sign).visibility !== "hidden" || !!machine.querySelector(`:scope > .${styles.block}`); // which hides it as it turns
   const turns = shows && [from.sign?.node, sign].every((one) => one?.matches(`.${styles.sign}`));
   const withScreen = both && !turns; // a phone's finished screen has no sign and stands higher
   if (from.sign && !turns) {

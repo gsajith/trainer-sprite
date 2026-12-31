@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Over, Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
-import { lastSaid, openedFromBox } from "./hand-over";
+import { lastSaid, openedFromBox, startsAs } from "./hand-over";
 import { CHEST_GOES } from "./buy";
 import { Input } from "./input";
 import { Cabinet, Machine } from "./machine";
@@ -67,8 +67,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const input = (buying: boolean, photo?: string) =>
-  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
+const input = (buying: boolean, photo?: string, coins: object | undefined = buying ? {} : undefined) =>
+  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
 const PAGES: Record<string, () => React.ReactNode> = {
   "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", { "data-screen": "" }, createElement("button", {}, "Google")), keys: null }),
   "/": () => input(false),
@@ -121,6 +121,16 @@ test("the coins page starts as the home page's machine and then changes", async 
   await vi.waitFor(() => act(async () => expect(document.querySelector("[data-buying]")!.getAttribute("data-buying")).toBe("true")));
   watch.disconnect();
   expect(seen[0]).toBe("false");
+});
+
+test("the home page starts as the page of packs that already looks like it, also after paying", async () => {
+  await go("/coins");
+  expect(startsAs()).toEqual({ buying: true, coins: {}, first: 0 });
+  const paid = async (buying: boolean) => act(async () => root.render(createElement("div", {}, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, input(buying, undefined, { added: 30 })))));
+  await paid(true);
+  expect(startsAs()).toBeUndefined();
+  await paid(false);
+  expect(startsAs()).toEqual({ buying: false, coins: undefined, first: 0 });
 });
 
 test("a chest that still pops in as the page changes goes on from there on the next one", async () => {
