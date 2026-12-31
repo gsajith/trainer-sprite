@@ -159,6 +159,17 @@ test("a message Resend won't send, such as one with a program attached, becomes 
   expect(sent[1].body).not.toHaveProperty("attachments");
 });
 
+test("the notice comes in the site's layout, and a sender can't put HTML in it", async () => {
+  answers = [{ status: 422, name: "validation_error" }];
+  await post(received("mail-1", { from: '"<img src=x>" <jane@customer.example>' }));
+  const { subject, text, html } = sent[1].body as Record<string, string>;
+  expect(text).toContain('A message from "<img src=x>" <jane@customer.example> couldn\'t be forwarded');
+  expect(html).toContain("A message from &quot;&lt;img src=x&gt;&quot; &lt;jane@customer.example&gt; couldn't be forwarded");
+  expect(html).toContain(`>${subject}</h1>`);
+  expect(html.match(/<img /g)).toHaveLength(1); // the site's name
+  expect(html).toContain('href="mailto:support@spritebooth.com"');
+});
+
 test("mail Resend took in over its quota isn't asked for again", async () => {
   network.mockResolvedValueOnce(Response.json({ statusCode: 403, name: "email_above_quota", message: "" }, { status: 403 }));
   expect(await post()).toBe(200);
