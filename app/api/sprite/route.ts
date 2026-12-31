@@ -1,15 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import { ACCESS_COOKIE, browserKey, freeSpriteKey, hasAccess, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { member } from "@/lib/auth/auth";
 import { fingerprint } from "@/lib/fingerprint";
 import { note, type SpriteEnd } from "@/lib/attempts";
 import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { groupsOn } from "@/lib/groups";
-import { guestKey } from "@/lib/guest";
+import { guestKey, visitorCookieSettings } from "@/lib/guest";
 import { JevError } from "@/lib/jev";
+import { type Limit, take, waitFor } from "@/lib/match-store";
 import { checkedPhoto, cropTo } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
 import { beforeStart, endRun, findRun, isRunId, startRun } from "@/lib/runs";
@@ -21,6 +23,9 @@ import { readUpTo } from "@/lib/upload";
 // Seconds, and it covers the drawing after the reply. The steps' own limits: 20 for the photo's check, 20 for the
 // match, which a group doesn't have, 200 for the drawing and 60 for the finish step. lib/runs.ts counts on it to tell when a drawing's server has stopped.
 export const maxDuration = 300;
+
+/** Photos that an address can send, whatever comes of them. Far more than the drawings and checks it can get, because people share one. */
+const SENDS: Limit = { name: "send-address-hour", most: 300, hours: 1 };
 
 const reply = (status: number, body: SpriteReply) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status: number, error: SpriteError) => reply(status, { error });
@@ -43,12 +48,21 @@ async function start(request: Request): Promise<Response> {
   const generate = siteGenerator();
   if (!generate) return fail(503, "unavailable");
   const jar = await cookies();
-  const browser = jar.get(VISITOR_COOKIE)?.value;
-  if (!hasAccess(jar.get(ACCESS_COOKIE)?.value) || !browser) return fail(401, "locked");
   // Every sprite spends money, so only our own page may ask for one. Our page never sees this refusal.
   if (fromElsewhere(request.headers)) return fail(403, "unavailable");
   const run = request.headers.get("x-run") ?? "";
   if (!isRunId(run)) return fail(400, "failed");
+
+  let browser = jar.get(VISITOR_COOKIE)?.value;
+  // Cleared since the page was opened, or blocked. A browser that blocks it is a new one each time, so its address and the daily cap bound it.
+  if (!browser) jar.set(VISITOR_COOKIE, (browser = randomUUID()), visitorCookieSettings());
+  const address = freeSpriteKey(browser, request.headers);
+  // Before the photo is read, because reading one takes work even when nothing comes of it.
+  try {
+    if (!(await take(SENDS, address))) return reply(429, { error: "photo-limit", wait: await waitFor(SENDS, address) });
+  } catch {
+    return silent();
+  }
 
   const file = await readUpTo(request, MAX_PHOTO_BYTES);
   if (!file) return fail(413, "too-large");
@@ -60,7 +74,6 @@ async function start(request: Request): Promise<Response> {
   const again = request.headers.get("x-again") === "1"; // a new drawing, whatever is saved
   const mayPay = request.headers.get("x-credit") === "1"; // the next coin was a credit when the key was pressed
   const anyway = request.headers.get("x-anyway") === "1"; // the visitor has seen the warnings and goes on
-  const address = freeSpriteKey(browser, request.headers);
 
   try {
     const owner = await member(request.headers);
@@ -94,9 +107,13 @@ async function start(request: Request): Promise<Response> {
     });
     return reply(202, { run, state: "running", person: verdict.person, checked });
   } catch {
-    console.error("sprite failed: no answer from the database");
-    return fail(502, "failed");
+    return silent();
   }
+}
+
+function silent(): Response {
+  console.error("sprite failed: no answer from the database");
+  return fail(502, "failed");
 }
 
 /** The reply when there is another answer than a new drawing. */
@@ -119,7 +136,6 @@ function unchecked(error: unknown): Response {
 
 /** How a run is going. */
 export async function GET(request: Request) {
-  if (!hasAccess((await cookies()).get(ACCESS_COOKIE)?.value)) return fail(401, "locked");
   const id = new URL(request.url).searchParams.get("run") ?? "";
   try {
     const run = isRunId(id) && (await findRun(id));

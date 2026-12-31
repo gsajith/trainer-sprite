@@ -4,7 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { ReactElement } from "react";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, VISITOR_COOKIE } from "@/lib/access";
+import { VISITOR_COOKIE } from "@/lib/access";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { setQuery } from "@/lib/match-store";
 import { MOST_LARGE_SPRITE_COST, MOST_SPRITE_COST } from "@/lib/sprite-generator";
@@ -27,12 +27,11 @@ const photo = await sharp({ create: { width: 300, height: 400, channels: 3, back
 beforeEach(async () => {
   await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
-  for (const name of ["TYPESAFE_API_KEY", "MATCH_ACCESS_CODE", "DATABASE_URL"]) vi.stubEnv(name, "set");
+  for (const name of ["TYPESAFE_API_KEY", "DATABASE_URL"]) vi.stubEnv(name, "set");
   vi.stubEnv("SPRITE_FAKE", "1");
   vi.stubEnv("PHOTO_FINGERPRINT_SECRET", "a value for tests, longer than 32 characters");
   vi.spyOn(console, "log").mockImplementation(() => {});
   const guest = newGuestValue();
-  jar.set(ACCESS_COOKIE, accessToken());
   jar.set(VISITOR_COOKIE, "this browser");
   jar.set(guestCookie(), guest);
   await db.query("insert into credit_purchases (checkout_session, browser, credits) values ('cs_live_1', $1, 1)", [keyOfGuest(guest)]);

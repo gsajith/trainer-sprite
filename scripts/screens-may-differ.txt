@@ -44,4 +44,3 @@ not-a-photo # the coin says C, and on a phone the slot stands beside the main ke
 failed-credit # the coin says C, and on a phone the slot stands beside the main key (#327)
 too-large # the coin says C, and on a phone the slot stands beside the main key (#327)
 too-many-failed # the coin says C, and on a phone the slot stands beside the main key (#327)
-locked # the coin says C, and on a phone the slot stands beside the main key (#327)

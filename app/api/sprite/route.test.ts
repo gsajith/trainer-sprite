@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ACCESS_COOKIE, accessToken, browserKey, VISITOR_COOKIE } from "@/lib/access";
+import { browserKey, VISITOR_COOKIE } from "@/lib/access";
 import { ABOUT, CHECK_QUESTIONS, GROUP_CHECK_QUESTIONS } from "@/lib/check-questions";
 import { setQuery } from "@/lib/match-store";
 import { creditBalance } from "@/lib/credits";
@@ -15,10 +15,11 @@ import { SCHEMA } from "@/lib/test-schema";
 import { GET, POST } from "./route";
 
 const jar = new Map<string, string>();
+let keepsCookies = true;
 vi.mock("next/headers", () => ({
   cookies: async () => {
     const sent = new Map(jar); // as this request sent them, whatever a request at the same moment sends
-    return { get: (name: string) => (sent.has(name) ? { value: sent.get(name) } : undefined) };
+    return { get: (name: string) => (sent.has(name) ? { value: sent.get(name) } : undefined), set: (name: string, value: string) => void (keepsCookies && jar.set(name, value)) };
   },
 }));
 
@@ -88,7 +89,6 @@ beforeEach(async () => {
   await db.exec(SCHEMA);
   setQuery(async (text, values) => (await db.query<Record<string, unknown>>(text, values)).rows);
   vi.stubEnv("TYPESAFE_API_KEY", "the-secret-key");
-  vi.stubEnv("MATCH_ACCESS_CODE", "open-sesame");
   vi.stubEnv("DATABASE_URL", "postgres://unused");
   vi.stubEnv("AI_GATEWAY_TOKEN", "");
   vi.stubEnv("SPRITE_FAKE", "1");
@@ -99,7 +99,6 @@ beforeEach(async () => {
   log.mockClear();
   consoleError.mockClear();
   jar.clear();
-  jar.set(ACCESS_COOKIE, accessToken());
   newBrowser();
   drawings = [];
   drawnPeople.length = 0;
@@ -289,20 +288,30 @@ test("without a provider key it says so, and nothing is called or counted", asyn
   expect(await runs()).toBe(0);
 });
 
-test("without the access code nothing is started, counted or shown", async () => {
-  const { run } = await draw();
-  jar.set(ACCESS_COOKIE, "open-sesame");
-  expect((await post()).status).toBe(401);
-  expect(await look(run)).toEqual({ error: "locked" });
-  expect(await runs()).toBe(1);
-});
-
-test("a request without a browser cookie or a run id is refused before it counts", async () => {
+test("a request without a run id is refused before it counts", async () => {
   expect((await post(undefined, { "x-run": "1" })).status).toBe(400);
   expect((await GET(new Request("http://site/api/sprite?run=1"))).status).toBe(404);
-  jar.delete(VISITOR_COOKIE);
-  expect((await post()).status).toBe(401);
   expect(await runs()).toBe(0);
+});
+
+test("a browser whose cookie is gone gets a new one with its sprite", async () => {
+  jar.clear();
+  const { run } = await draw();
+  expect(await newestRun(browserKey(jar.get(VISITOR_COOKIE)!))).toMatchObject({ run, state: "done" });
+});
+
+test("a browser that blocks cookies gets the free sprite of its address and no more", async () => {
+  jar.clear();
+  keepsCookies = false;
+  try {
+    expect(await draw(undefined, HOME)).toMatchObject({ state: "done" });
+    for (const body of [photo, other]) expect(await start(new Uint8Array(body), HOME)).toEqual({ error: "free-used" });
+    vi.stubEnv("DAILY_BUDGET_USD", "0");
+    expect(await start()).toEqual({ error: "too-many" });
+    expect([await runs(), drawings.length]).toEqual([1, 0]);
+  } finally {
+    keepsCookies = true;
+  }
 });
 
 test("another page is refused before anything is counted", async () => {
@@ -528,7 +537,7 @@ test("the photo is neither stored nor logged", async () => {
   expect(tables.slice(1, 3).flatMap(({ rows }) => rows)).toEqual([]);
   expect(tables[0].rows).toEqual([{ day: expect.any(Date), usd: "0.0000" }]);
   // How often this browser and this address had a photo checked, and how often the site did. Not what was found.
-  for (const limit of tables[4].rows) expect(limit).toEqual({ key: expect.stringMatching(/^check-((browser|address)-(hour|day):[0-9a-f]{64}|site:everyone)$/), since: expect.any(Date), used: expect.any(Number) });
+  for (const limit of tables[4].rows) expect(limit).toEqual({ key: expect.stringMatching(/^((check-(browser|address)-(hour|day)|send-address-hour):[0-9a-f]{64}|check-site:everyone)$/), since: expect.any(Date), used: expect.any(Number) });
   // A run holds what is listed here, so a new column has to be looked at.
   const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, free_browser: null, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
@@ -926,14 +935,41 @@ test("an address gets 30 checks an hour, whatever the browser", async () => {
   expect((await press(ELSEWHERE)).status).toBe(422);
 });
 
-test("the whole site gets 40,000 checks a day, and a visitor over their own limit uses up none of them", async () => {
+test("an address sends at most 300 photos an hour, also ones that can't be read", async () => {
+  const send = (headers: Record<string, string>) => post("not a photo", headers);
+  expect((await send(HOME)).status).toBe(415);
+  await db.query("update match_limits set used = 299 where key like 'send-address-hour:%'");
+  expect((await send(HOME)).status).toBe(415);
+  newBrowser();
+  const refused = await send(HOME);
+  expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+  expect((await send(ELSEWHERE)).status).toBe(415);
+  await age(1.01);
+  expect((await send(HOME)).status).toBe(415);
+});
+
+test("visitors without a credit get 36,000 checks a day together, and one over their own limit uses up none of them", async () => {
   vi.stubEnv("CHECK_FAKE", "no-person");
   for (let i = 0; i < 15; i++) await press();
-  await db.query("update match_limits set used = used + 39989 where key = 'check-site:everyone'"); // 39,999 with the 10 above
+  await db.query("update match_limits set used = used + 35989 where key = 'check-site:everyone'"); // 35,999 with the 10 above
   newBrowser();
   expect((await press()).status).toBe(422);
   const refused = await press();
   expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+});
+
+test("the last tenth of the day's 40,000 checks is kept for visitors with a credit", async () => {
+  await buyer(1);
+  await forgetBrowser();
+  await forgetChecks();
+  vi.stubEnv("CHECK_FAKE", "no-person");
+  await press(PAY);
+  await db.query("update match_limits set used = 39999 where key = 'check-site:everyone'");
+  signedIn = null;
+  expect((await press(AGAIN)).status).toBe(429);
+  signedIn = "ada";
+  expect((await press(PAY)).status).toBe(422);
+  expect((await press(PAY)).status).toBe(429);
 });
 
 test.each([["1", [422, 429]], ["0", [429, 429]], ["lots", [429, 429]]])("DAILY_CHECKS sets the site's limit: %s", async (setting, statuses) => {
