@@ -1,98 +1,152 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { authClient } from "@/lib/auth/client";
-import styles from "../lineup/lineup.module.css";
+import { Cabinet } from "../machine/machine";
+import machine from "../machine/machine.module.css";
 import { Strip } from "../machine/strip";
-import { Swap } from "../machine/swap";
+import google from "./google.png";
+import styles from "./sign-in.module.css";
 
-type State = { step: "ready" | "sending" | "asking Google" | "sent" } | { step: "error"; message: string };
-
-type Props = { google: boolean; next: string; problem: string | null; /** For /screens. */ sent?: string; /** Sends the link. /screens only makes as if. */ send?: (email: string, next: string) => Promise<{ error: { status: number } | null }> };
+type Props = {
+  google: boolean;
+  next: string;
+  problem: string | null;
+  /** The field is out at once, for somebody whose link didn't work. */
+  typing?: boolean;
+  /** For /screens. */
+  sent?: string;
+  /** Sends the link. /screens only makes as if. */
+  send?: (email: string, next: string) => Promise<{ error: { status: number } | null }>;
+};
 
 const byEmail: NonNullable<Props["send"]> = (email, next) => authClient.signIn.magicLink({ email, callbackURL: next });
 
-/** An emailed link or Google. The first sign-in makes the account. */
-export function SignInForm({ google, next, problem, sent, send = byEmail }: Props) {
+/** An emailed link or Google. The first sign-in makes the account. The red key stays the same button through all steps: it opens the field, sends the link, and leads back to the field. */
+export function SignInForm({ google: hasGoogle, next, problem, typing, sent, send = byEmail }: Props) {
   const [email, setEmail] = useState(sent ?? "");
-  const [state, setState] = useState<State>(sent ? { step: "sent" } : problem ? { step: "error", message: problem } : { step: "ready" });
-  const isSent = state.step === "sent";
-  const sending = state.step === "sending" || isSent; // the button keeps its word as it slides away
-  const busy = sending || state.step === "asking Google";
+  const [sentTo, setSentTo] = useState(sent); // never what is still typed: a recording of the visit masks only a whole address (lib/posthog.ts)
+  const [step, setStep] = useState<"start" | "typing" | "sending" | "sent">(sent ? "sent" : typing ? "typing" : "start");
+  const [asking, setAsking] = useState(false); // Google
+  const [message, setMessage] = useState(problem);
+  const isSent = step === "sent";
+  const fieldOut = step === "typing" || step === "sending";
+  const busy = step === "sending" || asking;
+  const deaf = useRef(0); // until this time a press is the second of a double press, which would send
+  const words = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
 
-  // The pressed button is gone, and the keyboard's place with it. A screen reader reads what gets the focus.
-  const was = useRef(isSent);
-  const [words, field] = [useRef<HTMLDivElement>(null), useRef<HTMLInputElement>(null)];
-  useEffect(() => {
-    if (was.current === isSent) return;
-    was.current = isSent;
-    (isSent ? words : field).current?.focus({ preventScroll: true });
-  }, [isSent, words, field]);
+  /** Within the press itself, or an iPhone doesn't bring up its keyboard. */
+  function openField() {
+    flushSync(() => {
+      setStep("typing");
+      setMessage(null);
+    });
+    field.current?.focus({ preventScroll: true });
+  }
+
+  function press(event: MouseEvent) {
+    if (fieldOut && !busy && event.timeStamp >= deaf.current) return; // the form sends
+    event.preventDefault();
+    if (busy) return;
+    if (fieldOut) return field.current?.focus({ preventScroll: true }); // that press took the focus to the key
+    deaf.current = event.timeStamp + 500;
+    openField();
+  }
 
   async function sendLink(event: FormEvent) {
     event.preventDefault();
-    setState({ step: "sending" });
+    setStep("sending");
+    setMessage(null);
     const { error } = await send(email, next).catch(() => ({ error: { status: 0 } }));
-    if (!error) setState({ step: "sent" });
-    else if (error.status === 429) setState({ step: "error", message: "Too many tries. Wait a minute, then try again." });
-    else setState({ step: "error", message: "That didn't work. Check the address and try again." });
+    if (error) {
+      setStep("typing");
+      setMessage(error.status === 429 ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check the address and try again.");
+      return;
+    }
+    flushSync(() => {
+      setSentTo(email);
+      setStep("sent");
+    });
+    words.current?.focus({ preventScroll: true }); // a screen reader reads what gets the focus
   }
 
   async function withGoogle() {
-    setState({ step: "asking Google" });
+    if (busy) return;
+    setAsking(true);
+    setMessage(null);
     const { error } = await authClient.signIn
       .social({ provider: "google", callbackURL: next, errorCallbackURL: `/sign-in?error=google&next=${encodeURIComponent(next)}` })
       .catch(() => ({ error: true }));
     // Without an error the browser is on its way to Google. Going back shows this page as it was left, so it has to work then.
-    setState(error ? { step: "error", message: "Google sign-in didn't start. Try again, or use an email link." } : { step: "ready" });
+    setAsking(false);
+    if (error) setMessage("Google sign-in didn't start. Try again, or use an email link.");
   }
 
+  const says = { start: "Sign in with your email", typing: "Email me a link", sending: "Sending", sent: "Use a different email" }[step];
   return (
-    <>
-      <Strip id="sign-in-error" said={state.step === "error" ? state.message : null} />
-      <Swap
-        steady
-        second={isSent}
-        first={
-          <div className={styles.side}>
-            <form className={styles.form} onSubmit={sendLink}>
-              <label htmlFor="email">Email</label>
-              <input ref={field} id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby="sign-in-error" />
-              <button className={styles.primary} disabled={busy}>
-                {sending ? "Sending" : "Email me a link"}
-              </button>
-            </form>
-            {google ? (
-              <button type="button" className={styles.google} disabled={busy} onClick={withGoogle}>
-                <GoogleG />
-                Continue with Google
+    <Cabinet
+      title={isSent ? "Link sent" : "Sign in"}
+      screen={
+        <div className={styles.panel}>
+          <Strip id="sign-in-error" said={message} />
+          <Fold open={isSent} from="above">
+            <div ref={words} tabIndex={-1} className={styles.words} data-screen>
+              Check <strong>{sentTo}</strong> for a link. It expires in 15 minutes.
+            </div>
+          </Fold>
+          <form onSubmit={sendLink}>
+            <Fold open={fieldOut}>
+              <div className={styles.field}>
+                <label htmlFor="email">Email</label>
+                <input ref={field} id="email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(event) => {
+                  deaf.current = 0;
+                  setEmail(event.target.value);
+                }} aria-describedby="sign-in-error" />
+              </div>
+            </Fold>
+            <button className={`${machine.key} ${styles.main}`} data-light={isSent} aria-disabled={busy} onClick={press}>
+              <Label light={isSent}>{says}</Label>
+            </button>
+            {hasGoogle ? (
+              <button type="button" className={`${machine.key} ${machine.other} ${styles.google}`} aria-disabled={busy} onClick={withGoogle}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- Google's own mark, from its download, as large as it is shown */}
+                <img src={google.src} alt="" />
+                Sign in with Google
               </button>
             ) : null}
-          </div>
-        }
-        next={
-          <div className={styles.side}>
-            <div ref={words} tabIndex={-1} className={styles.text}>
-              Check <strong>{email}</strong> for a link. It expires in 15 minutes. If it doesn&apos;t work, retry{google ? " or sign in with Google" : null}.
-            </div>
-            <button type="button" className={styles.quiet} onClick={() => setState({ step: "ready" })}>
-              Use another address
-            </button>
-          </div>
-        }
-      />
-    </>
+          </form>
+        </div>
+      }
+      keys={null}
+    />
   );
 }
 
-/** Google's own mark, which its rules for the button ask for. */
-function GoogleG() {
+/** Opens and shuts by its height, and all below it moves along. What is in it is uncovered by the key below, or comes down out of the sign with `from`. */
+function Fold({ open, from, children }: { open: boolean; from?: "above"; children: ReactNode }) {
   return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
+    <div className={styles.fold} data-open={open} data-from={from} inert={!open}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** A key's words. New ones roll in as the old ones roll out, like the digits of the count. */
+function Label({ light, children: says }: { light: boolean; children: string }) {
+  const [now, setNow] = useState<{ says: string; light: boolean; old?: { says: string; light: boolean } }>({ says, light });
+  if (now.says !== says) setNow({ says, light, old: { says: now.says, light: now.light } });
+  return (
+    <>
+      {now.old ? (
+        <span key={`${now.old.says} old`} className={styles.label} data-light={now.old.light} data-old aria-hidden="true">
+          {now.old.says}
+        </span>
+      ) : null}
+      <span key={now.says} className={styles.label} data-light={now.light} data-new={!!now.old}>
+        {now.says}
+      </span>
+    </>
   );
 }

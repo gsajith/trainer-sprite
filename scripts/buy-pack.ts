@@ -141,6 +141,7 @@ async function signIn(page: Page, url: string, log: () => string, address: strin
 async function openEmailedLink(page: Page, url: string, log: () => string, address: string) {
   const links = () => stripVTControlCharacters(log()).match(/(?<=sign-in link: )\S+/g) ?? [];
   const seen = links().length;
+  await page.getByRole("button", { name: "Sign in with your email" }).click();
   await page.getByLabel("Email").fill(address);
   await page.getByRole("button", { name: "Email me a link" }).click();
   for (let waited = 0; waited < 20_000; waited += 500) {
