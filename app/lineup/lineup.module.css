@@ -278,10 +278,6 @@
   padding: calc(4 * var(--px)) calc(4 * var(--px)) calc(11 * var(--px));
 }
 
-.photo[data-opens="true"] {
-  cursor: pointer;
-}
-
 /* Always its full height. A wide photo loses its sides, and a very narrow one gets plain sides. */
 .print {
   position: relative;
@@ -517,16 +513,28 @@
   min-height: 2.75rem;
 }
 
+/* In the page's lower right corner. Their line stays free under the machine, so they never lie over it. */
+.privacy {
+  padding-bottom: 2.75rem;
+}
+
 .privacy nav {
+  position: absolute;
+  right: calc(1rem + env(safe-area-inset-right));
+  bottom: env(safe-area-inset-bottom);
   display: flex;
-  justify-content: center;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .privacy nav a {
   line-height: 2.75rem;
   color: inherit;
+  opacity: 0.65;
   text-underline-offset: 0.25em;
+}
+
+.privacy nav a:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 /* A page of plain text. It starts near the top. */

@@ -29,17 +29,16 @@ afterEach(() => {
 });
 
 const READY: State = { step: "ready" };
-const EARLIER_FAILED: State = { step: "ready", earlierFailed: true };
-const EARLIER_DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: false, saved: false };
+const DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: false };
 
-test.each([["the machine's key", READY], ["the button after an earlier one that failed", EARLIER_FAILED], ["the button beside an earlier sprite", EARLIER_DONE]])("after a failed drawing from %s what came back is counted on the key, with another photo too", async (_from, from) => {
+test("after a failed drawing what came back is counted on the key, with another photo too", async () => {
   const body = document.createElement("div");
   const root = createRoot(body);
   const show = (more: Partial<ComponentProps<typeof SpriteScreen>>) =>
-    act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo: "blob:photo", usesCredit: true, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
-  await show({ state: from, left: 1 });
+    act(async () => root.render(createElement(SpriteScreen, { state: READY, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
+  await show({ left: 1 });
   await act(async () => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith("Make my sprite"))!.click());
-  await show({ state: { step: "drawing", chosen: true }, left: 0 });
+  await show({ state: { step: "drawing" }, left: 0 });
   await show({ state: { step: "error", error: "failed" }, left: 0, cameBack: true });
   await act(() => vi.advanceTimersByTimeAsync(20_000)); // the machine is back at rest
   expect(body.textContent).toContain("Costs 1 coin");
@@ -49,18 +48,52 @@ test.each([["the machine's key", READY], ["the button after an earlier one that 
   expect(body.textContent).not.toContain("Costs 1 coin");
 });
 
+test("after a reload the wait has no way to buy or choose, and a failure leads back to the empty spot with the coin", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const more = { photo: undefined, left: 0, onBuying: () => {} };
+  const page = await open({ step: "drawing", run: "1" }, more);
+  expect(page.stage()).toBe("waiting");
+  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(true);
+  expect(page.text()).toContain("0 coins");
+  expect(page.text()).not.toContain("Need coins?");
+
+  await page.show({ step: "error", error: "failed" }, { left: 1 });
+  expect(page.stage()).toBe("closing");
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(page.stage()).toBeNull();
+  expect(page.strip()).toBe("Failed to render the sprite.Please try again.");
+  expect(page.key("+Yours")!.hasAttribute("inert")).toBe(false);
+  expect(page.key("Choose a photo")).toBeDefined();
+  expect(page.text()).toContain("1 coin");
+});
+
+test("back from paying while another tab's sprite is made, the machine closes and the photo waits for the key", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const page = await open({ step: "drawing", run: "1" }, { photo: undefined, left: 10 });
+  expect(page.stage()).toBe("waiting");
+  await page.show({ step: "ready", added: 10 }, { photo: "blob:photo" });
+  expect(page.stage()).toBe("closing");
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(page.stage()).toBeNull();
+  expect(page.onMake).not.toHaveBeenCalled();
+  expect(page.key("Make my sprite")).toBeDefined();
+});
+
 /** The home page with a photo, one state after the other. */
 async function open(first: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) {
   const body = document.createElement("div");
   const root = createRoot(body);
   const onMake = vi.fn();
-  const show = (state: State) =>
-    act(async () => root.render(createElement(SpriteScreen, { pairs: [], state, photo: "blob:photo", usesCredit: false, left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more })));
+  const show = (state: State, now: typeof more = {}) =>
+    act(async () => root.render(createElement(SpriteScreen, { state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more, ...now })));
   await show(first);
   return {
     show,
     onMake,
     key: (label: string) => [...body.querySelectorAll("button")].find((one) => one.textContent!.startsWith(label)),
+    text: () => body.querySelector("[data-machine]")!.textContent,
     strip: () => body.querySelector('[role="alert"]')!.textContent,
     stage: () => body.querySelector("[data-machine]")!.getAttribute("data-stage"),
   };
@@ -69,7 +102,7 @@ async function open(first: State, more: Partial<ComponentProps<typeof SpriteScre
 test("of several photos, chosen or dropped, only the first goes any further", async () => {
   const body = document.createElement("div");
   const onPhoto = vi.fn();
-  await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: READY, usesCredit: false, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
+  await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: READY, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
   const files = ["first", "second", "third"].map((name) => new File([name], `${name}.jpg`, { type: "image/jpeg" }));
 
   const input = body.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -92,13 +125,13 @@ test("the coin goes in once the photo is found fine, not while it is looked at",
   expect(page.onMake).toHaveBeenCalledTimes(1);
   expect(page.key("Change")!.hasAttribute("inert")).toBe(true);
   expect(page.stage()).toBeNull();
-  await page.show({ step: "drawing", chosen: true });
+  await page.show({ step: "drawing" });
   expect(page.stage()).toBe("pressed");
 });
 
 test("a saved sprite goes through the machine too", async () => {
   const page = await open({ step: "checking" });
-  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", chosen: true, saved: true });
+  await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", saved: true });
   expect(page.stage()).toBe("pressed");
 });
 
@@ -120,11 +153,13 @@ test.each<[State & { step: "warned" }, string]>([
 
 test.each<[State, string, string]>([
   [{ step: "error", error: "refused" }, "We couldn't use that photoTry a clear photo of one adult.", "Choose a photo"],
-  [{ step: "error", error: "unchecked" }, "That didn't workPlease try again.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 20 }, "No more photos right nowTry again in 1 minute.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 700 }, "No more photos right nowTry again in 12 minutes.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 3600 }, "No more photos right nowTry again in 1 hour.", "Make my sprite"],
-  [{ step: "error", error: "photo-limit", wait: 3700 }, "No more photos right nowTry again in 2 hours.", "Make my sprite"],
+  [{ step: "error", error: "unchecked" }, "Failed to render the sprite.Please try again.", "Make my sprite"],
+  [{ step: "error", error: "free-used" }, "The free sprite is used up.", "Make my sprite"],
+  [{ step: "error", error: "too-many" }, "Our servers are overloaded right now, try again in a bit!", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 20 }, "Too many photos at once.Try again in 1 minute.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 700 }, "Too many photos at once.Try again in 12 minutes.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3600 }, "Too many photos at once.Try again in 1 hour.", "Make my sprite"],
+  [{ step: "error", error: "photo-limit", wait: 3700 }, "Too many photos at once.Try again in 2 hours.", "Make my sprite"],
 ])("%o says %s", async (state, words, key) => {
   const page = await open({ step: "checking" });
   await page.show(state);
@@ -160,7 +195,6 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
     const { style } = body.querySelector<HTMLElement>(selector)!;
     return [style.getPropertyValue("--columns"), style.getPropertyValue("--rows")];
   };
-  const small = () => body.querySelector('a[download="sprite.png"]')!.textContent;
   // The outline of 1 and the shadow's 2 on every side, and ten pixels for each.
   const large = `viewBox="0 0 ${(width + 6) * 10} ${(height + 6) * 10}"`;
   const files: Blob[] = [];
@@ -172,17 +206,14 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
     await vi.waitFor(async () => {
       await act(async () => {}); // draws what came in meanwhile: the sprite is read first
       expect(await files.findLast(({ type }) => type === "image/svg+xml")?.text()).toContain(size);
-    }, 10_000); // a large sprite can take over a second on GitHub's machine
+    }, 10_000); // it takes longer than a second on a busy computer
   };
 
   await act(async () => root.render(createElement(SpriteView, { run: "1", sprite, until: "January 26, 2027", mine: true })));
   await isSaved(large);
 
-  const screen = (chosen: boolean) => createElement(SpriteScreen, { key: String(chosen), pairs: [], state: { ...EARLIER_DONE, sprite, chosen }, photo: "blob:photo", usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
-  await act(async () => root.render(screen(false)));
-  expect(small()).toBe(`${width} x ${height}`);
-
-  await act(async () => root.render(screen(true)));
+  const screen = createElement(SpriteScreen, { state: { ...DONE, sprite }, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} });
+  await act(async () => root.render(screen));
   await isSaved(large);
 
   await act(async () => root.render(createElement(AccountView, { email: "ada@example.com", credits: 1, canBuy: true, sprites: [{ run: "1", sprite, made: "December 27" }] })));
@@ -208,7 +239,7 @@ test("a chosen photo has the line that the spot's dashes grow into, and an empty
   const body = document.createElement("div");
   const root = createRoot(body);
   const lines = async (photo?: string) => {
-    await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => root.render(createElement(SpriteScreen, { state: READY, photo, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     return body.querySelectorAll("[data-photo]:not([data-leaves=true]) rect[pathLength]");
   };
   expect(await lines()).toHaveLength(0);
@@ -231,7 +262,7 @@ test("the examples on the machine have the size of their files", () => {
 test("the slot shows where a coin is missing once none is left, and already under the last one as it goes in", async () => {
   for (const [left, missing, coin] of [[0, 1, false], [1, 1, true], [2, 0, true]] as const) {
     const body = document.createElement("div");
-    await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: { step: "drawing", chosen: true }, photo: "blob:photo", usesCredit: false, left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: { step: "drawing" }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
     expect(slot.querySelectorAll("svg")).toHaveLength(missing);
     expect([...slot.querySelectorAll("canvas")].at(-1)!.hidden).toBe(!coin);
@@ -263,19 +294,14 @@ test("while a checkout opens, no other pack can be pressed", async () => {
   expect(onPack).toHaveBeenCalledTimes(1);
 });
 
-test("back from paying, the sprite starts by itself, once, and not when another photo was chosen meanwhile", async () => {
-  const bought: State = { step: "ready", added: 30, starts: true };
-  const page = await open(bought, { left: 30, usesCredit: true });
-  expect(page.onMake).not.toHaveBeenCalled(); // the visitor sees the photo and the new count first
-  await act(() => vi.advanceTimersByTimeAsync(1000));
-  await page.show({ step: "checking" });
+test("back from paying, nothing is made until the key is pressed, and without a photo the key asks for one", async () => {
+  const page = await open({ step: "ready", added: 30 }, { left: 30 });
   await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(page.onMake).toHaveBeenCalledTimes(1);
-
-  const changed = await open(bought, { left: 30, usesCredit: true });
-  await changed.show(READY);
-  await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(changed.onMake).not.toHaveBeenCalled();
+  expect(page.onMake).not.toHaveBeenCalled();
+  await act(async () => page.key("Make my sprite")!.click());
+  expect(page.onMake).toHaveBeenCalledOnce();
+  await page.show({ step: "ready", added: 30 }, { left: 30, photo: undefined });
+  expect(page.key("Choose a photo")).toBeDefined();
 });
 
 test("while a payment isn't confirmed, nothing can be made and the page says why", async () => {

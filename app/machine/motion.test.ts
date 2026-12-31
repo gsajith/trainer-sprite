@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { LOOK } from "@/lib/look";
 import { Line } from "../sprite-screen";
-import { FullSlot } from "./buy";
+import { PaidKeys } from "./buy";
 import { Input } from "./input";
 import { Slot } from "./slot";
 import { Swap } from "./swap";
@@ -70,7 +70,7 @@ test.each([[false, 2000], [true, FRAME]])("a coin that goes in leaves the right 
 
 test.each([[7, 107], [0, 10], [998, 1008]])("after paying the count climbs from %i to %i, and with reduced motion it is there at once", async (from, to) => {
   const seen = new Set<string | null>();
-  const slot = (key: string) => createElement(FullSlot, { key, added: to - from, left: to, onPress: () => {} });
+  const slot = (key: string) => createElement(PaidKeys, { key, added: to - from, left: to, onPress: () => {} });
   await show(slot("moves"));
   for (let i = 0; i < 100; i++) {
     seen.add(count());

@@ -20,11 +20,11 @@ const KEPT = "case when sprite is null then interval '1 day' else interval '30 d
 const LIVE = `visitor is not null and started >= now() - ${KEPT}`;
 // What stays is the id, so that nobody can use it again, and whose free sprite or credit it was: the address and the browser, or the pack.
 const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null";
-// The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice.
+// The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice. The photo's fingerprint goes too: it is kept only for a drawing that runs and beside a sprite.
 const GIVEN_BACK = `select count(*) from sprite_runs o where o.free_for = r.free_for and o.free_slot is null and o.started > now() - interval '1 day'`;
 const FREE_SLOT_AFTER_FAILURE = `free_slot = case when (${GIVEN_BACK}) < ${GIVE_BACKS} then null else free_slot end`;
 // The browser always gets its own back: others at its address can have used up the five.
-const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, free_browser = null, credit_slot = null`;
+const GIVE_BACK = `${FREE_SLOT_AFTER_FAILURE}, free_browser = null, credit_slot = null, fingerprint = null`;
 
 /** What a drawing can use up: the columns that hold it, and a query for one that $1 has left, in the browser $2. $1 is an address, or the holders of credits. No row when there is none. */
 type Source = { columns: string; left: string };
@@ -74,13 +74,13 @@ export async function deleteExpired(): Promise<number> {
 
 /**
  * Null when the run is new and the caller has to draw it. Else what to show instead: the same run, the sprite saved
- * for this fingerprint, the run this visitor already has going, or why there can't be a new one. A new run uses a free
+ * for this fingerprint, the run this visitor already has going for it, or why there can't be a new one. A new run uses a free
  * sprite of the address `freeFor` and of the visitor's browser, and when it can't have one, a credit of the holders `payers`: a member, a guest's key, both or nobody. Either way it is that
- * member's sprite. Without a fingerprint no saved sprite counts. `most` is the most this drawing can cost, in dollars.
+ * member's sprite. `most` is the most this drawing can cost, in dollars. `again` draws even if there is a saved sprite.
  */
-export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = [], most = MOST_SPRITE_COST): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
+export async function startRun(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = [], most = MOST_SPRITE_COST, again = false): Promise<SpriteRun | "free-used" | "too-many" | "too-many-failed" | null> {
   const held = heldFor(most);
-  const saved = async () => (fingerprint ? await first("fingerprint = $1 order by started desc", [fingerprint]) : undefined);
+  const saved = async () => (again ? undefined : await savedSprite(fingerprint));
   await deleteExpired();
   const repeat = await saved();
   if (repeat) return repeat;
@@ -89,22 +89,22 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
   async function start({ columns, left }: Source, whose: string | string[], reserved: () => Promise<boolean>): Promise<SpriteRun | "none-left" | "too-many" | null> {
     // Another start can take the same slot, and the running drawing can end between the statements. Then this one may start after all.
     for (let tries = 0; tries < TRIES; tries++) {
-      // One statement takes the free sprite or credit and starts the run. The table takes one running drawing per visitor and one run per slot, so starts at the same moment can't both get here (ADR 0003).
+      // One statement takes the free sprite or credit and starts the run. The table takes one running drawing per visitor and photo and one run per slot, so starts at the same moment can't both get here (ADR 0003).
       // The lock on the member makes it wait for an account that is being deleted, and then it can't start (lib/account.ts).
       const [started] = await sql(
-        `insert into sprite_runs (id, visitor, made_by, ${columns}) select $3::uuid, $2::text, $4::text, left_over.* from (${left}) left_over
+        `insert into sprite_runs (id, visitor, made_by, fingerprint, ${columns}) select $3::uuid, $2::text, $4::text, $5::text, left_over.* from (${left}) left_over
          where $4::text is null or exists (select from members where id = $4 for key share) on conflict do nothing returning id`,
-        [whose, visitor, id, member ?? null],
+        [whose, visitor, id, member ?? null, fingerprint ?? null],
       );
       let drawing = false;
       try {
-        // The same photo's drawing can have ended since the look above. From here on this visitor has no other running.
+        // The same photo's drawing can have ended since the look above. From here on this visitor has no other of it running.
         const late = await saved();
         if (started) {
           drawing = !late && (await reserved());
           return late ?? (drawing ? null : "too-many");
         }
-        const found = late ?? (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
+        const found = late ?? (await going(id, visitor, fingerprint));
         if (found) return found;
       } finally {
         if (started && !drawing) await dropRun(id);
@@ -128,11 +128,9 @@ export async function startRun(id: string, visitor: string, freeFor: string, fin
  * What a start would answer now without drawing, or null when it would draw. The photo's check costs money and comes
  * before the start, so it is only made on a null. The start itself still decides. It takes what the start takes, all of it needed or not. Nobody has counted the people yet, so it goes by the cost of up to four.
  */
-export async function beforeStart(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = []): Promise<SpriteRun | "free-used" | "too-many" | null> {
+export async function beforeStart(id: string, visitor: string, freeFor: string, fingerprint?: string, member?: string, payers: string[] = [], again = false): Promise<SpriteRun | "free-used" | "too-many" | null> {
   await deleteExpired(); // gives back what a drawing whose server died still holds
-  const found =
-    (fingerprint && (await first("fingerprint = $1 order by started desc", [fingerprint]))) ||
-    (await first(`visitor = $2 and (id = $1 or ${RUNNING}) order by id = $1 desc`, [id, visitor]));
+  const found = (!again && (await savedSprite(fingerprint))) || (await going(id, visitor, fingerprint));
   if (found) return found;
   if (await hasFreeSprite(freeFor, visitor)) return null;
   const left = async ({ left }: Source, whose: string | string[]) => (await sql(`select $2::text from (${left}) left_over`, [whose, visitor])).length > 0;
@@ -173,6 +171,13 @@ async function mayFail(holders: string[]): Promise<boolean> {
   return fits === true;
 }
 
+/** The newest sprite of this photo. */
+const savedSprite = async (fingerprint?: string) => (fingerprint ? await first("fingerprint = $1 and sprite is not null order by started desc", [fingerprint]) : undefined);
+
+/** This visitor's run with that id, or else the one that runs for this photo. */
+const going = (id: string, visitor: string, fingerprint?: string) =>
+  first(`visitor = $2 and (id = $1 or (${RUNNING} and fingerprint is not distinct from $3::text)) order by id = $1 desc`, [id, visitor, fingerprint ?? null]);
+
 /** Whoever knows a run's id may see it: the id can't be guessed. */
 export const findRun = (id: string) => first("id = $1", [id]);
 
@@ -189,7 +194,7 @@ export async function findSprite(id: string, visitor = ""): Promise<{ sprite: st
   return row && { sprite: dataUrl(row.sprite), mine: row.mine === true, until: String(row.until) };
 }
 
-/** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing. */
+/** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing of its photo. */
 export const deleteOwnSprite = (id: string, visitor: string) =>
   sql(`update sprite_runs set ${EMPTIED} where id = $1 and visitor = $2 and sprite is not null`, [id, visitor]);
 
@@ -210,7 +215,7 @@ const dropRun = (id: string) => sql("delete from sprite_runs where id = $1", [id
 
 /**
  * Ends the run and settles a free one's reservation to the real cost, in one statement, so a second call changes nothing.
- * The fingerprint is kept only beside a sprite, so it always goes with it. A run without a visitor was emptied while it was
+ * A run without a visitor was emptied while it was
  * drawn, because its account was deleted. It keeps the cost and nothing else. `most` is what its start was given.
  */
 export async function endRun(id: string, made: Made, fingerprint: string, most = MOST_SPRITE_COST): Promise<void> {

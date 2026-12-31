@@ -48,7 +48,7 @@ async function load(address: string, account: Account, credits: number) {
   root = createRoot(body);
   const page = address.startsWith(COINS_PAGE)
     ? createElement(Coins, { account, credits })
-    : createElement(SpriteMaker, { pairs: [], forSale: true, account, credits, usesCredit: credits > 0, left: credits });
+    : createElement(SpriteMaker, { forSale: true, account, credits, left: credits });
   await act(async () => root.render(page));
 }
 
@@ -109,15 +109,15 @@ test.each<[keyof typeof PLACES, keyof typeof WAYS, "nothing" | "an earlier payme
   ["the coins page", "the provider's link", "nothing", ["1: back cancelled"]],
   ["the coins page", "Back to the page as it was", "nothing", ["1: back cancelled"]],
   ["the coins page", "Back with a full load", "nothing", ["1: back cancelled"]],
-  ["the coins page", "the provider's link", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
-  ["the coins page", "Back to the page as it was", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
-  ["the coins page", "Back with a full load", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
+  ["the coins page", "the provider's link", "an earlier payment", ["2: back cancelled"]],
+  ["the coins page", "Back to the page as it was", "an earlier payment", ["2: back cancelled"]],
+  ["the coins page", "Back with a full load", "an earlier payment", ["2: back cancelled"]],
   ["the account button", "the provider's link", "nothing", ["1: back cancelled"]],
   ["the account button", "Back to the page as it was", "nothing", ["1: back cancelled"]],
   ["the account button", "Back with a full load", "nothing", ["1: back cancelled"]],
-  ["the account button", "the provider's link", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
-  ["the account button", "Back to the page as it was", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
-  ["the account button", "Back with a full load", "an earlier payment", ["1: back cancelled", "2: back cancelled"]],
+  ["the account button", "the provider's link", "an earlier payment", ["2: back cancelled"]],
+  ["the account button", "Back to the page as it was", "an earlier payment", ["2: back cancelled"]],
+  ["the account button", "Back with a full load", "an earlier payment", ["2: back cancelled"]],
 ])("from %s, back by %s, with %s waited for", async (from, way, other, wanted) => {
   const { page, account, leave }: Place = PLACES[from];
   const earlier = other !== "nothing";
@@ -131,7 +131,8 @@ test.each<[keyof typeof PLACES, keyof typeof WAYS, "nothing" | "an earlier payme
   await load(page, account, 0);
   if (earlier) {
     await out();
-    await load(`${page}?${COINS_WAIT}`, account, 0);
+    await load(`/?${COINS_WAIT}`, account, 0);
+    if (page !== "/") await load(page, account, 0);
   }
   await out();
   await WAYS[way](page, account);

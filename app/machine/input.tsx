@@ -4,13 +4,13 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayou
 import { sized } from "@/lib/sprite-size";
 import { Edge } from "../lineup/edge";
 import { useLook } from "../lineup/lineup";
-import { CHEST_GOES, type Coins, FullSlot, OutOfCoins, PackKeys } from "./buy";
+import { CHEST_GOES, type Coins, PaidKeys, OutOfCoins, PackKeys } from "./buy";
 import { Chosen, Dashes } from "./chosen";
 import { useFlip } from "./flip";
 import { EVERY, FOLD, fold } from "./fold";
 import { Cabinet, type Sign } from "./machine";
 import strip from "./strip.module.css";
-import { Strip } from "./strip";
+import { type Said, Strip } from "./strip";
 import styles from "./machine.module.css";
 import { isMaking, isOpen, type Stage } from "./move";
 import { isStill, reshape } from "./reshape";
@@ -53,7 +53,7 @@ type Props = {
   /** The photo is looked at or drawn, so it can't be changed. */
   busy: boolean;
   /** What went wrong, or with `warns` what may. */
-  problem?: { title: string; text?: string; warns?: boolean };
+  problem?: Said;
   /** What the main key does. Without it the key is off. */
   main?: { label: string; press?: () => void; costs?: boolean };
   /** A second key, for a way out. */
@@ -70,6 +70,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
   const screen = useRef<HTMLDivElement>(null);
   const open = isOpen(stage);
   const making = isMaking(stage);
+  const [first] = useState(open); // from the server on, and `reshape` changes it
   const backKey = useRef<HTMLButtonElement>(null);
   const slotKey = useRef<HTMLButtonElement>(null);
   const fromSlot = useRef(false);
@@ -105,7 +106,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
       buying={buying}
       thanks={!!coins?.added}
       screen={
-        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-buying={buying}>
+        <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying}>
           <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} onPick={onPick} />
           <Examples holds={busy || buying || !!stage} />
           {buying || chestGoes ? <OutOfCoins wide={!photo} leaves={!buying} coins={coins} back={backKey} onBack={() => onBuying?.(false)} /> : null}
@@ -119,7 +120,7 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
             second={buying}
             next={
               coins ? (
-                <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<FullSlot added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
+                <Swap second={!!coins.added} first={<PackKeys opening={opening} onPack={onPack} />} next={<PaidKeys added={coins.added ?? 0} left={left ?? 0} onPress={() => onBuying?.(false)} />} />
               ) : (
                 <PackKeys opening={opening} onPack={onPack} />
               )
@@ -135,11 +136,12 @@ export function Input({ sign, stage, photo, old, left, spending, buying, onBuyin
                   left={left}
                   spending={spending}
                   onEmpty={
-                    onBuying &&
-                    (() => {
-                      fromSlot.current = true;
-                      onBuying(true, "coin slot");
-                    })
+                    onBuying && !making
+                      ? () => {
+                          fromSlot.current = true;
+                          onBuying(true, "coin slot");
+                        }
+                      : undefined
                   }
                   emptyKey={slotKey}
                   look={look}
@@ -204,7 +206,7 @@ function PhotoFrame({ photo, old, leaves, busy, away, onPick }: { photo?: string
   }
   if (!photo)
     return (
-      <button type="button" className={styles.frame} data-part data-flips inert={away} onClick={onPick}>
+      <button type="button" className={styles.frame} data-part data-flips inert={away || busy} onClick={onPick}>
         <span className={styles.under}>
           <Blank />
         </span>

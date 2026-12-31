@@ -154,9 +154,9 @@ test("the return asks Stripe only for a member and with an id, and never leads o
   expect(network).not.toHaveBeenCalled();
 });
 
-test("the page of packs hears whether the coins came, like the home page", async () => {
+test("the page of packs hears that the coins came, and the home page waits for those that didn't", async () => {
   expect(await back({}, "/coins")).toBe("303 /coins?coins=added");
-  expect(await back({ id: "cs_test_2", payment_status: "unpaid" }, "/coins")).toBe("303 /coins?coins=wait");
+  expect(await back({ id: "cs_test_2", payment_status: "unpaid" }, "/coins")).toBe("303 /?coins=wait");
 });
 
 test("the button opens a checkout with Managed Payments that leads back to the same page", async () => {
@@ -257,7 +257,7 @@ test("a guest's payment counts once, for the browser that opened the checkout, w
 
 test("a guest's credits are there on return without any webhook", async () => {
   const paid = paidBy(await guestBuys());
-  expect(await back(paid, "/")).toBe("303 /?coins=added"); // only then does the page start a sprite by itself
+  expect(await back(paid, "/")).toBe("303 /?coins=added");
   expect(await creditBalance(await here())).toBe(10);
 });
 

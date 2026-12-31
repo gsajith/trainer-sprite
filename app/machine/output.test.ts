@@ -243,7 +243,7 @@ test("no photo can be saved as a vector, and every other scene can", async () =>
     await page.press("Next scene");
     expect(await page.svg(), scene).toMatch(/^<svg/);
     expect(page.link("svg").getAttribute("aria-disabled")).toBe("false");
-    expect(page.link("svg").textContent).toBe("Save vector");
+    expect(page.link("svg").textContent).toBe("Save as vector");
   }
 });
 

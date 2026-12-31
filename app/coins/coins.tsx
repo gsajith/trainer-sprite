@@ -2,18 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
-import { COINS_ADDED, COINS_PAGE, COINS_WAIT } from "@/lib/pack";
+import { COINS_ADDED, COINS_PAGE } from "@/lib/pack";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
+import { forgetPackKeys, LEFT_PACKS, PACKS_ATTEMPT, THANKED } from "../checkout-notes";
 import { newAttempt, reportBack } from "../report-stage";
 import type { Checkout } from "../sprite-screen";
-import { useLooks } from "../use-looks";
 import { CoinsView } from "./coins-view";
-
-/** Session storage: who left for the checkout from here and the credits they had, as JSON. */
-const LEFT = "left-coins-page";
-/** Session storage: the attempt that they left with (lib/attempts.ts). */
-const ATTEMPT = "attempt-coins-page";
 
 /** `credits` are those this visitor can spend here, unknown when the database didn't answer. `free` says that a free sprite is left too, which the slot counts as the home page's does. */
 type Props = { account: Account; credits?: number; free?: boolean };
@@ -24,39 +19,36 @@ export function Coins({ account, credits, free }: Props) {
   const [, startAsking] = useTransition();
   const [checkout, setCheckout] = useState<Checkout>({});
   const [way, setWay] = useState<{ address: string; attempt: string }>();
-  /** What came of the last checkout: so many coins, or a payment that isn't confirmed yet. */
-  const [bought, setBought] = useState<{ added?: number; waits?: boolean }>({});
+  /** The last checkout brought so many coins. */
+  const [added, setAdded] = useState<number>();
   const visitor = account === "guest" ? account : account.email;
 
-  /** Back with new credits, without them, or before the payment is confirmed. Asked again whenever the page has been read again. */
+  /** Back with new credits or without them. Before the payment is confirmed the way back leads to the home page (app/api/credits/return). */
   const comeBack = useEffectEvent(() => {
-    const left = sessionStorage.getItem(LEFT);
+    const left = sessionStorage.getItem(LEFT_PACKS);
     if (!left || credits === undefined) return;
     const { by, had } = JSON.parse(left) as { by: string; had: number };
-    const says = location.search.slice(1);
-    const paid = by === visitor && (says === COINS_ADDED || says === COINS_WAIT); // somebody else can be here now, whose count says nothing of it
-    const added = credits - had;
-    if (paid && added <= 0 && says === COINS_WAIT) return setBought({ waits: true });
-    sessionStorage.removeItem(LEFT);
+    const paid = by === visitor && location.search.slice(1) === COINS_ADDED; // somebody else can be here now, whose count says nothing of it
+    sessionStorage.removeItem(LEFT_PACKS);
     if (location.search) history.replaceState(null, "", COINS_PAGE); // so that a reload doesn't hear it again
-    setBought(paid && added > 0 ? { added } : {});
+    if (paid) forgetPackKeys();
+    setAdded(paid && credits > had ? credits - had : undefined);
   });
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the server can't see the storage, so it is read after the first render
   useEffect(() => comeBack(), [credits, visitor]);
 
   const refresh = useCallback(() => router.refresh(), [router]);
-  useLooks(!!bought.waits, refresh);
 
   // Back from the checkout, the browser can show this page as it was left.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
     if (!persisted) return;
-    reportBack(ATTEMPT);
-    if (!bought.waits) sessionStorage.removeItem(LEFT);
+    reportBack(PACKS_ATTEMPT);
+    sessionStorage.removeItem(LEFT_PACKS);
     setCheckout({});
     refresh(); // it may be paid after all, in another tab
   });
   useEffect(() => {
-    reportBack(ATTEMPT); // also of one who paid, which counts more (app/report-stage.ts)
+    reportBack(PACKS_ATTEMPT); // also of one who paid, which counts more (app/report-stage.ts)
     const listen = (event: PageTransitionEvent) => asLeft(event);
     window.addEventListener("pageshow", listen);
     return () => window.removeEventListener("pageshow", listen);
@@ -75,14 +67,17 @@ export function Coins({ account, credits, free }: Props) {
   }
 
   const leave = useEffectEvent(({ address, attempt }: NonNullable<typeof way>) => {
-    sessionStorage.setItem(ATTEMPT, attempt);
-    if (credits !== undefined) sessionStorage.setItem(LEFT, JSON.stringify({ by: visitor, had: credits }));
+    sessionStorage.setItem(PACKS_ATTEMPT, attempt);
+    if (credits !== undefined) sessionStorage.setItem(LEFT_PACKS, JSON.stringify({ by: visitor, had: credits }));
     location.assign(address);
   });
   useEffect(() => {
     if (way) leave(way);
   }, [way]);
 
-  const goHome = useCallback(() => router.push("/"), [router]);
-  return <CoinsView account={account} left={credits === undefined ? undefined : credits + (free ? 1 : 0)} checkout={checkout} {...bought} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
+  const goHome = useCallback(() => {
+    if (added) sessionStorage.setItem(THANKED, "1");
+    router.push("/");
+  }, [router, added]);
+  return <CoinsView account={account} left={credits === undefined ? undefined : credits + (free ? 1 : 0)} checkout={checkout} added={added} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
 }

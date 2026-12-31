@@ -239,7 +239,7 @@ test("no row has an email, a photo or an id of Stripe's after a whole purchase",
     expect([30, null]).toContain(pack);
     expect(at).toBeInstanceOf(Date);
   }
-  expect(JSON.stringify(found)).not.toMatch(/@|cus_|cs_test|data:|ada/i);
+  expect(JSON.stringify(found).replaceAll(attempt, "")).not.toMatch(/@|cus_|cs_test|data:|ada/i);
 });
 
 test.each(["ada@example.com", "cus_123", "data:image/jpeg;base64,YQ==", "photo.jpg"])("the database refuses %s as a stage or as its detail", async (text) => {

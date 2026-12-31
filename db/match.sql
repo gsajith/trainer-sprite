@@ -39,11 +39,11 @@ create table if not exists sprite_runs (
   problem text, -- why there is no sprite, 'gone' once the row is emptied. Neither a problem nor a sprite means it is running
   sprite bytea,
   scaled bytea,
-  fingerprint text -- keyed with a secret (lib/fingerprint.ts), and only ever beside its sprite
+  fingerprint text -- its photo's, keyed with a secret (lib/fingerprint.ts), from the start. It goes with a failure and with the sprite
 );
 
--- A visitor has one running drawing at most, so a second start can't pay twice.
-create unique index if not exists sprite_runs_one_running on sprite_runs (visitor) where sprite is null and problem is null;
+-- A visitor has one running drawing of a photo at most, so a second start can't pay twice.
+create unique index if not exists sprite_runs_one_per_photo on sprite_runs (visitor, coalesce(fingerprint, '')) where sprite is null and problem is null;
 
 -- Null once the row is emptied.
 alter table sprite_runs alter column visitor drop not null;

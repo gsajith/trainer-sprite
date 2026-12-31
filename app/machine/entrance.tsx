@@ -10,7 +10,7 @@ import machine from "./machine.module.css";
 import type { Stage } from "./move";
 import output from "./output.module.css";
 import { paint } from "./paint";
-import { bounds, corner, type Picture, readPixels } from "./picture";
+import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
 import { isStill } from "./reshape";
 
 /** Where the way starts, in the window: the sprite, with the room its outline and shadow take, and the photo. */
@@ -20,7 +20,8 @@ export type Start = {
   image?: HTMLCanvasElement;
   /** The box behind the sprite, which fades as it leaves. */
   tile?: Box;
-  photo: HTMLImageElement;
+  /** After a reload there is none, and the box itself becomes the picture. */
+  photo?: HTMLImageElement;
   /** What shows of the photo, and where all of it would be. */
   frame: Box;
   whole: Box;
@@ -121,6 +122,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     picture.style.visibility = "hidden";
     let began: number | undefined;
     let { image } = from;
+    let scene: HTMLCanvasElement | undefined; // what is behind the sprite, where no photo grows into it
     const buddies = new Map<Pixels, HTMLCanvasElement>();
     const well = getComputedStyle(picture).backgroundColor;
     let next = 0;
@@ -133,6 +135,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       if (to && began === undefined) {
         began = performance.now();
         image = paint(document.createElement("canvas"), to.stickers.at(-1)!.whole);
+        if (!from.photo) drawPicture((scene = document.createElement("canvas")), { ...to, stickers: [] }, { width: picture.width, height: picture.height });
         controls.forEach((control) => control.play());
       }
       const time = began === undefined ? 0 : Math.min((performance.now() - began) / look.travel, 1);
@@ -155,14 +158,15 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
         context.fill();
       }
 
-      const photo = to?.behind && "photo" in to.behind ? { image: to.behind.photo, at: between(from.whole, placed(photoBox(to.behind.place, to.behind.photo, to.size)), at) } : { image: from.photo, at: from.whole };
+      const photo = to?.behind && "photo" in to.behind ? { image: to.behind.photo, at: between(from.whole, placed(photoBox(to.behind.place, to.behind.photo, to.size)), at) } : { image: from.photo ?? scene, at: from.photo ? from.whole : cover(frame, frameNow) };
       const radius = mix(13, 9, at) * zoom;
       context.save();
       rounded(context, frame, radius);
       context.fill();
       context.clip();
       context.imageSmoothingQuality = "high";
-      context.drawImage(photo.image, photo.at.x, photo.at.y, photo.at.width, photo.at.height);
+      if (!from.photo) context.globalAlpha = at;
+      if (photo.image) context.drawImage(photo.image, photo.at.x, photo.at.y, photo.at.width, photo.at.height);
       // The buddies of the video on /screens come with the photo.
       context.globalAlpha = at;
       to?.stickers.slice(0, -1).forEach(({ whole }, i) => {
@@ -173,7 +177,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       context.globalAlpha = 1;
       context.restore();
       context.strokeStyle = from.line;
-      context.globalAlpha = mix(1, 0.45, at); // the picture's own line is as faint
+      context.globalAlpha = mix(from.photo ? 1 : 0, 0.45, at); // the picture's own line is as faint
       context.lineWidth = 2 * zoom;
       rounded(context, frame, radius, zoom * at);
       context.stroke();
@@ -242,13 +246,21 @@ function inBox(box: Box, figure: Box, { fallSize }: Look): Box {
   return { x: whole(box.x + (box.width - width) / 2), y: whole(box.y + (box.height - height) / 2), width, height };
 }
 
-/** The box of the wait, and the photo beside it. Undefined once the making screen is gone. */
+/** All of something in the shape of `shape`, as large as it takes to fill the frame. */
+function cover(frame: Box, shape: Box): Box {
+  const times = Math.max(frame.width / shape.width, frame.height / shape.height);
+  const [width, height] = [shape.width * times, shape.height * times];
+  return { x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2, width, height };
+}
+
+/** The box of the wait, and the photo beside it, if there is one. Undefined once the making screen is gone. */
 function measure(): (Omit<Start, "sprite" | "tile"> & { box: Box }) | undefined {
   const page = document.querySelector("[data-machine]");
   const box = page?.querySelector(`.${machine.blank}`);
   const photo = page?.querySelector<HTMLImageElement>("[data-photo] img");
-  if (!page || !box || !photo) return;
-  return { box: boxOf(box), ...photoAt(photo), line: getComputedStyle(page.querySelector("[data-photo] rect")!).stroke };
+  if (!page || !box) return;
+  const place = boxOf(box);
+  return { box: place, ...(photo ? photoAt(photo) : { frame: place, whole: place }), line: getComputedStyle(page.querySelector(`.${machine.edge} rect`)!).stroke };
 }
 
 /** A photo that fills its place, as `object-fit: cover` lays it out. */

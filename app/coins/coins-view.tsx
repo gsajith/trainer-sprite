@@ -3,7 +3,7 @@ import { type Account, SignInLink } from "../account";
 import { useLook } from "../lineup/lineup";
 import { Input } from "../machine/input";
 import { Machine } from "../machine/machine";
-import { type Checkout, Line, Privacy, UNCONFIRMED, UNOPENED } from "../sprite-screen";
+import { type Checkout, Line, Privacy, UNOPENED } from "../sprite-screen";
 
 type Props = {
   account: Account;
@@ -12,8 +12,6 @@ type Props = {
   checkout: Checkout;
   /** So many coins have just come. */
   added?: number;
-  /** A payment isn't confirmed yet. */
-  waits?: boolean;
   onPack: (credits: number) => void;
   /** Goes to the home page, once this page looks like it. `soon` is called as it starts to. */
   onHome?: () => void;
@@ -21,7 +19,7 @@ type Props = {
 };
 
 /** The out-of-coins screen as a page of its own, for somebody who may still have some. After paying it says thank you. Its ways out turn it into the home page before they go there. */
-export function CoinsView({ account, left, checkout, added, waits, onPack, onHome, soon }: Props) {
+export function CoinsView({ account, left, checkout, added, onPack, onHome, soon }: Props) {
   const { look } = useLook();
   const [here, setHere] = useState(true);
   const mainKey = useRef<HTMLButtonElement>(null);
@@ -45,7 +43,7 @@ export function CoinsView({ account, left, checkout, added, waits, onPack, onHom
         coins={{ added }}
         opening={checkout.opening}
         busy={false}
-        problem={!here ? undefined : checkout.failed ? UNOPENED : waits ? UNCONFIRMED : undefined}
+        problem={!here ? undefined : checkout.failed ? UNOPENED : undefined}
         main={{ label: "Choose a photo", press: () => onHome?.() }}
         mainKey={mainKey}
         onPick={() => onHome?.()}
