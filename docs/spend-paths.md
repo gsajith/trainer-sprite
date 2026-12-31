@@ -63,7 +63,7 @@ The other way round, somebody with many addresses gets a free sprite on each wit
 
 | Path | Paid calls | Bounds | Most per request |
 | --- | --- | --- | --- |
-| `POST /api/sprite`, free | The photo's check: one to OpenAI through the gateway, one to Jev. Then two to Jev and two to the gateway. A group photo, with group sprites on, makes one call to Jev and not three: the check's, because a group isn't matched. A photo that is turned away ends it after the check | Our own page only (`fromElsewhere`), 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575. Five or more people: $0.12525 |
+| `POST /api/sprite`, free | The photo's check: one to OpenAI through the gateway, one to Jev. Then two to Jev and two to the gateway. A group photo, with group sprites on, makes one call to Jev and not three: the check's, because a group isn't matched. A photo that is turned away ends it after the check | Our own page only (`fromElsewhere`), 300 an hour per address, 2 MB and a real photo, then what bounds the check, then what bounds a free sprite | $0.10575. Five or more people: $0.12525 |
 | `POST /api/sprite`, paid | The same | The same checks and a credit, then what bounds a paid sprite | $0.10575. Five or more people: $0.12525 |
 | `POST /api/match` | Two to Jev | The access code (10 tries a day per address, 100 in total), our own page only, 20 an hour per address, 500 a day in total. Not part of the daily cap | $0.0005, so $0.25 a day |
 | `POST /api/draw` | Two to the gateway | A key that only the site's server can make. The path above is its only caller | $0.105, or $0.125 for five or more people |
@@ -85,6 +85,7 @@ Until 2026-12-30 nobody could draw or buy without a code. Now only `/match`, `PO
 | Path | Its bound now |
 | --- | --- |
 | `/`, `/coins`, `/sprite/<run>` and `GET /api/sprite` | They call no paid service and only read our database. A sprite needs its run's id, which can't be guessed |
+| Sending a photo to `POST /api/sprite` | 300 an hour per address, counted before the photo is read |
 | The check in `POST /api/sprite` | 30 an hour and 90 a day per address, 10 and 30 per browser, 40,000 a day for the whole site, 36,000 of them without a credit: $10 a day |
 | A free sprite | One per address and per browser, and the daily cap: $2 a day unless set |
 | A paid sprite | One credit each, bought with real money, and $1.055 of failures a day for each account or browser that bought a pack |

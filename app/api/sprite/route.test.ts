@@ -537,7 +537,7 @@ test("the photo is neither stored nor logged", async () => {
   expect(tables.slice(1, 3).flatMap(({ rows }) => rows)).toEqual([]);
   expect(tables[0].rows).toEqual([{ day: expect.any(Date), usd: "0.0000" }]);
   // How often this browser and this address had a photo checked, and how often the site did. Not what was found.
-  for (const limit of tables[4].rows) expect(limit).toEqual({ key: expect.stringMatching(/^check-((browser|address)-(hour|day):[0-9a-f]{64}|site:everyone)$/), since: expect.any(Date), used: expect.any(Number) });
+  for (const limit of tables[4].rows) expect(limit).toEqual({ key: expect.stringMatching(/^((check-(browser|address)-(hour|day)|send-address-hour):[0-9a-f]{64}|check-site:everyone)$/), since: expect.any(Date), used: expect.any(Number) });
   // A run holds what is listed here, so a new column has to be looked at.
   const row = { id: expect.any(String), visitor: expect.stringMatching(/^[0-9a-f]{64}$/), started: expect.any(Date), problem: null, sprite: null, scaled: null, fingerprint: null, kind: "front", cost: "0", free_for: expect.stringMatching(/^[0-9a-f]{64}$/), free_slot: 1, free_browser: null, credit_from: null, credit_slot: null, made_by: null };
   expect(tables[3].rows).toEqual([
@@ -933,6 +933,19 @@ test("an address gets 30 checks an hour, whatever the browser", async () => {
   expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
   newBrowser();
   expect((await press(ELSEWHERE)).status).toBe(422);
+});
+
+test("an address sends at most 300 photos an hour, also ones that can't be read", async () => {
+  const send = (headers: Record<string, string>) => post("not a photo", headers);
+  expect((await send(HOME)).status).toBe(415);
+  await db.query("update match_limits set used = 299 where key like 'send-address-hour:%'");
+  expect((await send(HOME)).status).toBe(415);
+  newBrowser();
+  const refused = await send(HOME);
+  expect([refused.status, await refused.json()]).toEqual([429, { error: "photo-limit", wait: expect.any(Number) }]);
+  expect((await send(ELSEWHERE)).status).toBe(415);
+  await age(1.01);
+  expect((await send(HOME)).status).toBe(415);
 });
 
 test("visitors without a credit get 36,000 checks a day together, and one over their own limit uses up none of them", async () => {
