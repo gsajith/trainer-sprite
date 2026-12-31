@@ -87,7 +87,7 @@ async function recorded(page: Parameters<typeof renderToStaticMarkup>[0], later:
 test("a recording has a blank box for the photo spot and the sprite, and still the rest of the page", async () => {
   const props = { pairs: [], forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing };
   const chosen = createElement(SpriteScreen, { ...props, state: { step: "ready" } });
-  const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, saved: false } });
+  const done = createElement(SpriteScreen, { ...props, state: { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, until: "January 26, 2027", saved: false } });
   for (const [screen, words] of [[chosen, "Make my sprite"], [done, "Save as image"]] as const) {
     const { held, pictures } = await recorded(screen, `<img src="${PHOTO}" alt="${EMAIL}" style="object-position: ${CROP}"><img src="${SPRITE}"><canvas></canvas><div style="background: url(${PHOTO})" title="${SPRITE}"></div>`);
     expect(new Set(pictures.map(({ tagName }) => tagName))).toEqual(new Set(["img", "canvas"]));
@@ -108,7 +108,7 @@ async function recordedWith(person: Box) {
   const { record } = await import("posthog-js/dist/rrweb");
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, saved: false, person } as const;
+  const state = { step: "done", run: RUN, sprite: SPRITE, scaled: SPRITE, until: "January 26, 2027", saved: false, person } as const;
   await act(async () => root.render(createElement(SpriteScreen, { forSale: true, photo: PHOTO, onPhoto: nothing, onNew: nothing, onMake: nothing, state })));
   /** Until the files are there, which a recording shows: the keys are off without them. */
   const ready = () => vi.waitFor(() => expect(host.querySelector("a[download]")!.getAttribute("aria-disabled")).toBe("false"), 10_000);

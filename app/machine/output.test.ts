@@ -130,7 +130,7 @@ function decode(file: Buffer): Pixels {
 async function open(more: Partial<Parameters<typeof Output>[0]> = { photo: "blob:the-photo" }, loaded = true) {
   const body = document.body.appendChild(document.createElement("div"));
   const source = await sprite();
-  await act(async () => createRoot(body).render(createElement(Output, { sprite: source, run: "1", onNew: () => {}, ...more })));
+  await act(async () => createRoot(body).render(createElement(Output, { sprite: source, onNew: () => {}, ...more })));
   const find = <T extends HTMLElement>(label: string) => body.querySelector<T>(`[aria-label="${label}"]`)!;
   const canvas = body.querySelector("canvas[tabindex]") as HTMLCanvasElement;
   const link = (name: string) => body.querySelector<HTMLAnchorElement>(`a[download="spritebooth.${name}"]`)!;

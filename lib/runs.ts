@@ -18,6 +18,8 @@ const RUNNING = "sprite is null and problem is null";
 const DEAD = `${RUNNING} and started < now() - interval '6 minutes'`;
 const KEPT = "case when sprite is null then interval '1 day' else interval '30 days' end";
 const LIVE = `visitor is not null and started >= now() - ${KEPT}`;
+/** The day a sprite goes, in words. */
+const UNTIL = `to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until`;
 // What stays is the id, so that nobody can use it again, and whose free sprite or credit it was: the address and the browser, or the pack.
 const EMPTIED = "problem = 'gone', visitor = null, made_by = null, sprite = null, scaled = null, fingerprint = null";
 // The free sprite or credit goes back with the failure, in one statement on the row that took it, so it can't go back twice. The photo's fingerprint goes too: it is kept only for a drawing that runs and beside a sprite.
@@ -184,14 +186,14 @@ export const findRun = (id: string) => first("id = $1", [id]);
 /** What a visitor who comes back sees: their last run, whether it runs, is done or failed. */
 export const newestRun = (visitor: string) => first("visitor = $1 order by started desc", [visitor]);
 
-/** What a finished sprite's page shows. It is mine when this visitor made it, and it goes on the day `until`. */
-export async function findSprite(id: string, visitor = ""): Promise<{ sprite: string; mine: boolean; until: string } | undefined> {
+/** What a sprite's page shows, which has no `sprite` yet while that is drawn. It is mine when this visitor made it, and it goes on the day `until`. */
+export async function findSprite(id: string, visitor = ""): Promise<{ sprite?: string; mine: boolean; until: string } | undefined> {
   const [row] = await sql(
-    `select encode(sprite, 'base64') as sprite, visitor = $2 as mine, to_char(started + ${KEPT}, 'FMMonth FMDD, YYYY') as until
-     from sprite_runs where id = $1 and sprite is not null and ${LIVE}`,
+    `select encode(sprite, 'base64') as sprite, visitor = $2 as mine, ${UNTIL}
+     from sprite_runs where id = $1 and problem is null and not (${DEAD}) and ${LIVE}`,
     [id, visitor],
   );
-  return row && { sprite: dataUrl(row.sprite), mine: row.mine === true, until: String(row.until) };
+  return row && { ...(row.sprite !== null && { sprite: dataUrl(row.sprite) }), mine: row.mine === true, until: String(row.until) };
 }
 
 /** Its fingerprint goes with it. Only a finished one: deleting a running run would make room for a second paid drawing of its photo. */
@@ -237,13 +239,13 @@ export async function endRun(id: string, made: Made, fingerprint: string, most =
 async function first(where: string, values: unknown[]): Promise<SpriteRun | undefined> {
   const [row] = await sql(
     `select id, encode(sprite, 'base64') as sprite, encode(scaled, 'base64') as scaled,
-       case when ${DEAD} then 'failed' else problem end as problem
+       case when ${DEAD} then 'failed' else problem end as problem, ${UNTIL}
      from sprite_runs where ${LIVE} and ${where} limit 1`,
     values,
   );
   if (!row) return undefined;
   const run = String(row.id);
-  if (row.sprite) return { run, state: "done", sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled) };
+  if (row.sprite) return { run, state: "done", sprite: dataUrl(row.sprite), scaled: dataUrl(row.scaled), until: String(row.until) };
   return row.problem ? { run, state: "failed", error: row.problem as SpriteProblem } : { run, state: "running" };
 }
 

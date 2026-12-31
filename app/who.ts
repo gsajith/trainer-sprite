@@ -1,7 +1,9 @@
 import { cookies, headers } from "next/headers";
+import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn, member } from "@/lib/auth/auth";
 import { canBuy, creditBalance } from "@/lib/credits";
 import { guestKey } from "@/lib/guest";
+import { hasFreeSprite } from "@/lib/runs";
 import type { Account } from "./account";
 
 /** Who is here, for the header. A member's credits include those that this browser holds as a guest. Undefined while the server can't sign anybody in. */
@@ -15,6 +17,20 @@ export async function whoIsHere(): Promise<Account | undefined> {
 
 /** What this browser holds as a guest. */
 export const guestCredits = async () => balance(guestKey(await cookies()));
+
+/** Who is here, the credits they can spend, and how many sprites they can still make: the free one while they have it, and those. */
+export async function whoCanMake(): Promise<{ account?: Account; credits?: number; left?: number }> {
+  const [jar, request] = [await cookies(), await headers()];
+  const browser = jar.get(VISITOR_COOKIE)?.value;
+  const [account, asGuest, free] = await Promise.all([
+    whoIsHere(),
+    guestCredits(),
+    hasFreeSprite(freeSpriteKey(browser ?? "", request), browser && browserKey(browser)).catch(() => undefined),
+  ]);
+  const credits = typeof account === "object" ? account.credits : asGuest;
+  // Both are unknown when the database doesn't answer, so the page promises nothing.
+  return { account, credits, left: credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0) };
+}
 
 /** Undefined when the database doesn't answer. */
 async function balance(...holders: (string | undefined)[]): Promise<number | undefined> {

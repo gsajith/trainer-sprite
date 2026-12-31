@@ -15,7 +15,7 @@ import { type Account } from "./account";
 import { Input } from "./machine/input";
 import { Output } from "./machine/output";
 import PrivacyPage from "./privacy/page";
-import { shown } from "./sprite-maker";
+import { shown } from "./run-end";
 import { SpriteScreen, type State } from "./sprite-screen";
 import TermsPage from "./terms/page";
 

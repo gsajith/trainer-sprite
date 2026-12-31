@@ -304,6 +304,7 @@ export function Tuner({ pairs, you, low, groups, creatures, fonts }: { pairs: Pa
                   key={`${night} ${round} ${ready}`}
                   account={screen.account}
                   state={screen.state(sample)}
+                  theirs={screen.theirs}
                   photo={screen.photo ? (screen.photo === "low" ? low.photo : (own ?? photo)) : undefined}
                   left={screen.left ?? (arrives === "arrive" ? 1 : undefined) /* the count the wait had, as on the site, where it stays until the sprite has left */}
                   sign={screen.sign}

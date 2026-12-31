@@ -1,13 +1,6 @@
-import Link from "next/link";
-import { Lineup } from "@/app/lineup/lineup";
-import styles from "@/app/lineup/lineup.module.css";
+import { whoIsHere } from "@/app/who";
+import { NoSprite } from "./no-sprite";
 
-export default function NoSprite() {
-  return (
-    <Lineup title="No sprite here" text="It was deleted, or its 30 days are over.">
-      <Link href="/" className={styles.primary}>
-        Make a sprite
-      </Link>
-    </Lineup>
-  );
+export default async function NotFound() {
+  return <NoSprite account={await whoIsHere()} />;
 }

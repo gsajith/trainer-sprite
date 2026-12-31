@@ -55,13 +55,13 @@ afterEach(async () => {
 test("where the person is stays with the photo, also when it is chosen again after a reload", async () => {
   const person = { top: 0.5, bottom: 0.9, left: 0.2, right: 0.4 };
   answer = (run) => ({ run, state: "running", person });
-  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   const page = await open({ left: 1 });
   await page.press();
   await page.hear();
   expect(page.screen().state).toMatchObject({ step: "done", person });
   // Only this browser's storage is left. The saved sprite comes without a check.
-  answer = () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," });
+  answer = () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   expect(await ask(photo)).toMatchObject({ step: "done", saved: true, person });
   const other = await ask(new File(["another photo"], "you.jpg", { type: "image/jpeg" }));
   expect(other).toMatchObject({ step: "done", person: undefined });
@@ -112,7 +112,7 @@ test("a refused start gave nothing back", async () => {
 
 test.each<[string, (run: string) => SpriteReply]>([
   ["a server error", () => ({ error: "failed" })],
-  ["a saved sprite", () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:," })],
+  ["a saved sprite", () => ({ run: "saved", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" })],
 ])("a start that took nothing leaves what came back before it: %s", async (_name, nothing) => {
   outcome = (run) => ({ run, state: "failed", error: "failed" });
   const page = await open({ left: 1 });
@@ -396,7 +396,7 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
 });
 
 test.each([
-  ["finished sprite", { run: "old", state: "done", sprite: "data:,", scaled: "data:," }, "ready"],
+  ["finished sprite", { run: "old", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" }, "ready"],
   ["failed drawing", { run: "old", state: "failed", error: "failed" }, "ready"],
   ["drawing that still runs", { run: "old", state: "running" }, "drawing"],
 ])("after the thank-you screen the home page starts with an empty spot, once: the last run is a %s", async (_name, last, step) => {
@@ -441,7 +441,7 @@ test("a sprite that got done during the wait stays when the coins come", async (
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await (await pays({}, false)).leave();
   at("/?coins=wait");
-  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   const { screen, show } = await arrive({ ...NO_COINS, last: { run: "another tab's", state: "running" } } as Arrival);
   await act(() => vi.advanceTimersByTimeAsync(2000));
   expect(screen().state).toMatchObject({ step: "done" });
@@ -537,7 +537,7 @@ test("Back with the browser on its way loads the home page again, with the photo
   const other = await arrive({ left: 0, credits: 0, account: { email: "bob@example.com", credits: 0, canBuy: true } });
   expect(other.screen().photo).toBeUndefined(); // somebody else in that tab
   for (const [key, value] of kept) sessionStorage.setItem(key, value);
-  const last: SpriteReply = { run: "earlier", state: "done", sprite: "data:,", scaled: "data:," };
+  const last: SpriteReply = { run: "earlier", state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" };
   const { screen } = await arrive({ left: 0, credits: 0, account: "guest", last } as Arrival);
   expect(screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), buying: false, state: { step: "ready" } });
   expect(sessionStorage.length).toBe(0);

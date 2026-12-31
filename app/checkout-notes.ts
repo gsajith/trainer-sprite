@@ -1,6 +1,7 @@
-// What a tab keeps in session storage while its visitor is on Stripe's page, for the home page and the page of packs.
+// What a tab keeps in session storage while its visitor is on Stripe's page or on the way home, for the home page and the page of packs.
 import { forgetPhoto } from "@/lib/kept-photo";
 import { COINS_WAIT } from "@/lib/pack";
+import type { SpriteError } from "@/lib/sprite-api";
 import { reportBack } from "./report-stage";
 
 /** The credits before a visit to the checkout, to tell afterwards how many came. */
@@ -16,8 +17,18 @@ export const PAID = "attempt-paid";
 export const LEFT_PACKS = "left-coins-page";
 /** The attempt that they left with. */
 export const PACKS_ATTEMPT = "attempt-coins-page";
-/** They paid there and go home, which starts with an empty spot then and not with the last sprite. */
-export const THANKED = "thanked";
+/** How the home page starts the next time it opens, once. */
+const HOME_STARTS = "home-starts";
+
+/** The home page will start with an empty spot and not with the last sprite, or with the `error` that ended a drawing. */
+export const startHome = (error?: SpriteError) => sessionStorage.setItem(HOME_STARTS, error ?? "");
+
+/** That error, "" for an empty spot, or null when nothing was said. */
+export function homeStarts() {
+  const error = sessionStorage.getItem(HOME_STARTS) as SpriteError | "" | null;
+  sessionStorage.removeItem(HOME_STARTS);
+  return error;
+}
 
 export function forgetBuying() {
   for (const note of [BEFORE_BUYING, FROM_KEYS, LEFT, PAID]) sessionStorage.removeItem(note);

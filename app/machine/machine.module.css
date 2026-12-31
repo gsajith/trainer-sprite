@@ -953,7 +953,8 @@ button.frame:active .plus {
   align-self: start;
 }
 
-.browser a {
+.browser a,
+.below div > a {
   color: inherit;
   white-space: nowrap;
 }
@@ -1012,6 +1013,19 @@ button.frame:active .plus {
   text-align: center;
   text-wrap: balance;
   animation: come-up 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* A sprite that isn't there: the same box, with one key under it. */
+.gone {
+  align-self: stretch;
+  background: var(--m-well);
+  border-radius: 12px;
+  animation: none;
+}
+
+.keys > a.key:only-child {
+  grid-column: 1 / -1;
+  text-decoration: none;
 }
 
 .whole {
