@@ -33,7 +33,7 @@ export const EXAMPLES: Example[] = [
 ];
 
 type Props = {
-  /** What the pill on the machine's upper edge is instead of "Change" and "Back". */
+  /** The pill of the page that this is on, instead of "Change" and "Back". */
   head?: ReactNode;
   /** Somebody else's drawing, which is only looked at: no keys and no slot. */
   watched?: boolean;

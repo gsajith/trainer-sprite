@@ -36,7 +36,7 @@ type Props = {
   more?: string;
   /** It leads back, so it has the ‹. */
   back?: boolean;
-  /** Pulled up and away. */
+  /** It shrinks away. */
   gone?: boolean;
   /** It stays in view but can't be pressed now. */
   off?: boolean;
@@ -46,7 +46,7 @@ type Props = {
   ref?: Ref<HTMLElement>;
 };
 
-/** The one pill on the machine's upper left edge: "Back", "Change" and "New photo". Its place is in the styles once, so that it is the same on every screen. */
+/** The one pill in the screen's upper left corner, or in the machine's where that has no dark screen: "Back", "Change" and "New photo". Its place is in the styles once, so that it is the same on every screen. */
 export function Pill({ children, more, back, gone = false, off, href, onClick, ref }: Props) {
   const place = useRef<HTMLElement>(null);
   useImperativeHandle(ref, () => place.current!);
