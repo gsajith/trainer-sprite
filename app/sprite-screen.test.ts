@@ -90,7 +90,7 @@ test("the coin goes in once the photo is found fine, not while it is looked at",
   expect(key.getAttribute("aria-disabled")).toBe("true");
   await act(async () => key.click());
   expect(page.onMake).toHaveBeenCalledTimes(1);
-  expect(page.key("Change")).toBeUndefined();
+  expect(page.key("Change")!.hasAttribute("inert")).toBe(true);
   expect(page.stage()).toBeNull();
   await page.show({ step: "drawing", chosen: true });
   expect(page.stage()).toBe("pressed");
@@ -209,13 +209,15 @@ test("a chosen photo has the line that the spot's dashes grow into, and an empty
   const root = createRoot(body);
   const lines = async (photo?: string) => {
     await act(async () => root.render(createElement(SpriteScreen, { pairs: [], state: READY, photo, usesCredit: false, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
-    return body.querySelectorAll("rect[pathLength]");
+    return body.querySelectorAll("[data-photo]:not([data-leaves=true]) rect[pathLength]");
   };
   expect(await lines()).toHaveLength(0);
+  expect(body.querySelectorAll("rect[pathLength]")).toHaveLength(1); // its own dashes
   const [line] = await lines("blob:photo");
   expect(line).toBeDefined();
   expect((await lines("blob:another"))[0]).toBe(line); // the same one, so it doesn't start again
   expect(await lines()).toHaveLength(0);
+  expect(body.querySelector("[data-photo][data-leaves=true] img")!.getAttribute("src")).toBe("blob:another"); // it leaves the way it came
 });
 
 test.each([[125.5, 246, 100], [94, 214.5, 82], [70.65, 176, 64]])("a spot of %d x %d has whole pairs of a dash and a gap", (width, height, count) => {
@@ -226,13 +228,13 @@ test("the examples on the machine have the size of their files", () => {
   for (const { name, width, height } of EXAMPLES) expect({ width, height }).toEqual(spriteSize(address(readFileSync(`public/examples/${name}/sprite.png`))));
 });
 
-test("while the last coin's sprite is made, the slot shows where a coin is missing, and with one left it doesn't", async () => {
-  for (const [left, missing] of [[0, 1], [1, 0]]) {
+test("the slot shows where a coin is missing once none is left, and already under the last one as it goes in", async () => {
+  for (const [left, missing, coin] of [[0, 1, false], [1, 1, true], [2, 0, true]] as const) {
     const body = document.createElement("div");
     await act(async () => createRoot(body).render(createElement(SpriteScreen, { pairs: [], state: { step: "drawing", chosen: true }, photo: "blob:photo", usesCredit: false, left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
     expect(slot.querySelectorAll("svg")).toHaveLength(missing);
-    expect(slot.querySelector("canvas")!.hidden).toBe(!!missing);
+    expect([...slot.querySelectorAll("canvas")].at(-1)!.hidden).toBe(!coin);
   }
 });
 
@@ -246,7 +248,7 @@ test("with nothing left the make key opens the pack keys and sends nothing, and 
 
   const shop = await open(READY, { left: 0, onBuying, buying: true });
   expect(shop.key("Make my sprite")).toBeUndefined();
-  expect(shop.key("Change")).toBeUndefined();
+  expect(shop.key("Change")!.hasAttribute("inert")).toBe(true);
   await act(async () => shop.key("‹Back")!.click());
   expect(onBuying).toHaveBeenLastCalledWith(false);
 });

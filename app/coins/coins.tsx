@@ -15,11 +15,11 @@ const LEFT = "left-coins-page";
 /** Session storage: the attempt that they left with (lib/attempts.ts). */
 const ATTEMPT = "attempt-coins-page";
 
-/** `credits` are those this visitor can spend here, unknown when the database didn't answer. */
-type Props = { account: Account; credits?: number };
+/** `credits` are those this visitor can spend here, unknown when the database didn't answer. `free` says that a free sprite is left too, which the slot counts as the home page's does. */
+type Props = { account: Account; credits?: number; free?: boolean };
 
 /** The page of packs, which a buyer leaves for the checkout and comes back to. */
-export function Coins({ account, credits }: Props) {
+export function Coins({ account, credits, free }: Props) {
   const router = useRouter();
   const [, startAsking] = useTransition();
   const [checkout, setCheckout] = useState<Checkout>({});
@@ -83,5 +83,6 @@ export function Coins({ account, credits }: Props) {
     if (way) leave(way);
   }, [way]);
 
-  return <CoinsView account={account} checkout={checkout} {...bought} onPack={pay} />;
+  const goHome = useCallback(() => router.push("/"), [router]);
+  return <CoinsView account={account} left={credits === undefined ? undefined : credits + (free ? 1 : 0)} checkout={checkout} {...bought} onPack={pay} onHome={goHome} soon={() => router.prefetch("/")} />;
 }

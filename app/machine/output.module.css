@@ -47,6 +47,18 @@
   cursor: grab;
 }
 
+/* A stop for the Tab key on the picture. The yellow corners in the picture are its focus ring. */
+.view .stop {
+  grid-area: 1 / 1;
+  place-self: center;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .view .picture:active {
   cursor: grabbing;
 }
@@ -77,6 +89,26 @@
   content: "";
   position: absolute;
   inset: -8px -3px -10px; /* room for a finger */
+}
+
+.reset[data-gone] {
+  visibility: hidden;
+  scale: 0;
+}
+
+/* It comes and goes with the bounce of "Change" and "Back". */
+@media (prefers-reduced-motion: no-preference) {
+  .reset {
+    transition:
+      scale 0.22s cubic-bezier(0.3, 1.5, 0.6, 1) 0.1s,
+      visibility 0s;
+  }
+
+  .reset[data-gone] {
+    transition:
+      scale 0.15s ease-in,
+      visibility 0s 0.15s;
+  }
 }
 
 .reset:active {
@@ -130,6 +162,77 @@
 .new.new.new {
   top: -9px;
   left: 26px;
+}
+
+/* Both pills hang over the machine's upper edge, 9px above it. They turn round that edge as they come (entrance.tsx). */
+.new.new.new,
+.shapes.shapes {
+  transform-origin: 50% 9px;
+  transform-style: preserve-3d;
+}
+
+/* A pill's back is blank: what is on it shows from the front only. */
+.new.new.new > *,
+.shapes.shapes > * {
+  backface-visibility: hidden;
+}
+
+.new.new.new > * {
+  display: inline-block;
+}
+
+/* After "New photo" the two pills go the way they came: pulled up the front, over the edge and back along the machine's top. */
+:global([data-machine][data-stage="unturn"]) :is(.new.new.new, .shapes.shapes) {
+  opacity: 1;
+  animation: flipup var(--half) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+
+/* The lines of controls under the picture slide out to the sides they came from, and fade only as they go. */
+:global([data-machine][data-stage="unturn"]) .controls.controls {
+  opacity: 1;
+}
+
+:global([data-machine][data-stage="unturn"]) .controls.controls > * {
+  animation: slideout var(--half) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+
+:global([data-machine][data-stage="unturn"]) .controls.controls > :nth-child(even) {
+  --out: -60%;
+}
+
+/* The arrows on the picture go off to their own sides, and Reset with the left one. */
+:global([data-machine][data-stage="unturn"]) :is(.arrow, .reset) {
+  --out: -60%;
+  animation: slideout var(--half) cubic-bezier(0.5, 0, 0.9, 0.6) forwards;
+}
+
+:global([data-machine][data-stage="unturn"]) .arrow + .arrow {
+  --out: 60%;
+}
+
+@keyframes slideout {
+  40% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(var(--out, 60%));
+  }
+}
+
+@keyframes flipup {
+  from {
+    transform: perspective(600px) rotateX(0deg) translateY(0);
+  }
+
+  70% {
+    transform: perspective(600px) rotateX(90deg) translateY(-18px);
+  }
+
+  to {
+    transform: perspective(600px) rotateX(90deg) translateY(-40px);
+  }
 }
 
 /* The picture's shapes to tap, on the same edge at the other end. */
@@ -304,12 +407,38 @@
   place-self: end center;
   width: calc(100cqi - 72px);
   margin-bottom: 8px;
+  clip-path: inset(-14px -8px -8px); /* cut off at the picture's lower edge, 8px below */
   transition: opacity 0.12s;
 }
 
 .colors > * {
   flex: 1;
   min-width: 0;
+}
+
+.colors[data-gone] > * {
+  visibility: hidden;
+  scale: 0.9;
+  translate: 0 calc(100% + 14px); /* below the picture's edge, with its shadow */
+}
+
+/* One after the other, from the side that the new scene comes from: each slides up from under the picture's lower edge, gets slightly too large and settles. They go down the same way, without the bounce. */
+@media (prefers-reduced-motion: no-preference) {
+  .colors > * {
+    --at: calc(0.1s + var(--nth) * 40ms);
+    transition:
+      translate 0.3s cubic-bezier(0.3, 1.5, 0.6, 1) var(--at),
+      scale 0.3s cubic-bezier(0.3, 3.4, 0.6, 1) var(--at),
+      visibility 0s var(--at);
+  }
+
+  .colors[data-gone] > * {
+    --at: calc(var(--nth) * 25ms);
+    transition:
+      translate 0.16s ease-in var(--at),
+      scale 0.16s ease-in var(--at),
+      visibility 0s calc(0.16s + var(--at));
+  }
 }
 
 .colors [aria-pressed="true"] {
@@ -357,16 +486,12 @@
 }
 
 @container (max-width: 47.99rem) {
-  /* The picture says what this is, and needs the sign's room. As the sprite comes, the sign fades where it was and the rest slides up. It takes no height meanwhile, because the machine measures itself then (machine.tsx). */
+  /* The picture says what this is, and needs the sign's room. As the sprite comes, the sign goes into the screen (sign.ts) and the rest slides up. It takes no height meanwhile, because the machine measures itself then (machine.tsx). */
   :global([data-machine]):has(> [data-finished]) > div:first-child {
     position: absolute;
     inset: 0.75rem calc(0.75rem + 14px) auto;
     margin: 0;
     visibility: hidden;
-  }
-
-  :global([data-machine][data-stage="arrive"]):has(> [data-finished]) > div:first-child {
-    animation: fade var(--travel) ease-out;
   }
 
   :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
@@ -454,6 +579,28 @@
   :global([data-machine][data-stage="arrive"]) > :is(.screen, .keys) {
     animation: none;
   }
+
+  :global([data-machine][data-stage="unturn"]) :is(.new.new.new, .shapes.shapes) {
+    opacity: 0;
+    animation: none;
+  }
+
+  :global([data-machine][data-stage="unturn"]) .controls.controls {
+    opacity: 0;
+  }
+
+  :global([data-machine][data-stage="unturn"]) .controls.controls > * {
+    animation: none;
+  }
+
+  :global([data-machine][data-stage="unturn"]) :is(.arrow, .reset) {
+    opacity: 0;
+    animation: none;
+  }
+
+  :global([data-machine][data-stage="arrive"]):has(> [data-finished]) > div:first-child {
+    animation: fade var(--travel) ease-out;
+  }
 }
 
 @keyframes fade {
@@ -470,6 +617,6 @@
 
 @keyframes rise {
   from {
-    transform: translateY(calc(30px + 0.75rem));
+    transform: translateY(calc(38px + 0.75rem)); /* the sign with its lines and the space under it, less the 14px that the screen has over it instead */
   }
 }

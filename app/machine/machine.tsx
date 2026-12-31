@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, type CSSProperties, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Look } from "@/lib/look";
 import { both, type Palette } from "@/lib/palette";
 import { type Account, AccountMenu } from "../account";
@@ -9,8 +9,10 @@ import { dropsOn, useLook } from "../lineup/lineup";
 import page from "../lineup/lineup.module.css";
 import { Scene } from "../lineup/scene";
 import styles from "./machine.module.css";
+import { comeBack, type Left } from "./back";
 import { isMaking, type Stage } from "./move";
-import { isStill } from "./reshape";
+import { boxIn, isStill } from "./reshape";
+import { fuse, sink, turn } from "./sign";
 
 /** What the sign says for each kind of sprite. Only the trainer exists, so the sign doesn't switch yet. */
 export const SIGNS = { trainer: "Trainer sprite", overworld: "Overworld sprite" };
@@ -34,24 +36,34 @@ type Props = {
   children: ReactNode;
 };
 
+/** What the sign said last. The machine keeps it, because the sign itself is a new one when the one machine becomes the other. */
+type Said = { name: string; side: HTMLElement; hidden: boolean };
+const LastSaid = createContext<RefObject<Said | undefined>>({ current: undefined });
+
 /** The home page and a sprite's own: the field, and the machine that stands in it. It stays while one machine becomes the other. */
 export function Machine({ account, counted, news, face, stage, roomy, onDrop, children }: Props) {
   const { look, night, style } = useLook();
   const place = useRef<HTMLDivElement>(null);
-  const was = useRef<{ face: string; top: number; height: number; screen: number; logo: { x: number; y: number; wide: number; tilt: string } }>(null);
+  const said = useRef<Said>(undefined);
+  const was = useRef<{ face: string; top: number; height: number; screen: number; logo: { x: number; y: number; wide: number; tilt: string }; picture?: Left }>(null);
 
   // The two machines aren't equally tall, and neither are their screens: only the finished sprite's has the controls. So the second one starts where the first one stood, as tall as it was.
   useLayoutEffect(() => {
     const machine = place.current!.querySelector<HTMLElement>("[data-machine]")!;
     const screen = machine.querySelector<HTMLElement>("[data-screen]")!;
     const logo = place.current!.querySelector("h1")!;
-    const now = { face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, logo: { x: logo.offsetLeft + logo.offsetWidth / 2, y: logo.offsetTop + logo.offsetHeight / 2 - machine.offsetTop, wide: logo.offsetWidth, tilt: getComputedStyle(logo).rotate } };
+    const shown = machine.querySelector<HTMLCanvasElement>("[data-finished] canvas[role=img]");
+    const picture = shown ? { canvas: shown, box: boxIn(shown, machine), screenTop: boxIn(screen, machine).y } : undefined;
+    const now = { picture, face, top: machine.getBoundingClientRect().top + scrollY, height: machine.offsetHeight, screen: screen.offsetHeight, logo: { x: logo.offsetLeft + logo.offsetWidth / 2, y: logo.offsetTop + logo.offsetHeight / 2 - machine.offsetTop, wide: logo.offsetWidth, tilt: getComputedStyle(logo).rotate } };
     const before = was.current;
     was.current = now;
     if (!before || before.face === face || !stage || isStill()) return;
-    const how = { duration: stage === "arrive" ? look.travel : look.swap / 2, easing: "ease-out" };
+    // On the way back everything goes in the one time and pace, so that nothing gets ahead of what it stands in.
+    const how = stage === "arrive" ? { duration: look.travel, easing: "ease-out" } : { duration: look.swap, easing: "cubic-bezier(0.4, 0, 0.2, 1)" };
+    const goBack = stage === "unarrive" && before.picture ? comeBack(machine, screen, before.picture) : undefined;
     machine.animate({ height: [`${before.height}px`, `${now.height}px`] }, how);
-    screen.animate({ height: [`${before.screen}px`, `${now.screen}px`] }, how);
+    screen.animate({ height: [`${before.screen}px`, `${now.screen}px`], boxSizing: ["border-box", "border-box"] }, how);
+    goBack?.(how);
     // Measured again, because the page centers the machine and has already moved it for the height it starts with.
     const { top: moved, width } = machine.getBoundingClientRect();
     const [top, scale] = [moved + scrollY, width / machine.offsetWidth]; // the video on /screens draws the page larger
@@ -69,7 +81,7 @@ export function Machine({ account, counted, news, face, stage, roomy, onDrop, ch
           <h1 className={styles.logo}>
             <Link href="/">spritebooth</Link>
           </h1>
-          {children}
+          <LastSaid value={said}>{children}</LastSaid>
         </div>
         <div className={styles.unseen} aria-live="polite">
           {news}
@@ -86,6 +98,8 @@ type CabinetProps = {
   stage?: Stage;
   /** The pack keys are out, and the sign asks about coins. */
   buying?: boolean;
+  /** Coins have just been paid for, and the sign says so instead. */
+  thanks?: boolean;
   /** What is on its screen, */
   screen: ReactNode;
   /** the keys under that, */
@@ -95,19 +109,45 @@ type CabinetProps = {
 };
 
 /** The machine's body with its sign. */
-export function Cabinet({ head, sign = "trainer", stage, buying, screen, keys, children }: CabinetProps) {
+export function Cabinet({ head, sign, stage, buying, thanks, screen, keys, children }: CabinetProps) {
   return (
     <>
       <div className={styles.machine} data-machine data-stage={stage}>
-        <div className={styles.sign} data-asks={buying}>
-          {isMaking(stage) && stage !== "pressed" ? <Bar full={stage === "fall"} /> : <span>{buying ? "Need coins?" : SIGNS[sign]}</span>}
-        </div>
+        <Board sign={sign} stage={stage} buying={buying} thanks={thanks} />
         {head}
         {screen}
         {keys}
       </div>
       {children ? <div className={styles.below}>{children}</div> : null}
     </>
+  );
+}
+
+/** The sign. It turns over when it has something else to say. A phone's finished screen has none, so there it goes into the screen's box (sign.ts). */
+function Board({ sign = "trainer", stage, buying, thanks }: Pick<CabinetProps, "sign" | "stage" | "buying" | "thanks">) {
+  const { look } = useLook();
+  const board = useRef<HTMLDivElement>(null);
+  const lastRef = useContext(LastSaid);
+  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : sign;
+  useLayoutEffect(() => {
+    const box = board.current!;
+    const now = { name, side: box.firstElementChild as HTMLElement, hidden: getComputedStyle(box).visibility === "hidden" };
+    const before = lastRef.current;
+    lastRef.current = now;
+    if (!before || before.hidden || isStill()) return;
+    if (now.hidden) {
+      if (stage === "arrive") sink(box, look.travel);
+    } else if (before.name !== name) turn(box, before.side, now.side);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it says something else, or is a new one
+  }, [name]);
+  useLayoutEffect(() => {
+    if (stage !== "fall" || isStill() || !getComputedStyle(board.current!).getPropertyValue("--goes")) return;
+    return fuse(board.current!, look.fall + look.rest);
+  }, [stage, look]);
+  return (
+    <div ref={board} className={styles.sign}>
+      {name === "making" ? <Bar key={name} full={stage === "fall"} /> : <span key={name} data-asks={buying}>{name === "thanks" ? "Thank you!" : name === "asks" ? "Need coins?" : SIGNS[sign]}</span>}
+    </div>
   );
 }
 

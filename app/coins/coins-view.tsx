@@ -1,79 +1,61 @@
-import Link from "next/link";
-import { type Account, inCredits, SignInLink } from "../account";
-import page from "../lineup/lineup.module.css";
-import { Chest } from "../machine/chest";
-import { PackKeys } from "../machine/buy";
-import { Cabinet, Machine } from "../machine/machine";
-import styles from "../machine/machine.module.css";
-import { Policies } from "../policies";
-import { type Checkout, UNCONFIRMED, UNOPENED } from "../sprite-screen";
+import { useEffect, useRef, useState } from "react";
+import { type Account, SignInLink } from "../account";
+import { useLook } from "../lineup/lineup";
+import { Input } from "../machine/input";
+import { Machine } from "../machine/machine";
+import { type Checkout, Line, Privacy, UNCONFIRMED, UNOPENED } from "../sprite-screen";
 
 type Props = {
   account: Account;
+  /** What the slot shows: the coins they have, with the free sprite. */
+  left?: number;
   checkout: Checkout;
   /** So many coins have just come. */
   added?: number;
   /** A payment isn't confirmed yet. */
   waits?: boolean;
   onPack: (credits: number) => void;
+  /** Goes to the home page, once this page looks like it. `soon` is called as it starts to. */
+  onHome?: () => void;
+  soon?: () => void;
 };
 
-/** The out-of-coins screen as a page of its own, for somebody who may still have some. */
-export function CoinsView({ account, checkout, added, waits, onPack }: Props) {
-  const problem = checkout.failed ? UNOPENED : waits ? UNCONFIRMED : undefined;
+/** The out-of-coins screen as a page of its own, for somebody who may still have some. After paying it says thank you. Its ways out turn it into the home page before they go there. */
+export function CoinsView({ account, left, checkout, added, waits, onPack, onHome, soon }: Props) {
+  const { look } = useLook();
+  const [here, setHere] = useState(true);
+  const mainKey = useRef<HTMLButtonElement>(null);
+  const goes = look.tileFlip + 3 * look.backGap + 260;
+  useEffect(() => {
+    if (here || !onHome) return;
+    const timer = setTimeout(onHome, goes);
+    return () => clearTimeout(timer);
+  }, [here, onHome, goes]);
   return (
-    <Machine account={account} face="input">
-      <Cabinet
-        buying
-        screen={
-          <div data-screen className={`${styles.screen} ${styles.row}`}>
-            <Link href="/" className={`${styles.change} ${styles.new} ${styles.back}`}>
-              <span className={styles.chevron} aria-hidden="true">
-                ‹
-              </span>
-              Back
-            </Link>
-            <div className={styles.offer} data-wide>
-              <div className={styles.chest}>
-                <Chest />
-              </div>
-              <h2 className={added ? styles.gold : `${styles.gold} ${styles.tells}`} aria-live="polite">
-                {added ? (
-                  <>
-                    {inCredits(added)} <span>added!</span>
-                  </>
-                ) : (
-                  <>
-                    1 coin <span>makes</span> <span>1 sprite</span>
-                  </>
-                )}
-              </h2>
-            </div>
-          </div>
-        }
-        keys={
-          <>
-            <div className={styles.problem} role="alert" hidden={!problem}>
-              {problem ? (
-                <div>
-                  <b>{problem.title}</b>
-                  {problem.text}
-                </div>
-              ) : null}
-            </div>
-            <PackKeys opening={checkout.opening} onPack={onPack} />
-          </>
-        }
+    <Machine account={account} counted={!here || !!added} face="input" news={here && added ? "Thank you!" : undefined}>
+      <Input
+        left={left}
+        spending={false}
+        buying={here}
+        onBuying={() => {
+          setHere(false);
+          soon?.();
+        }}
+        onPack={onPack}
+        coins={{ added }}
+        opening={checkout.opening}
+        busy={false}
+        problem={!here ? undefined : checkout.failed ? UNOPENED : waits ? UNCONFIRMED : undefined}
+        main={{ label: "Choose a photo", press: () => onHome?.() }}
+        mainKey={mainKey}
+        onPick={() => onHome?.()}
       >
-        <div className={page.privacy}>
-          {account === "guest" ? (
-            <p className={styles.browser}>
-              Coins stay in this browser. <SignInLink /> to use them everywhere.
-            </p>
-          ) : null}
-          <Policies />
-        </div>
-      </Cabinet>
+        <Privacy>
+          <Line here={here && account === "guest"}>
+            Coins stay in this browser. <SignInLink /> to use them everywhere.
+          </Line>
+        </Privacy>
+      </Input>
     </Machine>
   );
 }

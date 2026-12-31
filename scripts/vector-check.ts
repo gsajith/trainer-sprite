@@ -24,8 +24,8 @@ const SCENES = { meadow: 1, color: 2, clear: 1 };
 /** How far a channel of 255 may differ. The browser and lib/sticker.ts round a color under the shadow in their own ways. */
 const NOISE = 1;
 /** What main gets wrong (#308), which has to differ until that is fixed. A clear picture longer than 1600 pixels is scaled down to that. Its pixels then
- * have edges between two of the file's, and the PNG and the browser can round those apart. */
-const KNOWN = ["done-buddies-three, wide picture, clear", "done-buddies-six, wide picture, clear"];
+ * have edges between two of the file's, and the PNG and the browser can round those apart. None of the pictures here is that long. */
+const KNOWN: string[] = [];
 
 /** An uneven blob of many colors, in a size of its own for each creature. 0 is the sprite. */
 async function figure(id: number) {

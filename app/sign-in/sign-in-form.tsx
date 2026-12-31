@@ -1,23 +1,38 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import styles from "../lineup/lineup.module.css";
+import { Strip } from "../machine/strip";
+import { Swap } from "../machine/swap";
 
 type State = { step: "ready" | "sending" | "asking Google" | "sent" } | { step: "error"; message: string };
 
-type Props = { google: boolean; next: string; problem: string | null; /** For /screens. */ sent?: string };
+type Props = { google: boolean; next: string; problem: string | null; /** For /screens. */ sent?: string; /** Sends the link. /screens only makes as if. */ send?: (email: string, next: string) => Promise<{ error: { status: number } | null }> };
+
+const byEmail: NonNullable<Props["send"]> = (email, next) => authClient.signIn.magicLink({ email, callbackURL: next });
 
 /** An emailed link or Google. The first sign-in makes the account. */
-export function SignInForm({ google, next, problem, sent }: Props) {
+export function SignInForm({ google, next, problem, sent, send = byEmail }: Props) {
   const [email, setEmail] = useState(sent ?? "");
   const [state, setState] = useState<State>(sent ? { step: "sent" } : problem ? { step: "error", message: problem } : { step: "ready" });
-  const busy = state.step === "sending" || state.step === "asking Google";
+  const isSent = state.step === "sent";
+  const sending = state.step === "sending" || isSent; // the button keeps its word as it slides away
+  const busy = sending || state.step === "asking Google";
+
+  // The pressed button is gone, and the keyboard's place with it. A screen reader reads what gets the focus.
+  const was = useRef(isSent);
+  const [words, field] = [useRef<HTMLDivElement>(null), useRef<HTMLInputElement>(null)];
+  useEffect(() => {
+    if (was.current === isSent) return;
+    was.current = isSent;
+    (isSent ? words : field).current?.focus({ preventScroll: true });
+  }, [isSent, words, field]);
 
   async function sendLink(event: FormEvent) {
     event.preventDefault();
     setState({ step: "sending" });
-    const { error } = await authClient.signIn.magicLink({ email, callbackURL: next }).catch(() => ({ error: { status: 0 } }));
+    const { error } = await send(email, next).catch(() => ({ error: { status: 0 } }));
     if (!error) setState({ step: "sent" });
     else if (error.status === 429) setState({ step: "error", message: "Too many tries. Wait a minute, then try again." });
     else setState({ step: "error", message: "That didn't work. Check the address and try again." });
@@ -34,39 +49,38 @@ export function SignInForm({ google, next, problem, sent }: Props) {
 
   return (
     <>
-      {/* Always there, so a screen reader hears when they fill. */}
-      <div role="status" className={styles.text}>
-        {state.step === "sent" ? (
-          <>
-            Check <strong>{email}</strong> for a link. It works once and expires in 5 minutes. An address gets only a few a day, so if none
-            arrives, try again tomorrow{google ? " or use Google" : null}.
-          </>
-        ) : null}
-      </div>
-      <div id="sign-in-error" role="alert" className={styles.text}>
-        {state.step === "error" ? state.message : null}
-      </div>
-      {state.step === "sent" ? (
-        <button type="button" className={styles.quiet} onClick={() => setState({ step: "ready" })}>
-          Use another address
-        </button>
-      ) : (
-        <>
-          <form className={styles.form} onSubmit={sendLink}>
-            <label htmlFor="email">Email</label>
-            <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby="sign-in-error" />
-            <button className={styles.primary} disabled={busy}>
-              {state.step === "sending" ? "Sending" : "Email me a link"}
+      <Strip id="sign-in-error" said={state.step === "error" ? state.message : null} />
+      <Swap
+        steady
+        second={isSent}
+        first={
+          <div className={styles.side}>
+            <form className={styles.form} onSubmit={sendLink}>
+              <label htmlFor="email">Email</label>
+              <input ref={field} id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} aria-describedby="sign-in-error" />
+              <button className={styles.primary} disabled={busy}>
+                {sending ? "Sending" : "Email me a link"}
+              </button>
+            </form>
+            {google ? (
+              <button type="button" className={styles.google} disabled={busy} onClick={withGoogle}>
+                <GoogleG />
+                Continue with Google
+              </button>
+            ) : null}
+          </div>
+        }
+        next={
+          <div className={styles.side}>
+            <div ref={words} tabIndex={-1} className={styles.text}>
+              Check <strong>{email}</strong> for a link. It expires in 15 minutes. If it doesn&apos;t work, retry{google ? " or sign in with Google" : null}.
+            </div>
+            <button type="button" className={styles.quiet} onClick={() => setState({ step: "ready" })}>
+              Use another address
             </button>
-          </form>
-          {google ? (
-            <button type="button" className={styles.google} disabled={busy} onClick={withGoogle}>
-              <GoogleG />
-              Continue with Google
-            </button>
-          ) : null}
-        </>
-      )}
+          </div>
+        }
+      />
     </>
   );
 }

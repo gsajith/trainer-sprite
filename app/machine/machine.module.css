@@ -2,6 +2,8 @@
 
 /* Twice, to win over the lineup's page. */
 .page.page {
+  --photo-in: 0.6s;
+  --photo-ease: cubic-bezier(0.5, 0, 0.2, 1);
   /* The two halves of a flip: away, and round to the other side. */
   --smooth: cubic-bezier(0.45, 0, 0.55, 1);
   --away: cubic-bezier(0.11, 0, 0.5, 0);
@@ -72,6 +74,9 @@
 }
 
 .machine {
+  --past: 4px; /* how far what moves may go past the keys' own edges: the outer 8px of the machine's padding always stay clear */
+  --strip-gap: 0.75rem; /* over a message, which is as wide as the machine allows (strip.module.css) */
+  --strip-most: none;
   position: relative;
   box-sizing: border-box;
   margin-bottom: 10px; /* its shadow */
@@ -123,7 +128,41 @@
   border-radius: 12px;
 }
 
-.sign[data-asks="true"] {
+/* The block that turns over in its place (sign.ts), with a sign on each side. */
+.block {
+  position: absolute;
+  z-index: 3;
+  visibility: hidden; /* until it turns */
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.block > .sign {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  margin: 0;
+  backface-visibility: hidden;
+}
+
+.block > [data-blank]::after {
+  content: none;
+}
+
+/* The sign and the screen while they are one shape (sign.ts). */
+.blob {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.blob svg {
+  display: block;
+  overflow: visible;
+}
+
+.sign [data-asks="true"] {
   color: var(--m-buy);
   text-shadow: 0 0 10px color-mix(in srgb, var(--m-buy) 60%, var(--m-coral));
 }
@@ -199,7 +238,7 @@
   text-align: center;
   text-transform: uppercase;
   background: none;
-  border: var(--line) dashed var(--m-frame);
+  border: var(--line) solid transparent; /* the dashes are drawn by .dashes */
   border-radius: 14px;
 }
 
@@ -207,7 +246,7 @@
   border: 0;
 }
 
-/* A photo covers the whole spot, dashes and all. They are back under an old one that fades. */
+/* A photo covers the whole spot, dashes and all. They are back once an old one has left. */
 .frame:has(> .chosen:not([data-leaves="true"])) {
   border: 0;
 }
@@ -287,8 +326,45 @@ button.slot {
 
 .chosen .photo {
   object-position: inherit;
-  border-radius: 0;
+  border-radius: 13px; /* the corners stay round while the growing circle is the cut */
   clip-path: inset(1px round 13px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
+}
+
+/* The blank spot's plus and word. The plus grows into the photo that comes (`swell`), and the photo shrinks back into it. */
+.under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  clip-path: inset(1px round 13px); /* the grown button ends at the spot's edge */
+}
+
+div.frame > .under {
+  visibility: hidden;
+}
+
+/* It stays over the grown button. */
+.under .word {
+  position: relative;
+  z-index: 1;
+}
+
+button.frame > :is(.under, .rides) {
+  inset: calc(-1 * var(--line));
+}
+
+/* Where the key on the photo stands. */
+.rides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rides > button {
+  pointer-events: auto;
 }
 
 /* The line stays flush with the spot's outer edge while it gets thinner, so its middle moves outwards. */
@@ -311,6 +387,39 @@ button.slot {
   stroke: var(--m-frame);
   stroke-width: 2px;
   stroke-dasharray: 2 0; /* a dash and a gap, in the lengths that chosen.tsx counts */
+}
+
+/* The empty spot's dashes, over its border. The same line as round a photo, in the form its `join` starts from. */
+.dashes {
+  position: absolute;
+  inset: calc(-1 * var(--line));
+  pointer-events: none;
+}
+
+.dashes rect {
+  x: calc(var(--line) / 2);
+  y: calc(var(--line) / 2);
+  width: calc(100% - var(--line));
+  height: calc(100% - var(--line));
+  rx: calc(14px - var(--line) / 2);
+  stroke-width: var(--line);
+  stroke-dasharray: 1 1;
+}
+
+/* The photo still covers them. */
+.frame:has(> .chosen:not([data-leaves="true"])) > .dashes {
+  visibility: hidden;
+}
+
+.frame:has(> .chosen[data-leaves="true"]) > .dashes {
+  animation: unseen var(--photo-in);
+}
+
+@keyframes unseen {
+  from,
+  to {
+    visibility: hidden;
+  }
 }
 
 .change {
@@ -336,7 +445,8 @@ button.slot {
 }
 
 /* As far in as when the spot had its dashes. */
-.frame .change {
+.frame .change,
+.change.back {
   top: calc(4px + var(--line));
 }
 
@@ -373,15 +483,30 @@ button.slot {
   }
 }
 
-/* Out of coins: the chest and its words take the examples' place, or the whole row while no photo is chosen. */
-.back.new.new {
-  grid-area: 1 / 1;
-  top: 8px;
-  left: 8px;
+/* As large as "Change" and in its place, on the photo's spot. */
+.back {
+  grid-area: 1 / 1 / 2 / 2;
   z-index: 1;
-  animation: appear 0.2s ease-out;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
 }
 
+/* Without a photo it stands in the row's corner. */
+.back.back[data-corner] {
+  top: 8px;
+  right: auto;
+  left: 8px;
+  translate: none;
+}
+
+.change[data-gone] {
+  visibility: hidden;
+  scale: 0;
+}
+
+/* Out of coins: the chest and its words take the examples' place, or the whole row while no photo is chosen. */
 .offer {
   --cell: round(down, 1.5px, 1px / var(--dots));
   position: absolute;
@@ -414,6 +539,16 @@ button.slot {
   text-transform: uppercase;
   -webkit-text-stroke: 0.175em var(--m-rim);
   paint-order: stroke fill;
+}
+
+.headline {
+  display: grid;
+  order: -1;
+  justify-items: center;
+}
+
+.headline > * {
+  grid-area: 1 / 1;
 }
 
 .how {
@@ -456,6 +591,17 @@ button.slot {
 .packs {
   gap: 14px;
   min-height: 173px; /* the two keys that stood there and their gap */
+}
+
+/* After paying: the slot alone, in the middle of the room that the packs had. */
+.packs.full {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+}
+
+/* Quicker while the count climbs. */
+.full[data-climbs] .digit {
+  --roll: 0.09s;
 }
 
 .pack.pack {
@@ -519,40 +665,31 @@ button.slot {
   order: 2;
 }
 
-/* What went wrong, between the screen and the keys. */
-.problem {
-  margin-top: 0.75rem;
-  padding: 0.625rem 0.875rem;
-  font-size: 1rem;
-  line-height: 1.35;
-  color: var(--m-ink);
-  background: var(--m-pill);
-  border: var(--line) solid var(--m-rim);
-  border-radius: 12px;
+/* The second key stands in such a row too. The row takes the gap above it along, so nothing is left of it when it is shut. */
+.keys > .fold.fold {
+  margin-top: -14px;
+}
+
+.fold:not([hidden]) > .other {
+  margin-top: 14px;
   overflow: hidden;
-}
-
-/* A warning, which leaves the choice to the visitor. */
-.warns {
-  --px: 2px; /* the exclamation mark's pixels */
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1.125rem;
-  align-items: center;
-  padding-inline: 1.375rem 0.5rem;
-  background: var(--m-warn);
-}
-
-.problem b {
-  display: block;
-  text-wrap: balance;
-  font-family: var(--label-font);
 }
 
 .keys {
   display: grid;
   gap: 14px;
   margin-top: 0.75rem;
+}
+
+/* What slides in the keys' place is cut off before the machine's edge. */
+.machine[data-stage="arrive"] > .keys {
+  clip-path: inset(-20px calc(-1 * var(--past)));
+}
+
+/* The same all round while the machine closes: its padding is 8px more than --past. */
+.machine[data-clips] {
+  overflow: clip;
+  overflow-clip-margin: content-box var(--past);
 }
 
 .key {
@@ -658,6 +795,10 @@ button.frame:active .plus {
   padding-right: 8px;
 }
 
+.lane canvas {
+  position: relative; /* over the ring */
+}
+
 .lane :is(canvas, .missing) {
   grid-area: 1 / 2;
   width: 84px;
@@ -666,8 +807,13 @@ button.frame:active .plus {
 }
 
 /* In the ring's color around the hole, so that it reads as the place for a coin. */
+.lane .spare {
+  scale: 0.4; /* well inside the coin in front. No ring is drawn while a coin waits here. */
+}
+
 .missing {
   color: color-mix(in srgb, var(--m-slotRing) 70%, var(--m-slot));
+  scale: 0.85; /* smaller than the coin, which sways over it */
 }
 
 .count {
@@ -682,6 +828,80 @@ button.frame:active .plus {
   color: var(--m-lit);
   background: var(--m-rim);
   border-radius: 12px;
+  overflow: clip; /* the window that the digits roll behind */
+  white-space: nowrap;
+}
+
+/* All as wide as a 0, so the count keeps its width while it changes. The font has no digits like that itself. */
+.digit {
+  --turn: -54px; /* the window's height, down */
+  --wide: 1ch;
+  position: relative;
+  display: inline-block;
+  width: var(--wide);
+  text-align: center;
+}
+
+.digit:empty {
+  width: 0;
+}
+
+.digit[data-up] {
+  --turn: 54px;
+}
+
+/* The one before it, on the other side of the window once it has rolled. */
+.digit[data-was]::after {
+  content: attr(data-was);
+  position: absolute;
+  top: calc(-1 * var(--turn));
+  left: 0;
+  width: var(--wide);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .count {
+    transition: padding 0.35s ease-out;
+  }
+
+  .digit[data-was] {
+    animation: roll var(--roll, 0.42s) cubic-bezier(0.35, 1.25, 0.6, 1);
+  }
+
+  /* Its place closes, or opens. */
+  .digit[data-was]:empty {
+    animation: roll var(--roll, 0.42s) cubic-bezier(0.35, 1.25, 0.6, 1), close-place var(--roll, 0.42s) ease-out;
+  }
+
+  .digit[data-was=""] {
+    animation: roll var(--roll, 0.42s) cubic-bezier(0.35, 1.25, 0.6, 1), open-place var(--roll, 0.42s) ease-out;
+  }
+}
+
+@keyframes roll {
+  from {
+    transform: translateY(var(--turn));
+  }
+}
+
+@keyframes close-place {
+  from {
+    width: var(--wide);
+  }
+
+  to {
+    width: 0;
+  }
+}
+
+@keyframes open-place {
+  from {
+    max-width: 0;
+  }
+
+  to {
+    max-width: 1ch;
+  }
 }
 
 .count:not([data-digits="1"]) {
@@ -780,7 +1000,7 @@ button.frame:active .plus {
   color: var(--m-lit);
   text-align: center;
   text-wrap: balance;
-  animation: appear 0.3s ease-out;
+  animation: come-up 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
 
 .whole {
@@ -848,9 +1068,13 @@ button.frame:active .plus {
   pointer-events: none;
 }
 
-.machine[data-stage="fall"] .wait {
+/* The sprite's pixels fall into the box, and the words go down and out of sight under them. */
+.machine:is([data-stage="fall"], [data-stage="closing"]) .wait {
   opacity: 0;
-  transition: opacity 0.2s;
+  translate: 0 10px;
+  transition:
+    opacity 0.25s ease-in,
+    translate 0.25s ease-in;
 }
 
 /* Just before the sprite leaves. */
@@ -859,19 +1083,10 @@ button.frame:active .plus {
   transition: transform var(--half) var(--away) calc(var(--fall) - var(--half));
 }
 
-/* The way back. The first half of the box's and the keys' flip is the one machine's, and the second half the other one's. */
-.machine[data-stage="unturn"] .well {
-  transform: rotateY(90deg);
-  transition: transform var(--half) var(--away);
-}
-
+/* The way back. The keys flip away with the one machine and in with the other. The picture becomes the small photo meanwhile (back.ts). */
 .machine[data-stage="unturn"] .keys > * {
   transform: rotateX(90deg);
   transition: transform var(--half) var(--away);
-}
-
-.machine[data-stage="unarrive"] .card {
-  animation: card-round var(--half) var(--round);
 }
 
 .machine[data-stage="unarrive"] .keys > * {
@@ -883,13 +1098,30 @@ button.frame:active .plus {
   transition: opacity var(--half);
 }
 
-.chosen[data-old] {
-  pointer-events: none;
-  transition: opacity 0.3s;
+/* The links below the machine sink away with the one machine, and the other's come up in their place. */
+@media (prefers-reduced-motion: no-preference) {
+  .machine[data-stage="unturn"] + .below > * {
+    animation: linksout var(--half) ease-in forwards;
+  }
+
+  .machine[data-stage="unarrive"] + .below > * {
+    animation: linksout var(--half) var(--half) ease-out reverse backwards;
+  }
 }
 
-.chosen[data-leaves="true"] {
-  opacity: 0;
+@keyframes linksout {
+  to {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.chosen[data-old] {
+  pointer-events: none;
+}
+
+:is(.chosen, .rides)[data-leaves="true"] {
+  visibility: hidden;
 }
 
 .well {
@@ -910,6 +1142,11 @@ button.frame:active .plus {
   font-size: 0.875rem;
   white-space: nowrap;
   translate: none;
+}
+
+/* Taller than the pill, but no wider. */
+.new.new::before {
+  inset-inline: -3px; /* the border */
 }
 
 /* The files. */
@@ -1028,36 +1265,113 @@ button.frame:active .plus {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .frame > .chosen:not([data-old]) .photo {
-    animation: appear 0.2s ease-out;
+  /* The plus button's colour grows as a circle until it fills the spot, its sign fades, and the photo fades in inside that same circle. */
+  div.frame[data-enters] > .under {
+    animation: stay var(--photo-in);
   }
 
-  .frame > .chosen:not([data-old]) rect {
+  div.frame[data-enters] > .under .plus {
+    animation: swell var(--photo-in) var(--photo-ease) both;
+  }
+
+  div.frame[data-enters] > .under .word {
+    animation: sink calc(var(--photo-in) * 0.4) var(--photo-ease) both;
+  }
+
+  .frame[data-enters] > .chosen:not([data-old]) .photo {
+    animation:
+      reveal var(--photo-in) var(--photo-ease),
+      show calc(var(--photo-in) * 0.8) ease-out both;
+  }
+
+  /* The key on the photo grows out of nothing once the photo has filled the spot. */
+  .frame[data-enters] .rides .change {
+    animation: sprout 0.25s var(--photo-in) cubic-bezier(0.3, 1.5, 0.6, 1) both;
+  }
+
+  /* The same way back. The spot's own dashes wait until the line has become them again. */
+  .chosen[data-leaves="true"] {
+    animation: stay var(--photo-in);
+  }
+
+  .chosen[data-leaves="true"] .photo {
+    animation:
+      reveal var(--photo-in) var(--photo-ease) reverse both,
+      show calc(var(--photo-in) * 0.8) calc(var(--photo-in) * 0.2) ease-in reverse both;
+  }
+
+  .chosen[data-leaves="true"] rect {
+    animation: join var(--photo-in) cubic-bezier(0.3, 0, 0.2, 1) reverse both;
+  }
+
+  /* The examples flip in as the photo shrinks into the plus: all at once, in the same time and pace. The curve is the photo's own, which plays in reverse. */
+  .frame:has(> .chosen[data-leaves="true"]) ~ .examples .card {
+    transition: transform var(--photo-in) cubic-bezier(0.8, 0, 0.5, 1);
+  }
+
+  .rides[data-leaves="true"] {
+    animation: stay var(--photo-in);
+  }
+
+  .rides[data-leaves="true"] .change {
+    animation: sprout 0.15s ease-in reverse both;
+  }
+
+  .frame:has(> .chosen[data-leaves="true"]) {
+    animation: undashed var(--photo-in);
+  }
+
+  .frame:has(> .chosen[data-leaves="true"]) > .under .plus {
+    animation: swell var(--photo-in) var(--photo-ease) reverse both;
+  }
+
+  .frame:has(> .chosen[data-leaves="true"]) > .under .word {
+    animation: sink calc(var(--photo-in) * 0.4) calc(var(--photo-in) * 0.6) var(--photo-ease) reverse both;
+  }
+
+  .frame[data-enters] > .chosen:not([data-old]) rect {
     animation: join 0.55s cubic-bezier(0.3, 0, 0.2, 1);
   }
 
-  .lane canvas[data-next="true"] {
-    animation: pop 0.3s ease-out;
+  /* The coin that waited behind grows as the one in front leaves for the slot, a little too far and back. The coin that takes its place is then the same size already. */
+  .lane .spare {
+    animation: nextcoin 0.42s 0.5s cubic-bezier(0.3, 1.9, 0.5, 1) both;
   }
 
-  .missing {
-    animation: appear 0.3s ease-out;
-  }
-
+  /* The chest grows out of the ground, and shrinks back into it when it goes (buy.tsx). */
   .chest {
+    animation: chest var(--pop) var(--after) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  }
+
+  .how {
     animation:
-      appear 0.2s var(--after) ease-out backwards,
-      grow var(--pop) var(--after) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+      appear 0.26s calc(var(--after) + var(--at)) ease-out backwards,
+      rise 0.3s calc(var(--after) + var(--at)) ease-out backwards;
+  }
+
+  /* "Change" and "Back" share a spot: the one shrinks away, and the other grows as it does. */
+  .rides .change,
+  .back {
+    transition:
+      scale 0.22s cubic-bezier(0.3, 1.5, 0.6, 1) 0.1s,
+      visibility 0s;
+  }
+
+  .rides .change[data-gone],
+  .back[data-gone] {
+    transition:
+      scale 0.15s ease-in,
+      visibility 0s 0.15s;
+  }
+
+  .back {
+    animation: sprout 0.22s 0.1s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
   }
 
   .gold {
     animation:
       appear 0.26s calc(var(--after) + var(--at)) ease-out backwards,
       rise 0.3s calc(var(--after) + var(--at)) ease-out backwards;
-  }
-
-  .problem {
-    animation: unfold 0.35s var(--smooth);
   }
 
   .bar span[data-next="true"] {
@@ -1070,6 +1384,14 @@ button.frame:active .plus {
   .plus,
   .hole {
     transition: none;
+  }
+
+  .wait {
+    animation-name: appear;
+  }
+
+  .machine[data-stage] .wait {
+    translate: none;
   }
 
   /* Nothing turns: one side fades out over the other. */
@@ -1112,29 +1434,9 @@ button.frame:active .plus {
   }
 }
 
-@keyframes card-round {
-  from {
-    transform: rotateY(270deg);
-  }
-}
-
 @keyframes key-round {
   from {
     transform: rotateX(-90deg);
-  }
-}
-
-@keyframes unfold {
-  from {
-    max-height: 0;
-    margin-top: 0;
-    padding-block: 0;
-    border-width: 0;
-    opacity: 0;
-  }
-
-  to {
-    max-height: 9rem;
   }
 }
 
@@ -1154,9 +1456,110 @@ button.frame:active .plus {
   }
 }
 
+@keyframes chest {
+  from {
+    transform: scale(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .browser {
+    animation: come-up 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  .headline > [data-comes] {
+    animation: come-up 0.4s 0.12s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+
+  .headline > [data-leaves] {
+    animation: go-up 0.2s ease-in forwards;
+  }
+
+  .browser[data-leaves] {
+    animation: go-down 0.25s ease-in forwards;
+  }
+}
+
+@keyframes go-up {
+  to {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+
+@keyframes go-down {
+  to {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes come-up {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+/* The round button, 44px wide, grows 8 times, past the spot's corners. Its sign is gone early. */
+@keyframes swell {
+  25% {
+    color: transparent;
+  }
+
+  to {
+    color: transparent;
+    scale: 8;
+  }
+}
+
+/* The photo shows only inside the growing button's face: the same 8 times, from just inside its rim. */
+@keyframes reveal {
+  from {
+    clip-path: circle(19px at 50% calc(50% - 6px - 0.55em));
+  }
+
+  to {
+    clip-path: circle(152px at 50% calc(50% - 6px - 0.55em));
+  }
+}
+
+@keyframes sprout {
+  from {
+    scale: 0;
+  }
+}
+
+@keyframes sink {
+  to {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes undashed {
+  from,
+  to {
+    border-color: transparent;
+  }
+}
+
+@keyframes stay {
+  from,
+  to {
+    visibility: visible;
   }
 }
 
@@ -1173,27 +1576,24 @@ button.frame:active .plus {
   }
 }
 
-@keyframes grow {
-  from {
-    transform: translateY(16px) scale(0.78);
-  }
-}
-
 @keyframes rise {
   from {
     transform: translateY(10px);
   }
 }
 
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+@keyframes nextcoin {
+  to {
+    scale: 1;
   }
 }
 
 /* A phone shows two of the three. Of the four tiles in a step, the third is the one that leaves. */
 @container (max-width: 47.99rem) {
+  .sign {
+    --goes: 1; /* the finished screen has none */
+  }
+
   .examples[data-folds="false"] > :nth-child(3),
   .examples[data-folds="true"] > :nth-child(4) {
     display: none;
@@ -1302,6 +1702,7 @@ button.frame:active .plus {
   }
 
   .machine {
+    --past: 12px;
     padding: 18px 20px 22px;
     border-width: 6px;
     border-radius: 28px;
@@ -1360,13 +1761,18 @@ button.frame:active .plus {
     translate: none;
   }
 
-  .frame .change {
+  .frame .change,
+  .change.back {
     top: calc(6px + var(--line));
     right: calc(6px + var(--line));
   }
 
   .new.new {
     font-size: 0.9375rem;
+  }
+
+  .new.new::before {
+    inset-inline: -4px;
   }
 
   .sticker {

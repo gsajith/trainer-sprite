@@ -17,11 +17,13 @@ import { Cabinet, type Sign } from "./machine";
 import machine from "./machine.module.css";
 import { controlsIn, type Stage } from "./move";
 import styles from "./output.module.css";
-import { type Behind, body, bounds, drawPicture, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
+import { type Behind, body, bounds, type Picture, type Placed, pngPicture, readPhoto, readPixels, vectorPicture } from "./picture";
 import { Name } from "./name";
 import { usePinch } from "./pinch";
 import { isStill } from "./reshape";
+import { useChanges } from "./changes";
 import { save } from "./saving";
+import { Strip } from "./strip";
 
 const WIDEST = 3; // the outline, in the sprite's own pixels
 
@@ -65,7 +67,7 @@ type Props = {
   arranged?: Arranged;
   /** For /screens: the sprite, the photo and the scenery never arrive. */
   held?: boolean;
-  /** For the video on /screens: whether the selected one has its corner marks. Without it, only one that isn't alone does. */
+  /** For the video on /screens: whether the selected one has its corner marks. Without it, it does. */
   marks?: boolean;
   /** For the video on /screens: a line among the controls that changes the scene, in place of the arrows on the picture. */
   sceneRow?: (scenes: { count: number; at: number; step: (by: number) => void }) => ReactNode;
@@ -85,6 +87,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [turned, setTurned] = useState<Partial<Record<Figure | Back, boolean>>>({});
   const [chosen, setBackdrop] = useState<Backdrop>();
   const [color, setColor] = useState(COLORS[0]);
+  const [side, setSide] = useState(1); // where the scene came from last: 1 is the right
   const [missing, setMissing] = useState<(Backdrop | "sprite")[]>([]); // what didn't load
   const [taken, setTaken] = useState<HTMLCanvasElement>(); // the photo, once it is read
   const [photoMoved, setPhotoMoved] = useState<PhotoPlace>();
@@ -92,6 +95,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const [moved, setMoved] = useState<Partial<Record<Figure, Moved>>>(arranged?.moved ?? {});
   const [began, setBegan] = useState<Partial<Record<Figure, Began>>>({});
   const [marked, setMarked] = useState<"front" | Back | undefined>("front"); // what a press has selected, until one beside everything or a second one on what is behind
+  const [aimed, setAimed] = useState<Figure>(); // the one the Tab key went to, which stays where it is among the others. Else the one in front is selected
   const [added, setAdded] = useState<Added[]>(arranged?.buddies.map((one, i) => ({ ...one, key: i + 1 })) ?? []);
   const [order, setOrder] = useState<Figure[]>(() => {
     const buddies = added.map(({ key }) => key);
@@ -105,6 +109,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const fingers = useRef(new Map<number, Point>());
   const held = useRef<Figure | Back>(undefined); // what the fingers or a pinch have hold of
   const again = useRef<Point>(undefined); // where a finger came down on the photo or the meadow that was selected already, until it moves
+  const quiet = arranged?.buddies.length ?? 0;
   const [grabbed, setGrabbed] = useState(false);
   const busy = useRef(stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
 
@@ -124,7 +129,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   const made: Partial<Record<Figure, Made>> = !pixels ? {} : Object.fromEntries(order.flatMap((key) => (read(key) ? [[key, makeSticker(read(key)!, !!turned[key], stroke, shadow)]] : [])));
   const there = order.filter((one) => made[one]); // what is loaded, from the back to the front
   const several = there.length > 1;
-  const picked = there.at(-1) ?? SPRITE;
+  const picked = there.find((one) => one === aimed) ?? there.at(-1) ?? SPRITE;
   const backPicked = !!back && marked === back; // the keys are the photo's or the meadow's
   const figureOf = (one: Figure): Size => (made[one] ? body(made[one]) : spriteSize(sprite));
   // Everything is placed as on a picture of this size, so that nothing moves from one scene to the next.
@@ -178,7 +183,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     if (backdrop === "photo") return behindPhoto ? { photo: behindPhoto, place: photoPlace, turned: turned.photo } : "waiting";
     if (!meadow) return "waiting";
     const pixels = part(meadow, seen);
-    return { pixels: turned.meadow ? mirror(pixels) : pixels, unit: seen.unit };
+    return { pixels: turned.meadow ? mirror(pixels) : pixels, unit: seen.unit, view: { name: backdrop, whole: meadow, x: seen.x, y: seen.y, turned: turned.meadow } };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the place by its values, because it can be a new one each time
   }, [backdrop, color, behindPhoto, photoPlace.x, photoPlace.y, photoPlace.zoom, turned.photo, meadow, seen.x, seen.y, seen.width, seen.height, seen.unit, turned.meadow]);
 
@@ -216,6 +221,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   useEffect(() => {
     const frame = canvas.current!;
     const watch = new ResizeObserver(([{ contentRect }]) => {
+      if (frame.style.width) return; // on its way to another shape, which draws it itself (changes.ts)
       const times = devicePixelRatio * (frame.getBoundingClientRect().width / contentRect.width || 1); // the video on /screens draws the page larger
       setShown({ width: Math.round(contentRect.width * times), height: Math.round(contentRect.height * times) });
     });
@@ -239,17 +245,18 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }, []);
 
   // The files are ready before a press, because a browser only opens its share sheet right after one. They wait until the hand rests.
-  const stickers = useSame(there.map((one) => ({ ...made[one]!, place: stand(one) })));
+  const stickers = useSame(there.map((one) => ({ key: one, ...made[one]!, place: stand(one) })));
   const picture = useMemo<Picture | undefined>(() => (stickers.length ? { size, behind: behind === "waiting" ? undefined : behind, stickers } : undefined), [stickers, size, behind]);
-  const selected = backPicked ? "behind" : (marks ?? several) && marked === "front" ? picture?.stickers.at(-1) : undefined;
+  // Where the photo lies on the picture, in parts of it, for the way back to the home screen (back.ts).
+  const laid = picture?.behind && "photo" in picture.behind && !picture.behind.turned ? photoBox(picture.behind.place, picture.behind.photo, picture.size) : undefined;
+  const photoAt = laid && [laid.x / size.width, laid.y / size.height, laid.width / size.width, laid.height / size.height].join(" ");
+  const selected = backPicked ? "behind" : marks !== false && marked === "front" ? picture?.stickers.find(({ key }) => key === picked) : undefined;
   const cutStickers = useSame(cut ? there.map((one) => ({ ...made[one]!, place: cut.places[cast.indexOf(one)] })) : []);
   const filed = useMemo<Picture | undefined>(
     () => (!alone ? picture : cutStickers.length ? { size: { width: fileWidth, height: fileHeight }, behind: undefined, stickers: cutStickers } : undefined),
     [alone, picture, cutStickers, fileWidth, fileHeight],
   );
-  useEffect(() => {
-    if (picture && shown?.width) drawPicture(canvas.current!, picture, shown, selected);
-  }, [picture, shown, selected]);
+  const { changes, begin } = useChanges({ canvas, picture, selected, shown, onShown: setShown, quiet, arrives: stage === "arrive" });
   useEffect(() => {
     if (drawnRef && behind !== "waiting") drawnRef.current = picture;
   }, [drawnRef, picture, behind]);
@@ -259,7 +266,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     selected,
     shown,
     stage,
-    ready: !alone && !!picture && behind !== "waiting",
+    ready: !alone && !!picture && behind !== "waiting" && !changes,
     touched: grabbed || !!moved[SPRITE] || !!turned[SPRITE] || stroke !== 1 || !shadow || added.length > 0,
   });
   const buddyComes = added.some((one) => !reads.of(one));
@@ -284,7 +291,11 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     };
   }, [filed, behind, buddyComes, fileWidth, fileHeight]);
 
-  const step = (by: number) => setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
+  function step(by: number) {
+    begin("scene", by);
+    setSide(by);
+    setBackdrop(stops[(stops.indexOf(backdrop) + by + stops.length) % stops.length]);
+  }
   function change(what: Figure | Back, by: { x?: number; y?: number; times?: number; around?: Point }) {
     if (typeof what === "number") return setMoved((old) => ({ ...old, [what]: placeSprite(own(what, old), whole, by, low) }));
     const way = turned[what] ? -1 : 1; // the place is that of the photo or the meadow before the flip
@@ -296,8 +307,8 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   /** Until the sprite is moved it starts anew in each shape, with another size, and buddies that were moved stay as large beside it. The other buddies always come anew, because another shape has other free places. Beside a sprite that was moved they keep their size when it isn't the sprite's. */
   function reshape(to: PictureShape) {
-    setShape(to);
     if (to === shape) return;
+    setShape(to);
     const larger = moved[SPRITE] ? 1 : firstPlace(figureOf(SPRITE), pictureSize(to, taken), beside).times / firstSprite.times;
     setMoved((old) => Object.fromEntries(order.flatMap((one) => (old[one] ? [[one, { ...old[one], times: old[one].times * larger, feet: old[one].feet ?? feetOf(stand(one), figureOf(one), whole) }]] : []))));
     const sprite = stand(SPRITE).times;
@@ -309,19 +320,27 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
     reshape(next);
   }
 
-  const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean) || backdrop !== stops[0];
+  const changed = Object.keys(moved).length > 0 || !!photoMoved || !!meadowMoved || Object.values(turned).some(Boolean); // another scene alone is one press of an arrow away
   function reset() {
+    begin("reset", backdrop !== stops[0] ? -1 : undefined); // the first scene pushes this one out
     setMoved({});
     setBegan({});
     setPhotoMoved(undefined);
     setMeadowMoved(undefined);
     setTurned({});
     setBackdrop(stops[0]);
+    setSide(-1);
     canvas.current!.focus({ preventScroll: true }); // the key goes away
+  }
+
+  function flip() {
+    begin("flip");
+    setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }));
   }
 
   function toFront(one: Figure) {
     setOrder((old) => [...old.filter((other) => other !== one), one]);
+    setAimed(undefined);
     setMarked("front");
   }
 
@@ -362,13 +381,13 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
 
   /** Takes hold of what is there, and else of the photo or the meadow. */
   function hold(point: Point) {
-    const found = under(point);
+    const found = under(point) ?? (back || several ? undefined : SPRITE); // alone with nothing behind it, it moves from anywhere
     if (found === undefined) setMarked(back);
     else {
       toFront(found);
       setGrabbed(true);
     }
-    held.current = found ?? back ?? (several ? undefined : SPRITE);
+    held.current = found ?? back;
   }
 
   function press(event: PointerEvent) {
@@ -425,7 +444,20 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
   }
 
   const chosenOne = backPicked ? back : picked;
-  const name = backPicked ? back : (added.find(({ key }) => key === picked)?.name ?? "sprite");
+  /** What the Tab key goes through: what is behind, the sprite, and the buddies as they were added. The canvas can't have a focus for each, so each has a key that nobody sees, and the yellow corners show where the focus is. */
+  const stopsAt = [...(back ? [back] : []), ...[...there].sort((a, b) => a - b)];
+  const nameOf = (one: Figure | Back) => (typeof one === "string" ? one : (added.find(({ key }) => key === one)?.name ?? "sprite"));
+  function aim(one: Figure | Back) {
+    if (typeof one === "number") setAimed(one);
+    setMarked(typeof one === "number" ? "front" : one);
+  }
+  /** The same keys as on the canvas, but plus and minus resize what has the focus, and Enter is the key's own press. */
+  function typeOn(one: Figure | Back, event: KeyboardEvent) {
+    if (event.key === "Enter") return;
+    if (typeof one === "number" && "+=-_".includes(event.key) && !event.ctrlKey && !event.metaKey) return change(one, { times: "+=".includes(event.key) ? 1.1 : 1 / 1.1 });
+    type(event);
+  }
+  const name = nameOf(chosenOne);
   const { times } = stand(picked);
   const slider = backPicked
     ? slide[back]
@@ -442,13 +474,17 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
               <span className={machine.chevron} aria-hidden="true">
                 ‹
               </span>
-              New photo
+              {/* In a span, so that it can stay off the pill's back as the pill swings in. */}
+              <span>New photo</span>
             </button>
           ) : null}
           <div className={`${machine.options} ${styles.shapes}`} role="group" aria-label="Shape of the picture">
             {(Object.keys(SHAPES) as PictureShape[]).map((one) =>
               one === "photo" && !hasPhoto ? null : (
-                <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => reshape(one)}>
+                <button key={one} type="button" aria-label={SHAPES[one]} title={SHAPES[one]} aria-pressed={one === shape} disabled={alone} onClick={() => {
+                  if (one !== shape) begin("shape");
+                  reshape(one);
+                }}>
                   <Icon name={one} className={styles.outline} />
                 </button>
               ),
@@ -461,22 +497,24 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
           <div className={`${machine.well} ${styles.view}`}>
             <canvas
               ref={canvas}
-              tabIndex={0}
+              tabIndex={-1}
               role="img"
-              aria-label={`${several ? `Trainer sprite and ${there.length - 1} Pokémon. The arrow keys move the one in front. Enter changes which is in front.` : "Trainer sprite. The arrow keys move it."}${back ? ` With Shift they move the ${back}. Shift and Enter selects it, and plus and minus resize it.` : ""}`}
+              aria-label={several ? `Trainer sprite and ${there.length - 1} Pokémon` : "Trainer sprite"}
               className={styles.picture}
               data-clear={alone}
+              data-photo-at={photoAt}
               onPointerDown={press}
               onPointerMove={move}
               onPointerUp={lift}
               onPointerCancel={lift}
               onKeyDown={type}
             />
-            {changed ? (
-              <button type="button" className={styles.reset} aria-label="Reset the picture" onClick={reset}>
-                Reset
-              </button>
-            ) : null}
+            {stopsAt.map((one) => (
+              <button key={one} type="button" className={styles.stop} aria-label={`Select ${nameOf(one)}. Arrow keys move it, plus and minus resize it.${several && one !== back ? " Enter brings it to the front." : ""}`} onFocus={() => aim(one)} onClick={() => typeof one === "number" && toFront(one)} onKeyDown={(event) => typeOn(one, event)} />
+            ))}
+            <button type="button" className={styles.reset} aria-label="Reset the picture" data-gone={!changed || undefined} inert={!changed} onClick={reset}>
+              Reset
+            </button>
             {sceneRow ? null : (
               <>
                 <button type="button" className={styles.arrow} aria-label="Scene before" onClick={() => step(-1)}>
@@ -487,14 +525,12 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
                 </button>
               </>
             )}
-            {backdrop === "color" ? (
-              <div className={styles.colors} role="group" aria-label="Color">
-                {COLORS.map((one, i) => (
-                  <button key={one} type="button" aria-label={`Color ${i + 1}`} aria-pressed={one === color} style={{ background: one }} onClick={() => setColor(one)} />
-                ))}
-                <input type="color" aria-label="Any color" value={color} onChange={(event) => setColor(event.target.value)} />
-              </div>
-            ) : null}
+            <div className={styles.colors} role="group" aria-label="Color" data-gone={backdrop !== "color" || undefined} inert={backdrop !== "color"}>
+              {COLORS.map((one, i) => (
+                <button key={one} type="button" aria-label={`Color ${i + 1}`} aria-pressed={one === color} style={{ background: one, "--nth": side > 0 ? COLORS.length - i : i } as CSSProperties} onClick={() => setColor(one)} />
+              ))}
+              <input type="color" aria-label="Any color" value={color} style={{ "--nth": side > 0 ? 0 : COLORS.length } as CSSProperties} onChange={(event) => setColor(event.target.value)} />
+            </div>
           </div>
           <div data-controls className={`${machine.options} ${styles.controls}`}>
             {sceneRow?.({ count: stops.length, at: stops.indexOf(backdrop), step })}
@@ -502,7 +538,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
             <div className={styles.line}>
               <Name key={name}>{name}</Name>
               <input type="range" aria-label={`Scale ${name}`} min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={(event) => change(chosenOne, { times: event.target.valueAsNumber / slider.now })} />
-              <button type="button" className={styles.flip} aria-label={`Flip ${name}`} title={`Flip ${name}`} aria-pressed={!!turned[chosenOne]} onClick={() => setTurned((old) => ({ ...old, [chosenOne]: !old[chosenOne] }))}>
+              <button type="button" className={styles.flip} aria-label={`Flip ${name}`} title={`Flip ${name}`} aria-pressed={!!turned[chosenOne]} onClick={flip}>
                 <Icon name="flip" className={styles.icon} />
               </button>
             </div>
@@ -537,7 +573,7 @@ export function Output({ sign, stage, photo, person, sprite, run, saved, mainKey
       <div className={machine.unseen} aria-live="polite">
         {chosen ? NAMES[backdrop] : null}
       </div>
-      <div role="alert">{missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : null}</div>
+      <Strip said={missing.includes("sprite") ? "Your sprite didn't load. Reload the page." : null} />
       {saved ? <div>You made this one already.</div> : null}
       {children ?? (
         <Link href={`/sprite/${run}`} className={page.quiet}>
@@ -565,7 +601,7 @@ function makeSticker(pixels: Pixels, turned: boolean, stroke: number, shadow: bo
 /** The same list as before while the stickers and their places are, because both can be new objects each time. */
 function useSame(all: Placed[]): Placed[] {
   const [kept, keep] = useState(all);
-  const same = kept.length === all.length && all.every(({ whole, place: { x, y, times } }, i) => whole === kept[i].whole && x === kept[i].place.x && y === kept[i].place.y && times === kept[i].place.times);
+  const same = kept.length === all.length && all.every(({ whole, place: { x, y, times } }, i) => whole === kept[i].whole && all[i].key === kept[i].key && x === kept[i].place.x && y === kept[i].place.y && times === kept[i].place.times);
   if (!same) keep(all);
   return same ? kept : all;
 }

@@ -1,0 +1,120 @@
+/* What went wrong, or a warning: one look and one way in and out, wherever it stands. */
+.strip {
+  --px: 2px; /* the exclamation mark's pixels */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1.125rem;
+  align-items: center;
+  min-height: 0;
+  margin-top: var(--strip-gap, 0px);
+  padding: 0.625rem 0.5rem 0.625rem 1.375rem;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: var(--m-ink, var(--ink));
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: var(--fault); /* an error is pink, a warning yellow */
+  border: 4px solid var(--m-rim, var(--rim));
+  border-radius: 12px;
+}
+
+.strip[data-warns="true"] {
+  background: var(--m-warn, var(--warn));
+}
+
+.strip b {
+  display: block;
+  font-family: var(--label-font, inherit);
+  text-wrap: balance;
+}
+
+/* The row the strip stands in. Its height goes from nothing to the strip's own, whatever the words need. */
+.fold {
+  --smooth: cubic-bezier(0.45, 0, 0.55, 1);
+  display: grid;
+  grid-template-rows: 1fr;
+  max-width: var(--strip-most, 26rem);
+}
+
+.fold[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The row opens fast, and the box in it pops: a little too large, then its own size. Shut is the same, the other way round and without the bounce. */
+  .fold {
+    transition:
+      grid-template-rows 0.2s var(--smooth),
+      margin-bottom 0.2s var(--smooth),
+      display 0.2s allow-discrete;
+    animation: open 0.2s var(--smooth);
+  }
+
+  .fold > * {
+    transition:
+      scale 0.2s ease-in,
+      min-height 0.2s var(--smooth),
+      margin-top 0.2s var(--smooth),
+      padding-block 0.2s var(--smooth),
+      border-width 0.2s var(--smooth);
+    animation: popin 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+
+  /* The mark keeps swinging for a moment after the pop. */
+  .strip > svg {
+    transform-origin: 50% 90%;
+    animation: wobble 0.5s 0.22s ease-out;
+  }
+
+  .fold[hidden] {
+    display: none;
+    grid-template-rows: 0fr;
+    margin-bottom: var(--lap, 0px); /* takes back the gap of the box it stands in */
+    animation: none;
+  }
+
+  .fold[hidden] > * {
+    min-height: 0;
+    padding-block: 0;
+    margin-top: 0;
+    border-block-width: 0;
+    scale: 0.6;
+    animation: none;
+  }
+}
+
+@keyframes popin {
+  from {
+    min-height: 0;
+    margin-top: 0;
+    padding-block: 0;
+    border-block-width: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes wobble {
+  20% {
+    rotate: -14deg;
+  }
+
+  45% {
+    rotate: 10deg;
+  }
+
+  70% {
+    rotate: -5deg;
+  }
+
+  88% {
+    rotate: 2deg;
+  }
+}
+
+@keyframes open {
+  from {
+    grid-template-rows: 0fr;
+    margin-bottom: var(--lap, 0px);
+  }
+}

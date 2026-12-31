@@ -13,16 +13,17 @@ export type Stage =
   | "waiting" // until the answer comes
   | "fall" // the sprite falls into the box, and the keys flip away
   | "arrive" // it travels to its place on the finished screen, whose controls come in (entrance.tsx)
-  // After "New photo", and the last one after a failed drawing too:
-  | "unturn"
-  | "unarrive"
+  // After "New photo":
+  | "unturn" // the controls and the keys go
+  | "unarrive" // the picture becomes the small photo again, and the machine closes round it (back.ts)
+  // After a failed drawing:
   | "closing";
 
 export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
 /** Whether the machine with the sprite is on screen, the one it grows into. */
 export const isOutput = (stage?: Stage) => stage === "arrive" || stage === "unturn";
 /** Whether the machine that takes the photo has grown to show the photo beside one box. The finished sprite's machine is taller still, for the options. */
-export const isOpen = (stage?: Stage) => ["opening", "waiting", "fall", "unarrive"].includes(stage!);
+export const isOpen = (stage?: Stage) => ["opening", "waiting", "fall"].includes(stage!);
 
 /** When the last control of the finished screen is in, from the start of the sprite's travel. It has nine of them, or eight without the buddies. */
 export const controlsIn = ({ travel, controlsAt, stagger, control }: Look) => Math.max(travel, controlsAt + 8 * stagger + control);
@@ -39,7 +40,7 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   // With time for a picture that takes a moment to load.
   arrive: (look) => (isStill() ? look.swap / 2 + look.optionsAt + look.options : controlsIn(look) + SPARE),
   unturn: (look) => look.swap / 2,
-  unarrive: (look) => look.swap / 2,
+  unarrive: (look) => look.swap,
   closing: (look) => (look.grow * look.back) / 100,
 };
 
@@ -62,8 +63,6 @@ export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
       return "arrive";
     case "unturn":
       return "unarrive";
-    case "unarrive":
-      return "closing";
     default:
       return undefined;
   }
