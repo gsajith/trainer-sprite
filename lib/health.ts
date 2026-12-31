@@ -2,6 +2,7 @@
 // don't go out. docs/analytics.md lists the events. Everything in one is a number or a word from the lists here, so none by
 // itself says who it was about, and nothing that a browser sends gets into it.
 import { after } from "next/server";
+import { take } from "./match-store";
 import { posthogKey, sendEvents } from "./posthog-stages";
 import type { FailedStep } from "./sprite-generator";
 
@@ -18,7 +19,9 @@ export type Health =
   /** "own limit" is one visitor's or one address's, and "site limit" stops everybody. */
   | { event: "sign-in email not sent"; reason: "own limit" | "site limit" | "email service" | "database" };
 
-/** Of one event in one way, per server, so that a flood leaves most of the plan's events. In memory, because these also have to go out while the database is down. */
+/** For the whole site, of one event in one way. Each has a count of its own, so a flood of one hides no other. docs/traffic-and-cost.md says what that makes in a month. */
+export const TOLD = { name: "health", most: 250, hours: 24 };
+/** The same on one server, only while the database doesn't answer. That has to be told too. */
 export const MOST_AN_HOUR = 100;
 const sent = new Map<string, number>();
 let hour = 0;
@@ -31,14 +34,19 @@ function overLimit(name: string): boolean {
   return sent.get(name)! > MOST_AN_HOUR;
 }
 
-/** Sends it once the reply is out. It never throws, and nothing waits for it. */
+/** Whether there is room for one more. */
+const fits = (name: string) => take(TOLD, name).catch(() => !overLimit(name));
+
+/** Counts and sends it once the reply is out. It never throws, and nothing waits for it. */
 export function tell(health: Health): void {
   if (!posthogKey()) return;
-  // A drawing that ran always counts: it has a cost, so its own limits bound how many there are.
-  if (!("cost" in health) && overLimit(Object.values(health).join())) return;
   const { event, ...properties } = health;
   // One name for all of them, because PostHog wants one. It is nobody's.
-  const send = () => sendEvents([{ event, properties: { distinct_id: "server", ...properties } }]).catch(() => console.error("event not sent to PostHog"));
+  const send = async () => {
+    // A drawing that ran is always sent: it has a cost, so its own limits bound how many there are.
+    if (!("cost" in health) && !(await fits(Object.values(health).join()))) return;
+    await sendEvents([{ event, properties: { distinct_id: "server", ...properties } }]).catch(() => console.error("event not sent to PostHog"));
+  };
   try {
     after(send);
   } catch {
