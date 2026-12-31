@@ -333,12 +333,11 @@ export function Line({ here, children }: { here: boolean; children: ReactNode })
   );
 }
 
-/** The children stand in the place of the part about photos, which keeps its room unseen. So the page stays as tall as it was, and the machine, which it centers, where it was. */
+/** The children stand in a line that keeps its room without them. So the page stays as tall as it was, and the machine, which it centers, where it was. */
 export function Privacy({ children }: { children?: ReactNode }) {
   return (
     <div className={styles.privacy}>
       <div className={machine.shared}>
-        {/* The room the line about photos had, kept so the machine stays where it was when other words stand here. The Privacy link below covers photos. */}
         <span className={styles.photos} aria-hidden="true" />
         {children}
       </div>

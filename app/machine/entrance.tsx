@@ -198,7 +198,6 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
   return createPortal(<canvas ref={canvas} className={machine.entrance} aria-hidden="true" />, document.body);
 }
 
-/** How a control comes in: by turns from the right and from the left. */
 /** The two pills on the machine's upper edge are let down on ropes that lie over the machine: each comes forward flat on the machine's top, tips over the edge and slides down the front into its place. The edge is where they turn (output.module.css). */
 const FLIP: Keyframe[] = [
   { transform: "perspective(600px) rotateX(90deg) translateY(-40px)" },
@@ -206,6 +205,7 @@ const FLIP: Keyframe[] = [
   { transform: "perspective(600px) rotateX(0deg) translateY(0px)" },
 ];
 
+/** How a control comes in: by turns from the right and from the left. */
 const slide = (i: number): Keyframe[] => [{ transform: `translateX(${i % 2 ? -60 : 60}%)`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { transform: "none", opacity: 1 }];
 
 /** The place of one sticker on the picture, with the room for its outline and shadow. The last one is the sprite's, which is in front as it comes. */

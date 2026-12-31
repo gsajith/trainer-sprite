@@ -14,7 +14,7 @@
   color: var(--m-ink, var(--ink));
   text-align: left;
   overflow-wrap: anywhere;
-  background: #ffd9de; /* an error is pink, a warning yellow */
+  background: var(--fault); /* an error is pink, a warning yellow */
   border: 4px solid var(--m-rim, var(--rim));
   border-radius: 12px;
 }

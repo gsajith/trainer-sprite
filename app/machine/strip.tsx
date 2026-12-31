@@ -15,8 +15,8 @@ export function Strip({ said, id }: { said?: Said | string | null; id?: string }
   const shown = now ?? last;
   return (
     // The machine's own colors, for the pages without one.
-    <div className={styles.fold} data-fold hidden={!now} style={{ "--ink": both("ink"), "--rim": both("rim"), "--warn": both("warn") } as CSSProperties}>
-      <div id={id} className={styles.strip} data-warns={shown?.warns} role="alert">
+    <div className={styles.fold} data-fold hidden={!now} style={{ "--ink": both("ink"), "--rim": both("rim"), "--warn": both("warn"), "--fault": both("fault") } as CSSProperties}>
+      <div id={now && id} className={styles.strip} data-warns={shown?.warns} role="alert">
         <Art name={shown?.warns ? "caution" : "alert"} />
         {shown ? (
           <div>

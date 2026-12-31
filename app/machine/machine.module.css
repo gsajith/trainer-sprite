@@ -330,7 +330,7 @@ button.slot {
   clip-path: inset(1px round 13px); /* else a screen with one pixel for each of the page's shows some of it outside the line */
 }
 
-/* The blank spot's plus and word. The photo that drops in pushes them down and out, and they come back up as it leaves. */
+/* The blank spot's plus and word. The plus grows into the photo that comes (`swell`), and the photo shrinks back into it. */
 .under {
   position: absolute;
   inset: 0;
@@ -339,17 +339,14 @@ button.slot {
   gap: 12px;
   align-items: center;
   justify-content: center;
+  clip-path: inset(1px round 13px); /* the grown button ends at the spot's edge */
 }
 
 div.frame > .under {
   visibility: hidden;
 }
 
-/* The grown button ends at the spot's edge, and the word stays over it. */
-.under {
-  clip-path: inset(1px round 13px);
-}
-
+/* It stays over the grown button. */
 .under .word {
   position: relative;
   z-index: 1;
@@ -359,7 +356,7 @@ button.frame > :is(.under, .rides) {
   inset: calc(-1 * var(--line));
 }
 
-/* The key on the photo drops in with it. */
+/* Where the key on the photo stands. */
 .rides {
   position: absolute;
   inset: 0;
@@ -486,7 +483,6 @@ button.frame > :is(.under, .rides) {
   }
 }
 
-/* Out of coins: the chest and its words take the examples' place, or the whole row while no photo is chosen. */
 /* As large as "Change" and in its place, on the photo's spot. */
 .back {
   grid-area: 1 / 1 / 2 / 2;
@@ -510,6 +506,7 @@ button.frame > :is(.under, .rides) {
   scale: 0;
 }
 
+/* Out of coins: the chest and its words take the examples' place, or the whole row while no photo is chosen. */
 .offer {
   --cell: round(down, 1.5px, 1px / var(--dots));
   position: absolute;
@@ -684,7 +681,6 @@ button.frame > :is(.under, .rides) {
   margin-top: 0.75rem;
 }
 
-/* Both sets of keys in one place. */
 /* What slides in the keys' place is cut off before the machine's edge. */
 .machine[data-stage="arrive"] > .keys {
   clip-path: inset(-20px calc(-1 * var(--past)));
@@ -1342,7 +1338,6 @@ button.frame:active .plus {
     animation: nextcoin 0.42s 0.5s cubic-bezier(0.3, 1.9, 0.5, 1) both;
   }
 
-
   /* The chest grows out of the ground, and shrinks back into it when it goes (buy.tsx). */
   .chest {
     animation: chest var(--pop) var(--after) cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
@@ -1554,32 +1549,6 @@ button.frame:active .plus {
   }
 }
 
-/* From above the spot. The cut goes down as fast as the photo does, so it stays at the spot's edge. */
-@keyframes drop {
-  from {
-    clip-path: inset(calc(100% + 1px) 1px calc(1px - 100%) round 13px);
-    translate: 0 -100%;
-  }
-
-  to {
-    clip-path: inset(1px round 13px);
-  }
-}
-
-/* Below the spot, by as much as the photo has come down. */
-@keyframes push {
-  from {
-    clip-path: inset(1px round 13px);
-    visibility: visible;
-  }
-
-  to {
-    clip-path: inset(calc(1px - 100%) 1px calc(100% + 1px) round 13px);
-    translate: 0 100%;
-    visibility: visible;
-  }
-}
-
 @keyframes undashed {
   from,
   to {
@@ -1616,13 +1585,6 @@ button.frame:active .plus {
 @keyframes nextcoin {
   to {
     scale: 1;
-  }
-}
-
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
   }
 }
 

@@ -516,27 +516,10 @@
   text-wrap: pretty;
 }
 
-/* The line about photos, a link to its part of the privacy page. */
+/* Room for one line, so the machine stays where it is when words stand there. */
 .privacy .photos {
   display: block;
-  width: fit-content;
   min-height: 2.75rem;
-  margin: 0 auto;
-  line-height: 2.75rem;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
-
-.privacy summary {
-  width: fit-content;
-  min-height: 2.75rem;
-  margin: 0 auto;
-  line-height: 2.75rem;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-  list-style: none;
-  cursor: pointer;
 }
 
 .privacy nav {
@@ -549,10 +532,6 @@
   line-height: 2.75rem;
   color: inherit;
   text-underline-offset: 0.25em;
-}
-
-.privacy summary::-webkit-details-marker {
-  display: none;
 }
 
 /* A page of plain text. It starts near the top. */
