@@ -15,8 +15,9 @@ export const OWN_PAGE = "own-sprite";
 export type Source = { [name in (typeof UTM)[number] | "referring_site" | "landing_path"]?: string };
 
 const LABEL = /^[a-z0-9-]{1,40}$/;
-const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/; // such as a sprite's id
-const SITE = /^[a-z0-9.-]{1,60}$/;
+const ID = /[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}/; // such as a sprite's, also without its hyphens
+/** A public name. An IP address or the name of a machine in somebody's own network is none. */
+const SITE = /^(?=.{1,60}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
 
 /** What of this can be a source. Made anew, so nothing else that a browser or a link says gets through. */
 export function sourceOf(said: unknown): Source {
@@ -26,7 +27,7 @@ export function sourceOf(said: unknown): Source {
     const value = from[name];
     if (typeof value === "string" && fits(value)) source[name] = value;
   };
-  for (const name of UTM) add(name, (value) => LABEL.test(value) && !UUID.test(value));
+  for (const name of UTM) add(name, (value) => LABEL.test(value) && !ID.test(value));
   add("referring_site", (value) => SITE.test(value));
   add("landing_path", (value) => LANDINGS.includes(value));
   return source;
