@@ -354,7 +354,7 @@ async function main() {
   const all = [1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites));
   try {
     const added = await Promise.allSettled(all.map((one) => one.add())); // both have ended before anything is cleared
-    if (added.some((one) => one.status === "rejected")) throw new CouldNotRunError("could not run: the dev database refused the made-up sprites"); // without its message, because the log can end up on a pull request
+    if (added.some((one) => one.status === "rejected")) throw new CouldNotRunError("could not run: the dev database refused the made-up sprites");
     for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
     const results = await Promise.all(
       Object.entries({ chromium, webkit }).flatMap(([engine, kind]) => WINDOWS.map(async (viewport) => {
@@ -371,12 +371,17 @@ async function main() {
     if (results.flat().includes(false)) process.exitCode = 1;
   } finally {
     child?.kill();
-    await Promise.all(all.map((one) => one.clear()));
+    const cleared = await Promise.allSettled(all.map((one) => one.clear())); // what stopped the run is what counts, so nothing is thrown here
+    if (cleared.some(({ status }) => status === "rejected")) {
+      console.error("ways: the made-up sprites could not be taken away");
+      process.exitCode = 1;
+    }
   }
 }
 
 if (import.meta.main)
   main().catch((error) => {
-    console.error(`ways: ${error instanceof Error ? error.message : error}`);
+    // Any other error is only named, because its message can hold what the database says, and the log can end up on a pull request. WAYS_ALL is for a run by hand.
+    console.error("ways:", error instanceof CouldNotRunError ? error.message : process.env.WAYS_ALL ? error : `stopped by an error (${error instanceof Error ? error.name : "unknown"}). WAYS_ALL=1 shows it`);
     process.exitCode = exitCode(error);
   });
