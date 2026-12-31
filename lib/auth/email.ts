@@ -40,10 +40,10 @@ export async function sendSignInEmail(to: string, url: string, visitor: string):
   }
 }
 
-const ONCE = "The link works once and expires in 5 minutes.";
+const EXPIRES = "The link expires in 15 minutes.";
 const IGNORE = "If you didn't ask to sign in, ignore this email. Nobody can sign in without the link.";
 
-const text = (url: string) => `Sign in to SpriteBooth:\n\n${url}\n\n${ONCE}\n\n${IGNORE}\n\nQuestions? Write to ${SUPPORT}.`;
+const text = (url: string) => `Sign in to SpriteBooth:\n\n${url}\n\n${EXPIRES}\n\n${IGNORE}\n\nQuestions? Write to ${SUPPORT}.`;
 
 // Tables and inline styles, because Gmail and Outlook drop most other layout.
 function html(url: string): string {
@@ -59,7 +59,7 @@ function html(url: string): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:40px 24px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px"><tr><td style="font:16px/1.5 system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#111111">
 <h1 style="margin:0 0 8px;font-size:24px;line-height:1.25">Sign in to SpriteBooth</h1>
-<p style="margin:0 0 24px">${ONCE}</p>
+<p style="margin:0 0 24px">${EXPIRES}</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#111111;border-radius:8px">
 <a href="${href}" style="display:inline-block;padding:12px 24px;font-weight:600;color:#ffffff;text-decoration:none">Sign in</a>
 </td></tr></table>

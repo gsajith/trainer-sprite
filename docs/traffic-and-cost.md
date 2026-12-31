@@ -10,7 +10,7 @@ For Gautham. An agent can't do these, except where it says so.
 
 | What | Why | Price |
 | --- | --- | --- |
-| Decide `DAILY_BUDGET_USD` | At $2 the free sprites are gone after about 105 visitors, and everybody else hears that the server is overloaded. The table under "What each daily cap allows" has the choices | The cap itself, per day |
+| Decide `DAILY_BUDGET_USD` | At $2 the free sprites are gone after about 105 visitors, and everybody else hears that the free sprites are gone for today. The table under "What each daily cap allows" has the choices | The cap itself, per day |
 | Raise the gateway's team budget and the production key's budget to fit | At either one all drawing stops, paid too. They have to cover the daily cap times the days left in the month, plus about $0.75 for each pack sold | What is drawn |
 | Check that the gateway has bought credits, and whether auto top-up is on | Not known. The free tier has [only some models and lower rate limits](https://vercel.com/docs/ai-gateway/pricing). At an empty balance drawing stops too | What is drawn |
 | Check the database's plan, and leave Free if it is on it | Not known. Free stops all drawing at [5 GB sent in a month](https://neon.com/docs/introduction/plans#public-network-transfer), about 2,900 drawings | Launch has [no monthly minimum](https://neon.com/docs/introduction/plans#price), then [$0.106 per CU-hour](https://neon.com/docs/introduction/plans#compute) |
@@ -123,7 +123,7 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 
 | Cap for the whole site | Now | What raises it | What a visitor sees at it |
 | --- | --- | --- | --- |
-| Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Our server is overloaded right now." Paid drawings go on |
+| Free sprites a day | $2 unless set | `DAILY_BUDGET_USD` | "Free sprites are gone for today." Paid drawings go on |
 | Photo checks a day | 40,000 unless set, and 90% of it for visitors without a credit | `DAILY_CHECKS` | "No more photos right now", with the time to wait. Only a photo checked in the last 24 hours can still be drawn |
 | Sign-in emails | 80 in 24 hours | The code, `lib/auth/email.ts` | The page says that a link was sent, and none comes. Google still works |
 | Support mail passed on | 20 in 24 hours | The code, `app/api/support-mail/route.ts` | Nothing. The message is only in Resend's dashboard |

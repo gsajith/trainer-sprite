@@ -1,0 +1,60 @@
+.swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+}
+
+/* What slides is cut off before the edge of the box around it. */
+.swap:is([data-moves], [data-steady]) {
+  clip-path: inset(-20px calc(-1 * var(--past, 4px)));
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+}
+
+/* What leaves takes no height, or the box would be as tall as it for a moment at the end. */
+.swap:not([data-steady]) > [inert] {
+  height: 0;
+}
+
+/* Both stay in layers of their own, so the text is drawn the same during the slide and after it. */
+.swap[data-steady] > * {
+  align-self: center;
+  will-change: translate;
+}
+
+.swap[data-steady]:not([data-moves]) > [inert] {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .swap[data-moves] > * {
+    --from: calc(100% + 24px);
+    animation: swap var(--swap) cubic-bezier(0.45, 0, 0.2, 1) both;
+  }
+
+  .swap[data-moves] > [inert] {
+    --from: 0px;
+    --to: calc(-100% - 24px);
+  }
+
+  .swap[data-moves][data-second="false"] > :not([inert]) {
+    --from: calc(-100% - 24px);
+  }
+
+  .swap[data-moves][data-second="false"] > [inert] {
+    --to: calc(100% + 24px);
+  }
+}
+
+@keyframes swap {
+  from {
+    translate: var(--from);
+  }
+
+  to {
+    translate: var(--to, 0px);
+  }
+}

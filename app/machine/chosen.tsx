@@ -31,3 +31,17 @@ export function Chosen({ photo, old, leaves, sync }: Props) {
     </span>
   );
 }
+
+/** The empty spot's dashes, drawn the same way as the line round a photo, so the two hand over without a change in the dashes. */
+export function Dashes() {
+  const spot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => count(spot.current), []);
+
+  return (
+    <span ref={spot} className={styles.dashes} aria-hidden="true">
+      <svg className={styles.edge}>
+        <rect />
+      </svg>
+    </span>
+  );
+}

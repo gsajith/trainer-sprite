@@ -162,9 +162,12 @@ test("a link opened twice at the same moment signs in once", async () => {
   expect(await rows("sessions")).toHaveLength(1);
 });
 
-test("a link stops working after 5 minutes", async () => {
+test("a link works for 15 minutes", async () => {
   const link = await emailedLink();
-  await db.query(`update verifications set "expiresAt" = "expiresAt" - interval '301 seconds'`);
+  const age = (seconds: number) => db.query(`update verifications set "expiresAt" = "expiresAt" - interval '${seconds} seconds'`);
+  await age(14 * 60);
+  expect(await goneTo(look(link))).not.toMatch("/sign-in?error=link");
+  await age(61);
   expect(await goneTo(look(link))).toMatch("/sign-in?error=link");
   expect(await click(link)).toMatch("/sign-in?error=link");
   expect(await rows("sessions")).toEqual([]);

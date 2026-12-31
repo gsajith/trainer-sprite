@@ -23,6 +23,7 @@ const SCREENS = [[1280, 1], [1281, 1], [1280, 1.5], [1281, 1.5], [1280, 2], [128
 const PAINT = `
   * { color: #0f0 !important; background: #0f0 !important; border-color: #0f0 !important; box-shadow: none !important; }
   *::before, *::after { visibility: hidden !important; }
+  svg { visibility: hidden !important; } /* the dashes of the empty spot */
   [data-example] [class*="photo"] { visibility: hidden !important; }
   [data-example]:not([data-measured]) { visibility: hidden !important; } /* a sprite can reach over the example beside it */
   [data-example] img { background: none !important; }

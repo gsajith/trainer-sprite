@@ -6,6 +6,7 @@ import { useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE } from "@/lib/pack";
 import styles from "./lineup/lineup.module.css";
+import { Strip } from "./machine/strip";
 
 /** Who is here. `credits` is missing when the database didn't answer, because 0 would look like lost credits. */
 export type Account = "guest" | { email: string; credits?: number; canBuy: boolean };
@@ -69,9 +70,7 @@ function SignOut() {
 
   return (
     <>
-      <div role="alert" className={styles.text}>
-        {state === "failed" ? "Signing out didn't work. Try again." : null}
-      </div>
+      <Strip said={state === "failed" ? "Signing out didn't work. Try again." : null} />
       <button type="button" className={styles.quiet} disabled={state === "leaving"} onClick={signOut}>
         Sign out
       </button>

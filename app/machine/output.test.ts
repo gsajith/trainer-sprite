@@ -314,7 +314,7 @@ test("Reset puts sizes, places, flips and the scene back, keeps the rest, and is
   await page.slide("Outline", 2);
   await page.press("Shadow");
   await page.press("Square picture");
-  expect(page.find("Reset the picture")).toBeNull();
+  expect(page.find("Reset the picture")!.inert).toBe(true); // it stays to shrink away
   const start = await page.png();
   for (const change of [
     () => page.slide("Scale sprite", 10),
@@ -327,7 +327,7 @@ test("Reset puts sizes, places, flips and the scene back, keeps the rest, and is
   ])
     await change();
   await page.press("Reset the picture");
-  expect(page.find("Reset the picture")).toBeNull();
+  expect(page.find("Reset the picture")!.inert).toBe(true); // it stays to shrink away
   expect(document.activeElement).toBe(page.canvas);
   const after = await page.png();
   expect([after.width, after.height]).toEqual([1080, 1080]);

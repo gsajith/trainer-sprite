@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <h2>Your photo</h2>
       <p>
         We remove your photo&apos;s location data in your browser and then send it to our server, where it&apos;s used to generate your sprite artwork. It&apos;s deleted
-        immediately afterwards.
+        immediately afterwards, also when we can&apos;t use it.
       </p>
       <p>If you buy coins with a photo chosen, the photo waits in your browser until you&apos;re back from paying.</p>
       <p>The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We don&apos;t send them your name, email address or IP address.</p>

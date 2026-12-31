@@ -37,5 +37,5 @@ test.each<Stage>(GROWS)("an earlier drawing that turns up at %s ends the move, s
 });
 
 test("a new photo leads back to the machine without one", () => {
-  expect(way("unturn")).toEqual(["unturn", "unarrive", "closing", undefined]);
+  expect(way("unturn")).toEqual(["unturn", "unarrive", undefined]);
 });

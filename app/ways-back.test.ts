@@ -10,6 +10,7 @@ import { Coins } from "./coins/coins";
 import { SpriteMaker } from "./sprite-maker";
 import { SpriteScreen } from "./sprite-screen";
 
+vi.mock("./machine/coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} })); // it needs a canvas
 vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), shrink: async (file: Blob) => file }));
 vi.mock("./sprite-screen", async (original) => ({ ...(await original<object>()), SpriteScreen: vi.fn(() => null) }));
 vi.mock("next/navigation", () => {

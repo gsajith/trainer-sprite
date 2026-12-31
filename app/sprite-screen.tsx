@@ -17,6 +17,7 @@ import machine from "./machine/machine.module.css";
 import { isMaking, isOutput, useMove } from "./machine/move";
 import { type Arranged, Output } from "./machine/output";
 import type { Picture } from "./machine/picture";
+import { isStill } from "./machine/reshape";
 import { Policies } from "./policies";
 
 export type State =
@@ -51,8 +52,8 @@ const PROBLEMS: Record<SpriteError, { title: string; text?: string }> = {
   "too-large": { title: "That photo is too large", text: "Choose a smaller one." },
   "not-a-photo": { title: "That file isn't a photo", text: "Try a JPEG or PNG." },
   "free-used": { title: "You've already used your free sprite." },
-  "too-many": { title: "Our server is overloaded right now.", text: "Please try again later or buy coins to use the premium server." },
-  "too-many-failed": { title: "Too many of your drawings failed today, please try again tomorrow." },
+  "too-many": { title: "Free sprites are gone for today.", text: "Try again tomorrow, or use coins." },
+  "too-many-failed": { title: "We can't draw more for you today.", text: "Please try again tomorrow." },
 };
 /** With these the photo is the trouble, so the way on is another one. */
 const PHOTO_PROBLEMS: SpriteError[] = ["refused", "too-large", "not-a-photo"];
@@ -183,7 +184,15 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   );
   if (state.step === "drawing") {
     title = "Drawing your sprite...";
-    text = state.chosen ? "About half a minute" : "You started this one earlier, so it comes first.";
+    // In a tab of its own, because the chosen photo is only on this page.
+    const earlier = state.run ? (
+      <a href={`/sprite/${state.run}`} target="_blank">
+        earlier sprite
+      </a>
+    ) : (
+      "earlier sprite"
+    );
+    text = state.chosen ? "About half a minute" : <>Finishing your {earlier} first.</>;
     actions = null;
   } else if (state.step === "done") {
     const { width, height } = spriteSize(state.sprite);
@@ -282,11 +291,9 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
             onPick={pick}
           >
             <Privacy>
-              {buying && account === "guest" ? (
-                <p className={machine.browser}>
-                  Coins stay in this browser. <SignInLink /> to use them everywhere.
-                </p>
-              ) : null}
+              <Line here={buying && account === "guest"}>
+                Coins stay in this browser. <SignInLink /> to use them everywhere.
+              </Line>
             </Privacy>
           </Input>
         )}
@@ -312,15 +319,24 @@ export function SpriteScreen({ pairs, account, state, photo, usesCredit, left, c
   );
 }
 
-/** The children stand in the place of the part about photos, which keeps its room unseen. So the page stays as tall as it was, and the machine, which it centers, where it was. */
-function Privacy({ children }: { children?: ReactNode }) {
+/** A line that slides up as it comes, and back down before it goes. */
+export function Line({ here, children }: { here: boolean; children: ReactNode }) {
+  const [stays, setStays] = useState(here);
+  if (here !== stays && (here || isStill())) setStays(here);
+  if (!stays) return null;
+  return (
+    <p className={machine.browser} data-leaves={!here || undefined} inert={!here} onAnimationEnd={() => setStays(here)}>
+      {children}
+    </p>
+  );
+}
+
+/** The children stand in a line that keeps its room without them. So the page stays as tall as it was, and the machine, which it centers, where it was. */
+export function Privacy({ children }: { children?: ReactNode }) {
   return (
     <div className={styles.privacy}>
       <div className={machine.shared}>
-        <details inert={!!children}>
-          <summary>How photos are handled</summary>
-          We remove the photo&apos;s location data in your browser and delete the photo from our server once your sprite is made, or right away if we can&apos;t use it. The outside services that check the photo and help make the sprite also receive it, and may keep their own copy for some time. We keep the sprite for 30 days, and a scrambled form of your IP address for up to 90 days to count free sprites. A basic record of each drawing stays.
-        </details>
+        <span className={styles.photos} aria-hidden="true" />
         {children}
       </div>
       <Policies />

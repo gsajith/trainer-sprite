@@ -1,3 +1,5 @@
+import type { Box } from "@/lib/scene";
+
 /** The browser's own names for a smooth start and stop, as the flips in the styles have them. */
 const SMOOTH = "cubic-bezier(0.45, 0, 0.55, 1)";
 export const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -43,4 +45,11 @@ export function reshape(screen: HTMLElement, open: boolean, time: number) {
     },
     () => {}, // the screen went away meanwhile
   );
+}
+
+/** Where a part stands in the machine, in the machine's own pixels: the video on /screens draws the page larger. */
+export function boxIn(part: HTMLElement, machine: HTMLElement): Box {
+  const [inner, outer] = [part.getBoundingClientRect(), machine.getBoundingClientRect()];
+  const scale = outer.width / machine.offsetWidth;
+  return { x: (inner.x - outer.x) / scale, y: (inner.y - outer.y) / scale, width: inner.width / scale, height: inner.height / scale };
 }

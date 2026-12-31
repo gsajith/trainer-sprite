@@ -97,14 +97,15 @@ test("creatures without a picture leave the list, and only many in a row count a
   const send = (type: string, of: (i: number) => boolean) => act(async () => page.sheet()!.querySelectorAll("[aria-busy] img").forEach((one, i) => of(i) && one.dispatchEvent(new Event(type))));
   await page.search("sunny"); // eight, each in two colors
   await send("error", () => true);
-  expect(page.sheet()!.textContent).not.toContain("Didn't load");
+  const again = [...page.sheet()!.querySelectorAll("button")].find((one) => one.textContent === "Didn't load. Try again")!;
+  expect(again.inert).toBe(true);
   await page.search("");
   expect(page.names()).toHaveLength(22);
   await send("load", (i) => i === 0);
   await send("error", (i) => i > 0 && i < 13);
   expect(page.names()).toHaveLength(10);
   await send("error", (i) => i === 1);
-  expect(page.sheet()!.textContent).toContain("Didn't load. Try again");
+  expect(again.inert).toBe(false);
 });
 
 test("the sheet stays open after a choice, takes the same creature twice, and says who is added", async () => {
