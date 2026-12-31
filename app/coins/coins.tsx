@@ -45,7 +45,7 @@ export function Coins({ account, credits, free, sprites = NONE }: Props) {
   useEffect(() => void (uncovered && comeBack()), [credits, visitor, uncovered]);
 
   const refresh = useCallback(() => router.refresh(), [router]);
-  useOthers(beingMade(sprites), refresh);
+  useOthers(checkout.opening ? "" : beingMade(sprites), refresh); // reading the page again as the browser leaves for the checkout would lose the note of it
 
   // Back from the checkout, the browser can show this page as it was left.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
