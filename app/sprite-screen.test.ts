@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { act, type ComponentProps, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { CANVASES, fakeSprite, type Shape } from "@/lib/fake-sprite";
 import { LOOK } from "@/lib/look";
@@ -22,7 +22,11 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
-afterEach(() => {
+/** Closed after the test, or its timers go on without what is stubbed here. */
+const roots: Root[] = [];
+const rootIn = (body: HTMLElement) => roots[roots.push(createRoot(body)) - 1];
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -33,7 +37,7 @@ const DONE: State & { step: "done" } = { step: "done", run: "1", sprite: "data:,
 
 test("after a failed drawing what came back is counted on the key, with another photo too", async () => {
   const body = document.createElement("div");
-  const root = createRoot(body);
+  const root = rootIn(body);
   const show = (more: Partial<ComponentProps<typeof SpriteScreen>>) =>
     act(async () => root.render(createElement(SpriteScreen, { state: READY, photo: "blob:photo", forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {}, ...more })));
   await show({ left: 1 });
@@ -84,7 +88,7 @@ test("back from paying while another tab's sprite is made, the machine closes an
 /** The home page with a photo, one state after the other. */
 async function open(first: State, more: Partial<ComponentProps<typeof SpriteScreen>> = {}) {
   const body = document.createElement("div");
-  const root = createRoot(body);
+  const root = rootIn(body);
   const onMake = vi.fn();
   const show = (state: State, now: typeof more = {}) =>
     act(async () => root.render(createElement(SpriteScreen, { state, photo: "blob:photo", left: 1, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake, ...more, ...now })));
@@ -104,7 +108,7 @@ async function open(first: State, more: Partial<ComponentProps<typeof SpriteScre
 test("of several photos, chosen or dropped, only the first goes any further", async () => {
   const body = document.createElement("div");
   const onPhoto = vi.fn();
-  await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: READY, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
+  await act(async () => rootIn(body).render(createElement(SpriteScreen, { state: READY, left: 1, forSale: true, onPhoto, onNew: () => {}, onMake: () => {} })));
   const files = ["first", "second", "third"].map((name) => new File([name], `${name}.jpg`, { type: "image/jpeg" }));
 
   const input = body.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -301,7 +305,7 @@ test.each(Object.keys(CANVASES) as Shape[])("every screen takes the size of the 
   const sprite = address((await fakeSprite(shape)).sprite);
   const { width, height } = CANVASES[shape];
   const body = document.createElement("div");
-  const root = createRoot(body);
+  const root = rootIn(body);
   const style = (selector: string) => {
     const { style } = body.querySelector<HTMLElement>(selector)!;
     return [style.getPropertyValue("--columns"), style.getPropertyValue("--rows")];
@@ -335,13 +339,13 @@ test("a member's coins are in the header of a sprite's own page, which has no sl
   vi.stubGlobal("Image", class {}); // it never loads, because the fake DOM has no canvas to read it with
   const body = document.createElement("div");
   const account = { email: "ada@example.com", credits: 7, canBuy: true };
-  act(() => createRoot(body).render(createElement(SpriteView, { run: "1", sprite: "data:,", until: "January 26, 2027", mine: true, account })));
+  act(() => rootIn(body).render(createElement(SpriteView, { run: "1", sprite: "data:,", until: "January 26, 2027", mine: true, account })));
   expect(body.querySelector("header button")!.textContent).toBe("7 coins");
 });
 
 test("a chosen photo has the line that the spot's dashes grow into, and an empty spot keeps its own", async () => {
   const body = document.createElement("div");
-  const root = createRoot(body);
+  const root = rootIn(body);
   const lines = async (photo?: string) => {
     await act(async () => root.render(createElement(SpriteScreen, { state: READY, photo, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     return body.querySelectorAll("[data-photo]:not([data-leaves=true]) rect[pathLength]");
@@ -366,7 +370,7 @@ test("the examples on the machine have the size of their files", () => {
 test("the slot shows where a coin is missing once none is left, and already under the last one as it goes in", async () => {
   for (const [left, missing, coin] of [[0, 1, false], [1, 1, true], [2, 0, true]] as const) {
     const body = document.createElement("div");
-    await act(async () => createRoot(body).render(createElement(SpriteScreen, { state: { step: "drawing" }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
+    await act(async () => rootIn(body).render(createElement(SpriteScreen, { state: { step: "drawing" }, photo: "blob:photo", left, forSale: true, onPhoto: () => {}, onNew: () => {}, onMake: () => {} })));
     const slot = body.querySelector("[data-machine] canvas[width]")!.parentElement!;
     expect(slot.querySelectorAll("svg")).toHaveLength(missing);
     expect([...slot.querySelectorAll("canvas")].at(-1)!.hidden).toBe(!coin);
