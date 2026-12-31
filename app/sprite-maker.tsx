@@ -307,10 +307,16 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     sessionStorage.removeItem(LEFT_PACKS); // of a checkout that nobody came back from
     if (small) await keepPhoto(small, visitor); // last, because it can fill the storage
     if (press.current !== mine) return forgetCheckout();
+    if (sessionStorage.getItem(FROM_KEYS) !== visitor) {
+      // The member has signed out meanwhile.
+      forgetCheckout();
+      return setCheckout({});
+    }
     mine.leaves = true;
     location.assign(address);
   });
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after a wait, when the member has gone
     if (way) leave(way);
   }, [way]);
 

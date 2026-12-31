@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shrink } from "@/lib/shrink";
 import type { SpriteError, SpriteReply } from "@/lib/sprite-api";
 import type { Account } from "./account";
-import { startWait } from "./checkout-notes";
+import { forgetBuyer, startWait } from "./checkout-notes";
 import { ask, SpriteMaker } from "./sprite-maker";
 import { SpriteScreen, type State } from "./sprite-screen";
 
@@ -714,6 +714,22 @@ test.each(["the photo is made ready", "the checkout is asked for", "a checkout t
   expect(sessionStorage.length).toBe(0);
   expect(screen()).toMatchObject({ buying: false, state: { step: "ready" } });
   expect(screen().checkout).toEqual({});
+  assign.mockRestore();
+});
+
+test("a sign-out while the photo is written down goes no further either, and nothing stays kept", async () => {
+  const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+  const go = hold("the photo is written down");
+  const { screen } = await arrive({ left: 0, credits: 0, account: { email: "ada@example.com", credits: 0, canBuy: true } });
+  await act(async () => screen().onPhoto!(photo));
+  await act(async () => screen().onBuying!(true));
+  await act(async () => void screen().onPack!(30));
+  await until(() => sessionStorage.getItem("attempt-left") !== null);
+  forgetBuyer();
+  await act(async () => go());
+  await until(() => !screen().checkout!.opening);
+  expect(assign).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
   assign.mockRestore();
 });
 

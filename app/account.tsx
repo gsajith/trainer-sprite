@@ -19,7 +19,7 @@ export function AccountMenu({ account, counted }: { account: Account; counted?: 
   const here = usePathname();
   const menu = useId(); // a policy page over another one has a menu too
   const visitor = account === "guest" ? account : account.email;
-  // The home page and the page of packs read the notes first and drop them themselves.
+  // The home page and the page of packs read the notes first, and drop them themselves.
   const notes = here !== "/" && here !== COINS_PAGE;
   useEffect(() => void (notes && forgetOthers(visitor)), [notes, visitor]);
   if (account === "guest") return <SignInLink className={styles.quiet} />;
