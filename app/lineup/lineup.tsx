@@ -24,8 +24,6 @@ type Props = {
   account?: Account;
   title: string;
   text?: ReactNode;
-  /** How tall the box can get, for a page where all of it has to show at once. The sky makes room, and the title has one line. */
-  box?: `${number}rem`;
   children?: ReactNode;
 };
 
@@ -55,8 +53,8 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
     },
   };
 
-/** Every screen of the site but the machine's, which are the home page and a sprite's own: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, box, children }: Props) {
+/** Every screen of the site but the machine's, which are the home page, a sprite's own and signing in: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+export function Lineup({ pairs = [], you, account, title, text, children }: Props) {
   const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
@@ -68,7 +66,7 @@ export function Lineup({ pairs = [], you, account, title, text, box, children }:
   return (
     <>
       <Scene night={night} />
-      <main className={styles.page} style={{ ...style, ...size, ...(box && ({ "--box": box } as CSSProperties)) }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop} data-box={!!box}>
+      <main className={styles.page} style={{ ...style, ...size }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop}>
         <header className={styles.header}>
           <Link href="/" className={styles.name}>
             SpriteBooth
