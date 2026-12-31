@@ -71,9 +71,9 @@ test("the page says how many coins are left, and has no sprites, which are on th
 });
 
 test("the confirmation says what is lost", () => {
-  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and your sprites.");
-  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and your sprites");
-  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose your sprites.");
+  expect(warning(ADA.email, 7)).toBe("Delete ada@example.com for good? You lose 7 unused coins and the sprites you made while signed in.");
+  expect(warning(ADA.email, 1)).toContain("You lose 1 unused coin and the sprites you made while signed in");
+  expect(warning(ADA.email, 0)).toBe("Delete ada@example.com for good? You lose the sprites you made while signed in.");
 });
 
 test("a guest is sent to sign in, and can't delete anything", async () => {
