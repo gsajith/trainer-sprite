@@ -1,0 +1,59 @@
+// Where a visit came from, for the events that lib/posthog.ts sends from the page and for the stages of a purchase, which the server
+// sends (lib/attempts.ts). It is kept in the page's memory only, so each page load is a visit of its own. The server reads it with the same rules.
+
+const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
+/** The pages that a visit can start on. Any other is "other". */
+const PAGES = ["/", "/account", "/coins", "/pricing", "/privacy", "/sign-in", "/sign-in/link", "/terms"];
+/** Every sprite's page, without the id, which is all that keeps the page private. */
+const SPRITE_PAGE = "/sprite/***";
+const LANDINGS = [...PAGES, SPRITE_PAGE, "other"];
+
+/** The name of a meta tag on the page of a sprite that is the visitor's own. React puts it in the head, so it is there before any script runs. */
+export const OWN_PAGE = "own-sprite";
+
+/** `referring_site` is only the other site's name. It is missing for a visit that no site led to. */
+export type Source = { [name in (typeof UTM)[number] | "referring_site" | "landing_path"]?: string };
+
+const LABEL = /^[a-z0-9-]{1,40}$/;
+const UUID = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/; // such as a sprite's id
+const SITE = /^[a-z0-9.-]{1,60}$/;
+
+/** What of this can be a source. Made anew, so nothing else that a browser or a link says gets through. */
+export function sourceOf(said: unknown): Source {
+  const from = (said ?? {}) as Record<string, unknown>;
+  const source: Source = {};
+  const add = (name: keyof Source, fits: (value: string) => boolean) => {
+    const value = from[name];
+    if (typeof value === "string" && fits(value)) source[name] = value;
+  };
+  for (const name of UTM) add(name, (value) => LABEL.test(value) && !UUID.test(value));
+  add("referring_site", (value) => SITE.test(value));
+  add("landing_path", (value) => LANDINGS.includes(value));
+  return source;
+}
+
+/** Reads the source from the page as it was opened. */
+export function readSource(): Source {
+  const query = new URLSearchParams(location.search);
+  const labels = sourceOf(Object.fromEntries(UTM.map((name) => [name, query.get(name)])));
+  const from = URL.canParse(document.referrer) ? new URL(document.referrer) : undefined;
+  const inside = from?.origin === location.origin;
+  const landing_path = location.pathname.startsWith("/sprite/") ? SPRITE_PAGE : PAGES.includes(location.pathname) ? location.pathname : "other";
+  // Somebody passed the page's address on. The sprite's maker isn't such a visitor, nor is anybody who only loads the page anew.
+  const [opened] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  const shared = landing_path === SPRITE_PAGE && !Object.keys(labels).length && !inside && !document.querySelector(`meta[name=${OWN_PAGE}]`) && opened?.type === "navigate";
+  return sourceOf({ ...(shared ? { utm_source: "share", utm_medium: "product", utm_content: "link" } : labels), landing_path, referring_site: inside ? undefined : from?.hostname });
+}
+
+let source: Source | undefined;
+/** instrumentation-client.ts calls this before the page starts, because the page changes its own address. */
+export const startVisit = () => void (source = readSource());
+/** Nothing when the site has no key. */
+export const visitSource = () => source;
+
+/** What the page itself reports. docs/analytics.md lists them. */
+export type VisitEvent = "sprite made" | "sprite shared";
+let send = (event: VisitEvent): void => void event;
+/** lib/posthog.ts says here how to send one, once it has started. */
+export const sendWith = (way: typeof send) => void (send = way);
+export const tellVisit = (event: VisitEvent) => send(event);

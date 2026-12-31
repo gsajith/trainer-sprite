@@ -2,6 +2,7 @@
 import Stripe from "stripe";
 import { run } from "./match-store";
 import { type Pack, PACKS, priceSetting } from "./pack";
+import type { Source } from "./visit";
 
 // One Stripe account can sell for several sites, and a webhook hears of every checkout in it.
 const SITE = "trainer-sprite";
@@ -35,10 +36,10 @@ export const CHECKOUTS = { name: "checkout", most: 40, hours: 1 };
 /** Who pays: a member, or a guest by their browser's key (lib/guest.ts). Stripe asks a guest for their address. */
 export type Buyer = { id: string; email: string } | { browser: string };
 
-/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site, through app/api/credits/return. `attempt` is the number that the stages of this purchase are counted by (lib/attempts.ts). Null when Stripe would charge something else than the page says. */
-export async function openCheckout(buyer: Buyer, page: string, pack: Pack, attempt: string): Promise<string | null> {
+/** Where the buyer pays for a pack. Paying and backing out both lead back to `page`, a path on this site, through app/api/credits/return. `attempt` is the number that the stages of this purchase are counted by (lib/attempts.ts), and `source` is where the visit came from, for the sale. Null when Stripe would charge something else than the page says. */
+export async function openCheckout(buyer: Buyer, page: string, pack: Pack, attempt: string, source?: Source): Promise<string | null> {
   const back = `${process.env.BETTER_AUTH_URL}/api/credits/return?next=${encodeURIComponent(page)}&attempt=${attempt}`; // on the only address where they are signed in
-  const metadata = { site: SITE, credits: pack.credits, attempt };
+  const metadata = { site: SITE, credits: pack.credits, attempt, ...(source && { source: JSON.stringify(source) }) }; // Stripe takes 500 characters at most, and a source has under 400
   const { url, amount_subtotal, currency } = await stripe().checkout.sessions.create({
     mode: "payment",
     // Stripe is the seller of record and handles sales tax. It refuses some other settings with this on:

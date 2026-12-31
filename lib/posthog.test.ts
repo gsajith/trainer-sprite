@@ -11,7 +11,7 @@ import { drawPicture } from "@/app/machine/picture";
 import { newAttempt } from "@/app/report-stage";
 import { SpriteScreen } from "@/app/sprite-screen";
 import type { Box } from "./jev";
-import { cleanAddress, recording, settings, startPostHog } from "./posthog";
+import { cleanAddress, inApp, recording, settings, startPostHog } from "./posthog";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({}), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/app/sign-in/link/actions", () => ({ openLink: () => {} }));
@@ -56,6 +56,9 @@ afterEach(() => {
 
 type Node = { tagName?: string; attributes?: Record<string, unknown>; childNodes?: Node[] };
 const tags = (node: Node): Node[] => [node, ...(node.childNodes ?? []).flatMap(tags)];
+
+/** An upload, which PostHog zips only when it is long. */
+const unzip = (body: Uint8Array) => (body[0] === 0x1f ? gunzipSync(body).toString() : Buffer.from(body).toString());
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -176,8 +179,68 @@ test.each([
 });
 
 test("an event is cleaned too, and names no place", () => {
-  const event = { uuid: "1", event: "opened", properties: { $current_url: "https://site.test/sign-in/link?token=abc", $referrer: "https://checkout.stripe.com/c/pay/cs_test_123", note: `from ${EMAIL}`, count: 2 } };
-  expect(settings.before_send(event)!.properties).toEqual({ $current_url: "https://site.test/sign-in/link", $referrer: "https://checkout.stripe.com", note: "from ***", count: 2, $geoip_disable: true });
+  const properties = { $current_url: "https://site.test/sign-in/link?token=abc", $referrer: "https://checkout.stripe.com/c/pay/cs_test_123", note: `from ${EMAIL}`, count: 2 };
+  expect(settings.before_send({ uuid: "1", event: "$snapshot", properties })!.properties).toEqual({ $current_url: "https://site.test/sign-in/link", $referrer: "https://checkout.stripe.com", note: "from ***", count: 2, $geoip_disable: true });
+  expect(settings.before_send({ uuid: "1", event: "$pageview", properties, $set_once: { $initial_referrer: EMAIL } })).toEqual({
+    uuid: "1", event: "$pageview", properties: { $current_url: "https://site.test/sign-in/link", language: "en", in_app: false, $geoip_disable: true },
+  });
+  expect(settings.before_send({ uuid: "1", event: "something else", properties })).toBeNull();
+});
+
+const APPLE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+test.each([
+  [`${APPLE} Version/19.0 Mobile/15E148 Safari/604.1`, false],
+  [`${APPLE} Mobile/15E148 SomeApp 300.0`, true],
+  ["Mozilla/5.0 (Linux; Android 16; Pixel 9 Build/A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0 Mobile Safari/537.36", true],
+  ["Mozilla/5.0 (Linux; Android 16; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36", false],
+  ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36", false],
+])("%s: in another app %s", (userAgent, there) => {
+  expect(inApp({ userAgent })).toBe(there);
+  expect(inApp({ userAgent, standalone: true })).toBe(there && userAgent.includes("wv")); // from the home screen
+});
+
+test("a whole visit: each event has the source and nothing personal, and says what the visit was on", async () => {
+  vi.resetModules();
+  const visit = await import("./visit");
+  const { startPostHog } = await import("./posthog");
+  const posts: string[] = [];
+  const asked = vi.fn(async (address: string | Request, init?: RequestInit) => {
+    if (String(address).endsWith("/country")) return Response.json({ country: "NZ" });
+    if (init?.body) posts.push(unzip(new Uint8Array(await new Response(init.body).arrayBuffer())));
+    return Response.json({ hasFeatureFlags: false, supportedCompression: ["gzip", "gzip-js"] });
+  });
+  vi.stubGlobal("fetch", asked);
+  window.fetch = asked as unknown as typeof window.fetch;
+  for (const [name, value] of [["userAgent", "Mozilla/5.0 Chrome/159.0.0.0"], ["webdriver", false]]) Object.defineProperty(navigator, name as string, { configurable: true, value });
+  const left: Blob[] = [];
+  Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: (_: string, body: Blob) => left.push(body) > 0 });
+  vi.spyOn(document, "referrer", "get").mockReturnValue(`https://forum.test/thread?by=${EMAIL}`);
+  history.replaceState(null, "", `/?utm_source=forum&utm_term=account-1&utm_content=${EMAIL}&token=${TOKEN}&gclid=ad-click`);
+  visit.startVisit();
+  await startPostHog("phc_made_up");
+  await settle();
+  history.replaceState(null, "", `/sprite/${RUN}`); // the machine takes its sprite's address
+  await settle();
+  visit.tellVisit("sprite made");
+  visit.tellVisit("sprite shared");
+  await settle();
+  for (const leaving of ["beforeunload", "pagehide", "unload"]) window.dispatchEvent(new Event(leaving));
+  for (const body of left) posts.push(unzip(new Uint8Array(await body.arrayBuffer())));
+  history.replaceState(null, "", "/");
+
+  type Sent = { event: string; properties: Record<string, unknown> };
+  const events = posts.flatMap((post) => (JSON.parse(post) as { batch: Sent[] }).batch).filter(({ event }) => event !== "$snapshot").sort((a, b) => Number(a.properties.$time) - Number(b.properties.$time)); // each upload is zipped in its own time
+  expect(events.map(({ event, properties }) => `${event} ${properties.$pathname}`)).toEqual(["$pageview /", "$pageview /sprite/***", "sprite made /sprite/***", "sprite shared /sprite/***", "$pageleave /sprite/***"]);
+  for (const { properties } of events) {
+    expect(properties).toMatchObject({ utm_source: "forum", utm_term: "account-1", referring_site: "forum.test", landing_path: "/", country: "NZ", language: "en", in_app: false, $browser: "Chrome", $device_type: "Desktop", $viewport_width: 1024 });
+    expect(properties).not.toHaveProperty("utm_content");
+  }
+  expect([...new Set(events.flatMap((event) => Object.keys(event)))].sort()).toEqual(["event", "properties", "timestamp", "uuid"]);
+  expect([...new Set(events.flatMap(({ properties }) => Object.keys(properties)))].sort()).toEqual([
+    "$browser", "$current_url", "$device_type", "$geoip_disable", "$insert_id", "$lib", "$lib_version", "$pageview_id", "$pathname", "$prev_pageview_duration", "$prev_pageview_id", "$prev_pageview_pathname",
+    "$process_person_profile", "$session_id", "$time", "$viewport_height", "$viewport_width", "$window_id", "country", "distinct_id", "in_app", "landing_path", "language", "referring_site", "token", "utm_source", "utm_term",
+  ]);
+  for (const secret of [EMAIL, RUN, TOKEN, "ad-click", "thread", "159.0.0.0"]) expect(posts.join()).not.toContain(secret);
 });
 
 test("a recording has no console messages and no network requests, whatever the project's settings in PostHog say", () => {
@@ -193,7 +256,7 @@ test("PostHog writes no cookie and nothing to the browser's storage, and an atte
   const cookie = vi.spyOn(document, "cookie", "set");
   expect(newAttempt("make key").recording).toBeUndefined();
   await startPostHog("phc_made_up");
-  await vi.waitFor(() => expect(String(asked.mock.calls[0]?.[0])).toContain("/relay/array/phc_made_up/config")); // it runs
+  await vi.waitFor(() => expect(asked.mock.calls.map(([address]) => String(address)).join()).toContain("/relay/array/phc_made_up/config")); // it runs
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(newAttempt("make key").recording).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/); // PostHog takes no other kind of id
   expect(write).not.toHaveBeenCalled();
@@ -214,7 +277,7 @@ test("a visitor who leaves before PostHog has sent anything still leaves a recor
   await vi.waitFor(() => expect(asked).toHaveBeenCalled());
   await new Promise((resolve) => setTimeout(resolve, 300));
   for (const leaving of ["beforeunload", "pagehide", "unload"]) window.dispatchEvent(new Event(leaving)); // happy-dom lacks what tells PostHog that it knows pagehide
-  const sent = gunzipSync(Buffer.from(await left[0].arrayBuffer())).toString();
+  const sent = (await Promise.all(left.map(async (body) => unzip(new Uint8Array(await body.arrayBuffer()))))).join();
   expect(sent).toContain("color: red");
 });
 

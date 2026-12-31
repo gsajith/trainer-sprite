@@ -63,12 +63,15 @@ const SERVICES = {
   TypeSafe: PHOTO,
   OpenAI: PHOTO,
   Resend: "Our email provider delivers sign-in emails and the messages you send to support.",
-  Stripe: "From us it receives your email address and an account ID if you’re signed in, or a code for your browser if you aren’t, and the random number of your purchase.",
+  Stripe: "From us it receives your email address and an account ID if you’re signed in, or a code for your browser if you aren’t, the random number of your purchase and which site or link brought you here.",
   Google: "If you sign in with Google, Google knows that you signed in here.",
   hosting: "Our hosting provider handles every visit, so its logs can include your IP address, your browser and the pages you open.",
   database: "Our database provider stores your sprites, account and purchase records.",
   // lib/posthog.test.ts holds the rest of what the page says about it.
   PostHog: "Our analytics provider records visits to our pages, so we can see what works and what does not: what is on the page, and where you click and scroll. Photos and sprites are left out, and what you type is hidden. It stores nothing in your browser.",
+  // lib/visit.test.ts and lib/posthog.test.ts hold what is in them.
+  "PostHog, visits":
+    "It also learns which pages you open, which site or link brought you here, your country and language, your type of device, browser and window size, whether you opened our site inside another app, and whether that visit led to a sprite, a share or a purchase. We don’t send it your IP address.",
   // The tests of the sprite route, lib/attempts.ts and lib/auth hold what is in them.
   "PostHog, the site's health":
     "Our server also tells it how each drawing went and what it cost, and when a limit is reached, a checkout does not open or a sign-in email is not sent. Those notes have no photo, sprite, name, email address or IP address in them.",

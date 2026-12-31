@@ -1,8 +1,52 @@
 # Analytics
 
-What the server tells PostHog about the site's health (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages of buying a pack get there.
+What PostHog gets besides recordings: visits from the page (`lib/posthog.ts`), the stages of buying a pack (`lib/posthog-stages.ts`) and the site's health from the server (`lib/health.ts`). README says how PostHog is turned on, what a recording holds and how the stages get there.
 
-Every event has the same `distinct_id`, `server`, so none belongs to a visitor and a count of unique users means nothing here. Its time is when PostHog got it, right after the reply or the drawing. Without the key nothing is sent.
+## Visits
+
+A visit is one page load. Its ids are only in the page's memory, so a visitor who comes back, reloads, returns from the payment page or opens a sign-in link is a new visit. Returning visitors can't be counted. PostHog's cookieless mode could, with a hash made on its servers, but it has no session ids and so no recordings, and the relay passes on no address to make the hash from. We keep the recordings and count visits.
+
+| Event | Sent when |
+| --- | --- |
+| `$pageview` | The page was loaded, or its address changed. A new sprite takes its own address, and a policy page over the home page has one too |
+| `$pageleave` | The page was closed or left for another site. `$prev_pageview_duration` has the seconds on its last address |
+| `sprite made` | A drawing ended with a sprite while its maker's page was open. A maker who left is missing here, and `drawing made` below has them |
+| `sprite shared` | The device's share sheet took the picture. Saving on an iPhone or iPad goes through that sheet too. No other device has it here |
+
+The page drops any other event, and any field that isn't listed here or in `FIELDS` in `lib/posthog.ts`. Each of these events has:
+
+| Property | Value |
+| --- | --- |
+| `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` | The link's labels, each only when it is lowercase letters, digits and hyphens, up to 40 characters. `utm_term` names the account that posted |
+| `referring_site` | The name of the site that led here, without the page. Missing for a visit from nowhere, an app that doesn't say, or this site itself |
+| `landing_path` | The page the visit began on, from the list in `lib/visit.ts`. Any other is `other`, and every sprite's page is `/sprite/***` |
+| `country` | Two letters from the host's header. The page asks `app/relay` for it, which keeps and passes on no address. Missing when that takes over a second |
+| `language` | The browser's, two letters |
+| `in_app` | True inside another app's own browser. Some apps on an iPhone open the page in a view that can't be told from Safari, so the true number is higher |
+| `$device_type`, `$browser`, `$os`, `$viewport_width`, `$viewport_height` | What the page is open on |
+| `$current_url`, `$pathname` | The address now, without its query and without a sprite's id |
+
+The labels, the site and the landing page are those the visit began with, so no event has to be joined to the first.
+
+A visit that begins on a sprite's page counts as shared: `utm_source` is `share`, `utm_medium` is `product` and `utm_content` is `link`. A link with labels of its own keeps those. It isn't one when the sprite is the visitor's own, when the page is only loaded anew, or when they come from this site.
+
+## Sales
+
+The stages of buying a pack have the attempt's number as `distinct_id`. `start`, `pack`, `checkout opened`, `checkout failed`, `back paid` and `confirmed` also have the labels, `referring_site` and `landing_path` of the visit that the attempt began in. `confirmed` is the sale. Stripe keeps them with the checkout until then, because its webhook can be the only one to hear of the payment. On the way back from Stripe the page is loaded anew, so a sprite made after paying is a visit of its own, without the first source. The stage `sprite made` of the same attempt leads to the first source.
+
+Visits, sprites and sales by source, in the last 7 days:
+
+```sql
+select properties.utm_source as source, properties.utm_content as content,
+  uniqIf(distinct_id, event = '$pageview') as visits, countIf(event = 'sprite made' and properties.landing_path is not null) as sprites, countIf(event = 'confirmed') as sales
+from events where timestamp > now() - interval 7 day group by source, content order by visits desc
+```
+
+`landing_path` tells the page's `sprite made` from the stage of the same name, which has none.
+
+## Health
+
+Every event of this part has the same `distinct_id`, `server`, so none belongs to a visitor and a count of unique users means nothing here. Its time is when PostHog got it, right after the reply or the drawing. Without the key nothing is sent.
 
 | Event | Properties | Sent when |
 | --- | --- | --- |

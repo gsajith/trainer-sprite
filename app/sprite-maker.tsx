@@ -8,6 +8,7 @@ import type { Box } from "@/lib/jev";
 import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
 import { COINS_ADDED } from "@/lib/pack";
 import { shrink } from "@/lib/shrink";
+import { tellVisit } from "@/lib/visit";
 import { MAX_PHOTO_BYTES, type SpriteReply } from "@/lib/sprite-api";
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
@@ -323,6 +324,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   useEnd(run, (end) => {
     if (sessionStorage.getItem(SENT) === run) sessionStorage.removeItem(SENT);
     const now = shown(end, false, person);
+    if (mine && now.step === "done") tellVisit("sprite made");
     if ("run" in end && end.state === "done" && (mine || named)) setNamed(run);
     else {
       if (run === named) lost.current = run;

@@ -265,7 +265,7 @@ test("a browser can't say that it paid, and nothing about an attempt that didn't
 test("a report comes from our own page, small, and 200 times an hour at most", async () => {
   const start = { attempt: randomUUID(), stage: "start", detail: "again", photo: false };
   expect(await says(start, { origin: "https://evil.example" })).toBe(403);
-  expect(await says("x".repeat(501))).toBe(413);
+  expect(await says("x".repeat(1001))).toBe(413);
   for (let i = 0; i < 200; i++) expect(await says(start)).toBe(204);
   expect(await says(start)).toBe(429);
   address = "203.0.113.2";
@@ -360,6 +360,20 @@ describe("PostHog", () => {
     expect([...fields].sort()).toEqual(["$geoip_disable", "$ip", "$process_person_profile", "$session_id", "detail", "distinct_id", "guest", "pack", "photo"]);
     expect(batches()[0][1]?.headers).toEqual({ "Content-Type": "application/json" });
     expect(JSON.stringify(events)).not.toMatch(/@|cs_test|cus_|pi_|data:|blob:|example\.com/i);
+  });
+
+  test("gets the source of the visit with each stage up to the sale, also when only the webhook hears of the payment", async () => {
+    const source = { utm_source: "forum", utm_term: "account-1", referring_site: "forum.test", landing_path: "/pricing" };
+    const start = { ...begin(), source: { ...source, utm_content: "ada@example.com", other: "made-up" } } as Begin;
+    await says({ stage: "start", ...start });
+    const checkout = await press(30, start);
+    await settled();
+    pay(checkout);
+    await hear(checkout);
+    const events = await sent();
+    expect(events.map(({ event }) => event)).toEqual(["start", "pack", "checkout opened", "back paid", "confirmed"]);
+    for (const { properties } of events) expect(properties).toMatchObject(source);
+    expect(JSON.stringify(events)).not.toMatch(/ada@|made-up/);
   });
 
   test("hears of a payment after backing out, and of no stage that didn't count", async () => {

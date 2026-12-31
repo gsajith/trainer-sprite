@@ -1,8 +1,9 @@
-// PostHog in the browser: it records how a page is used, for Gautham to watch. instrumentation-client.ts loads this file only when the site has a key.
+// PostHog in the browser: it records how a page is used, for Gautham to watch, and counts visits and where they came from. instrumentation-client.ts loads this file only when the site has a key.
 // It keeps its ids in the page's memory, so it writes no cookie and nothing to the browser's storage, and every page load counts as a new visitor.
 // The rest of this file is about what must never leave the browser: a photo, a sprite, an email address, a sign-in token, the address of a sprite's page.
-import type { PostHogConfig } from "posthog-js/dist/module.slim.no-external";
+import type { CaptureResult, PostHogConfig } from "posthog-js/dist/module.slim.no-external";
 import { readWith } from "./recording";
+import { sendWith, type VisitEvent, visitSource } from "./visit";
 
 /** Where app/relay answers. Not named after what it does, because ad blockers look for that. */
 export const RELAY = "/relay";
@@ -63,6 +64,44 @@ function cleanProperties(properties: Record<string, unknown>) {
   );
 }
 
+/** The events that leave the page, besides recordings. */
+const EVENTS = new Set<string>(["$pageview", "$pageleave", "sprite made", "sprite shared"] satisfies (VisitEvent | `$${string}`)[]);
+/** Which of PostHog's own fields they keep. It adds many more, such as the query of the address and the browser's full name. */
+const FIELDS = new Set([
+  "token", "distinct_id", "$session_id", "$window_id", "$pageview_id", "$insert_id", "$time", "$lib", "$lib_version", "$process_person_profile",
+  "$current_url", "$pathname", "$prev_pageview_id", "$prev_pageview_pathname", "$prev_pageview_duration",
+  "$device_type", "$browser", "$os", "$viewport_width", "$viewport_height",
+]);
+
+/** Whether another app shows the page in a browser of its own. Android names it. On an iPhone or iPad it lacks the name that every real browser has there, as does the site itself when it was put on the home screen. */
+export const inApp = ({ userAgent, standalone }: { userAgent: string; standalone?: boolean }) =>
+  /; wv\)/.test(userAgent) || (/iPhone|iPad|iPod/.test(userAgent) && !userAgent.includes("Safari/") && !standalone);
+
+let country: string | undefined;
+/** The visitor's country as the host knows it. It is asked for before PostHog starts, so that the first event has it, and only for as long as PostHog's own files may take. */
+async function findCountry() {
+  const answer = await fetch(`${RELAY}/country`, { signal: AbortSignal.timeout(1000) });
+  if (answer.ok) country = ((await answer.json()) as { country?: string }).country;
+}
+
+/** What every event of a visit has, so that none has to be joined to its first. */
+const visitProperties = () => ({
+  ...visitSource(),
+  ...(country && { country }),
+  language: navigator.language.slice(0, 2).toLowerCase(),
+  in_app: inApp(navigator),
+});
+
+/** What is sent of an event, or nothing. */
+export function cleanEvent(event: CaptureResult | null): CaptureResult | null {
+  if (!event) return null;
+  const $geoip_disable = true; // the relay hides the visitor's address, so a place would be the server's
+  if (event.event === "$snapshot") return { ...event, properties: { ...cleanProperties(event.properties), $geoip_disable } };
+  if (!EVENTS.has(event.event)) return null;
+  const kept = Object.fromEntries(Object.entries(event.properties).filter(([name]) => FIELDS.has(name)));
+  return { uuid: event.uuid, event: event.event, timestamp: event.timestamp, properties: { ...(cleanProperties(kept) as typeof event.properties), ...visitProperties(), $geoip_disable } };
+}
+
 /** Autocapture, heatmaps, surveys and the like aren't in the build that `startPostHog` loads, so PostHog's own settings can't turn them on either. */
 export const settings = {
   api_host: RELAY,
@@ -70,8 +109,8 @@ export const settings = {
   defaults: "2026-08-30",
   persistence: "memory",
   person_profiles: "never",
-  capture_pageview: false, // only recordings, and the events this site sends by name
-  capture_pageleave: false,
+  capture_pageview: "history_change", // also when the page changes its own address
+  capture_pageleave: true,
   capture_performance: false,
   advanced_disable_feature_flags: true,
   advanced_disable_feature_flags_on_first_load: true,
@@ -84,7 +123,7 @@ export const settings = {
     url.pathname = url.pathname.replace(/\/$/, "");
     return url;
   },
-  before_send: (event) => event && { ...event, properties: { ...cleanProperties(event.properties), $geoip_disable: true } }, // the relay hides the visitor's address, so a place would be the server's
+  before_send: cleanEvent,
 } satisfies Partial<PostHogConfig>;
 
 /** The entry with which PostHog tries out localStorage, even with its ids in memory. It takes it away again at once. */
@@ -98,13 +137,15 @@ export async function startPostHog(key: string) {
     write.call(this, name, value);
   };
   try {
-    const [{ default: posthog }, { SessionReplayExtensions }] = await Promise.all([
+    const [{ default: posthog }, { AnalyticsExtensions, SessionReplayExtensions }] = await Promise.all([
       import("posthog-js/dist/module.slim.no-external"),
       import("posthog-js/dist/extension-bundles"),
       import("posthog-js/dist/posthog-recorder"),
+      findCountry().catch(() => {}),
     ]);
-    posthog.init(key, { ...settings, extensionClasses: SessionReplayExtensions });
+    posthog.init(key, { ...settings, extensionClasses: { ...SessionReplayExtensions, historyAutocapture: AnalyticsExtensions.historyAutocapture } });
     readWith(() => posthog.get_session_id());
+    sendWith((event) => void posthog.capture(event));
   } finally {
     Storage.prototype.setItem = write;
   }

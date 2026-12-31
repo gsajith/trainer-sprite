@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { tellVisit } from "@/lib/visit";
 
 /** A press on the link to a finished PNG: a plain download, but on an iPhone or iPad the share sheet, whose Save Image puts the picture in Photos. The file is there before the press, because a browser only opens its share sheet right after one. */
 export async function save(event: MouseEvent, { png, pngUrl }: { png: File; pngUrl: string }) {
@@ -6,6 +7,7 @@ export async function save(event: MouseEvent, { png, pngUrl }: { png: File; pngU
   event.preventDefault();
   try {
     await navigator.share({ files: [png] });
+    tellVisit("sprite shared");
   } catch (error) {
     if (!closedSheet(error)) Object.assign(document.createElement("a"), { href: pngUrl, download: png.name }).click();
   }
