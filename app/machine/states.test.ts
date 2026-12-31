@@ -25,22 +25,23 @@ test("every state can be left", () => {
   expect(NAMES.filter((name) => !left.has(name))).toEqual([]);
 });
 
-test("only the home page and the coins page have the box, and a drawing that was started there", () => {
-  for (const name of NAMES) expect([name, !!shows(name).box]).toEqual([name, shows(name).pages.some((page) => page === "/" || page === "/coins") && name !== "finished"]);
+test("only the home page and the coins page have the box, and not while a sprite is on the machine", () => {
+  for (const name of NAMES) expect([name, !!shows(name).box]).toEqual([name, shows(name).pages.some((page) => page === "/" || page === "/coins") && name !== "making" && name !== "finished"]);
 });
 
 test("the motions of a way fit what its two states show", () => {
-  const sometimes = (pill = "") => /^Back, when|^Change, when/.test(pill);
+  const always = (pill?: string) => !!pill && !pill.includes("when");
   const wrong = WAYS.flatMap(({ from, to, motions }) =>
     from.flatMap((a) =>
       to.flatMap((b) => {
         const [one, other] = [shows(a), shows(b)];
         const has = (...any: (keyof typeof MOTIONS)[]) => motions.some((motion) => any.includes(motion));
         const says = [
-          !one.box !== !other.box && !has("box", "push", "grow") && "the box comes or goes",
-          !sometimes(one.pill) && !sometimes(other.pill) && !one.pill !== !other.pill && !has("pill") && "the pill comes or goes",
+          !one.box !== !other.box && !has("box", "push") && "the box comes or goes",
+          ((always(one.pill) && !other.pill) || (always(other.pill) && !one.pill)) && !has("pill") && "the pill comes or goes",
           !one.title !== !other.title && !has("title") && "a sign becomes a title",
-          !!one.sign && !!other.sign && one.sign !== other.sign && !has("turn", "title", "fall", "grow") && "the sign says something else",
+          !!one.sign && !!other.sign && one.sign !== other.sign && !has("turn", "title", "merge") && "the sign says something else",
+          !!one.title && !!other.title && one.title !== other.title && !has("title") && "the title says something else",
           !!one.narrow !== !!other.narrow && !has("body") && "the machine gets another width",
         ];
         return says.filter(Boolean).map((what) => `${a} to ${b}: ${what as string}`);
