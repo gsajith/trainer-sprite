@@ -49,7 +49,8 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   function press(event: MouseEvent) {
     if (fieldOut && !busy && event.timeStamp >= deaf.current) return; // the form sends
     event.preventDefault();
-    if (fieldOut || busy) return;
+    if (busy) return;
+    if (fieldOut) return field.current?.focus({ preventScroll: true }); // that press took the focus to the key
     deaf.current = event.timeStamp + 500;
     openField();
   }

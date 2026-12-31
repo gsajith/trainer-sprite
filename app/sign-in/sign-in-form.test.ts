@@ -64,7 +64,9 @@ test("a double press opens the field and sends nothing, also with an address in 
   await type("ada@example.com");
   await press(main());
   await press(main()); // "Use a different email"
+  main().focus(); // as a browser does on a press
   await press(main());
+  expect(document.activeElement).toBe(field());
   expect(magicLink).toHaveBeenCalledTimes(1);
   expect(says()).toBe("Email me a link");
 
