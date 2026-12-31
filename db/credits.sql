@@ -38,7 +38,8 @@ alter table sprite_runs add column if not exists made_by text references members
 create index if not exists sprite_runs_made_by on sprite_runs (made_by);
 
 -- An account's finished sprite is emptied only by its maker's delete or the account's, which say 'deleted' (lib/runs.ts). Any other
--- update that would empty one skips that row, whatever rule the daily job has. Code from before this can't delete such sprites, so before going back to it run
+-- update that would empty one skips that row, whatever rule the daily job has. Code from before this can't delete such sprites. So when
+-- the deploy that adds this fails after the migration, or before going back to an older one, run
 --   drop trigger if exists sprite_runs_keep on sprite_runs; drop function if exists skip_update();
 create or replace function skip_update() returns trigger language plpgsql as 'begin return null; end';
 create or replace trigger sprite_runs_keep before update on sprite_runs for each row
