@@ -407,6 +407,21 @@ test("a payment that is confirmed under a policy page starts the sprite on the w
   expect(location.search).toBe("");
 });
 
+test("a link home from a policy page doesn't end the wait for a payment", async () => {
+  await (await pays()).leave();
+  at("/?coins=wait");
+  const { screen, show } = await arrive({ usesCredit: false, left: 0, credits: 0 });
+  at("/privacy");
+  await show({ usesCredit: false, left: 0, credits: 0 });
+  at("/");
+  await show({ usesCredit: false, left: 0, credits: 0 });
+  expect(screen()).toMatchObject({ buying: false, state: { step: "unconfirmed" } });
+  expect(location.search).toBe("?coins=wait"); // so that a reload goes on waiting too
+  await show({ usesCredit: true, left: 30, credits: 30 });
+  expect(screen().state).toEqual({ step: "ready", added: 30, starts: true });
+  expect(location.search).toBe("");
+});
+
 test("a link that only says coins are on their way shows nothing of it", async () => {
   at("/?coins=wait");
   const { screen } = await arrive({ usesCredit: false, left: 0, credits: 0 });

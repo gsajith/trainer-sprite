@@ -152,6 +152,8 @@ export function SpriteMaker({ pairs, sprites = NONE, account, credits, usesCredi
     const had = sessionStorage.getItem(BEFORE_BUYING);
     if (had === null || credits === undefined) return;
     const boughtBy = sessionStorage.getItem(FROM_KEYS);
+    // A link home, such as a policy page's, drops the word about a payment that is still waited for. The keys would come out, and the buyer could pay twice.
+    if (!location.search && sessionStorage.getItem(PAID) !== null && sessionStorage.getItem(LEFT) === null) history.replaceState(null, "", `/?${COINS_WAIT}`);
     const says = location.search.slice(1);
     const paid = says === COINS_ADDED || says === COINS_WAIT; // more coins alone can have come some other way
     const kept = keptPhoto(visitor);
