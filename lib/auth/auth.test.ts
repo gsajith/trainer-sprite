@@ -557,6 +557,29 @@ test("a failed email is logged without the address or the link", async () => {
   expect(consoleError.mock.calls).toEqual([["sign-in email failed: Resend answered 422 validation_error"]]);
 });
 
+test("analytics hears that a sign-in email wasn't sent and why, and never to whom", async () => {
+  vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "phc_test");
+  const heard: string[] = [];
+  const mail = network.getMockImplementation()!;
+  network.mockImplementation(async (url, init) => (String(url) === "https://us.i.posthog.com/batch/" ? (heard.push(String(init?.body)), Response.json({})) : mail(url, init)));
+  const why = async () => {
+    await ask();
+    while (inBackground.length) await Promise.all(inBackground.splice(0));
+    return heard.splice(0).flatMap((body) => (JSON.parse(body) as { batch: object[] }).batch);
+  };
+  const event = (reason: string) => ({ event: "sign-in email not sent", properties: { distinct_id: "server", reason, $process_person_profile: false, $ip: "192.0.2.1", $geoip_disable: true } });
+
+  expect(await why()).toEqual([]);
+  resend = () => Response.json({ statusCode: 422, name: "validation_error", message: `can't send to ${ADA}` }, { status: 422 });
+  expect(await why()).toEqual([event("email service")]);
+  await db.query("insert into match_limits (key, since, used) values ('sign-in-email:everyone', now(), 80) on conflict (key) do update set used = 80");
+  expect(await why()).toEqual([event("site limit")]);
+  await db.query("update match_limits set used = 5 where key like 'sign-in-email:%' and key <> 'sign-in-email:everyone'");
+  expect(await why()).toEqual([event("own limit")]);
+  setQuery(() => Promise.reject(new Error(`lost ${ADA}`)));
+  expect(await why()).toEqual([event("database")]);
+});
+
 test("without a database everybody is a guest, and the log says so", async () => {
   const cookie = cookiesOf(await signIn(await emailedLink()));
   const broken = vi.spyOn(db, "query").mockRejectedValue(new Error(`lost while reading ${ADA}`));

@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { Resend } from "resend";
 import { button, emailHtml, link, paragraph, small, SUPPORT } from "@/lib/email-layout";
+import { tell } from "@/lib/health";
 import { take } from "@/lib/match-store";
 import { SafeError } from "@/lib/safe-error";
 
@@ -25,8 +26,11 @@ export async function sendSignInEmail(to: string, url: string, visitor: string):
     const key = process.env.RESEND_API_KEY;
     // The total is there for Resend's quota, which a link that is only printed doesn't use.
     const printed = !key && process.env.NODE_ENV !== "production";
-    const allowed = (await take(PER_VISITOR, keyed(visitor))) && (await take(PER_ADDRESS, keyed(to.toLowerCase()))) && (printed || (await take(IN_TOTAL)));
-    if (!allowed) return console.warn("sign-in email not sent: over a daily limit");
+    const own = (await take(PER_VISITOR, keyed(visitor))) && (await take(PER_ADDRESS, keyed(to.toLowerCase())));
+    if (!own || !(printed || (await take(IN_TOTAL)))) {
+      tell({ event: "sign-in email not sent", reason: own ? "site limit" : "own limit" });
+      return console.warn("sign-in email not sent: over a daily limit");
+    }
     if (!key) return console.log(`sign-in link: ${url}`);
     const { error } = await new Resend(key).emails.send(
       { from: process.env.EMAIL_FROM!, to, replyTo: SUPPORT, subject: TITLE, text: text(url), html: html(url) },
@@ -35,6 +39,7 @@ export async function sendSignInEmail(to: string, url: string, visitor: string):
     // Resend's message can quote the address, so only its name for the error goes to the log.
     if (error) throw new SafeError(`Resend answered ${error.statusCode ?? "nothing"} ${error.name}`);
   } catch (error) {
+    tell({ event: "sign-in email not sent", reason: error instanceof SafeError ? "email service" : "database" });
     console.error(`sign-in email failed: ${error instanceof SafeError ? error.message : "no answer from the database or Resend"}`);
   }
 }

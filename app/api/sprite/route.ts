@@ -10,6 +10,7 @@ import { photoVerdict } from "@/lib/checked";
 import { fromElsewhere } from "@/lib/generator";
 import { groupsOn } from "@/lib/groups";
 import { guestKey, visitorCookieSettings } from "@/lib/guest";
+import { type Health, tell } from "@/lib/health";
 import { JevError } from "@/lib/jev";
 import { type Limit, take, waitFor } from "@/lib/match-store";
 import { checkedPhoto, cropTo } from "@/lib/photo";
@@ -37,14 +38,42 @@ const fail = (status: number, error: SpriteError) => reply(status, { error });
 export async function POST(request: Request) {
   const response = await start(request);
   const { status } = response;
-  if (status >= 400) noteSprite(request, status === 415 || status === 422 ? "refused" : "failed");
+  if (status >= 400) {
+    noteSprite(request, status === 415 || status === 422 ? "refused" : "failed");
+    const { error } = (await response.clone().json()) as { error: SpriteError };
+    const health = UNDRAWN[`${status} ${error}`];
+    if (health) tell(health);
+  }
   return response;
+}
+
+/** What each reply without a drawing says about the site. Those that only a page of somebody else gets, 400 and 403 "unavailable", say nothing. */
+const UNDRAWN: Partial<Record<`${number} ${SpriteError}`, Health>> = {
+  "413 too-large": { event: "drawing refused", by: "too large" },
+  "415 not-a-photo": { event: "drawing refused", by: "not a photo" },
+  "422 refused": { event: "drawing refused", by: "check" },
+  "502 failed": { event: "drawing failed", at: "database" },
+  "502 unchecked": { event: "drawing failed", at: "check" },
+  "503 unavailable": { event: "drawing failed", at: "settings" },
+  "403 free-used": { event: "turned away", limit: "free sprite used" },
+  "429 photo-limit": { event: "turned away", limit: "photo limit" },
+  "429 too-many": { event: "turned away", limit: "daily cap" },
+  "429 too-many-failed": { event: "turned away", limit: "failed drawings" },
+};
+
+/** How a drawing ended that ran, from the visitor's press to the sprite. */
+function ended(made: Made, paid: boolean | undefined, began: number): Health {
+  const spent = { paid, seconds: Math.round((performance.now() - began) / 1000), cost: Number(made.cost.toFixed(4)) };
+  if (!("problem" in made)) return { event: "drawing made", ...spent };
+  if (made.problem === "refused") return { event: "drawing refused", by: "drawing", ...spent };
+  return { event: "drawing failed", at: made.at ?? "drawing", ...spent };
 }
 
 /** How the sprite of somebody who has just paid ended. The page sends their attempt along with the photo that was chosen before (lib/attempts.ts). */
 const noteSprite = (request: Request, detail: SpriteEnd) => note(request.headers.get("x-attempt"), [{ stage: "sprite", detail }], "confirmed");
 
 async function start(request: Request): Promise<Response> {
+  const began = performance.now();
   const generate = siteGenerator();
   if (!generate) return fail(503, "unavailable");
   const jar = await cookies();
@@ -102,7 +131,8 @@ async function start(request: Request): Promise<Response> {
       const made = await generate(one || photo, "front", verdict.people);
       console.log(`sprite: ${"problem" in made ? made.problem : "made"}, $${made.cost.toFixed(4)}`);
       noteSprite(request, "problem" in made ? made.problem : "made");
-      await keep(run, made, print, most);
+      const kept = await keep(run, made, print, most);
+      if (kept) tell(ended(made, kept.paid, began)); // else lib/runs.ts tells of it, once it finds a drawing that never ended
     });
     return reply(202, { run, state: "running", person: verdict.person, checked });
   } catch {
@@ -145,12 +175,12 @@ export async function GET(request: Request) {
   }
 }
 
-/** The sprite is paid for by now, so a database that doesn't answer gets two more tries. */
-async function keep(run: string, made: Made, print: string, most: number) {
+/** The sprite is paid for by now, so a database that doesn't answer gets two more tries. Undefined when none worked. */
+async function keep(run: string, made: Made, print: string, most: number): Promise<{ paid?: boolean } | undefined> {
   for (const wait of [0, 1000, 5000]) {
     await sleep(wait);
     try {
-      return await endRun(run, made, print, most);
+      return { paid: await endRun(run, made, print, most) };
     } catch {}
   }
   console.error("sprite lost: no answer from the database");
