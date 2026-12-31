@@ -29,6 +29,32 @@
   color: var(--ink);
 }
 
+/* While it closes or opens (hand-over.ts): the row gets lower with it inside its own round frame, and all that is in the box passes under a rim like the machine's. */
+.box.box[data-shuts] {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+
+.box.box[data-shuts]::after {
+  content: "";
+  z-index: 1;
+  inset: -4px;
+  width: auto;
+  height: auto;
+  background: none;
+  border: 12px solid var(--m-body);
+  border-radius: 26px;
+  pointer-events: none;
+}
+
+.box[data-shuts] .sprites.sprites {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: hidden;
+  scroll-snap-type: none; /* it would scroll after the tiles */
+}
+
 /* One row, which starts at the left like the words over it. What doesn't fit goes on past the edge, where the next one shows in part, and the row stops with one at its start. A tile is as large with one sprite as with many. */
 .box .sprites {
   --between: 8px;

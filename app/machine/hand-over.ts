@@ -135,8 +135,8 @@ export function startsAs(): { buying: boolean; coins?: Coins; first: number } | 
   return { buying: screen.dataset.buying === "true", coins: screen.dataset.coins ? {} : undefined, first: Number(screen.querySelector<HTMLElement>("[data-first]")?.dataset.first ?? 0) };
 }
 
-/** The machine's border, and how far past the window's edge a machine that is taller counts. */
-const [BORDER, PAST] = [5, 48];
+/** How far past the window's edge a machine that is taller counts. */
+const PAST = 48;
 const px = (value: number) => `${value}px`;
 
 /** The new box's pictures take a moment, so the old box lies on it until they are there. One that doesn't load holds it for 3 seconds. */
@@ -158,28 +158,39 @@ function cover(box: HTMLElement, { node, copy }: Part) {
   requestAnimationFrame(look);
 }
 
-/** How low the box is when its line and its shadow start to go too, so that nothing of it is left. */
-const LOW = 40;
-/** The box closes within `time`: its tiles flip away as on the machine, the words go up behind its upper edge, and its lower edge comes up to that. With `opens` it is the same backwards. */
-function closes(box: HTMLElement, time: number, opens = false): Animation[] {
+/** How low the box gets before it shrinks away: as high as its two round corners, so that it stays round to the end. */
+const LOW = 48;
+/**
+ * The box closes as the machine moves `how`: its tiles flip away as on the machine, the words go up, and its lower edge comes up until only a bar is left, which shrinks away.
+ * Meanwhile the box itself moves sideways and gets narrower. What is in it doesn't: `aside` is what holds it where it is in the window, at the start and at the end. When it ends at 0, the box opens, which is the same backwards.
+ */
+function closes(box: HTMLElement, how: KeyframeAnimationOptions, aside: [number, number]): Animation[] {
+  const time = Number(how.duration);
+  const opens = !box.inert;
   const [title, hint, row] = box.querySelectorAll<HTMLElement>(":scope > :is(h2, p, ul)");
   const run = (part: HTMLElement, frames: Keyframe[], delay: number, duration: number, easing: string) =>
     part.animate(frames, { duration, delay: opens ? time - delay - duration : delay, easing, direction: opens ? "reverse" : "normal", fill: "both" });
   const [flip, gap] = [LOOK.flip, LOOK.flipGap].map((one) => (one * LOOK.back) / 100);
   const [left, right] = [rect(row).x, rect(row).x + rect(row).width];
   const tiles = ([...row.children] as HTMLElement[]).filter((tile) => rect(tile).x < right && rect(tile).x + rect(tile).width > left);
+  // By their margins, because Safari moves a `translate` on a clock of its own.
+  const hold = (part: HTMLElement) => {
+    const [before, after] = [parseFloat(getComputedStyle(part).marginLeft), parseFloat(getComputedStyle(part).marginRight)];
+    return part.animate({ marginLeft: aside.map((by) => px(before + by)), marginRight: aside.map((by) => px(after - by)) }, how);
+  };
 
-  box.style.overflow = "clip";
   const tall = box.offsetHeight;
-  const { marginBottom, paddingTop, paddingBottom, borderTopWidth, boxShadow } = getComputedStyle(box);
-  const low = Math.max(1 - LOW / tall, 0);
+  const below = parseFloat(getComputedStyle(box).marginBottom);
+  const up = -row.offsetTop;
+  box.dataset.shuts = "";
   // Its margin makes up for the height, so that nothing else on the page moves with it.
-  const at = (height: number, more: Keyframe): Keyframe => ({ height: px(height), marginBottom: px(parseFloat(marginBottom) + tall - height), ...more });
-  const line = { paddingTop, borderBlockWidth: borderTopWidth, boxShadow };
+  const at = (height: number): Keyframe => ({ height: px(height), marginBottom: px(below + tall - height) });
   return [
+    ...(aside[0] !== aside[1] ? [title, hint, ...(row.children as Iterable<HTMLElement>)].map(hold) : []),
     ...tiles.map((tile, i) => run(tile, FLIPS_AWAY, i * gap, flip, "cubic-bezier(0.5, 0, 0.85, 0.45)")),
-    ...[title, hint].map((words) => run(words, [{ translate: "0px 0px" }, { translate: `0px ${-row.offsetTop}px` }], 0, flip, "ease-in")),
-    run(box, [at(tall, { ...line, paddingBottom }), at(tall * (1 - low), { ...line, paddingBottom: "0px", offset: low }), at(0, { paddingTop: "0px", paddingBottom: "0px", borderBlockWidth: "0px", boxShadow: boxShadow.replace(/-?[\d.]+px/g, "0px") })], time * 0.4, time * 0.6, "cubic-bezier(0.45, 0, 0.55, 1)"),
+    ...[title, hint].map((words) => run(words, [{ transform: "translateY(0px)" }, { transform: `translateY(${up}px)` }], 0, time * 0.36, "cubic-bezier(0.45, 0, 0.55, 1)")), // gone before the box's side comes near them
+    run(box, [at(tall), at(Math.min(LOW, tall))], time * 0.3, time * 0.5, "cubic-bezier(0.45, 0, 0.55, 1)"),
+    run(box, [{ scale: 1, transformOrigin: "50% 0" }, { scale: 0, transformOrigin: "50% 0" }], time * 0.74, time * 0.26, "ease-in"),
   ];
 }
 
@@ -187,6 +198,7 @@ function closes(box: HTMLElement, time: number, opens = false): Animation[] {
 function take(from: Left, stage: HTMLElement) {
   const { machine, screen, sign, tail, pill, box, logo } = partsOf(stage);
   const starts = "starts" in screen.dataset;
+  const line = machine.clientTop; // how thick it is
   // It is where the last one was already, so nothing comes in anew.
   if (starts) machine.getAnimations({ subtree: true }).forEach((move) => move instanceof CSSAnimation && move.effect?.getComputedTiming().endTime !== Infinity && move.finish());
 
@@ -234,7 +246,7 @@ function take(from: Left, stage: HTMLElement) {
   machine.append(old);
   added.push(old);
   const fade = (part: Part) => {
-    place(part, old, from.machine.x + BORDER, start.y + BORDER);
+    place(part, old, from.machine.x + line, start.y + line);
     move(part.copy, { opacity: [Number(getComputedStyle(part.copy).opacity), 0] }, goes);
   };
 
@@ -256,18 +268,17 @@ function take(from: Left, stage: HTMLElement) {
     from.tail.forEach(fade);
     if (!starts) tail.forEach((part) => move(part, { opacity: [0, 1] }, comes));
   }
-  // Nothing new shows past the body while that is still lower. A clip-path animation ran ahead of the body's height in Chrome, so each frame sets it.
-  const hidden = start.height < rest ? [...(both ? [] : [{ part: screen, foot: end.screen }]), ...tail.map((part, i) => ({ part, foot: end.tail[i] }))].map(({ part, foot }) => ({ part, foot: foot.y + foot.height - end.machine.y })) : [];
-  let next = 0;
-  const cut = () => {
-    const tall = machine.offsetHeight;
-    for (const { part, foot } of hidden) part.style.clipPath = `inset(-30px -30px ${Math.max(foot - tall + BORDER, tall < rest ? 0 : -30)}px)`;
-    next = requestAnimationFrame(cut);
-  };
+  // What is on it passes under this, so that the body's outer edge stays clear and the corners stay round.
+  const rim = document.createElement("div");
+  rim.ariaHidden = "true";
+  rim.className = styles.rim;
+  machine.append(rim);
+  added.push(rim);
+  machine.dataset.moves = "";
 
   if (pill && !from.pill) move(pill, GROW, { ...grows, delay: time / 2 });
   if (from.pill && !pill) {
-    place(from.pill, machine, from.machine.x + BORDER, from.machine.y + BORDER);
+    place(from.pill, machine, from.machine.x + line, from.machine.y + line);
     added.push(from.pill.copy);
     move(from.pill.copy, SHRINK, { ...shrinks, fill: "forwards" });
   }
@@ -292,7 +303,7 @@ function take(from: Left, stage: HTMLElement) {
     box.querySelector("ul")!.scrollLeft = scrolled;
     hang(box, end.box!, end.box!.y - end.machine.y - end.machine.height);
     if (from.box) cover(box, from.box);
-    else if (inView(start)) all.push(...closes(box, time, true));
+    else if (inView(start)) all.push(...closes(box, how, [last.x - start.x, 0]));
   } else if (from.box) {
     const { copy, at } = from.box;
     const page = rect(stage.offsetParent!);
@@ -300,18 +311,16 @@ function take(from: Left, stage: HTMLElement) {
     copy.querySelector("ul")!.scrollLeft = scrolled;
     added.push(copy);
     hang(copy, at, at.y - from.machine.y - from.machine.height);
-    if (inView(last)) all.push(...closes(copy, time));
+    if (inView(last)) all.push(...closes(copy, how, [0, start.x - last.x]));
   }
   // Safari starts each a little later than the one before.
   all.forEach((one) => (one.startTime = document.timeline.currentTime));
-  if (hidden.length) cut();
 
   stop = () => {
     all.forEach((one) => one.cancel());
     added.forEach((one) => one.remove());
-    if (box) box.style.overflow = "";
-    cancelAnimationFrame(next);
-    hidden.forEach(({ part }) => (part.style.clipPath = ""));
+    delete machine.dataset.moves;
+    delete box?.dataset.shuts;
     stop = () => {};
   };
   const mine = stop;

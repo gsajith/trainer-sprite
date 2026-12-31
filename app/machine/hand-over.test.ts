@@ -108,11 +108,11 @@ test("the box closes on the way to a page without it, without a fade and in the 
   await go("/");
   await go("/sign-in");
   const { duration } = moves.find(({ part }) => part.matches("[data-machine]"))!.how as { duration: number };
-  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"], ["section", "normal"]]);
   expect(Math.max(...boxMoves().map(ends))).toBe(duration);
   expect(JSON.stringify(boxMoves().map(({ frames }) => frames))).not.toContain("opacity");
   await go("/");
-  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"], ["section", "reverse"]]);
   expect(Math.max(...boxMoves().map(ends))).toBe(duration);
 });
 
