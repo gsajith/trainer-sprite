@@ -18,7 +18,7 @@ const UNUSED_EMAIL = "If you ask for a sign-in email and don’t use it, we dele
 const ABUSE = "To count free sprites and limit misuse, we keep a scrambled form of your IP address, and of your email address if you sign in by email, for up to 90 days.";
 const BROWSER = "For the same time, we remember that your browser has had its free sprite.";
 const PHOTO_COUNT = "We also count, for a day, how many photos it sends.";
-const COOKIES = "We use cookies to remember which sprites and coins are yours, whether you’ve had your free sprite, that you are signed in, and that you have access to the site.";
+const COOKIES = "We use cookies to remember which sprites and coins are yours, whether you’ve had your free sprite, and that you are signed in.";
 
 const GUEST_ADDRESS = "We delete the address once you sign in with it, use up the coins or get a refund.";
 const GUEST_BROWSER = "We keep the email address you paid with, so that you can move the coins to an account, and a code that recognizes your browser.";
