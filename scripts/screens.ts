@@ -219,7 +219,7 @@ const settled = (page: Page) =>
       document.querySelector("[data-view]:not([hidden])") &&
       document.fonts.status === "loaded" &&
       [...document.images].every((image) => image.complete || later(image)) &&
-      (document.querySelector("[data-held]") || // its files are never made
+      (document.querySelector("[data-held], [data-fold]:not([hidden])") || // its files are never made, nor those of a sprite that didn't load
         !document.querySelector("a[download][aria-disabled=true]:not([data-blocked=true])")) // on a photo there is no vector
     );
   });

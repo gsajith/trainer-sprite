@@ -25,6 +25,18 @@ app/machine/slot.tsx
 app/machine/chest.tsx
 app/machine/chest-art.ts
 app/machine/buddy.tsx
+app/machine/output.tsx
+app/machine/chosen.tsx
+app/machine/buy.tsx
+app/machine/back.ts
+app/machine/changes.ts
+app/machine/sign.ts
+app/machine/strip.module.css
+app/machine/strip.tsx
+app/machine/swap.module.css
+app/machine/swap.tsx
+app/sign-in/sign-in-form.tsx
+app/coins/coins-view.tsx
 
 # The spin.
 app/screens/spin/spin-screen.tsx

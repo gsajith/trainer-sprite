@@ -74,7 +74,7 @@ async function measure(type: BrowserType, url: string, width: number, scale: num
     await page.evaluate(() => document.fonts.ready);
     const shown = await page.evaluate(() => ({ scale: devicePixelRatio, width: innerWidth }));
     if (shown.scale !== scale || shown.width !== width) throw new Error(`the browser opened ${shown.width} px at ${shown.scale}x`);
-    await page.addStyleTag({ content: "[data-photo] rect { stroke: #0f0 !important; } [data-photo] img { animation: none !important; transition: none !important; } [data-photo] ~ button { visibility: hidden !important; }" }); // CHANGE lies over the line
+    await page.addStyleTag({ content: "[data-photo] rect { stroke: #0f0 !important; } [data-photo] img { animation: none !important; transition: none !important; } [data-photo] ~ * button { visibility: hidden !important; }" }); // CHANGE lies over the line
     const box = (await spot.boundingBox())!;
     const clip = { x: Math.floor(box.x) - MARGIN, y: Math.floor(box.y) - MARGIN, width: Math.ceil(box.width) + 2 * MARGIN, height: Math.ceil(box.height) + 2 * MARGIN };
     const take = async (color: string) => {
