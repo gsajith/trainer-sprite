@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { authClient } from "@/lib/auth/client";
 import { Cabinet } from "../machine/machine";
@@ -35,13 +35,6 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
   const words = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
-  // A screen reader reads what gets the focus.
-  const was = useRef(isSent);
-  useEffect(() => {
-    if (isSent && !was.current) words.current?.focus({ preventScroll: true });
-    was.current = isSent;
-  }, [isSent]);
-
   /** Within the press itself, or an iPhone doesn't bring up its keyboard. */
   function openField() {
     flushSync(() => {
@@ -62,9 +55,16 @@ export function SignInForm({ google: hasGoogle, next, problem, typing, sent, sen
     setStep("sending");
     setMessage(null);
     const { error } = await send(email, next).catch(() => ({ error: { status: 0 } }));
-    if (!error) setSentTo(email);
-    setStep(error ? "typing" : "sent");
-    if (error) setMessage(error.status === 429 ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check the address and try again.");
+    if (error) {
+      setStep("typing");
+      setMessage(error.status === 429 ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check the address and try again.");
+      return;
+    }
+    flushSync(() => {
+      setSentTo(email);
+      setStep("sent");
+    });
+    words.current?.focus({ preventScroll: true }); // a screen reader reads what gets the focus
   }
 
   async function withGoogle() {
