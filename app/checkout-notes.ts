@@ -13,6 +13,9 @@ export const LEFT = "attempt-left";
 /** The attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was, and once another photo was chosen. */
 export const PAID = "attempt-paid";
 
+/** The way to the home page, which keeps the word about a payment that is still waited for. Without it the wait would end, and the buyer could pay twice. */
+export const homeAddress = () => (sessionStorage.getItem(PAID) === null ? "/" : `/?${COINS_WAIT}`);
+
 /** Who left for the checkout from the page of packs and the credits they had, as JSON. */
 export const LEFT_PACKS = "left-coins-page";
 /** The attempt that they left with. */

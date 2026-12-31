@@ -3,7 +3,6 @@ import { act, type ComponentProps, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Account } from "@/app/account";
 import { SpriteScreen } from "@/app/sprite-screen";
 import type { SpriteReply } from "@/lib/sprite-api";
 import { Below } from "./below";
@@ -65,15 +64,16 @@ test("a failed drawing leads its maker home with the message, and anybody else t
   expect(router.refresh).toHaveBeenCalledOnce();
 });
 
-const MEMBER: Account = { email: "ada@example.com", credits: 1, canBuy: true };
-test.each<[string, Account | undefined, boolean, string[]]>([
-  ["a guest who made it", "guest", false, ["saved until", "Sign in", "Delete"]],
-  ["a member who made it", MEMBER, false, ["Delete"]],
-  ["its maker while nobody can sign in", undefined, false, ["saved until", "Delete"]],
-  ["another guest", "guest", true, ["saved until", "Make your own"]],
-  ["another member", MEMBER, true, ["Make your own"]],
-])("under a finished sprite %s sees what is theirs to know and do", async (_, account, theirs, sees) => {
+test.each([[false, "Delete"], [true, "Make your own"]])("under a finished sprite stand the day it goes and one way on, for somebody else: %s", async (theirs, way) => {
   await open({ sprite: "data:," });
-  const html = renderToStaticMarkup(createElement(Below, { run: "1", until: UNTIL, theirs, account }));
-  expect(["saved until", "Sign in", "Delete", "Make your own"].filter((words) => html.includes(words))).toEqual(sees);
+  const html = renderToStaticMarkup(createElement(Below, { run: "1", until: UNTIL, theirs }));
+  expect(html).toContain(`This sprite is saved until ${UNTIL}.`);
+  expect(["Delete", "Make your own", "Sign in"].filter((words) => html.includes(words))).toEqual([way]);
+});
+
+test("the way home keeps the word about a payment that is still waited for", async () => {
+  sessionStorage.setItem("attempt-paid", "");
+  await open({ sprite: "data:," });
+  screen().onNew();
+  expect(router.push).toHaveBeenCalledWith("/?coins=wait");
 });

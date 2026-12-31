@@ -111,7 +111,8 @@ type Props = {
   mainKey?: RefObject<HTMLButtonElement | null>;
   /** The key that saves the sprite. */
   saveKey?: RefObject<HTMLAnchorElement | null>;
-  onPhoto: (file: File) => void;
+  /** Without it no photo can be dropped here. */
+  onPhoto?: (file: File) => void;
   /** Back to a machine without a photo. */
   onNew: () => void;
   onMake: () => void;
@@ -150,7 +151,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
     if (closed) failed();
   }, [closed]);
   const pick = () => picker?.click();
-  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto(file);
+  const take = (file: File | undefined) => file && !drawing && !checking && !stage && !buying && onPhoto?.(file);
   const making = isMaking(stage);
   const had = (making || cameBack) && before !== undefined ? (before ?? undefined) : left;
   const make = () => {
@@ -191,7 +192,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
   return (
-    <Machine account={account} counted={counted} news={news} face={output ? "output" : "input"} stage={stage} onDrop={theirs ? undefined : take}>
+    <Machine account={account} counted={counted} news={news} face={output ? "output" : "input"} stage={stage} onDrop={onPhoto && take}>
       {output && state.step === "done" ? (
         <Output
           sign={sign}
@@ -214,7 +215,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           arranged={arranged}
           drawnRef={drawn}
         >
-          <Below run={state.run} until={state.until} theirs={theirs} account={account} />
+          <Below run={state.run} until={state.until} theirs={theirs} />
         </Output>
       ) : (
         <Input

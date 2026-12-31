@@ -12,7 +12,7 @@ import { MAX_PHOTO_BYTES, type SpriteReply } from "@/lib/sprite-api";
 import type { OwnSprite } from "@/lib/runs";
 import type { Account } from "./account";
 import { buyPack } from "./actions";
-import { BEFORE_BUYING, forgetBuying, FROM_KEYS, LEFT, LEFT_PACKS, PAID, toldHome, waitForPacks } from "./checkout-notes";
+import { BEFORE_BUYING, forgetBuying, FROM_KEYS, homeAddress, LEFT, LEFT_PACKS, PAID, toldHome, waitForPacks } from "./checkout-notes";
 import { clearWord } from "./clear-word";
 import type { Kept } from "./machine/box";
 import { check } from "./photo-picker";
@@ -116,10 +116,10 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   }, []);
   useLooks(sent !== null && !sprites.some(({ run }) => run === sent), refresh, CHECK_TIME);
 
-  // The ones being made that this page doesn't draw itself.
+  // The ones being made that this page doesn't draw itself. At a sprite's address the box isn't there, and the page isn't read again.
   const others = sprites.filter((one) => !one.size && one.run !== own).map((one) => one.run).join();
   useEffect(() => {
-    if (!others) return;
+    if (!others || named) return;
     let gone = false;
     let timer: ReturnType<typeof setTimeout>;
     const again = () => {
@@ -135,7 +135,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       gone = true;
       clearTimeout(timer);
     };
-  }, [others, refresh]);
+  }, [others, named, refresh]);
   const busy = drawing || state.step === "done";
   const box = sprites.filter((one) => one.run !== own || (!busy && one.size)).map((one): Kept => ({ ...one, sprite: one.size && `/api/sprite/${one.run}` }));
 
@@ -308,19 +308,22 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     settle(now, !!mine && "run" in end && end.state === "failed");
   });
 
-  /** An empty spot. The sprite before keeps its address, so the browser's Back leads to it. */
-  function startOver() {
+  /** From the finished sprite on to the next. It keeps its address, so the browser's Back leads to it. */
+  function leaveSprite() {
     forgetPaidFor();
-    if (location.pathname !== "/") history.pushState(null, "", home());
-    setPhoto(null);
-    setState({ step: "ready" });
+    if (named && location.pathname !== "/") history.pushState(null, "", homeAddress());
     setNamed(undefined);
   }
 
-  const home = () => (awaiting ? `/?${COINS_WAIT}` : "/");
+  /** An empty spot. */
+  function startOver() {
+    leaveSprite();
+    setPhoto(null);
+    setState({ step: "ready" });
+  }
+
   /**
-   * Keeps the address and the machine together. Changing it here loads nothing, so the photo stays. Reading the page again at a sprite's
-   * address does load: the sprite's own page takes this one's place. A policy page's address is left alone, this page only lies under it.
+   * Keeps the address and the machine together. Changing it here loads nothing, so the photo stays. A policy page's address is left alone, this page only lies under it.
    */
   const follow = useEffectEvent(() => {
     const here = location.pathname;
@@ -336,8 +339,11 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     }
     if (!here.startsWith(SPRITES) || here === SPRITES + named) return;
     placed.current = undefined;
-    if (here === SPRITES + lost.current) history.replaceState(null, "", home());
-    startRefresh(() => router.refresh()); // after a failure for the credits, else for the sprite that Back or Forward leads to
+    if (here === SPRITES + lost.current) {
+      history.replaceState(null, "", homeAddress());
+      return refresh(); // for the credits
+    }
+    router.replace(here); // Back or Forward led to another sprite. Not a refresh: the router would keep that sprite's page as the home page's
   });
   useEffect(() => follow(), [path, named]);
 
@@ -387,8 +393,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       }}
       onPhoto={(file) => {
         const picked = check(file);
-        forgetPaidFor();
         flushSync(() => {
+          leaveSprite(); // a photo can be dropped on the finished sprite
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
           setState("file" in picked ? { step: "ready" } : failed(picked.error));

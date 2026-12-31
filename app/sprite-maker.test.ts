@@ -12,7 +12,7 @@ vi.mock("@/lib/shrink", async (original) => ({ ...(await original<object>()), sh
 vi.mock("./sprite-screen", () => ({ SpriteScreen: vi.fn(() => null) }));
 /** Each time the page is read again, which lasts until `refreshed`. */
 const refreshes: (() => void)[] = [];
-const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)) };
+const router = { refresh: () => new Promise<void>((resolve) => refreshes.push(resolve)), replace: vi.fn() };
 const refreshed = async () => refreshes.splice(0).forEach((end) => end());
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => location.pathname }));
 const buyPack = vi.fn(async (): Promise<string | null> => "https://checkout.stripe.com/c/1");
@@ -39,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetch);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   fetch.mockClear();
+  router.replace.mockClear();
   sessionStorage.clear();
   history.replaceState(null, "", "/");
   answer = started;
@@ -75,7 +76,7 @@ async function open(home: Home) {
   const show = (now: Home) => act(async () => root.render(createElement(SpriteMaker, { forSale: true, ...now })));
   const screen = () => vi.mocked(SpriteScreen).mock.lastCall![0];
   await show(home);
-  const choose = () => act(async () => screen().onPhoto(photo));
+  const choose = () => act(async () => screen().onPhoto!(photo));
   await choose();
   return {
     screen,
@@ -235,7 +236,7 @@ async function until(done: () => boolean) {
 async function pays(more: object = {}, chooses = true) {
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const { root, show, screen } = await arrive({ left: 0, credits: 0, account: "guest", ...more });
-  if (chooses) await act(async () => screen().onPhoto(photo));
+  if (chooses) await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true));
   await act(async () => screen().onPack!(30));
   await until(() => !screen().checkout!.opening || assign.mock.calls.length > 0);
@@ -291,7 +292,7 @@ test("nobody pays for a photo that can't be sent", async () => {
   buyPack.mockClear();
   vi.mocked(shrink).mockResolvedValueOnce("refused");
   const { screen } = await arrive({ left: 0, credits: 0 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onPack!(30));
   expect(screen()).toMatchObject({ buying: false, state: { step: "error", error: "refused" } });
   expect(buyPack).not.toHaveBeenCalled();
@@ -362,7 +363,7 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
   at("/?coins=wait");
   const { screen, show } = await arrive(NO_COINS);
   const paidWith = screen().photo;
-  await act(async () => screen().onPhoto(file));
+  await act(async () => screen().onPhoto!(file));
   const chosen = screen().photo;
   expect(chosen).not.toBe(paidWith);
   await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
@@ -386,7 +387,7 @@ test.each(["guest", "ada@example.com"])("a pack that %s paid for on the page of 
   at("/?coins=wait");
   const { screen, show } = await arrive({ ...NO_COINS, account });
   expect(screen()).toMatchObject({ photo: undefined, buying: false, state: { step: "unconfirmed" } });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "unconfirmed" } });
   await show({ left: 30, credits: 30, account });
   expect(screen()).toMatchObject({ photo: expect.any(String), state: { step: "ready", added: 30 } });
@@ -408,7 +409,7 @@ test("a reload while a payment is waited for goes on waiting, and makes nothing 
   await (await arrive(NO_COINS)).root.unmount();
   const { screen, show } = await arrive(NO_COINS);
   expect(screen().state).toEqual({ step: "unconfirmed" });
-  await act(async () => screen().onPhoto(photo)); // the first one is gone
+  await act(async () => screen().onPhoto!(photo)); // the first one is gone
   await show({ ...NO_COINS, left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
   expect(starts()).toBe(0);
@@ -433,7 +434,7 @@ test("a sprite that got done during the wait stays when the coins come", async (
   outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:,", until: "January 26, 2027" });
   const { screen, show } = await arrive(NO_COINS);
   answer = () => ({ run: "another tab's", state: "running" });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   await act(() => vi.advanceTimersByTimeAsync(2000));
   expect(screen().state).toMatchObject({ step: "done" });
@@ -524,12 +525,12 @@ test("a file that isn't a photo doesn't end the wait for a payment", async () =>
   await (await pays()).leave();
   at("/?coins=wait");
   const { screen, show } = await arrive({ left: 0, credits: 0, account: "guest" });
-  await act(async () => screen().onPhoto(new File(["words"], "a.txt", { type: "text/plain" })));
+  await act(async () => screen().onPhoto!(new File(["words"], "a.txt", { type: "text/plain" })));
   expect(screen().state).toEqual({ step: "error", error: "not-a-photo" });
   const before = refreshes.length;
   await act(() => vi.advanceTimersByTimeAsync(4000));
   expect(refreshes.length).toBe(before + 1);
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   expect(screen().state).toEqual({ step: "unconfirmed" });
   await show({ left: 30, credits: 30, account: "guest" });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
@@ -559,7 +560,7 @@ test.each(["the photo is made ready", "the checkout is asked for", "a checkout t
   buyPack.mockClear();
   const go = hold(when);
   const { screen } = await arrive({ left: 0, credits: 0, account: "guest" });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true));
   await act(async () => void screen().onPack!(30));
   await act(async () => screen().onBuying!(false));
@@ -735,7 +736,7 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
   buyPack.mockClear();
   const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
   const { screen } = await arrive(NO_COINS);
-  if (chooses) await act(async () => screen().onPhoto(photo));
+  if (chooses) await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onBuying!(true, by));
   const [{ attempt }] = reports();
   await act(async () => screen().onPack!(30));
@@ -752,7 +753,7 @@ test.each([["make key", true], ["coin slot", false]] as const)("the %s starts an
 async function late(before: Arrival, after: Arrival, forSale = true) {
   answer = () => ({ error: "free-used" });
   const page = await arrive({ ...before, forSale } as Arrival);
-  await act(async () => page.screen().onPhoto(photo));
+  await act(async () => page.screen().onPhoto!(photo));
   await act(async () => page.screen().onMake());
   expect(page.screen()).toMatchObject({ buying: false, state: { step: "checking" } }); // nothing is said from the old count
   await page.show({ ...after, forSale } as Arrival);
@@ -881,7 +882,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   } else await act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true })));
   expect(reports()).toEqual([{ attempt, stage: "back", detail: "cancelled" }]);
   await show({ ...NO_COINS, left: 10, credits: 10 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([null]);
   expect(sessionStorage.getItem("attempt-paid")).toBeNull();
@@ -901,7 +902,7 @@ test("another photo than the one that waited goes without the attempt", async ()
   await (await pays()).leave();
   at("/?coins=added");
   const { screen } = await arrive({ ...NO_COINS, left: 30, credits: 30 });
-  await act(async () => screen().onPhoto(photo));
+  await act(async () => screen().onPhoto!(photo));
   await act(async () => screen().onMake());
   expect(sentAlong()).toEqual([null]);
 });
@@ -963,10 +964,35 @@ test("without an answer to the start the address waits for the sprite, because t
 test("Back to an earlier sprite reads its page, and starts nothing", async () => {
   const page = await open({ left: 1 });
   history.pushState(null, "", "/sprite/earlier");
-  await page.choose(); // shows the page again, with its new address
-  expect(refreshes).toHaveLength(1);
+  await page.refresh({ left: 1 });
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/sprite/earlier"); // a refresh would mix up the two pages
   expect(location.pathname).toBe("/sprite/earlier");
   expect(starts()).toBe(0);
+});
+
+test("a photo dropped on the finished sprite leaves its address, and its drawing gets one of its own", async () => {
+  outcome = finished;
+  const page = await open({ left: 2 });
+  await page.press();
+  await page.hear();
+  const first = location.pathname;
+  await page.choose();
+  expect(location.pathname).toBe("/");
+  expect(page.screen()).toMatchObject({ photo: expect.stringMatching(/^blob:/), state: { step: "ready" } });
+  await page.press();
+  expect(location.pathname).toBe(`/sprite/${runOf(page)}`);
+  expect(location.pathname).not.toBe(first);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
+test("at a sprite's address the page doesn't ask about the visitor's others", async () => {
+  outcome = finished;
+  const page = await open({ left: 2, sprites: [{ run: "other", minutes: 0 }] } as Home);
+  await page.press();
+  await page.hear();
+  fetch.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test("a link home from the finished sprite leads to an empty spot", async () => {

@@ -989,8 +989,7 @@ button.frame:active .plus {
   align-self: start;
 }
 
-.browser a,
-.below div > a {
+.browser a {
   color: inherit;
   white-space: nowrap;
 }
