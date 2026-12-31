@@ -46,12 +46,15 @@ export function sourceOf(said: unknown): Source {
   return source;
 }
 
+/** Where a visitor of this site goes to sign in or to pay. The way back from there is no visit that another site led to. */
+const WAYS_BACK = ["https://accounts.google.com", "https://checkout.stripe.com"];
+
 /** Reads the source from the page as it was opened. */
 export function readSource(): Source {
   const query = new URLSearchParams(location.search);
   const labels = sourceOf(Object.fromEntries(UTM.map((name) => [name, query.get(name)])));
-  const from = URL.canParse(document.referrer) ? new URL(document.referrer) : undefined;
-  const inside = from?.origin === location.origin;
+  const from = /^https?:/.test(document.referrer) && URL.canParse(document.referrer) ? new URL(document.referrer) : undefined;
+  const inside = !!from && [location.origin, ...WAYS_BACK].includes(from.origin);
   const landing_path = location.pathname.startsWith("/sprite/") ? SPRITE_PAGE : PAGES.includes(location.pathname) ? location.pathname : "other";
   // Somebody passed the page's address on. The sprite's maker isn't such a visitor, nor is anybody who only loads the page anew.
   const [opened] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];

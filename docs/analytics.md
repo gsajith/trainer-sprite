@@ -18,7 +18,7 @@ The page drops any other event, and any field that isn't listed here or in `FIEL
 | Property | Value |
 | --- | --- |
 | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` | The link's labels, each only when it is lowercase letters, digits and hyphens, up to 40 characters. `utm_term` names the account that posted |
-| `referring_site` | The registered name of the site that led here, such as `example.com`, without what stands before it and without the page. A site on shared hosting is named by its host alone, so `ada.github.io` is `github.io`: the hosts aren't treated as endings, because the name in front is often a person's. Missing for a visit from nowhere, an app that doesn't say, this site itself, or an ending that isn't in `lib/visit.ts` |
+| `referring_site` | The registered name of the site that led here, such as `example.com`, without what stands before it and without the page. A site on shared hosting is named by its host alone, so `ada.github.io` is `github.io`: the hosts aren't treated as endings, because the name in front is often a person's. Missing for a visit from nowhere, an app, this site itself, the way back from signing in with Google or from Stripe, or an ending that isn't in `lib/visit.ts` |
 | `landing_path` | The page the visit began on, from the list in `lib/visit.ts`. Any other is `other`, and every sprite's page is `/sprite/***` |
 | `country` | Two letters from the host's header. The page asks `app/relay` for it, which keeps and passes on no address. Missing when that takes over a second |
 | `language` | The browser's, two letters |
@@ -32,7 +32,7 @@ A visit that begins on a sprite's page counts as shared: `utm_source` is `share`
 
 ## Sales
 
-The stages of buying a pack have the attempt's number as `distinct_id`. `start`, `pack`, `checkout opened`, `checkout failed`, `back paid` and `confirmed` also have the labels and `referring_site` of the visit that the attempt began in, and the first four its `landing_path` too. `confirmed` is the sale. Stripe keeps the labels and the site with the checkout until then, because its webhook can be the only one to hear of the payment. On the way back from Stripe the page is loaded anew, so a sprite made after paying is a visit of its own, without the first source. The stage `sprite made` of the same attempt leads to the first source.
+The stages of buying a pack have the attempt's number as `distinct_id`. `start`, `pack`, `checkout opened`, `checkout failed`, `back paid` and `confirmed` also have the labels and `referring_site` of the visit that the attempt began in, and the first four its `landing_path` too. `back paid` has none of them when the buyer was back before Stripe confirmed the payment. `confirmed` is the sale. Stripe keeps the labels and the site with the checkout until then, because its webhook can be the only one to hear of the payment. On the way back from Stripe the page is loaded anew, so a sprite made after paying is a visit of its own, without the first source. The stage `sprite made` of the same attempt leads to the first source.
 
 Visits, sprites and sales by source, in the last 7 days:
 

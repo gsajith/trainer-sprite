@@ -46,10 +46,16 @@ test("a visit that a sprite page's address brought is a share, unless its link s
   expect(opened(`/sprite/${RUN}?utm_source=forum`)).toEqual({ utm_source: "forum", landing_path: "/sprite/***" });
 });
 
+test("the way back from signing in or paying names no site, and neither does an app", () => {
+  for (const from of ["https://accounts.google.com/", "https://checkout.stripe.com/", "android-app://com.example.mail/"]) expect(opened("/", from)).toEqual({ landing_path: "/" });
+  expect(opened("/", "https://www.google.com/")).toEqual({ landing_path: "/", referring_site: "google.com" });
+});
+
 test("neither its maker, a reload nor a way inside the site is a share", () => {
   const plain = { landing_path: "/sprite/***" };
   expect(opened(`/sprite/${RUN}`, "", "reload")).toEqual(plain);
   expect(opened(`/sprite/${RUN}`, "https://site.test/")).toEqual(plain);
+  expect(opened(`/sprite/${RUN}`, "https://accounts.google.com/")).toEqual(plain);
   document.head.innerHTML = `<meta name="${OWN_PAGE}">`;
   expect(opened(`/sprite/${RUN}`)).toEqual(plain);
 });

@@ -133,6 +133,10 @@ The limits per browser, per address and per recipient are in `docs/spend-paths.m
 
 While the database answers, those events are at most 5,250 a day, so about 163,000 in a month of 31 days. PostHog's free plan takes [1 million events a month](https://posthog.com/pricing), and the rest is for drawings that ran, the stages of buying a pack and what the pages send. `docs/analytics.md` lists the kinds, with `never ended` once for paid and once for free.
 
+With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 20 support messages that each count as received and as sent. That is more than the free plan's 100, so the last ones fail.
+
+A changed setting counts [only after a redeploy](https://vercel.com/docs/environment-variables).
+
 ### How many visits a month fit PostHog's free plan
 
 | What | Free in a month | What a visit takes | Visits |
@@ -141,10 +145,6 @@ While the database answers, those events are at most 5,250 a day, so about 163,0
 | Recordings | 5,000 | 1 | 5,000 |
 
 So recordings run out first. After that the events go on, and only the recordings of the rest of the month are missing. The billing limit stays at $0, so nothing is charged. Each visit also asks `app/relay` once for the country.
-
-With both mail caps full, the site needs 120 emails a day: 80 for sign-in, and 20 support messages that each count as received and as sent. That is more than the free plan's 100, so the last ones fail.
-
-A changed setting counts [only after a redeploy](https://vercel.com/docs/environment-variables).
 
 ## Each service at its limit
 
