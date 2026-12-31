@@ -15,7 +15,7 @@ type Props = {
   wide: boolean;
   /** It is on its way out, and goes once that is over. */
   leaves: boolean;
-  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. */
+  /** The page of packs says something else than that they are out of coins: what one is for, or how many have just come. Its Back key is the page's own (app/go-back.tsx). */
   coins?: Coins;
   back: Ref<HTMLButtonElement>;
   onBack: () => void;
@@ -46,12 +46,14 @@ export function OutOfCoins({ wide, leaves, coins, back, onBack }: Props) {
   }, [leaves]);
   return (
     <>
-      <button ref={back} type="button" className={`${styles.change} ${styles.back}`} data-corner={wide || undefined} data-gone={leaves || undefined} inert={leaves} onClick={onBack}>
-        <span className={styles.chevron} aria-hidden="true">
-          ‹
-        </span>
-        Back
-      </button>
+      {coins ? null : (
+        <button ref={back} type="button" className={`${styles.change} ${styles.back}`} data-corner={wide || undefined} data-gone={leaves || undefined} inert={leaves} onClick={onBack}>
+          <span className={styles.chevron} aria-hidden="true">
+            ‹
+          </span>
+          Back
+        </button>
+      )}
       <div ref={offer} className={styles.offer} data-wide={wide} style={times} inert={leaves}>
         <div className={styles.chest}>
           <Chest />

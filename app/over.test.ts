@@ -90,3 +90,36 @@ test("the Back key goes back once, however often it is pressed", async () => {
   await act(async () => (key.click(), key.click()));
   expect(back).toHaveBeenCalledOnce();
 });
+
+/** The site on its own pages, each with the Back key. `how` is what led to the last one. */
+async function backAfter(how: "link" | "history" | "straight") {
+  still = true;
+  vi.resetModules(); // as a full load, such as the one after the checkout
+  const [{ Page: NewPage }, { GoBack: Key }] = [await import("./over"), await import("./go-back")];
+  const body = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(body);
+  const go = async (to: string) => {
+    path = to;
+    await act(async () => root.render(createElement(NewPage as ComponentType, null, createElement("main", { key: to }, createElement(Key)))));
+  };
+  if (how !== "straight") await go("/account");
+  if (how === "history") window.dispatchEvent(new PopStateEvent("popstate"));
+  await go("/coins");
+  let home = false;
+  body.addEventListener("click", (event) => {
+    home = !event.defaultPrevented;
+    event.preventDefault();
+  });
+  await act(async () => body.querySelector("a")!.click());
+  expect(body.querySelector("a")!.getAttribute("href")).toBe("/");
+  await act(async () => root.unmount());
+  return { steps: back.mock.calls.length, home };
+}
+
+test("from the account page to the coins page, Back leads to the account page", async () => {
+  expect(await backAfter("link")).toEqual({ steps: 1, home: false });
+});
+
+test.each(["straight", "history"] as const)("Back never leads to the payment page: it goes home when the page before isn't known (%s)", async (how) => {
+  expect(await backAfter(how)).toEqual({ steps: 0, home: true });
+});

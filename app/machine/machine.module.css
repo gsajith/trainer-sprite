@@ -89,6 +89,20 @@
   box-shadow: 0 1px 0 var(--m-rim);
 }
 
+/* Takes no room, so that the machine stands where the next page has it. */
+.goBack[data-gone] {
+  margin-bottom: calc(-2.375rem - 6px);
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goBack[data-gone] {
+    transition: 0.26s ease-in-out;
+    transition-property: margin-bottom, opacity, visibility;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .header.header {
     transition: min-height var(--travel) ease-out;

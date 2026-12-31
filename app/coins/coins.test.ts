@@ -120,6 +120,16 @@ test("coins that come while a policy page lies over are thanked for on the way b
   expect(location.search).toBe("");
 });
 
+test("the page has one Back key, and it folds away as the page turns into the home page", async () => {
+  await load("/coins", ADA, 5);
+  await press(30);
+  await load("/coins?coins=added", ADA, 35);
+  const keys = () => [...body.querySelectorAll<HTMLElement>("a, button")].filter((one) => /\bBack$/.test(one.textContent!));
+  expect(keys().map((one) => [one.tagName, one.inert])).toEqual([["A", false]]);
+  await act(async () => [...body.querySelectorAll("button")].find((one) => /\d+ coins$/.test(one.textContent!) && one.querySelector("canvas"))!.click());
+  expect(keys().map((one) => [one.tagName, one.inert])).toEqual([["A", true]]);
+});
+
 test("\"Buy more coins\" on a policy page that lies over doesn't end the wait for a payment, and a fresh visit does", async () => {
   await load("/coins", ADA, 5);
   await press(30);

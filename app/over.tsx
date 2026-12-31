@@ -21,6 +21,11 @@ let shown = false;
 let loaded = false;
 const moves = () => !shown && !isStill();
 
+/** The way led here through the browser's history, until the next page is there. What comes before this page is not known then, and can be the payment page. */
+let traveled = false;
+/** Whether a link on another page of the site led to the page that is coming in. Asked in its layout effects. */
+export const cameByLink = () => loaded && !traveled;
+
 /** Set for a policy page that lies over another page. */
 const Lies = createContext(false);
 export const useLiesOver = () => useContext(Lies);
@@ -30,12 +35,15 @@ export function Page({ children }: { children: ReactNode }) {
   useEffect(() => {
     loaded = true;
     const hear = (event: PopStateEvent) => {
+      traveled = true;
       shown = event.hasUAVisualTransition;
       setTimeout(() => (shown = false), 1000); // the page can take a moment to follow
     };
     addEventListener("popstate", hear);
     return () => removeEventListener("popstate", hear);
   }, []);
+  const path = usePathname();
+  useEffect(() => void (traveled = false), [path]); // after the new page's own layout effects
   return <div id={PAGE} className={styles.page}>{children}</div>;
 }
 
@@ -115,16 +123,16 @@ function Layer({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
-/** In a policy page that lies over nothing, because somebody came straight to it: it slides too, once it isn't the first page. */
+/** In a page with the Back key that lies over nothing, such as the page of packs, or a policy page that somebody came straight to: it slides too, once it isn't the first page. */
 export function Alone() {
   useLayoutEffect(() => {
-    const here = document.querySelector<HTMLElement>(`#${PAGE} main`)!;
+    const here = document.querySelector<HTMLElement>(`#${PAGE} main`);
     if (loaded && moves()) slides(here, WAY);
     return () => {
       const at = scrollY;
-      const way = moves();
+      const way = moves() && !document.querySelector(`#${PAGE}[data-covered]`); // under a policy page nobody sees it go
       queueMicrotask(() => {
-        if (here.isConnected || !way) return;
+        if (!here || here.isConnected || !way) return;
         const layer = document.createElement("div");
         layer.className = styles.over;
         layer.append(here);
