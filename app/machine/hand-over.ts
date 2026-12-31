@@ -197,6 +197,8 @@ function ask() {
     const to = inView();
     last = undefined;
     if (!from || from.stage === to?.stage) return;
+    // It came in under a policy page, whose address it saw then.
+    if (to && to.path === from.path) to.path = location.pathname;
     if (to && under?.from === to.path && under.to === from.path && moves()) return under.back(to.stage);
     stop();
     // A sprite that is deleted is gone at the same address. Any other new machine there, such as the home page's after signing out, is just there.
@@ -337,7 +339,7 @@ function take(from: Left, { stage, path }: Standing) {
   const flies = from.flies?.path === (tile ? from.path : path) ? from.flies : undefined; // another one that was in the air is back in its tile
   const arrives = both && !!picture && !!(flies ? from.sprite : leftTile);
   const returns = both && !!from.sprite && !!tile;
-  const time = starts ? SAME : arrives || returns ? TRAVELS : PAGES;
+  const time = starts ? SAME : arrives || returns || (both && !!picture && !from.picture /* its controls come where the tiles stood */) ? TRAVELS : PAGES;
 
   const all: Animation[] = [];
   const undo: (() => void)[] = [];
@@ -376,9 +378,10 @@ function take(from: Left, { stage, path }: Standing) {
 
   // Where one dark screen becomes the other, the keys under it have to be out of the way before it grows, and the new ones wait until it has shrunk.
   // And a machine that goes up is there before its sign comes down, or that would lie over the new screen.
-  const [taller, higher] = [last.height - start.height, start.y - last.y];
-  const goesFirst = both ? taller < -12 : higher > 12;
-  const way = starts ? within(0, 1) : goesFirst ? within(0, both ? 0.7 : 0.8) : both && taller > 12 ? within(0.3, 1) : within(0, 1);
+  const foots = [[from.machine, from.screen.at], [end.machine, end.screen]].map(([machine, screen]) => screen.y + screen.height - machine.y);
+  const [lower, higher] = [foots[1] - foots[0], start.y - last.y];
+  const goesFirst = both ? lower < -12 : higher > 12;
+  const way = starts ? within(0, 1) : goesFirst ? within(0, both ? 0.7 : 0.8) : both && lower > 12 ? within(0.3, 1) : within(0, 1);
   const body = (at: number): Rect => between(start, last, way(at));
   /** How far the machine is from its place. */
   const off = (at: number) => ({ x: body(at).x - last.x, y: body(at).y - last.y });
@@ -425,7 +428,7 @@ function take(from: Left, { stage, path }: Standing) {
   // A page of text comes up from below and goes there again. One that follows another pushes that up.
   const text = "text" in screen.dataset;
   const wasText = "text" in from.screen.node.dataset;
-  const [goesBy, comesFrom] = both ? [taller > 12 ? 0.32 : 0.38, goesFirst ? 0.58 : 0.42] : [0.6, 0.12];
+  const [goesBy, comesFrom] = both ? [lower > 12 ? 0.32 : 0.38, goesFirst ? 0.58 : 0.42] : [text ? 0.4 : 0.6 /* or the text comes up over the keys */, goesFirst ? 0.2 /* the old title is as wide as the machine */ : 0.12];
 
   /** An old part leaves on one axis as seen in the window, whatever its machine does. */
   const goes = (part: Part, i: number) => {

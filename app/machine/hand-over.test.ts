@@ -82,7 +82,7 @@ async function go(path: string, shown = false, /** The page that a policy page l
   history.replaceState(null, "", path);
   if (shown) dispatchEvent(Object.assign(new Event("popstate"), { hasUAVisualTransition: true }));
   moves = [];
-  await act(async () => root.render(createElement(Page as React.ComponentType, null, standsAt(under), under === path ? null : createElement(Over as React.ComponentType<{ path: string }>, { path }, standsAt(path)))));
+  await act(async () => root.render(createElement(Page as React.ComponentType, null, standsAt(under), under === path ? null : createElement(Over as React.ComponentType, null, standsAt(path)))));
 }
 /** Where the machine starts, seen from its own place, and where it ends. */
 const body = () => {
@@ -256,6 +256,15 @@ test("a page under a policy page is still there, as it was, after the way back t
   await arrive();
   expect([...document.querySelectorAll("main")]).toEqual([home]);
   expect([home.getAttribute("style"), home.inert, home.closest("[inert]")]).toEqual([look, false, null]);
+});
+
+test("a page that came in together with the policy page over it still comes in with moves once that goes", async () => {
+  await go("/sign-in");
+  await go("/privacy", false, "/"); // Back, to both at once
+  expect(body()).toEqual(["140px", "0px"]);
+  await arrive();
+  await go("/");
+  expect(body()).toEqual(["-40px", "0px"]);
 });
 
 test("a sprite that is opened while another one flies home starts from its own tile", async () => {
