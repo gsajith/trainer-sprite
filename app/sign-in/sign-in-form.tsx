@@ -10,6 +10,8 @@ import { Strip } from "../machine/strip";
 import google from "./google.png";
 import styles from "./sign-in.module.css";
 
+export type Step = "start" | "typing" | "sending" | "sent";
+
 type Props = {
   google: boolean;
   next: string;
@@ -28,7 +30,7 @@ const byEmail: NonNullable<Props["send"]> = (email, next) => authClient.signIn.m
 export function SignInForm({ google: hasGoogle, next, problem, typing, sent, send = byEmail }: Props) {
   const [email, setEmail] = useState(sent ?? "");
   const [sentTo, setSentTo] = useState(sent); // never what is still typed: a recording of the visit masks only a whole address (lib/posthog.ts)
-  const [step, setStep] = useState<"start" | "typing" | "sending" | "sent">(sent ? "sent" : typing ? "typing" : "start");
+  const [step, setStep] = useState<Step>(sent ? "sent" : typing ? "typing" : "start");
   const [asking, setAsking] = useState(false); // Google
   const [message, setMessage] = useState(problem);
   const isSent = step === "sent";
