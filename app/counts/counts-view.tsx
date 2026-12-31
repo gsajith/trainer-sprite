@@ -1,5 +1,4 @@
 import { Lineup } from "@/app/lineup/lineup";
-import look from "@/app/lineup/lineup.module.css";
 import type { Attempt, Count, Stage } from "@/lib/attempts";
 import styles from "./counts.module.css";
 
@@ -58,7 +57,7 @@ export function CountsView({ counts, newest }: { counts: Count[]; newest: Attemp
   const sum = (time: (typeof TIMES)[number], of: (count: Count) => boolean) => counts.filter(of).reduce((total, count) => total + count[time], 0);
   return (
     <Lineup title="Counts" text="The percentages are of all attempts. Times are UTC.">
-      <div className={`${look.policy} ${styles.counts}`}>
+      <div className={styles.counts}>
         <table>
           <thead>
             <tr>

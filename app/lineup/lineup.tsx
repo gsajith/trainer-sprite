@@ -5,11 +5,9 @@ import { createContext, type CSSProperties, type DragEvent, type ReactNode, useC
 import { LOOK, type Look } from "@/lib/look";
 import type { Pair } from "@/lib/pairs";
 import { both, PALETTES } from "@/lib/palette";
-import { isGroup, sized, spriteSize } from "@/lib/sprite-size";
-import { type Account, AccountMenu } from "../account";
+import { type Size, sized, spriteSize } from "@/lib/sprite-size";
 import { Art } from "./art";
 import { Edge } from "./edge";
-import { Figure, PLACEHOLDER } from "./figure";
 import styles from "./lineup.module.css";
 import { Scene } from "./scene";
 
@@ -19,13 +17,15 @@ export const Tuning = createContext<{ look: Look; night?: boolean; style?: CSSPr
 type Props = {
   /** The people in the row, the ones nearest the visitor's place first. */
   pairs?: Pair[];
-  /** The visitor's place. A page that isn't about their photo has none. */
-  you?: { photo?: string; sprite?: string; busy?: boolean };
-  account?: Account;
+  /** Whether the visitor has a place among them, still empty. */
+  you?: boolean;
   title: string;
   text?: ReactNode;
   children?: ReactNode;
 };
+
+/** How large a sprite the visitor's place has room for. */
+const PLACE: Size = { width: 80, height: 80 };
 
 const DARK = "(prefers-color-scheme: dark)";
 const onChange = (change: () => void) => {
@@ -53,55 +53,43 @@ export const dropsOn = (onDrop?: (file: File | undefined) => void) =>
     },
   };
 
-/** Every screen of the site but the machine's, which are the home page, a sprite's own and signing in: a row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
-export function Lineup({ pairs = [], you, account, title, text, children }: Props) {
+/** The pages without the machine: the home page of a site that isn't open yet, the counts and the access code. A row of people, each a photo with its sprite, a place in the middle for the visitor, and a box for words and buttons. */
+export function Lineup({ pairs = [], you, title, text, children }: Props) {
   const { look, night, edge, style } = useLook();
   const people = pairs.slice(0, look.people);
   const left = people.filter((_, i) => i % 2).reverse();
   const right = people.filter((_, i) => i % 2 === 0);
-  const done = !!you?.sprite;
-  const own = you?.sprite ? spriteSize(you.sprite) : PLACEHOLDER;
-  const size = sized(own);
 
   return (
     <>
       <Scene night={night} />
-      <main className={styles.page} style={{ ...style, ...size }} data-done={done} data-group={isGroup(own)} data-empty={!you && !people.length} data-beside={!!people.length && !you?.busy && !done} data-hop={!!you?.busy && look.hop}>
+      <main className={styles.page} style={{ ...style, ...sized(PLACE) }} data-empty={!you && !people.length} data-beside={!!people.length}>
         <header className={styles.header}>
           <Link href="/" className={styles.name}>
             SpriteBooth
           </Link>
-          {account ? <AccountMenu account={account} /> : null}
         </header>
         <div className={styles.words} aria-live="polite">
-          <h1 data-long={title.length > 30}>{title}</h1>
+          <h1>{title}</h1>
         </div>
         <div className={styles.row}>
-          <People people={left} from={-left.length} look={look} edge={edge} />
+          <People people={left} left look={look} edge={edge} />
           {you ? (
-            <div className={`${styles.pair} ${styles.you}`} data-alone={!you.photo && (you.busy || done)}>
-              {you.photo ? (
-                <Photo src={you.photo} alt="Your photo" />
-              ) : (
-                <div className={styles.photo}>
-                  <span className={styles.print}>
-                    <Art name="camera" />
-                  </span>
-                </div>
-              )}
+            <div className={`${styles.pair} ${styles.you}`}>
+              <div className={styles.photo}>
+                <span className={styles.print}>
+                  <Art name="camera" />
+                </span>
+              </div>
               <span className={styles.sprite}>
-                {!you.photo && !you.busy && !done ? (
-                  <span className={styles.spot} aria-hidden="true">
-                    <Art name="down" />
-                    <Art name="sign" />
-                  </span>
-                ) : (
-                  <Figure sprite={you.sprite} busy={you.busy} photo={you.photo} look={look} edgeColor={edge} />
-                )}
+                <span className={styles.spot} aria-hidden="true">
+                  <Art name="down" />
+                  <Art name="sign" />
+                </span>
               </span>
             </div>
           ) : null}
-          <People people={right} from={1} look={look} edge={edge} />
+          <People people={right} look={look} edge={edge} />
         </div>
         <div className={styles.floor}>
           <div className={styles.text} aria-live="polite">
@@ -114,24 +102,24 @@ export function Lineup({ pairs = [], you, account, title, text, children }: Prop
   );
 }
 
-function Photo({ src, alt }: { src: string; alt: string }) {
+function Photo({ src }: { src: string }) {
   return (
     <span className={styles.photo}>
       <span className={styles.print}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the visitor's own file, or an example in its final size */}
-        <img src={src} alt={alt} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- an example in its final size */}
+        <img src={src} alt="" />
       </span>
     </span>
   );
 }
 
 /** Examples, for the eye only: the title and the button say what the page does. */
-function People({ people, from, look, edge }: { people: Pair[]; from: number; look: Look; edge: string }) {
+function People({ people, left, look, edge }: { people: Pair[]; left?: boolean; look: Look; edge: string }) {
   return (
-    <div className={styles.people} data-left={from < 0} aria-hidden="true">
-      {people.map(({ photo, sprite, scale }, i) => (
-        <div key={photo} className={styles.pair} style={{ "--turn": from + i, "--scale": scale, ...sized(spriteSize(sprite)) } as CSSProperties}>
-          <Photo src={photo} alt="" />
+    <div className={styles.people} data-left={!!left} aria-hidden="true">
+      {people.map(({ photo, sprite, scale }) => (
+        <div key={photo} className={styles.pair} style={{ "--scale": scale, ...sized(spriteSize(sprite)) } as CSSProperties}>
+          <Photo src={photo} />
           <span className={styles.sprite}>
             <Edge sprite={sprite} look={look} color={edge} />
             {/* eslint-disable-next-line @next/next/no-img-element -- a data URL */}
@@ -151,24 +139,10 @@ const variables = (look: Look) =>
     "--photo-w": `${look.photoWide}px`,
     "--mini-s": look.mini,
     "--mini-w": look.miniWide,
-    "--yours-s": look.yours,
-    "--yours-w": look.yoursWide,
-    "--group-s": look.groupYours,
-    "--group-w": look.groupYoursWide,
     "--overlap": look.overlap / 100,
     "--drop": `${look.drop}px`,
     "--title-s": `${look.title}px`,
     "--title-w": `${look.titleWide}px`,
-    "--hop": `${look.hopTime}ms`,
-    "--move": `${look.move}ms`,
-    "--moves": look.moves === "eased" ? "cubic-bezier(0.3, 0, 0.1, 1)" : `steps(${Math.max(2, Math.round(look.move / 90))})`,
-    "--reveal": `${look.reveal}ms`,
-    "--under": `${look.under}px`,
-    "--others": look.others / 100,
-    "--others-s": look.othersSprite,
-    "--others-w": look.othersSpriteWide,
-    "--away-s": `${look.away}px`,
-    "--away-w": `${look.awayWide}px`,
     "--ink": both("text"),
     "--line": both("line"),
     "--field": `light-dark(${PALETTES.day.line}, ${PALETTES.night.soft})`, // of a field, which has to stand out from the box
