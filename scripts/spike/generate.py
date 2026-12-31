@@ -276,7 +276,8 @@ def post(path, body):
         r = requests.post(API + path, headers=headers, json=body, timeout=TIMEOUT)
         status, data = r.status_code, r.json()
     except requests.JSONDecodeError:
-        status, data = r.status_code, {"error": r.text[:500]}
+        # Never the reply itself: what post() returns is saved and shown in errors, and a reply can echo what was sent.
+        status, data = r.status_code, {"error": f"HTTP {r.status_code}: reply of {len(r.text)} characters is not JSON"}
     except requests.RequestException as e:
         status, data = 0, {"error": type(e).__name__}
     return status, data, round(time.time() - start, 1)
@@ -499,6 +500,7 @@ def self_test():
     """Runs the whole job loop against a fake gateway whose calls cost what we hold back."""
     global post, STOP_USD
     limit, STOP_USD = STOP_USD, 15  # enough for one try of everything
+    real_post = post  # the fake gateway below takes its place
     sent = []
     traits = dict.fromkeys(re.findall(r"^- (\w+):", (HERE / f"prompts/traits.{TRAITS_VERSION}.txt").read_text(), re.M),
                            "none") | {"pink_or_purple_clothing": False}
@@ -794,6 +796,36 @@ def self_test():
             raise AssertionError("a trait call went past the limit")
         except SystemExit:
             assert not sent
+
+        # The real post(), answered with a reply that is not JSON: none of its text is returned, raised or saved.
+        def no_json(*_, **__):
+            r = requests.Response()
+            r.status_code, r._content = 502, b"<html>MARKER</html>"
+            return r
+
+        STOP_USD, post, args.out = 15, real_post, Path(tmp) / "not-json"
+        (args.out / "raw").mkdir(parents=True)
+        calls.clear()
+        held.clear()
+        send, token = requests.post, os.environ.get("AI_GATEWAY_TOKEN")
+        requests.post, os.environ["AI_GATEWAY_TOKEN"] = no_json, "none"
+        try:
+            said = post("/images/edits", {})[:2]
+            assert said == (502, {"error": "HTTP 502: reply of 19 characters is not JSON"}), said
+            run_job(("meta/muse-image-2.0", "01", "trainer", [], "", 1))
+            try:
+                traits_for("01", "")
+            except Exception as error:
+                assert "MARKER" not in repr(error), "the reply is in the raised error"
+            else:
+                raise AssertionError("read a trait list in a reply that is not JSON")
+        finally:
+            requests.post = send
+            os.environ.pop("AI_GATEWAY_TOKEN")
+            if token is not None:
+                os.environ["AI_GATEWAY_TOKEN"] = token
+        saved = [f.read_bytes() for f in args.out.rglob("*") if f.is_file()]
+        assert len(calls) == 2 and saved and not any(b"MARKER" in f for f in saved), "the reply was saved"
     print("ok")
 
 
