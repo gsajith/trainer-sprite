@@ -9,8 +9,8 @@
   margin-top: 0.75rem;
 }
 
-/* The field's label sits closer to the title than the key does. */
-.panel form:has(> .fold[data-open="true"]) {
+/* The field's label sits closer to the title than the key does, and keeps clear of a message. */
+.panel > [data-fold][hidden] ~ form:has(> .fold[data-open="true"]) {
   margin-top: 0;
 }
 
