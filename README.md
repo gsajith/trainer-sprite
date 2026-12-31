@@ -309,7 +309,7 @@ The site needs the first three for the Match tab and all of the first six for th
 | `BETTER_AUTH_URL` | The address that sign-in links, Google and Stripe lead back to. Signing in works on this address only. `npm run dev` sets it to the server's own. |
 | `RESEND_API_KEY` | Sends the sign-in emails. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. The button shows only with both. |
-| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Set the live one before the access code comes off (`docs/spend-paths.md`). The button to buy credits shows only with this, the next four and `TYPESAFE_API_KEY`. |
+| `STRIPE_SECRET_KEY` | Opens checkouts and looks them up, and decides whether test or live credits count. Production has the live one, and needs it (`docs/spend-paths.md`). The button to buy credits shows only with this, the next four and `TYPESAFE_API_KEY`. |
 | `STRIPE_PRICE_ID`, `STRIPE_PRICE_ID_30`, `STRIPE_PRICE_ID_100` | The Stripe prices of the packs of 10, 30 and 100 credits. Their products need a tax code that Managed Payments takes. |
 | `STRIPE_WEBHOOK_SECRET` | The signing secret of the webhook endpoint, which starts with `whsec_`. |
 | `CREATURE_SOURCE` | The buddies in the picture editor. Up to four addresses with a space between them, in this order: the list of creatures, their pictures, their pictures in the other color, and the icon on the key that adds one. The pictures have `{id}` in place of a creature's number. The last two can be left out. The addresses go to every visitor's browser. Without it there are no buddies. |

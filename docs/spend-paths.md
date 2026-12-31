@@ -49,9 +49,9 @@ A drawing uses a credit of the member, or of the browser that bought a pack with
 - **$1.06 of failures a day.** A failed drawing gives its credit back, always and once, and can still cost money. So the failed drawings of 24 hours on the packs of one account or browser may cost ten times the most one of up to four people can, $1.055. A running one, or one whose server died, counts as $0.1055. While group sprites are on it counts as $0.1255, whoever is in its photo, because no row says how many people that shows. A start that could go over that is refused, and the credits stay. So one buyer has at most ten paid drawings running at once, or eight while group sprites are on. Ten of the dearest failures of up to four people reach it, or nine while group sprites are on, 13 at the price of a picture, or about 950 photos that the image model refuses. Deleting the account ends this count along with the credits, so going on costs another pack.
 - **A refund or a lost dispute** ends the pack: its unspent credits are gone. A refund of a part of the price does the same.
 
-### Set the live Stripe key before the access code comes off
+### A test card buys nothing on Production
 
-Credits count only while the server's Stripe key is of the kind that sold them. What a test card bought works with the sandbox key and is worth nothing from the moment the live key is set. Production has `AI_GATEWAY_TOKEN`, so drawing works there (2026-12-30). With the sandbox key beside it, anybody with the access code can pay for real drawings with a test card. So the live key goes in before the code comes off.
+Credits count only while the server's Stripe key is of the kind that sold them. What a test card bought works with the sandbox key and is worth nothing from the moment the live key is set. Production has the live key since 2026-12-29. Keep it so: `AI_GATEWAY_TOKEN` is there too, and with the sandbox key beside it a test card would pay for real drawings.
 
 ## People who share an address
 

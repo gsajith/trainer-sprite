@@ -17,7 +17,7 @@ For Gautham. An agent can't do these, except where it says so.
 | Move email to Pro | Free sends and receives [100 a day](https://resend.com/docs/knowledge-base/account-quotas-and-limits). An agent then has to raise our own cap in `lib/auth/email.ts` | [$20 a month for 50,000](https://resend.com/pricing) |
 | Look up Jev's rate limits and balance | Not known. Every drawing needs it, and it has no fallback | [Higher limits are on custom plans](https://docs.typesafe.ai/models#rate-limits), price not found |
 | Look at hosting's Spend Management | Not known. A budget that pauses takes the whole site down when it is reached, and without one nothing stops the bill | [No cost](https://vercel.com/docs/spend-management) |
-| Finish the live payment setup: live key, live webhook, Managed Payments on the live account | Production still has the sandbox key, so nobody can pay with real money. The gateway key is on Production already, so for whoever has the access code a test card buys real drawings, outside the daily cap. So this comes before the access code comes off. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
+| Check that Managed Payments is on for the live account | Production sells with the live keys since 2026-12-29, and a real purchase was checked end to end, so a test card buys nothing there. Stripe [reviews who may use Managed Payments](https://docs.stripe.com/payments/managed-payments/eligibility), how long that takes is not found | Fees out of each sale |
 | Check that the Google app is published | Not known. See "Google sign-in" | None found |
 
 ## What one visitor costs
