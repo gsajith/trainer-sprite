@@ -1,8 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { type Pack, PACKS, saved } from "@/lib/pack";
-import { inCredits } from "../account";
+import { inCredits, type Pack, PACKS, PRICING_PAGE, saved } from "@/lib/pack";
 import { useLook } from "../lineup/lineup";
 import { Chest } from "./chest";
 import styles from "./machine.module.css";
@@ -28,7 +28,6 @@ export const CHEST_GOES = 260;
 /** What stands in the examples' place while nobody has a coin: the chest, the words and a line about coins, one after the other. */
 export function OutOfCoins({ wide, leaves, coins }: Props) {
   const { look } = useLook();
-  const [told, setTold] = useState(false);
   const times = { "--pop": `${look.chestPop}ms`, "--words-at": `${look.wordsAt}ms`, "--link-at": `${look.linkAt}ms` } as CSSProperties;
   const offer = useRef<HTMLDivElement>(null);
   // It goes with the words that it had: the page after that of packs knows nothing about those.
@@ -59,18 +58,14 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
           1 coin <span>makes</span> <span>1 sprite</span>
         </Headline>
       )}
-      {words ? null : <button type="button" className={styles.how} aria-live="polite" data-told={told} onClick={() => setTold(!told)}>
-        {told ? (
-          "1 coin makes 1 sprite"
-        ) : (
-          <>
-            <span>How to use coins</span>
-            <span className={styles.chevron} aria-hidden="true">
-              ›
-            </span>
-          </>
-        )}
-      </button>}
+      {words ? null : (
+        <Link href={PRICING_PAGE} scroll={false} className={styles.how}>
+          <span>How to use coins</span>
+          <span className={styles.chevron} aria-hidden="true">
+            ›
+          </span>
+        </Link>
+      )}
     </div>
   );
 }

@@ -291,7 +291,7 @@ export function closes(box: HTMLElement, opens: boolean, time: number, whole: nu
 }
 
 /** Pages that lie deeper come in from the right, and the way back is the same the other way. */
-const depth = (path: string) => [/^\/$/, /^\/coins$/, /^\/sprite\//, /^\/(?!privacy$|terms$)/].findIndex((one) => one.test(path)) + (/^\/(privacy|terms)$/.test(path) ? 5 : 0);
+const depth = (path: string) => [/^\/$/, /^\/coins$/, /^\/sprite\//, /^\/(?!(privacy|terms|pricing)$)/].findIndex((one) => one.test(path)) + (/^\/(privacy|terms|pricing)$/.test(path) ? 5 : 0);
 
 /** The parts on a dark screen that flip: the tiles, or the chest and its words. A finished picture has none. */
 const unitsOf = (screen: HTMLElement) =>

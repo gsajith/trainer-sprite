@@ -3,8 +3,9 @@
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CreatureSource } from "@/lib/creatures";
 import type { Box } from "@/lib/jev";
+import { inCredits } from "@/lib/pack";
 import type { SpriteError, Warning } from "@/lib/sprite-api";
-import { type Account, inCredits } from "./account";
+import type { Account } from "./account";
 import styles from "./lineup/lineup.module.css";
 import { GoBack } from "./go-back";
 import { type Kept, SpritesBox } from "./machine/box";
