@@ -13,7 +13,7 @@ import { spritesHere, whoCanMake } from "./who";
 // The home page's own title and description, which shared links show too. Other pages keep theirs (app/layout.tsx for one with none).
 export const metadata: Metadata = {
   title: "SpriteBooth: turn a photo into a pixel sprite of you",
-  description: "Upload a photo and get back a pixel art sprite of you, ready to save and share.",
+  description: "Upload a photo and get a pixel art sprite of you in about 30 seconds. Your first one is free, with no sign-in.",
 };
 
 export default async function Home() {

@@ -3,16 +3,8 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-done-missing # the icon on the flip key (#369)
-done # the icon on the flip key (#369)
-done-wide # the icon on the flip key (#369)
-done-low # the icon on the flip key (#369)
-done-before # the icon on the flip key (#369)
-done-held # the icon on the flip key (#369)
-done-buddy # the icon on the flip key (#369)
-done-buddy-uneven # the icon on the flip key (#369)
-done-buddy-apart # the icon on the flip key (#369)
-done-buddy-far # the icon on the flip key (#369)
-done-buddies-three # the icon on the flip key (#369)
-done-buddies-wide # the icon on the flip key (#369)
-done-buddies-six # the icon on the flip key (#369)
+sign-in # on the narrowest phones the title stands beside Back (#20)
+sign-in-sent # on the narrowest phones the title stands beside Back (#20)
+sign-in-problem # on the narrowest phones the title stands beside Back (#20)
+account # on the narrowest phones the title stands beside Back (#20)
+account-empty # on the narrowest phones the title stands beside Back (#20)

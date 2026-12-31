@@ -1142,6 +1142,14 @@ button.frame:active .plus {
   content: none;
 }
 
+/* On the narrowest phones the title stands beside the pill, not under it. */
+@media (max-width: 22rem) {
+  .title:has(+ .pill) {
+    padding-left: 4.5rem;
+    font-size: 1.375rem;
+  }
+}
+
 /* A larger place to press than the pill: taller, but no wider. */
 .pill::before {
   content: "";
