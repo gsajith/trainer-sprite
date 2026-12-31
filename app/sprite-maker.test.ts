@@ -412,6 +412,7 @@ test.each([["another photo", photo, 1], ["no photo", new File(["words"], "a.txt"
   expect(starts()).toEqual([]);
   await act(async () => screen().onMake());
   expect(starts()).toEqual(Array(photos).fill("1"));
+  expect(sentAlong()).toEqual(Array(photos).fill(null)); // it isn't the photo that was paid for
 });
 
 test("a reload while a payment is waited for goes on waiting, and makes nothing once the coins are there", async () => {
@@ -420,9 +421,37 @@ test("a reload while a payment is waited for goes on waiting, and makes nothing 
   await (await arrive(NO_COINS)).root.unmount();
   const { screen, show } = await arrive(NO_COINS);
   expect(screen().state).toEqual({ step: "unconfirmed" });
+  await act(async () => screen().onPhoto(photo)); // the first one is gone
   await show({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
   expect(screen().state).toEqual({ step: "ready", added: 30 });
   expect(starts()).toEqual([]);
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([null]);
+});
+
+test("a photo that stays through the wait still counts for its purchase", async () => {
+  await (await pays()).leave();
+  const { attempt } = reports()[0];
+  at("/?coins=wait");
+  const { screen, show } = await arrive(NO_COINS);
+  await show({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
+  await act(async () => screen().onMake());
+  expect(sentAlong()).toEqual([attempt]);
+});
+
+test("a sprite that got done during the wait stays when the coins come", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await (await pays({}, false)).leave();
+  at("/?coins=wait");
+  outcome = (run) => ({ run, state: "done", sprite: "data:,", scaled: "data:," });
+  const { screen, show } = await arrive({ ...NO_COINS, last: { run: "another tab's", state: "running" } } as Arrival);
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(screen().state).toMatchObject({ step: "done" });
+  const before = refreshes.length;
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(refreshes.length).toBe(before + 1);
+  await show({ ...NO_COINS, usesCredit: true, left: 30, credits: 30 });
+  expect(screen()).toMatchObject({ left: 30, state: { step: "done", run: "another tab's" } });
 });
 
 test("a link that only says coins are on their way shows nothing of it", async () => {
@@ -712,7 +741,7 @@ test.each([["as it was left", false], ["loaded again", true]])("backing out of a
   await (await pays()).leave();
   const first = reports()[0].attempt;
   at("/?coins=wait");
-  const page = await pays();
+  const page = await pays({}, false); // with the photo that is there again
   const second = reports().at(-1)!.attempt;
   expect(second).not.toBe(first);
   fetch.mockClear();

@@ -34,7 +34,7 @@ const FROM_KEYS = "from-pack-keys";
 
 /** Session storage: the attempt that left for the checkout from the pack keys (lib/attempts.ts). */
 const LEFT = "attempt-left";
-/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was. */
+/** Session storage: the attempt that came back from paying, until its coins are there. Another checkout can be opened meanwhile. Empty when this tab doesn't know which that was, and once another photo was chosen. */
 const PAID = "attempt-paid";
 
 const buyer = (account?: Account) => (typeof account === "object" ? account.email : "guest");
@@ -135,16 +135,18 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       setState({ step: "ready" }); // a drawing that runs is another tab's
     }
     const added = credits - Number(had);
+    /** What the visitor looks at doesn't give way to coins, nor does a sprite that got done during the wait. */
+    const stays = ({ step }: State) => step === "drawing" || step === "checking" || step === "warned" || (awaiting && step === "done");
     if (added <= 0 && says === COINS_WAIT) {
       setAwaiting(true); // asked again when the page has been read again
-      return setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
+      return setState((now) => (stays(now) ? now : { step: "ready" }));
     }
     setAwaiting(false);
     forgetBuying();
     clearSearch();
     if (added > 0) {
       if (paid) paidFor.current = paidAttempt;
-      setState((now) => (now.step === "drawing" || now.step === "checking" ? now : { step: "ready", added }));
+      setState((now) => (stays(now) ? now : { step: "ready", added }));
     } else if (boughtBy !== null) {
       setState((now) => (now.step === "drawing" ? now : { step: "ready" }));
       setBuying(left === 0);
@@ -154,7 +156,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   useEffect(() => comeBack(), [credits, visitor]);
 
   // The credits come once the payment is confirmed.
-  useLooks(awaiting && (state.step === "ready" || state.step === "error"), refresh);
+  useLooks(awaiting && state.step !== "drawing" && state.step !== "checking", refresh);
 
   // Back from Stripe, the browser can show this page as it was left, with the photo and the pack keys still there.
   const asLeft = useEffectEvent(({ persisted }: PageTransitionEvent) => {
@@ -181,6 +183,12 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
   useEffect(() => {
     if (!buying) press.current = undefined;
   }, [buying]);
+
+  /** The next sprite isn't of the photo that was paid for, whether or not its coins are there yet. */
+  function forgetPaidFor() {
+    paidFor.current = undefined;
+    if (sessionStorage.getItem(PAID) !== null) sessionStorage.setItem(PAID, "");
+  }
 
   /** Takes the pack keys out, or puts them away. `by` is what was pressed for them. */
   function showKeys(open: boolean, by?: "make key" | "coin slot") {
@@ -310,7 +318,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       mainKey={mainKey}
       saveKey={saveKey}
       onNew={() => {
-        paidFor.current = undefined;
+        forgetPaidFor();
         flushSync(() => {
           setPhoto(null);
           setState({ step: "ready" });
@@ -319,7 +327,7 @@ export function SpriteMaker({ last, account, credits, usesCredit, left, forSale,
       }}
       onPhoto={(file) => {
         const picked = check(file);
-        paidFor.current = undefined; // that was for the photo before
+        forgetPaidFor();
         flushSync(() => {
           setAnyway(false);
           setPhoto("file" in picked ? { file, url: URL.createObjectURL(file) } : null);
