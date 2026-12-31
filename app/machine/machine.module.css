@@ -402,6 +402,11 @@ div.frame > .under {
   visibility: hidden;
 }
 
+/* Small enough to keep off the dashes. */
+.word {
+  font-size: 0.85em;
+}
+
 /* It stays over the grown button. */
 .under .word {
   position: relative;
