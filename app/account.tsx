@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import { COINS_PAGE } from "@/lib/pack";
-import { forgetBuyer } from "./checkout-notes";
+import { forgetBuyer, forgetOthers } from "./checkout-notes";
 import styles from "./lineup/lineup.module.css";
 import { Strip } from "./machine/strip";
 
@@ -18,6 +18,10 @@ export const inCredits = (count: number) => (count === 1 ? "1 coin" : `${count} 
 export function AccountMenu({ account, counted }: { account: Account; counted?: boolean }) {
   const here = usePathname();
   const menu = useId(); // a policy page over another one has a menu too
+  const visitor = account === "guest" ? account : account.email;
+  // The home page and the page of packs read the notes first and drop them themselves.
+  const notes = here !== "/" && here !== COINS_PAGE;
+  useEffect(() => void (notes && forgetOthers(visitor)), [notes, visitor]);
   if (account === "guest") return <SignInLink className={styles.quiet} />;
   const { email, credits, canBuy } = account;
   return (

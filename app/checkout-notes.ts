@@ -83,7 +83,14 @@ export function waitForPacks() {
   sessionStorage.removeItem(PACKS_ATTEMPT);
 }
 
-/** The member has signed out, and the notes name them. */
+/** Somebody other than the buyer is here now, such as after a session that has ended. */
+export function forgetOthers(visitor: string) {
+  const left = sessionStorage.getItem(LEFT_PACKS);
+  const owners = [waited()?.by, sessionStorage.getItem(FROM_KEYS), left && (JSON.parse(left) as { by: string }).by];
+  if (owners.some((by) => by && by !== visitor)) forgetBuyer();
+}
+
+/** The member goes, and the notes name them. */
 export function forgetBuyer() {
   forgetPackKeys();
   sessionStorage.removeItem(LEFT_PACKS);

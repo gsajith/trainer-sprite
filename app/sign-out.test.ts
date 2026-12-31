@@ -35,3 +35,14 @@ test("signing out reads the page again, and leads from the account page straight
   signOut.mockResolvedValueOnce({ error: true });
   expect(await press("/account")).toEqual([[], 0]);
 });
+
+test.each([["guest", 0], ["ada@example.com", 1]])("on any page a member's notes of buying go once %s is here", async (visitor, left) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  sessionStorage.clear();
+  sessionStorage.setItem("coins-wait", JSON.stringify({ by: "ada@example.com" }));
+  history.replaceState(null, "", "/privacy");
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(AccountMenu, { account: visitor === "guest" ? visitor : { email: visitor, credits: 1, canBuy: true } })));
+  expect(sessionStorage.length).toBe(left);
+  await act(async () => root.unmount());
+});

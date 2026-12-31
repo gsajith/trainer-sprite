@@ -15,9 +15,12 @@ test("nothing is deleted when the browser's question is cancelled", async () => 
     vi.stubGlobal("confirm", vi.fn(() => yes));
     return act(async () => body.querySelector("button")!.click());
   };
+  sessionStorage.setItem("coins-wait", JSON.stringify({ by: "ada@example.com" }));
   await press(false);
+  expect(sessionStorage.length).toBe(1);
   expect(confirm).toHaveBeenCalledOnce();
   expect(deleteAccount).not.toHaveBeenCalled();
   await press(true);
   expect(deleteAccount).toHaveBeenCalledExactlyOnceWith("ada@example.com", 7);
+  expect(sessionStorage.length).toBe(0); // the notes of buying name the member
 });
