@@ -5,7 +5,7 @@ import { corner, type Picture } from "./picture";
 import { paint } from "./paint";
 
 /** A sprite between its tile in the box and its place on the finished picture. `open` is how much of the scene behind that place shows, from 0 to 1. */
-type Flight = { image: HTMLCanvasElement; at: Box; open: number };
+type Flight = { /** Its own page. */ path: string; image: HTMLCanvasElement; at: Box; open: number };
 let flight: Flight | undefined;
 /** The sprite that is on its way now, and where. The next way takes it on from there. */
 export const inFlight = () => flight;
@@ -31,6 +31,8 @@ export function onTile(image: HTMLCanvasElement, tile: Box, columns: number): Bo
 }
 
 type Way = {
+  /** The sprite's own page. */
+  path: string;
   image: HTMLCanvasElement;
   from: Box;
   /** Asked in each frame, because the machine is on its way too. */
@@ -49,7 +51,7 @@ type Way = {
 const smooth = (at: number) => at * at * (3 - 2 * at);
 
 /** Draws the sprite over the whole page on its way, until what this returns is called. */
-export function fly({ image, from, to, time, clock, open, row, back }: Way): () => void {
+export function fly({ path, image, from, to, time, clock, open, row, back }: Way): () => void {
   const canvas = document.createElement("canvas");
   canvas.className = styles.entrance;
   canvas.ariaHidden = "true";
@@ -61,7 +63,7 @@ export function fly({ image, from, to, time, clock, open, row, back }: Way): () 
     const way = smooth(at);
     const box = between(from, to(), way);
     box.y -= LOOK.lift * 4 * way * (1 - way);
-    flight = { image, at: box, open: open(at) };
+    flight = { path, image, at: box, open: open(at) };
     canvas.dataset.travels = [box.x, box.y, box.width, box.height, at * time].map((one) => one.toFixed(1)).join(" "); // for scripts/ways.ts, which sees no canvas
     const dots = devicePixelRatio;
     const [width, height] = [Math.round(canvas.offsetWidth * dots), Math.round(canvas.offsetHeight * dots)];

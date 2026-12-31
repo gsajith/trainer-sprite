@@ -175,7 +175,7 @@ function watch() {
     return { ...rect, id: ids.get(one)!, name: `"${name}"`, of, shows: cross(shows, { x: 0, y: 0, width: innerWidth, height: innerHeight }), opacity, turns: turns || getComputedStyle(one).transform.startsWith("matrix3d") };
   };
   const take = (time: number): Frame => {
-    const seen = <T extends Element>(all: Iterable<T>) => [...all].filter((one) => !one.closest("[data-covered], [hidden]") && (one as unknown as HTMLElement).offsetWidth > 0 && !one.closest("[style*='opacity: 0']"));
+    const seen = <T extends Element>(all: Iterable<T>) => [...all].filter((one) => !one.closest("[hidden]") && (!one.closest("[data-covered]") || one.closest("[data-back]")) && (one as unknown as HTMLElement).offsetWidth > 0 && !one.closest("[style*='opacity: 0']"));
     const machines = seen(document.querySelectorAll<HTMLElement>("[data-machine]"));
     const machine = machines.at(-1)!;
     const stage = machine.parentElement!;
@@ -245,20 +245,22 @@ declare global {
 }
 
 /** A visitor with so many made-up sprites in the dev database, and one that is still being drawn. */
-async function visitor(address: string, key: string, sprites: number) {
+function visitor(address: string, key: string, sprites: number) {
   const sql = neon(address);
   const cookie = randomUUID();
   const who = createHmac("sha256", key).update(`browser:${cookie}`).digest("hex"); // as browserKey in lib/access.ts
   const image = readFileSync("public/examples/coat/sprite.png").toString("base64");
   const runs = Array.from({ length: sprites }, () => randomUUID());
-  await sql.query("insert into sprite_runs (id, visitor, started, sprite, scaled) select id, $1, now() - n * interval '40 minutes', decode($3, 'base64'), decode($3, 'base64') from unnest($2::uuid[]) with ordinality as all_runs (id, n)", [who, runs, image]);
   const making = randomUUID();
-  await sql.query("insert into sprite_runs (id, visitor, started) values ($1, $2, now())", [making, who]);
-  return { cookie, runs, making, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
+  const add = async () => {
+    await sql.query("insert into sprite_runs (id, visitor, started, sprite, scaled) select id, $1, now() - n * interval '40 minutes', decode($3, 'base64'), decode($3, 'base64') from unnest($2::uuid[]) with ordinality as all_runs (id, n)", [who, runs, image]);
+    await sql.query("insert into sprite_runs (id, visitor, started) values ($1, $2, now())", [making, who]);
+  };
+  return { cookie, runs, making, add, clear: () => sql.query("delete from sprite_runs where visitor = $1", [who]) };
 }
 
 /** The way round: a link's address, a sprite in the box or the one being drawn, the page's Back key, or the browser's own. */
-const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/coins", "/privacy", "Back", "Back"];
+const TOUR = ["sprite", "Back", "sprite", "browser back", "browser forward", "browser back", "sprite, then Back halfway", "drawing", "Back", "/sign-in", "Back", "/privacy", "/terms", "browser back", "Back", "/privacy", "Back, then browser forward halfway", "Back", "/coins", "/privacy", "Back", "Back"];
 const WINDOWS = [
   { width: 390, height: 844 },
   { width: 1000, height: 900 },
@@ -286,12 +288,13 @@ async function round(browser: Browser, engine: string, url: string, viewport: (t
     await page.evaluate(() => window.ways.start());
     await page.waitForTimeout(60);
     const [first, second] = step.split(", then ");
+    const start = new URL(page.url()).pathname;
     await press(page, first === "sprite" ? sprite : first === "drawing" ? `/sprite/${making}` : first);
     await page.waitForFunction(() => document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 }).catch(() => {});
     if (second) {
       await page.waitForTimeout(450);
       await press(page, second.replace(" halfway", ""));
-      await page.waitForFunction(() => location.pathname === "/", null, { timeout: 8000 });
+      await page.waitForFunction((start) => location.pathname === start, start, { timeout: 8000 });
       await page.waitForTimeout(100);
     }
     await page.waitForFunction(() => !document.querySelector("[data-machine][data-moves]"), null, { timeout: 8000 });
@@ -345,8 +348,10 @@ async function main() {
   const settings = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {};
   await checkDatabase(settings.DATABASE_URL);
   const { url, key, child } = await server(process.env.TYPESAFE_API_KEY ?? settings.TYPESAFE_API_KEY, settings.DATABASE_URL!);
-  const all = await Promise.all([1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites)));
+  const all = [1, 12].map((sprites) => visitor(settings.DATABASE_URL!, key, sprites));
   try {
+    const added = await Promise.allSettled(all.map((one) => one.add())); // both have ended before anything is cleared
+    for (const one of added) if (one.status === "rejected") throw one.reason;
     for (const path of ["/", `/sprite/${all[0].making}`, "/sign-in", "/privacy", "/terms", "/coins", `/sprite/${all[0].runs[0]}`]) await fetch(url + path); // the first visit builds each page
     const results = await Promise.all(
       Object.entries({ chromium, webkit }).flatMap(([engine, kind]) => WINDOWS.map(async (viewport) => {
@@ -362,8 +367,8 @@ async function main() {
     );
     if (results.flat().includes(false)) process.exitCode = 1;
   } finally {
-    await Promise.all(all.map((one) => one.clear()));
     child?.kill();
+    await Promise.all(all.map((one) => one.clear()));
   }
 }
 

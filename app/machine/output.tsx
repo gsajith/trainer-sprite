@@ -112,7 +112,7 @@ export function Output({ sign, stage, photo, person, sprite, saved, mainKey, onN
   const again = useRef<Point>(undefined); // where a finger came down on the photo or the meadow that was selected already, until it moves
   const quiet = arranged?.buddies.length ?? 0;
   const [grabbed, setGrabbed] = useState(false);
-  const busy = useRef(opened ? TRAVELS : stage !== "arrive" ? 0 : isStill() ? look.swap / 2 : controlsIn(look)); // making the files would make the way onto the screen stutter
+  const busy = useRef(stage === "arrive" ? (isStill() ? look.swap / 2 : controlsIn(look)) : opened ? TRAVELS : 0); // making the files would make the way onto the screen stutter
 
   const hasPhoto = !!photo && !missing.includes("photo");
   const stops = ORDER.filter((one) => (one === "photo" ? hasPhoto : !missing.includes(one)));

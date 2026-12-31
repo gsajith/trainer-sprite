@@ -31,7 +31,7 @@ test("it lands where the maker's sprite is on the picture, not on a buddy", () =
 
 test("it starts on the one place, ends on the other and is on a canvas of its own until it has landed", () => {
   let at = 0;
-  const land = fly({ image, from: tile, to: () => there, time: 900, clock: () => at, open: (now) => now, back: false });
+  const land = fly({ path: "/sprite/one", image, from: tile, to: () => there, time: 900, clock: () => at, open: (now) => now, back: false });
   expect(inFlight()).toMatchObject({ at: tile, open: 0 });
   at = 0.5;
   next.pop()!();

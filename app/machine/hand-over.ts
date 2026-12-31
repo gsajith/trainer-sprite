@@ -43,7 +43,7 @@ type Left = {
   picture?: Picture;
   sprite?: { image: HTMLCanvasElement; at: Rect };
   /** It was on its way, and so much of the scene showed. */
-  flies?: { open: number };
+  flies?: { path: string; open: number };
   logo: Logo;
 };
 type Tile = { sprite: HTMLElement; at: Rect; columns: number };
@@ -158,7 +158,7 @@ function leave({ stage, path }: Standing): Left {
     row: box ? rect(box.querySelector("ul")!) : undefined,
     picture,
     sprite: flight ?? (picture?.stickers.length ? onPicture(picture, rect(canvas!)) : undefined),
-    flies: flight && { open: flight.open },
+    flies: flight && { path: flight.path, open: flight.open },
     logo: logoAt(logo),
   };
 }
@@ -324,7 +324,8 @@ function take(from: Left, { stage, path }: Standing) {
   const picture = pictureIn(stage);
   /** The sprite goes from its tile to the picture, or back to its tile. */
   const [leftTile, tile] = [from.tiles.get(path), tilesIn(box).get(from.path)];
-  const arrives = both && !!picture && !!(from.flies ? from.sprite : leftTile);
+  const flies = from.flies?.path === (tile ? from.path : path) ? from.flies : undefined; // another one that was in the air is back in its tile
+  const arrives = both && !!picture && !!(flies ? from.sprite : leftTile);
   const returns = both && !!from.sprite && !!tile;
   const time = starts ? SAME : arrives || returns ? TRAVELS : PAGES;
 
@@ -525,7 +526,7 @@ function take(from: Left, { stage, path }: Standing) {
         copy.querySelector("[data-scene]")?.remove();
         canvas.style.visibility = "";
         if (returns && from.picture) drawPicture(canvas, { ...from.picture, stickers: from.picture.stickers.filter(({ key }) => key) }, { width: canvas.width, height: canvas.height });
-        const [open, out] = [from.flies && returns ? from.flies.open : 1, within(0, 0.4)];
+        const [open, out] = [flies && returns ? flies.open : 1, within(0, 0.4)];
         film(canvas, (at) => ({ clipPath: slit(open * (1 - out(at))) }));
       }
       controlsOf(copy).forEach(({ part, side }, i) => {
@@ -656,6 +657,7 @@ function take(from: Left, { stage, path }: Standing) {
   // The sprite on its way lies over all of it, and what it left or will be is out of sight.
   let land = () => {};
   const hide = (path: string) => from.box?.copy.querySelector<HTMLElement>(`a[href="${path}"] [data-sprite]`)?.style.setProperty("visibility", "hidden");
+  if (from.flies && !flies) from.box?.copy.querySelector<HTMLElement>(`a[href="${from.flies.path}"] [data-sprite]`)?.style.removeProperty("visibility");
   const clock = () => Number(all[0].currentTime ?? 0) / time;
   const lift = () => {
     show();
@@ -663,12 +665,12 @@ function take(from: Left, { stage, path }: Standing) {
     if (arrives && shown?.stickers.length) {
       const { image } = onPicture(shown, rect(picture));
       hide(path); // not before, because the picture can take a moment
-      land = fly({ image, from: from.flies ? from.sprite!.at : onTile(image, leftTile!.at, leftTile!.columns), to: () => placeOn(shown, rect(picture)), time, clock, open: opens, row: from.flies ? undefined : from.row, back: false });
+      land = fly({ image, path, from: flies ? from.sprite!.at : onTile(image, leftTile!.at, leftTile!.columns), to: () => placeOn(shown, rect(picture)), time, clock, open: opens, row: flies ? undefined : from.row, back: false });
     } else if (returns) {
       const { sprite, at, columns } = end.tile!;
       set(sprite, { visibility: "hidden" });
       const to = onTile(from.sprite!.image, at, columns);
-      land = fly({ image: from.sprite!.image, from: from.sprite!.at, to: () => to, time, clock, open: (now) => (from.flies?.open ?? 1) * (1 - within(0, 0.4)(now)), row: end.row!, back: true });
+      land = fly({ path: from.path, image: from.sprite!.image, from: from.sprite!.at, to: () => to, time, clock, open: (now) => (flies?.open ?? 1) * (1 - within(0, 0.4)(now)), row: end.row!, back: true });
     }
   };
 
@@ -689,6 +691,9 @@ function take(from: Left, { stage, path }: Standing) {
   const page0 = stage.closest("main")!;
   const stood = rect(page0);
   let hidden: HTMLElement | undefined;
+  /** The page under a policy page stays mounted, so its styles are put back at the end. Any other has gone by the time that it's shown again. */
+  let kept: string | null | undefined;
+  let turned = 0;
   let ahead = true;
   /** How far the way is once it has been turned round, in milliseconds, and how fast it goes. */
   let [at, speed] = [-1, 1];
@@ -702,22 +707,33 @@ function take(from: Left, { stage, path }: Standing) {
         if (at < 0) at = now() - began;
         ahead = !ahead;
         if (hidden) hidden.style.opacity = "";
-        hidden = instead;
-        instead.style.opacity = "0";
-        const rows = [...page0.querySelectorAll("ul")].map((row) => [row, row.scrollLeft] as const);
-        Object.assign(page0.style, { position: "fixed", zIndex: "1", margin: "0", left: px(stood.x), top: px(stood.y), width: px(stood.width), height: px(stood.height), minHeight: "0", pointerEvents: "none" });
-        page0.inert = true;
-        page0.ariaHidden = "true";
-        instead.closest("main")!.after(page0);
-        rows.forEach(([row, left]) => (row.scrollLeft = left || scrolled));
+        if (!turned++ && page0.isConnected) kept = page0.getAttribute("style");
+        // Back on the page that stayed, there is no other one to hide.
+        hidden = instead === stage ? undefined : instead;
+        if (hidden) hidden.style.opacity = "0";
+        if (kept !== undefined) {
+          putBack();
+          if (hidden) {
+            Object.assign(page0.style, { position: "relative", zIndex: "21", opacity: "1", pointerEvents: "none" }); // over the policy page (over.module.css), where it stands
+            page0.dataset.back = ""; // for scripts/ways.ts
+          }
+        } else {
+          const rows = [...page0.querySelectorAll("ul")].map((row) => [row, row.scrollLeft] as const);
+          Object.assign(page0.style, { position: "fixed", zIndex: "1", margin: "0", left: px(stood.x), top: px(stood.y), width: px(stood.width), height: px(stood.height), minHeight: "0", pointerEvents: "none" });
+          page0.inert = true;
+          page0.ariaHidden = "true";
+          instead.closest("main")!.after(page0);
+          rows.forEach(([row, left]) => (row.scrollLeft = left || scrolled));
+        }
         // The sign turns by itself, and so do some others.
         const others = page0.getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation || one instanceof CSSTransition) && !all.includes(one));
         const run = [...all, ...others];
         run.forEach((one) => one.pause());
         // It slows down, stands and goes the other way, all within a moment. From here on each frame is set by hand: browsers show one that has ended for a moment as if it had never run, when it is played backwards.
         let [then, rate] = [now(), speed];
+        const nth = turned;
         const turn = () => {
-          if (gone || hidden !== instead) return;
+          if (gone || turned !== nth) return;
           const passed = now() - then;
           then += passed;
           speed = Math.min(Math.max(rate + ((ahead ? 2 : -2) * passed) / TURNS, -1), 1);
@@ -731,9 +747,15 @@ function take(from: Left, { stage, path }: Standing) {
         under = { from: under!.to, to: under!.from, back: under!.back };
       },
     };
+  const putBack = () => {
+    if (kept === null) page0.removeAttribute("style");
+    else if (kept !== undefined) page0.setAttribute("style", kept);
+    delete page0.dataset.back;
+  };
   undo.push(() => {
+    if (kept !== undefined) putBack();
+    else if (turned) page0.remove();
     if (!hidden) return;
-    page0.remove();
     hidden.style.opacity = "";
     hidden.getAnimations({ subtree: true }).forEach((one) => one.effect?.getComputedTiming().endTime !== Infinity && one.finish()); // its sign turned unseen
   });

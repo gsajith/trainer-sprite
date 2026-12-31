@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { Page } from "../over";
+import { Over, Page } from "../over";
 import { GoBack } from "../go-back";
 import { SpritesBox } from "./box";
 import { lastSaid, openedFromBox } from "./hand-over";
@@ -12,7 +12,20 @@ import { Cabinet, Machine } from "./machine";
 import styles from "./machine.module.css";
 
 vi.mock("./coin", async (original) => ({ ...(await original<object>()), drawCoin: () => {} })); // it needs a canvas
+/** The sprites that set off, in place of the canvas they are drawn on. */
+let flights: { path: string; from: object; back: boolean }[] = [];
+vi.mock("./travel", async (original) => ({
+  ...(await original<object>()),
+  onPicture: () => ({ image: document.createElement("canvas"), at: MIDAIR }),
+  onTile: () => TILE,
+  inFlight: () => flights.at(-1) && { ...flights.at(-1), image: document.createElement("canvas"), at: MIDAIR, open: 0.5 },
+  fly: (way: (typeof flights)[number]) => (flights.push(way), () => (flights = [])),
+}));
+vi.mock("./picture", async (original) => ({ ...(await original<object>()), drawPicture: () => {}, pictureOn: () => ({ size: { width: 1, height: 1 }, behind: { color: "red" }, stickers: [{}] }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => location.pathname, useRouter: () => ({}) }));
+
+const MIDAIR = { x: 1, y: 1, width: 1, height: 1 };
+const TILE = { x: 2, y: 2, width: 2, height: 2 };
 
 /** What moved, and how each move started: the machine's own first. */
 let moves: { part: Element; frames: Record<string, unknown>[]; how: KeyframeAnimationOptions; end: () => void }[];
@@ -55,20 +68,22 @@ afterEach(async () => {
 });
 
 const input = (buying: boolean, photo?: string) =>
-  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: [{ run: "one", minutes: 5 }] }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
+  createElement(Input, { photo, box: createElement(SpritesBox, { sprites: ["one", "two"].map((run) => ({ run, sprite: "data:,", size: { width: 16, height: 32, columns: 16 } as never, minutes: 5 })) }), buying, coins: buying ? {} : undefined, head: buying ? createElement(GoBack) : undefined, left: 1, spending: false, busy: false, onPack: () => {}, onPick: () => {} });
 const folded = createElement("p", { hidden: true, "data-screen": "" }, "The link works for 15 minutes");
 const PAGES: Record<string, () => React.ReactNode> = {
   "/sign-in": () => createElement(Cabinet, { title: "Sign in", head: createElement(GoBack), screen: createElement("form", {}, folded, createElement("button", {}, "Google")), keys: null }),
   "/": () => input(false),
   "/coins": () => input(true),
+  ...Object.fromEntries(["/sprite/one", "/sprite/two"].map((path) => [path, () => createElement(Cabinet, { title: "Done", head: createElement(GoBack), screen: createElement("div", { className: styles.screen, "data-screen": "", "data-finished": "" }, createElement("canvas", { role: "img" })), keys: null })])),
   "/privacy": () => createElement(Cabinet, { title: "Privacy", head: createElement(GoBack), screen: createElement("div", { "data-screen": "" }), keys: null }),
 };
+const standsAt = (path: string) => createElement("div", { key: path, "data-stands": path }, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, PAGES[path]()));
 /** Goes to a page. `shown`: the browser has shown the way itself, as a phone's swipe back does. */
-async function go(path: string, shown = false) {
+async function go(path: string, shown = false, /** The page that a policy page lies over. */ under = path) {
   history.replaceState(null, "", path);
   if (shown) dispatchEvent(Object.assign(new Event("popstate"), { hasUAVisualTransition: true }));
   moves = [];
-  await act(async () => root.render(createElement(Page as React.ComponentType, null, createElement("div", { key: path, "data-stands": path }, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, PAGES[path]())))));
+  await act(async () => root.render(createElement(Page as React.ComponentType, null, standsAt(under), under === path ? null : createElement(Over as React.ComponentType<{ path: string }>, { path }, standsAt(path)))));
 }
 /** Where the machine starts, seen from its own place, and where it ends. */
 const body = () => {
@@ -123,12 +138,12 @@ test("the box closes on the way to a page without it, without a fade and in the 
   await go("/");
   await go("/sign-in");
   const { duration } = moves.find(({ part }) => part.matches("[data-machine]"))!.how as { duration: number };
-  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"], ["section", "normal"]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "normal"], ["li", "normal"], ["h2", "normal"], ["p", "normal"], ["section", "normal"], ["section", "normal"]]);
   expect(Math.max(...boxMoves().map(ends))).toBe(duration); // the first, with the machine
   expect(JSON.stringify(boxMoves().map(({ frames }) => frames))).not.toContain("opacity");
   await arrive();
   await go("/");
-  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"], ["section", "reverse"]]);
+  expect(boxMoves().map(({ part, how }) => [part.localName, how.direction])).toEqual([["section", undefined], ["li", "reverse"], ["li", "reverse"], ["h2", "reverse"], ["p", "reverse"], ["section", "reverse"], ["section", "reverse"]]);
   expect(Math.max(...boxMoves().map(ends))).toBe(duration);
 });
 
@@ -193,6 +208,35 @@ test("a way whose start is chosen again runs back on the page that comes in, ove
   expect(moves.filter(({ part }) => part.matches("[data-machine]"))).toEqual([]); // no second way over the first
   await vi.waitFor(() => expect(document.querySelectorAll("main")).toHaveLength(1), 3000);
   expect(document.querySelector("[style*=opacity]")).toBeNull();
+});
+
+test("a page under a policy page is still there, as it was, after the way back to it was turned round", async () => {
+  await go("/");
+  const home = document.querySelector("main")!;
+  const look = home.getAttribute("style");
+  await go("/privacy", false, "/");
+  await arrive();
+  await go("/");
+  await go("/privacy", false, "/");
+  expect([home.isConnected, home.style.opacity]).toEqual([true, "1"]); // it shows the way back over the policy page
+  await vi.waitFor(() => expect(home.getAttribute("style")).toBe(look), 3000);
+  await go("/");
+  await arrive();
+  expect([...document.querySelectorAll("main")]).toEqual([home]);
+  expect([home.getAttribute("style"), home.inert, home.closest("[inert]")]).toEqual([look, false, null]);
+});
+
+test("a sprite that is opened while another one flies home starts from its own tile", async () => {
+  await go("/");
+  await go("/sprite/one");
+  expect(flights).toMatchObject([{ path: "/sprite/one", from: TILE, back: false }]);
+  await arrive();
+  await go("/");
+  expect(flights).toMatchObject([{ path: "/sprite/one", from: MIDAIR, back: true }]);
+  await go("/sprite/two");
+  expect(flights).toMatchObject([{ path: "/sprite/two", from: TILE, back: false }]);
+  const left = [...document.querySelectorAll<HTMLElement>("[inert] a [data-sprite]")].map((one) => one.style.visibility);
+  expect(left).toEqual(["", "hidden"]); // the first one is back in its tile, the second has left it
 });
 
 test("a third page ends a way that runs back, with one machine left", async () => {
