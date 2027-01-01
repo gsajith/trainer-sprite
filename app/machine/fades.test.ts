@@ -14,10 +14,13 @@ function moving(file: string) {
   return css;
 }
 
+/** The one fade that the owner asked for: the dark behind the coin packs dialog, named by its selector. */
+const ASKED = { file: "app/machine/coin-dialog.module.css", rules: /\.dialog(\[data-leaves\])?::backdrop\s*\{[^{}]*\}/g };
+
 test("nothing on the site fades or blends its color between two states, but for somebody who asked for less motion", () => {
   const files = globSync("app/**/*.css").filter((file) => !LEFT_OUT.some((page) => file.startsWith(`app${page}/`)));
   const fades = files.flatMap((file) => {
-    const css = moving(file);
+    const css = file === ASKED.file ? moving(file).replace(ASKED.rules, "") : moving(file);
     const names = [...css.matchAll(/@keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)/g)].filter(([, , steps]) => /[{;\s]opacity:/.test(steps)).map(([, name]) => name).filter((name) => new RegExp(`animation(-name)?:[^;}]*[\\s,]${name}[\\s;,}]`).test(css));
     const turns = [...css.matchAll(/transition(?:-property)?:([^;}]*)/g)].filter(([, what]) => /\b(opacity|all|color|background(-color)?|fill|stroke)\b/.test(what)).map(() => "transition");
     return [...new Set([...names, ...turns])].map((one) => `${file}: ${one}`);

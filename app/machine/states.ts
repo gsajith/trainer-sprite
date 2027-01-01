@@ -104,7 +104,7 @@ export const MOTIONS = {
   fall: { does: "The new sprite falls into its box and travels to its place on the picture.", file: "entrance.tsx" },
   photo: { does: "The photo grows into its spot, also over another photo, or the picture shrinks into it.", file: "back.ts" },
   coin: { does: "The coin goes into its slot.", file: "slot.tsx" },
-  dialog: { does: "The dialog comes up from the window's lower edge with the dark behind it, and goes back down there.", file: "coin-dialog.tsx" },
+  dialog: { does: "The dialog comes up from the window's lower edge and goes back down there. The dark behind it fades in and out where it is.", file: "coin-dialog.tsx" },
   strip: { does: "The strip with a warning or a problem unfolds, or folds shut.", file: "strip.tsx" },
   words: { does: "A key's words change at once, or roll over.", file: "input.tsx" },
   fold: { does: "The email field unfolds, and what is under it moves along.", file: "../sign-in/sign-in-form.tsx" },
