@@ -61,7 +61,7 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | fall | The new sprite falls into its box and travels to its place on the picture. | `entrance.tsx` |
 | photo | The photo grows into its spot, also over another photo, or the picture shrinks into it. | `back.ts` |
 | coin | The coin goes into its slot. | `slot.tsx` |
-| dialog | The dialog comes up from the window's lower edge with the dark behind it, and goes back down there. | `coin-dialog.tsx` |
+| dialog | The dialog comes up from the window's lower edge and goes back down there. The dark behind it fades in and out where it is. | `coin-dialog.tsx` |
 | strip | The strip with a warning or a problem unfolds, or folds shut. | `strip.tsx` |
 | words | A key's words change at once, or roll over. | `input.tsx` |
 | fold | The email field unfolds, and what is under it moves along. | `../sign-in/sign-in-form.tsx` |
