@@ -20,18 +20,17 @@
 
 .dialog::backdrop {
   background: rgb(11 15 36 / 0.6);
-  clip-path: inset(0); /* nothing moves to or from "none" */
-  animation: rises 0.22s ease-out;
+  animation: dims 0.22s ease-out;
 }
 
-/* It leaves the way it came, and the dark behind it goes down with it. */
+/* It leaves the way it came, and the dark behind it fades out where it is. */
 .dialog[data-leaves] {
   pointer-events: none;
   animation: down var(--down) ease-in forwards;
 }
 
 .dialog[data-leaves]::backdrop {
-  animation: sinks var(--down) ease-in forwards;
+  animation: clears var(--down) ease-in forwards;
 }
 
 /* It holds the focus only so that a screen reader starts with its name. */
@@ -138,14 +137,14 @@
   }
 }
 
-@keyframes rises {
+@keyframes dims {
   from {
-    clip-path: inset(100% 0 0);
+    opacity: 0;
   }
 }
 
-@keyframes sinks {
+@keyframes clears {
   to {
-    clip-path: inset(100% 0 0);
+    opacity: 0;
   }
 }
