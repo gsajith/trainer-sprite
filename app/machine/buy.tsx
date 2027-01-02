@@ -25,7 +25,7 @@ export type Coins = { added?: number };
 /** How long the chest and its words take to go, in milliseconds. */
 export const CHEST_GOES = 260;
 
-/** What stands in the examples' place while nobody has a coin: the chest, the words and a line about coins, one after the other. */
+/** What stands in the examples' place while nobody has a coin: the chest, the words and the link to the page with the prices, one after the other. */
 export function OutOfCoins({ wide, leaves, coins }: Props) {
   const { look } = useLook();
   const times = { "--pop": `${look.chestPop}ms`, "--words-at": `${look.wordsAt}ms`, "--link-at": `${look.linkAt}ms` } as CSSProperties;
@@ -58,14 +58,12 @@ export function OutOfCoins({ wide, leaves, coins }: Props) {
           1 coin <span>makes</span> <span>1 sprite</span>
         </Headline>
       )}
-      {words ? null : (
-        <Link href={PRICING_PAGE} scroll={false} className={styles.how}>
-          <span>How to use coins</span>
-          <span className={styles.chevron} aria-hidden="true">
-            ›
-          </span>
-        </Link>
-      )}
+      <Link href={PRICING_PAGE} scroll={false} className={styles.how}>
+        <span>How to use coins</span>
+        <span className={styles.chevron} aria-hidden="true">
+          ›
+        </span>
+      </Link>
     </div>
   );
 }

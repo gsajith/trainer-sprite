@@ -1,0 +1,321 @@
+/* The parts of the prices page: a card for each free feature, what isn't out yet, and the key to the machine. */
+.tiles {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  --art: max(1px / var(--dots), round(down, 0.55px, 1px / var(--dots))); /* one pixel of a sprite, in whole pixels of the screen */
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.625rem;
+  background: var(--m-slot);
+  border-radius: 16px;
+}
+
+.picture {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  box-sizing: border-box;
+  height: 6rem;
+  overflow: clip;
+  background: var(--m-screen);
+  border: 3px solid var(--m-rim);
+  border-radius: 12px;
+}
+
+.picture > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.words h3,
+.later h3 {
+  margin: 0;
+  font: 800 1.125rem/1.2 var(--label-font);
+}
+
+.words p,
+.later p {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.later {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.later li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.5rem;
+  align-items: center;
+  padding: 0.625rem 0.75rem;
+  border: 2px solid var(--m-frame);
+  border-radius: 12px;
+}
+
+.later h3 {
+  font-size: 0.9375rem;
+  grid-area: 1 / 1;
+}
+
+.later p {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+}
+
+/* A lit gold plate with the corners of a pixel drawing, in the letters of the sign. It is flat and glows, where a key has a dark edge and stands out. */
+.tag {
+  --gold: linear-gradient(var(--m-buy) 0 0) center no-repeat;
+  grid-area: 1 / 2;
+  justify-self: start;
+  padding: 4px 9px 5px;
+  font: 400 0.875rem/1 var(--pixel-font);
+  color: var(--m-ink);
+  overflow-wrap: normal;
+  white-space: nowrap;
+  background: var(--gold), var(--gold);
+  background-size: 100% calc(100% - 6px), calc(100% - 6px) 100%;
+  filter: drop-shadow(0 0 5px var(--m-gold));
+}
+
+.start.start {
+  height: auto;
+  min-height: 50px;
+  padding-inline: 1.25rem;
+  font-size: 1.0625rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sprite {
+  position: relative;
+  flex: none;
+  width: calc(var(--columns) * var(--art));
+  height: calc(var(--rows) * var(--art));
+}
+
+.sprite > img:last-child {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* The photo, with the sprite on its corner as on the home page. */
+.photo {
+  position: relative;
+}
+
+.photo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 4%;
+}
+
+.photo .sprite {
+  position: absolute;
+  right: -2px;
+  bottom: 2px;
+}
+
+.saved {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+}
+
+.saved > * {
+  grid-template-columns: 100%; /* a sprite wider than its well stays in the middle */
+  overflow: clip;
+}
+
+.saved > :nth-child(3),
+.age {
+  display: none;
+}
+
+.age {
+  font: 700 0.625rem/1 var(--label-font);
+  color: var(--m-signText);
+  white-space: nowrap;
+}
+
+.customized {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.download {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+.file {
+  --fold: 7px;
+  display: grid;
+  grid-template-columns: 100%; /* a sprite wider than its sheet stays in the middle */
+  justify-items: center;
+  width: 34px;
+  padding: 5px 0;
+  background: linear-gradient(45deg, var(--m-frame) 50%, transparent 0) 100% 0 / var(--fold) var(--fold) no-repeat, #fff;
+  clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%);
+}
+
+.down {
+  flex: none;
+  width: 18px;
+  color: var(--m-buy);
+}
+
+.many {
+  --art: 1px;
+  display: flex;
+  justify-content: center;
+}
+
+/* As many as fit. */
+.many > :nth-child(n + 6) {
+  display: none;
+}
+
+@container (max-width: 21.4rem) {
+  .many > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+.many > * + * {
+  margin-left: calc(-30 * var(--art));
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+@container (max-width: 21.4rem) {
+  .tile {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    gap: 0.625rem;
+  }
+
+  .picture {
+    height: 5rem;
+  }
+}
+
+@container (min-width: 48rem) {
+  .many {
+    --art: round(down, 1.5px, 1px / var(--dots));
+  }
+
+  .many > :nth-child(n) {
+    display: block;
+  }
+
+  .later {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .later li {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .tag {
+    grid-area: auto;
+    order: -1;
+    margin-bottom: 0.4375rem;
+  }
+
+  .later h3 {
+    grid-area: auto;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem;
+  }
+
+  .tile {
+    --art: 1px;
+    grid-template: auto 1fr / minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .picture {
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .words {
+    padding: 0 0.25rem 0.25rem;
+  }
+
+  /* The photo and the sprite beside each other. */
+  .photo {
+    display: grid;
+    grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+    place-items: center;
+  }
+
+  .photo > img {
+    object-position: 50% 5%;
+  }
+
+  .photo .sprite {
+    position: relative;
+    inset: auto;
+  }
+
+  .saved {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .saved > * {
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-bottom: 7px;
+  }
+
+  .saved > :nth-child(3),
+  .age {
+    display: grid;
+  }
+
+  .download {
+    gap: 20px;
+  }
+
+  .file {
+    --fold: 14px;
+    width: 62px;
+    padding: 6px 0;
+  }
+
+  .down {
+    width: 36px;
+  }
+
+  .start.start {
+    justify-self: center;
+  }
+}

@@ -85,6 +85,12 @@ test.each([["guest", "guest" as Account, true, 10], ["guest", "guest" as Account
   expect(assign.mock.calls).toEqual([[CHECKOUT]]);
 });
 
+test("the chest's words lead to the page with the prices", async () => {
+  await load("/coins", "guest");
+  const link = body.querySelector('a[href="/pricing"]')!;
+  expect([link.firstElementChild!.textContent, link.closest("[inert], [hidden]")]).toEqual(["How to use coins", null]);
+});
+
 test("while a checkout opens, no other pack can be pressed", async () => {
   let answer: (address: string | null) => void = () => {};
   buyPack.mockReturnValue(new Promise((resolve) => (answer = resolve)));

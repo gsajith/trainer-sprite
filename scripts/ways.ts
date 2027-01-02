@@ -2,7 +2,7 @@
 // comes too near the machine's edge. It skips itself when the branch changes no file that moves the machine.
 //
 // It goes round the site in Chromium and in WebKit, Safari's engine, at a phone's and a desktop's width, with one sprite in the box and with twelve. In every
-// frame of every way it takes the place of the site's name, the machine, the box and each part on them, and as much of each as shows. `faults` then looks for:
+// frame of every way it takes the place of the site's name, the machine, the second one where there are two, the box and each part on them, and as much of each as shows. `faults` then looks for:
 // - more or less than one machine and one name
 // - a name or a box that doesn't keep its distance to the machine, or a box that comes or goes at once
 // - a part over another, other than how they lie at rest
@@ -63,7 +63,7 @@ export type Part = Rect & {
   /** It turns or grows where it stands, so its edges say little. */
   turns: boolean;
 };
-export type Frame = { /** How high the window is. */ window: number; time: number; moving: boolean; machines: number; names: number; machine: Rect; name: Rect; boxes: Rect[]; parts: Part[]; /** How far inside the machine's border nothing shows. */ clear: number; travels: (Rect & { /** Its own clock, which this script would read a moment later. */ time: number })[] };
+export type Frame = { /** How high the window is. */ window: number; time: number; moving: boolean; machines: number; names: number; machine: Rect; /** The second machine of a page that has two, and the sign over both. */ beside?: Rect; board?: Rect; name: Rect; boxes: Rect[]; parts: Part[]; /** How far inside the machine's border nothing shows. */ clear: number; travels: (Rect & { /** Its own clock, which this script would read a moment later. */ time: number })[] };
 
 /** How much the speed of an edge may change in a millisecond, in pixels per millisecond: of the machine, the name and the box, and of what goes a longer way in less time, most of all keys that change places on a wide window. */
 const [CALM, QUICK] = [0.02, 0.09];
@@ -125,6 +125,8 @@ export function faults(frames: Frame[]): string[] {
     // Below the window's edge a page of text can be as long as it wants.
     const inWindow = (one: Rect) => ({ ...one, height: Math.min(one.height, frame.window + 40 - one.y) });
     add("the machine", frame, inWindow(frame.machine), CALM);
+    add("the second machine", frame, frame.beside && inWindow(frame.beside), QUICK);
+    add("the sign over both machines", frame, frame.board, QUICK);
     add("the name", frame, frame.name, CALM);
     add("the box", frame, frame.boxes[0], CALM, ["top"]);
     add("the sprite", frame, frame.travels[0], CALM);
@@ -202,7 +204,8 @@ function watch() {
     const seen = <T extends Element>(all: Iterable<T>) => [...all].filter((one) => !one.closest("[hidden]") && (!one.closest("[data-covered]") || one.closest("[data-back]")) && (one as unknown as HTMLElement).offsetWidth > 0 && !one.closest("[style*='opacity: 0']"));
     const machines = seen(document.querySelectorAll<HTMLElement>("[data-machine]"));
     const machine = machines.at(-1)!;
-    const stage = machine.parentElement!;
+    const stage = machine.closest<HTMLElement>(":has(> h1)")!; // one of two machines stands deeper in it
+    const [beside, board] = ["[data-beside]", "[data-board]"].map((which) => seen(stage.querySelectorAll<HTMLElement>(which)).map(rectOf)[0]);
     const rim = machine.querySelector<HTMLElement>(":scope > [data-rim]");
     const width = rim ? parseFloat(getComputedStyle(rim).borderTopWidth) : 0;
     const outer = rectOf(machine);
@@ -245,6 +248,8 @@ function watch() {
       machines: machines.length,
       names: seen(document.querySelectorAll("h1")).length,
       machine: rectOf(machine),
+      beside,
+      board,
       name: rectOf(stage.querySelector("h1")!),
       boxes,
       parts,
@@ -407,6 +412,12 @@ const BUYS: [step: string, shows: string][] = [
   ["30 coins", "isn't a photo"],
   // From these two to every other page and back. The other states of the home page have the same parts.
   ...["sprite", "/coins", "/sign-in", "/privacy", "/pricing"].flatMap((to): [string, string][] => [["the coin slot", "out of coins"], [to, ""], ["Back", ""], ...(to === "/privacy" || to === "/pricing" ? [["Back", "trainer sprite"] as [string, string]] : [])]),
+  // The page of packs has the link to the prices too.
+  ["the coin slot", "out of coins"],
+  ["/coins", ""],
+  ["/pricing", ""],
+  ["Back", ""],
+  ["Back", ""],
   ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["no photo", "isn't a photo"], [to, ""], ["Back", ""]]),
   // The home page says so again after the way back.
   ...["sprite", "/coins"].flatMap((to): [string, string][] => [["load a payment that isn't confirmed", "aren't here yet"], [to, ""], ["Back", "aren't here yet"]]),

@@ -38,6 +38,11 @@ type Left = {
   hangs?: Part;
   /** What stands under the machine, on the grass. */
   words?: Part;
+  /** Without screws. */
+  plain: boolean;
+  /** The sign over two machines, and the second of those. */
+  board?: Part;
+  beside?: Part;
   box?: Part;
   /** The sprites in the box's row that are in view, by the address of their pages. */
   tiles: Map<string, Tile>;
@@ -116,6 +121,10 @@ const partsOf = (stage: HTMLElement) => {
     box: next?.matches("section") && !next.ariaHidden && getComputedStyle(next).visibility !== "hidden" ? next : null, // not the last page's, on its way out, nor one that is away while a sprite is drawn
     logo: stage.querySelector("h1")!,
     hangs: machine.querySelector<HTMLElement>("[data-hangs]"),
+    plain: "plain" in machine.dataset,
+    // Not the last page's, on their way out.
+    board: stage.querySelector<HTMLElement>("[data-board]:not([aria-hidden])"),
+    beside: stage.querySelector<HTMLElement>("[data-beside]:not([aria-hidden])"),
     words: [...stage.querySelectorAll<HTMLElement>(`:scope > .${styles.below}`)].find((one) => !one.ariaHidden && !one.querySelector("nav")) ?? null, // the links to the policies stand in the page's corner
   };
 };
@@ -144,7 +153,7 @@ const popsOn = (screen: HTMLElement) => [...screen.querySelectorAll(`.${styles.o
 const endOf = (move: Animation) => Number(move.effect!.getComputedTiming().endTime);
 
 function leave({ stage, path }: Standing): Left {
-  const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
+  const { machine, screen, sign, tail, pill, box, logo, hangs, words, plain, board, beside } = partsOf(stage);
   if (box) scrolled = box.querySelector("ul")!.scrollLeft;
   const part = (node: HTMLElement): Part => ({ node, copy: copyOf(node), at: rect(node) });
   const canvas = pictureIn(stage);
@@ -164,6 +173,9 @@ function leave({ stage, path }: Standing): Left {
     late: [...machine.querySelectorAll<HTMLElement>(`:scope > .${styles.old} > *`)].map(part),
     hangs: hangs ? part(hangs) : undefined,
     words: words?.offsetHeight ? part(words) : undefined,
+    plain,
+    board: board ? part(board) : undefined,
+    beside: beside ? part(beside) : undefined,
     tiles: tilesIn(box),
     row: box ? rect(box.querySelector("ul")!) : undefined,
     picture,
@@ -317,7 +329,7 @@ function take(from: Left, { stage, path }: Standing) {
   // What a strip says is there as the page comes, or the machine would grow for it once it has arrived.
   const strips = stage.querySelectorAll<HTMLElement>("[data-machine] [data-fold]");
   strips.forEach((strip) => strip.getAnimations({ subtree: true }).forEach((move) => (move instanceof CSSAnimation || move instanceof CSSTransition) && move.finish()));
-  const { machine, screen, sign, tail, pill, box, logo, hangs, words } = partsOf(stage);
+  const { machine, screen, sign, tail, pill, box, logo, hangs, words, plain, board, beside } = partsOf(stage);
   const starts = "starts" in screen.dataset;
   const line = machine.clientTop; // how thick it is
   // It is where the last one was already, so nothing comes in anew. A chest that was still popping in goes on from there.
@@ -365,14 +377,14 @@ function take(from: Left, { stage, path }: Standing) {
     undo.push(() => part.remove());
     return part;
   };
-  const layer = (name: string) => add(machine, Object.assign(document.createElement("div"), { className: name, ariaHidden: "true" }));
+  const layer = (name: string, inside = machine) => add(inside, Object.assign(document.createElement("div"), { className: name, ariaHidden: "true" }));
 
   // One that has nothing to say yet waits until the machine has arrived, and so does any where the keys change first.
   for (const strip of strips) if (starts || strip.hidden) set(strip, { transition: "none", display: "none" });
 
   // Everything is measured before anything moves. Of a machine that is taller than the window only the part in view counts.
   const units = both && !starts ? unitsOf(screen).map((part) => ({ part, high: part.offsetHeight, at: rect(part) })) : [];
-  const end = { machine: rect(machine), screen: rect(screen), logo: logoAt(logo), tail: tail.map(rect), sign: rect(sign), box: box && rect(box), pill: pill && rect(pill), words: words && rect(words), hangs: hangs && rect(hangs), tile: tile && { ...tile, at: rect(tile.sprite) }, row: box && rect(box.querySelector("ul")!) };
+  const end = { machine: rect(machine), screen: rect(screen), logo: logoAt(logo), tail: tail.map(rect), sign: rect(sign), box: box && rect(box), pill: pill && rect(pill), words: words && rect(words), hangs: hangs && rect(hangs), tile: tile && { ...tile, at: rect(tile.sprite) }, board: board && rect(board), beside: beside && rect(beside), row: box && rect(box.querySelector("ul")!) };
   const controls = picture ? controlsOf(screen) : [];
   const foot = innerHeight + PAST;
   const start = { ...from.machine, y: both ? from.machine.y : Math.max(from.machine.y, -PAST) };
@@ -595,6 +607,8 @@ function take(from: Left, { stage, path }: Standing) {
   const screwless = [from.pill && from.sign?.node, pill && sign].map((one) => !!one && one.matches(`.${styles.title}`));
   if (screwless[1]) own(machine, screwless[0] ? { scale: [0, 0] } : SHRINK, { ...shrinks, fill: "forwards", pseudoElement: "::before" });
   else if (screwless[0]) own(machine, GROW, { ...grows, pseudoElement: "::before" });
+  if (plain) own(machine, from.plain ? { scale: [0, 0] } : SHRINK, { ...shrinks, fill: "forwards", pseudoElement: "::after" });
+  else if (from.plain) own(machine, GROW, { ...grows, pseudoElement: "::after" });
   if (pill && !from.pill) {
     // On a phone the sign goes up over the pill's place as the finished screen comes. The pill waits until the sign's lower edge has passed there.
     const low = from.sign && withScreen ? from.sign.at.y + from.sign.at.height - start.y - line : 0;
@@ -627,6 +641,69 @@ function take(from: Left, { stage, path }: Standing) {
   if (hangs) {
     hang({ node: hangs, copy: copyOf(hangs), at: end.hangs! }, true);
     set(hangs, { opacity: "0" }); // a press still finds it
+  }
+
+  /*
+   * A page with two machines. The second one comes out sideways from behind the first, as tall as that is at each moment, so that one machine becomes two.
+   * Where it stands under the first it comes up from below the window instead. The sign over both is as wide as they are together at each moment, and comes
+   * up from behind their upper edge. They go back in the same ways. `home` is where the first machine stands on their page and `away` where it does on the other one.
+   */
+  const pair = (sign: { part: HTMLElement; at: Rect } | null, second: { part: HTMLElement; at: Rect } | null, home: Rect, away: Rect, here: Way, comes: boolean) => {
+    // Each with all that is on it: the first machine over the second, and that over the sign.
+    set(machine, { "z-index": "1" });
+    for (const one of [sign, second]) if (one) set(one.part, { "z-index": "0" });
+    const placed = (part: HTMLElement) => [parseFloat(part.style.left) || 0, parseFloat(part.style.top) || 0]; // a copy has a place of its own
+    const foots = [home, away].map((one) => one.y + one.height);
+    const beneath = !!second && second.at.x < home.x + home.width - 1; // in the same column. Its height says nothing: of a page that is scrolled down, `home` is only the part in view
+    /** From one side of the second machine to the other. */
+    const across = ({ x, width }: Rect, at: number) => {
+      const narrow = Math.min(away.width, width);
+      const left = mix(away.x + away.width - narrow, x, here(at));
+      return { left, width: mix(narrow, width, here(at)) };
+    };
+    if (second && beneath) {
+      const { part, at: stands } = second;
+      const [, top] = placed(part);
+      const deep = Math.max(foot - (stands.y + foots[1] - foots[0]), 0);
+      // Late in and early out, so that the box under the other machine has the place to itself.
+      const there: Way = comes ? within(0.4, 1) : (at) => 1 - within(0, 0.6)(at);
+      film(part, (at) => ({ top: px(top + body(at).y + body(at).height - foots[0] + deep * (1 - there(at))) }));
+    } else if (second) {
+      const { part, at: stands } = second;
+      const [left, top] = placed(part);
+      const below = parseFloat(getComputedStyle(part).marginBottom);
+      // What is on it keeps its size and its place in the window while the machine around it gets lower or narrower.
+      const inside = ([...part.children] as HTMLElement[]).map((one) => ({ one, at: rect(one) }));
+      for (const { one, at } of inside) set(one, { position: "relative", top: px(stands.y - home.y), flex: "none", width: px(at.width), height: px(at.height), "box-sizing": "border-box" });
+      set(part, { "box-sizing": "border-box" });
+      part.dataset.moves = "";
+      undo.push(() => delete part.dataset.moves);
+      layer(styles.rim, part);
+      film(part, (at) => {
+        const now = across(stands, at);
+        return { left: px(left + now.left - stands.x), top: px(top + body(at).y - stands.y), width: px(now.width), height: px(body(at).height), marginBottom: px(below + stands.height - body(at).height) };
+      });
+    }
+    if (sign) {
+      const { part, at: stands } = sign;
+      const [left, top] = placed(part);
+      film(part, (at) => {
+        const [now, other] = [body(at), second && !beneath ? across(second.at, at) : undefined];
+        const y = now.y - (home.y - stands.y) * here(at);
+        const end = other ? Math.max(other.left + other.width, now.x + now.width) : now.x + now.width;
+        // Cut off a little way behind the machines, whose corners are round.
+        return { left: px(left + now.x - stands.x), top: px(top + y - stands.y), width: px(end - now.x), clipPath: `inset(${px(-PAST)} ${px(-PAST)} ${px(y + stands.height - now.y - ROUND)})` };
+      });
+    }
+  };
+  if (board || beside) pair(board && { part: board, at: end.board! }, beside && { part: beside, at: end.beside! }, last, start, way, true);
+  if (from.board || from.beside) {
+    const old = [from.board, from.beside].map((part) => {
+      if (!part) return null;
+      place(part, stage, page.x, page.y);
+      return { part: part.copy, at: part.at };
+    });
+    pair(old[0], old[1], start, last, (at) => 1 - way(at), false);
   }
 
   // The box hangs from the machine's lower edge, as wide as the machine, and goes where that goes. A page of text pushes it out of the window like that, and lets it in again. On a page without it whose machine leaves it in view, it closes on the way.

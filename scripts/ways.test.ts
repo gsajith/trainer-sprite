@@ -45,6 +45,8 @@ test("a way without a fault has none", () => {
 test.each<[string, string, (frame: Frame, time: number) => void]>([
   ["a machine that jumps for one frame", "the machine jumps", (frame, time) => time === 340 && (frame.machine.y += 8)],
   ["a machine that snaps at the end", "the machine jumps", (frame) => frame.moving && (frame.machine.height -= 26)],
+  ["a second machine beside it that jumps", "the second machine jumps", (frame, time) => (frame.beside = { x: 420 + (time > 340 ? 30 : 0), y: 100, width: 300, height: 400 })],
+  ["a sign over both that jumps", "the sign over both machines jumps", (frame, time) => (frame.board = { x: 0, y: time > 340 ? 60 : 20, width: 400, height: 60 })],
   ["a key that jumps", "old key #1 jumps", (frame, time) => time > 170 && (frame.parts[0].x -= 40)],
   ["a key over another", "old key and new key overlap by", (frame, time) => time > 170 && time < 510 && (frame.parts[1].shows = { ...frame.parts[0].shows, width: 100 })],
   ["a second machine", "2 machines", (frame, time) => time === 340 && (frame.machines = 2)],

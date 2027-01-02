@@ -55,7 +55,7 @@ export const STATES = {
   deleted: { pages: ["/account/deleted"], title: "Your account is deleted", screen: "the key Make a sprite", narrow: true },
   privacy: { pages: ["/privacy"], title: "Privacy", screen: "text", pill: "Back" },
   terms: { pages: ["/terms"], title: "Terms", screen: "text", pill: "Back" },
-  pricing: { pages: ["/pricing"], title: "Pricing", screen: "text and the packs, one of them Opening checkout after a press, with a strip when the checkout didn't open", pill: "Back" },
+  pricing: { pages: ["/pricing"], title: "Free features, or Free on a phone, under a wide sign: Pricing", screen: "a card for each free feature, and a second machine with what coins buy and the packs, one of them Opening checkout after a press, with a strip when the checkout didn't open", pill: "Back" },
 } satisfies Record<string, Shows>;
 export type Name = keyof typeof STATES;
 /** The same, for looking things up in it. */
@@ -80,7 +80,7 @@ export const LEFT_OUT = ["/match", "/counts", "/cleanup", "/screens"];
 export const APART: Record<string, { pages: string[]; why: string }> = {
   "/account/deleted": { pages: ["/account", "/", "/sign-in"], why: "there is no account any more" },
   "/sign-in/link": { pages: ["/", SPRITE, "/coins", "/account", "/sign-in", "/privacy", "/terms", "/pricing"], why: "an email leads there, and from there it goes to the page that asked for the sign-in" },
-  "/pricing": { pages: ["/", "/coins", "/account", "/sign-in", "/sign-in/link"], why: "only the screen of somebody who is out of coins links to it" },
+  "/pricing": { pages: ["/", "/coins", "/account", "/sign-in", "/sign-in/link"], why: "only the screen of somebody who is out of coins and the page of packs link to it" },
 };
 
 export const MOTIONS = {
@@ -94,6 +94,8 @@ export const MOTIONS = {
   swap: { does: "One set of keys goes out to the left as the other comes in from the right, and so do the email field and the words after it.", file: "swap.tsx" },
   rise: { does: "The page of text comes up from the machine's lower edge, or goes down behind it.", file: "hand-over.ts" },
   body: { does: "The machine goes from its old place and size to the new one. The site's name and the box keep their distance to it.", file: "hand-over.ts" },
+  split: { does: "The second machine comes out sideways from behind the first one, or goes back there. Where it stands under that, it comes up from below the window.", file: "hand-over.ts" },
+  board: { does: "The sign over both machines comes up from behind their upper edge, or goes down there.", file: "hand-over.ts" },
   grow: { does: "The machine gets taller or shorter with its screen, on one page.", file: "reshape.ts" },
   pill: { does: "The pill grows or shrinks where it stands, or changes its words.", file: "pill.tsx" },
   box: { does: "The box closes until it has shrunk away, or opens.", file: "hand-over.ts" },
@@ -177,24 +179,28 @@ export const WAYS: Way[] = [
 
   // Signing in.
   { from: [...ANY_HOME, ...COINS], to: ["sign in"], by: "Sign in", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
-  { from: [...SPRITES, ...TEXT, "pricing"], to: ["sign in"], by: "Sign in", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
+  { from: [...SPRITES, ...TEXT], to: ["sign in"], by: "Sign in", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
+  { from: ["pricing"], to: ["sign in"], by: "Sign in", motions: ["slide", "rise", "title", "pill", "body", "split", "board"], back: BACK },
   { from: ["sign in"], to: ["typing"], by: "Sign in with your email", motions: ["fold", "words"] },
   { from: ["typing"], to: ["sending"], by: "Email me a link", motions: ["words"] },
   { from: ["sending"], to: ["link sent"], by: "the email is on its way", motions: ["swap", "words", "title"] },
   { from: ["sending"], to: ["typing"], by: "the email couldn't be sent", motions: ["strip", "words"] },
   { from: ["link sent"], to: ["typing"], by: "Use a different email", motions: ["swap", "words", "title"] },
   { from: ["typing", "sending", "link sent"], to: [...HOME_AGAIN, "packs"], by: BACK, motions: ["slide", "title", "box", "flip", "pill", "body"] },
-  { from: ["typing", "sending", "link sent"], to: [...SPRITES, ...TEXT, "pricing"], by: BACK, motions: ["slide", "title", "rise", "pill", "body"] },
+  { from: ["typing", "sending", "link sent"], to: [...SPRITES, ...TEXT], by: BACK, motions: ["slide", "title", "rise", "pill", "body"] },
+  { from: ["typing", "sending", "link sent"], to: ["pricing"], by: BACK, motions: ["slide", "title", "rise", "pill", "body", "split", "board"] },
   { from: SIGNING_IN, to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
   { from: ["link opened"], to: ["empty"], by: "the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
   { from: ["link opened"], to: ["empty", "packs"], by: "Sign in", motions: ["slide", "title", "box", "flip", "pill", "body"] },
-  { from: ["link opened"], to: [...SPRITES, "account", ...TEXT, "pricing"], by: "Sign in, when it was asked for there", motions: ["slide", "title", "rise", "pill", "body"] },
+  { from: ["link opened"], to: [...SPRITES, "account", ...TEXT], by: "Sign in, when it was asked for there", motions: ["slide", "title", "rise", "pill", "body"] },
+  { from: ["link opened"], to: ["pricing"], by: "Sign in, when it was asked for there", motions: ["slide", "title", "rise", "pill", "body", "split", "board"] },
   { from: ["link opened"], to: ["typing"], by: "Sign in, with a link that was used or is too old", motions: ["slide", "title", "strip", "pill", "body"] },
   { from: ["account"], to: ["sign in"], by: "Sign out", motions: ["slide", "title", "pill", "body"] },
 
   // The account.
   { from: [...ANY_HOME, ...COINS], to: ["account"], by: "the address in the menu", motions: ["box", "flip", "title", "slide", "pill", "body"], back: BACK },
-  { from: [...SPRITES, ...TEXT, "pricing"], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
+  { from: [...SPRITES, ...TEXT], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body"], back: BACK },
+  { from: ["pricing"], to: ["account"], by: "the address in the menu", motions: ["slide", "rise", "title", "pill", "body", "split", "board"], back: BACK },
   { from: ["account"], to: ["deleted"], by: "Delete your account", motions: ["slide", "title", "pill", "body"] },
   { from: ["account"], to: HOME_AGAIN, by: "the site's name", motions: ["slide", "title", "box", "flip", "pill", "body"], back: BROWSER },
   { from: ["deleted"], to: ["empty"], by: "Make a sprite, or the site's name", motions: ["slide", "title", "box", "flip", "body"], back: BROWSER },
@@ -205,9 +211,11 @@ export const WAYS: Way[] = [
   { from: ["making on its page", "finished", "somebody else's"], to: TEXT, by: "Privacy or Terms in the corner", motions: ["slide", "title", "rise", "pill", "body"], back: BACK },
   { from: ["privacy"], to: ["terms"], by: "a link in the text", motions: ["rise", "title", "body"], back: BACK },
   { from: ["terms"], to: ["privacy"], by: "a link in the text", motions: ["rise", "title", "body"], back: BACK },
-  { from: ["out of coins"], to: ["pricing"], by: "How to use coins", motions: ["push", "chest", "slide", "title", "rise", "pill", "body"], back: BACK },
-  { from: [...TEXT, "pricing"], to: ANY_HOME, by: "the site's name, or Make a sprite in the text", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BROWSER },
-  { from: [...TEXT, "pricing"], to: ["packs"], by: "Buy more coins in the menu", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BACK },
+  { from: ["out of coins", ...COINS], to: ["pricing"], by: "How to use coins", motions: ["push", "chest", "slide", "title", "rise", "pill", "body", "split", "board"], back: BACK },
+  { from: TEXT, to: ANY_HOME, by: "the site's name, or Make a sprite in the text", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BROWSER },
+  { from: ["pricing"], to: ANY_HOME, by: "the site's name, or Claim my free sprite", motions: ["push", "rise", "title", "flip", "pill", "body", "split", "board"], back: BROWSER },
+  { from: TEXT, to: ["packs"], by: "Buy more coins in the menu", motions: ["push", "rise", "title", "flip", "pill", "body"], back: BACK },
+  { from: ["pricing"], to: ["packs"], by: "Buy more coins in the menu", motions: ["push", "rise", "title", "flip", "pill", "body", "split", "board"], back: BACK },
 ];
 
 const list = (names: readonly string[]) => names.join(", ");

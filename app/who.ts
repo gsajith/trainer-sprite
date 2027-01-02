@@ -4,7 +4,7 @@ import { browserKey, freeSpriteKey, VISITOR_COOKIE } from "@/lib/access";
 import { canSignIn, member } from "@/lib/auth/auth";
 import { canBuy, creditBalance } from "@/lib/credits";
 import { guestKey } from "@/lib/guest";
-import { hasFreeSprite, type OwnSprite, ownSprites } from "@/lib/runs";
+import { hasFreeSprite, type OwnSprite, ownSprites, usedFreeSprite } from "@/lib/runs";
 import type { Account } from "./account";
 
 /** The member who is signed in, looked up once for a page. */
@@ -34,6 +34,12 @@ export async function whoCanMake(): Promise<{ account?: Account; credits?: numbe
   const credits = typeof account === "object" ? account.credits : asGuest;
   // Both are unknown when the database doesn't answer, so the page promises nothing.
   return { account, credits, left: credits === undefined || free === undefined ? undefined : credits + (free ? 1 : 0) };
+}
+
+/** Whether this browser has had its free sprite. Without an answer from the database it hasn't, and the home page says the rest. */
+export async function freeSpriteUsed(): Promise<boolean> {
+  const browser = (await cookies()).get(VISITOR_COOKIE)?.value;
+  return !!browser && usedFreeSprite(browserKey(browser)).catch(() => false);
 }
 
 /** Undefined when the database doesn't answer. */

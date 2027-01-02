@@ -32,7 +32,7 @@ let moves: { part: Element; frames: Record<string, unknown>[]; how: KeyframeAnim
 let still: boolean;
 let root: Root;
 /** Where each page has its machine. */
-const TOPS: Record<string, number> = { "/sign-in": 200, "/": 100, "/coins": 180, "/privacy": 60 };
+const TOPS: Record<string, number> = { "/sign-in": 200, "/": 100, "/coins": 180, "/privacy": 60, "/pricing": 120 };
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -77,6 +77,12 @@ const PAGES: Record<string, () => React.ReactNode> = {
   ...Object.fromEntries(["/sprite/one", "/sprite/two"].map((path) => [path, () => createElement(Cabinet, { title: "Done", head: createElement(GoBack), screen: createElement("div", { className: styles.screen, "data-screen": "", "data-finished": "" }, createElement("canvas", { role: "img" })), keys: null })])),
   "/privacy": () => createElement(Cabinet, { title: "Privacy", head: createElement(GoBack), screen: createElement("div", { "data-screen": "" }), keys: null }),
 };
+PAGES["/pricing"] = () =>
+  createElement("div", {},
+    createElement("div", { "data-board": "" }, "Pricing"),
+    createElement(Cabinet, { title: "Free", plain: true, head: createElement(GoBack), screen: createElement("div", { "data-screen": "", "data-text": "" }), keys: null }),
+    createElement("div", { "data-beside": "" }, createElement("p", {}, "Paid")),
+  );
 const standsAt = (path: string) => createElement("div", { key: path, "data-stands": path }, createElement(Machine, { face: "input" } as React.ComponentProps<typeof Machine>, PAGES[path]()));
 /** Goes to a page. `shown`: the browser has shown the way itself, as a phone's swipe back does. */
 async function go(path: string, shown = false, /** The page that a policy page lies over. */ under = path) {
@@ -300,6 +306,42 @@ test("a sprite that is opened while another one flies home starts from its own t
   expect(left).toEqual(["", "hidden"]); // the first one is back in its tile, the second has left it
 });
 
+test.each(["/", "/coins", "/sign-in"])("between %s and the page with two machines the second one and the sign move with the first, and nothing of them is left", async (other) => {
+  const both = ["[data-board]", "[data-beside]"];
+  const moved = (which: string) => moves.filter(({ part, frames }) => part.matches(which) && frames.length > 9);
+  await go(other);
+  await go("/pricing", false, other === "/sign-in" ? "/pricing" : other); // over the page that it was opened from, as on the site
+  const first = moves.find(({ part }) => part.matches("[data-machine]"))!;
+  for (const which of both) {
+    expect(moved(which)).toHaveLength(1);
+    expect(moved(which)[0].part.ariaHidden).toBeFalsy(); // itself, and no copy
+    expect([moved(which)[0].how.duration, moved(which)[0].frames.length]).toEqual([first.how.duration, first.frames.length]);
+  }
+  await arrive();
+  expect(both.map((which) => [...document.querySelectorAll(which)].map((one) => one.outerHTML.replace(/ style="[^"]*"/, "")))).toEqual([['<div data-board="">Pricing</div>'], ['<div data-beside=""><p>Paid</p></div>']]);
+
+  await go(other);
+  for (const which of both) expect(moved(which).map(({ part }) => part.ariaHidden)).toEqual(["true"]); // a copy, on its way out
+  await arrive();
+  expect(document.querySelectorAll(both.join())).toHaveLength(0);
+});
+
+test("a second machine that stands under the first keeps its height on the way out, also where the page is scrolled down to it", async () => {
+  const places = vi.mocked(Element.prototype.getBoundingClientRect);
+  const was = places.getMockImplementation()!;
+  await go("/coins");
+  await go("/pricing", false, "/coins");
+  await arrive();
+  places.mockImplementation(function (this: Element) {
+    if (this.closest("[data-beside]")) return { x: 10, y: 20, width: 300, height: 700 } as DOMRect;
+    return this.closest('[data-stands="/pricing"] [data-machine]') ? ({ x: 10, y: -900, width: 300, height: 900 } as DOMRect) : was.call(this);
+  });
+  await go("/coins");
+  const { frames } = moves.find(({ part }) => part.matches("[data-beside]"))!;
+  expect(frames[0]).toEqual({ top: expect.any(String) });
+  expect(parseFloat(frames.at(-1)!.top as string)).toBeGreaterThan(parseFloat(frames[0].top as string)); // down, out of the window
+});
+
 test("a third page ends a way that runs back, with one machine left", async () => {
   await go("/");
   await go("/sign-in");
@@ -316,6 +358,8 @@ test("nothing moves for somebody who asked for that, nor after a swipe back that
   await go("/");
   await go("/coins");
   expect([body(), extra(), document.querySelector("[data-buying]")!.getAttribute("data-buying")]).toEqual([undefined, 0, "true"]);
+  await go("/pricing");
+  expect([moves.filter(({ part }) => part.matches("[data-board], [data-beside], [data-machine]")), extra()]).toEqual([[], 0]);
   still = false;
   await go("/", true);
   expect([body(), extra()]).toEqual([undefined, 0]);
