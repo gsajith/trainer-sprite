@@ -654,7 +654,7 @@ function take(from: Left, { stage, path }: Standing) {
     for (const one of [sign, second]) if (one) set(one.part, { "z-index": "0" });
     const placed = (part: HTMLElement) => [parseFloat(part.style.left) || 0, parseFloat(part.style.top) || 0]; // a copy has a place of its own
     const foots = [home, away].map((one) => one.y + one.height);
-    const beneath = !!second && second.at.y >= foots[0] - 1;
+    const beneath = !!second && second.at.x < home.x + home.width - 1; // in the same column. Its height says nothing: of a page that is scrolled down, `home` is only the part in view
     /** From one side of the second machine to the other. */
     const across = ({ x, width }: Rect, at: number) => {
       const narrow = Math.min(away.width, width);

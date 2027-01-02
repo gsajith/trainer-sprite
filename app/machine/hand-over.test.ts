@@ -326,6 +326,22 @@ test.each(["/", "/coins", "/sign-in"])("between %s and the page with two machine
   expect(document.querySelectorAll(both.join())).toHaveLength(0);
 });
 
+test("a second machine that stands under the first keeps its height on the way out, also where the page is scrolled down to it", async () => {
+  const places = vi.mocked(Element.prototype.getBoundingClientRect);
+  const was = places.getMockImplementation()!;
+  await go("/coins");
+  await go("/pricing", false, "/coins");
+  await arrive();
+  places.mockImplementation(function (this: Element) {
+    if (this.closest("[data-beside]")) return { x: 10, y: 20, width: 300, height: 700 } as DOMRect;
+    return this.closest('[data-stands="/pricing"] [data-machine]') ? ({ x: 10, y: -900, width: 300, height: 900 } as DOMRect) : was.call(this);
+  });
+  await go("/coins");
+  const { frames } = moves.find(({ part }) => part.matches("[data-beside]"))!;
+  expect(frames[0]).toEqual({ top: expect.any(String) });
+  expect(parseFloat(frames.at(-1)!.top as string)).toBeGreaterThan(parseFloat(frames[0].top as string)); // down, out of the window
+});
+
 test("a third page ends a way that runs back, with one machine left", async () => {
   await go("/");
   await go("/sign-in");
