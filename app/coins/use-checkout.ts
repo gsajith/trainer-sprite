@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
-import { choosePhoto, forgetPacksPhoto, photoBack, readyPhoto } from "@/lib/kept-photo";
+import { forgetPacksPhoto, readyPhoto } from "@/lib/kept-photo";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
 import { LEFT_PACKS, PACKS_ATTEMPT } from "../checkout-notes";
@@ -27,14 +27,7 @@ export function useCheckout(page: string, account: Account, credits?: number) {
     setCheckout({});
     refresh(); // it may be paid after all, in another tab
   });
-  // The photo is for the home page, which comes next.
-  const takePhoto = useEffectEvent(() => {
-    const by = visitorOf(account);
-    const file = photoBack(by);
-    if (file) choosePhoto({ file, by });
-  });
   useEffect(() => {
-    takePhoto();
     reportBack(PACKS_ATTEMPT); // also of one who paid, which counts more (app/report-stage.ts)
     const listen = (event: PageTransitionEvent) => asLeft(event);
     window.addEventListener("pageshow", listen);

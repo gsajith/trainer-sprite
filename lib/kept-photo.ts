@@ -76,8 +76,15 @@ export function photoBack(owner: string): File | undefined {
 }
 export const forgetPacksPhoto = () => sessionStorage.removeItem(PACKS_PLACE);
 
-/** Somebody else is here now, or nobody is known to be. */
-export function forgetPhotosOfOthers(visitor?: string) {
+/** On every page but the home page, which takes it itself: the photo of somebody else goes, and one that is back from a checkout waits in memory again. */
+export function bringPhoto(visitor: string) {
   if (chosen && chosen.by !== visitor) choosePhoto();
-  if (!visitor || !sessionStorage.getItem(PACKS_PLACE)?.startsWith(`${visitor} `)) forgetPacksPhoto();
+  const file = photoBack(visitor);
+  if (file) choosePhoto({ file, by: visitor });
+}
+
+/** The member goes. */
+export function forgetPhotos() {
+  choosePhoto();
+  forgetPacksPhoto();
 }

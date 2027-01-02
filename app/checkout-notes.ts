@@ -1,5 +1,5 @@
 // What a tab keeps in session storage while its visitor is on Stripe's page or on the way home, for the home page and the page of packs.
-import { forgetPhoto, forgetPhotosOfOthers } from "@/lib/kept-photo";
+import { bringPhoto, forgetPhoto, forgetPhotos } from "@/lib/kept-photo";
 import { COINS_WAIT } from "@/lib/pack";
 import type { SpriteError } from "@/lib/sprite-api";
 import { reportBack } from "./report-stage";
@@ -83,18 +83,18 @@ export function waitForPacks() {
   sessionStorage.removeItem(PACKS_ATTEMPT);
 }
 
-/** Somebody other than the buyer is here now, such as after a session that has ended. */
+/** Drops what is of somebody other than this visitor, such as after a session that has ended. Their own photo is back from the checkout. */
 export function forgetOthers(visitor: string) {
   const left = sessionStorage.getItem(LEFT_PACKS);
   const owners = [waited()?.by, sessionStorage.getItem(FROM_KEYS), left && (JSON.parse(left) as { by: string }).by];
   if (owners.some((by) => by && by !== visitor)) forgetNotes();
-  forgetPhotosOfOthers(visitor);
+  bringPhoto(visitor);
 }
 
 /** The member goes, and the notes name them. */
 export function forgetBuyer() {
   forgetNotes();
-  forgetPhotosOfOthers();
+  forgetPhotos();
 }
 
 function forgetNotes() {

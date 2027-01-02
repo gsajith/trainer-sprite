@@ -41,16 +41,16 @@ test("signing out reads the page again, and leads from the account page straight
   expect(await press("/account")).toEqual([[], 0]);
 });
 
-test.each([["guest", 0], ["ada@example.com", 2]])("on any page a member's photo and notes of buying go once %s is here", async (visitor, left) => {
+test.each([["guest", 0], ["ada@example.com", 1]])("on any page a member's photo and notes of buying go once %s is here", async (visitor, left) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   sessionStorage.clear();
   sessionStorage.setItem("coins-wait", JSON.stringify({ by: "ada@example.com" }));
-  choosePhoto(PHOTO);
-  sessionStorage.setItem("photo-coins-page", "ada@example.com data:");
+  choosePhoto(); // the page has just loaded
+  sessionStorage.setItem("photo-coins-page", "ada@example.com data:image/jpeg;base64,YQ==");
   history.replaceState(null, "", "/privacy");
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(AccountMenu, { account: visitor === "guest" ? visitor : { email: visitor, credits: 1, canBuy: true } })));
   expect(sessionStorage.length).toBe(left);
-  expect(chosenPhoto(PHOTO.by)).toBe(left ? PHOTO : undefined);
+  expect(chosenPhoto(PHOTO.by)).toEqual(left ? { file: expect.any(File), by: PHOTO.by } : undefined);
   await act(async () => root.unmount());
 });
