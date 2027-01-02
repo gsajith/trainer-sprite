@@ -205,8 +205,7 @@ async function play(shop: Shop, order: string[]): Promise<{ rule?: string; next:
     else if (event === "home") {
       pressed = false;
       await go("/");
-    }
-    else if (event === "a pack") {
+    } else if (event === "a pack") {
       pressed = true;
       await press();
     } else if (event === "the checkout's answer") {
@@ -217,8 +216,7 @@ async function play(shop: Shop, order: string[]): Promise<{ rule?: string; next:
     } else if (event === "another photo") {
       await choose(`photo ${place + 1}`);
       latest = seen === visitor ? `photo ${place + 1}` : undefined; // it is Ada's as long as the page is
-    }
-    else if (event === "signing out" || event === "the session ends") {
+    } else if (event === "signing out" || event === "the session ends") {
       if (event === "signing out") await signOut();
       visitor = "guest";
       latest = undefined;
