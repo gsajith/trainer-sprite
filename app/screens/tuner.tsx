@@ -54,10 +54,11 @@ const SECTIONS: { name: string; rows: Row[] }[] = [
     name: "Machine",
     rows: [
       { key: "coinTurn", name: "The coin turns in", min: 200, max: 3000, step: 50, unit: "ms" },
-      { key: "signAt", name: "Bar and flips start at", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "coinAt", name: "The coin starts at", min: 0, max: 2000, step: 50, unit: "ms" },
+      { key: "signAt", name: "Bar and flips, after that", min: 0, max: 2000, step: 50, unit: "ms" },
       { key: "flip", name: "One example flips in", min: 50, max: 2000, step: 50, unit: "ms" },
       { key: "flipGap", name: "The next one starts after", min: 0, max: 600, step: 10, unit: "ms" },
-      { key: "growAt", name: "The machine grows at", min: 0, max: 4000, step: 50, unit: "ms" },
+      { key: "growAt", name: "The machine grows, after that", min: 0, max: 4000, step: 50, unit: "ms" },
       { key: "grow", name: "It grows in", min: 50, max: 3000, step: 50, unit: "ms" },
       { key: "usual", name: "The bar fills in", min: 2, max: 60, unit: "s" },
       { key: "wait", name: "Pretend wait here", min: 1, max: 60, unit: "s" },

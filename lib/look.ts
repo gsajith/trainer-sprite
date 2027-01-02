@@ -19,9 +19,11 @@ export const LOOK = {
   titleWide: 68,
   /** The machine on the home page: how long its coin takes to turn. */
   coinTurn: 900,
-  /** From the press to the sprite, in milliseconds from the press: the sign shows the bar and the examples start to flip, then the machine starts to grow. */
-  signAt: 500,
-  growAt: 1000,
+  /** From the press of "Make my sprite" until the coin starts to move, in milliseconds. It never waits for the check of the photo, and everything after it keeps its distance to the coin. */
+  coinAt: 600,
+  /** From there on, in milliseconds from the coin's start: the sign shows the bar and the examples start to flip, then the machine starts to grow. */
+  signAt: 120,
+  growAt: 820,
   /** How long one example flips, how much later the next one starts, and how long the machine grows. */
   flip: 400,
   flipGap: 100,

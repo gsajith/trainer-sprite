@@ -476,7 +476,7 @@ export async function ask(file: File, anyway = false, attempt?: string): Promise
     return next.step === "drawing" ? { ...next, mine: true } : next;
   } catch {
     // The answer got lost, but the drawing may have started. Asking for the run tells.
-    return { step: "drawing", run, mine: true };
+    return { step: "drawing", run, mine: true, unsure: true };
   }
 }
 
