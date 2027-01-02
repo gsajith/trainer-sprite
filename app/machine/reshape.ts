@@ -90,10 +90,14 @@ const shared = ([photo, ...tiles]: ReturnType<typeof box>[]) => [
   }),
 ];
 
+/** What still moves each screen. */
+const running = new WeakMap<HTMLElement, () => void>();
+
 /** Moves the screen and what is on it from the one layout to the other. The styles know both, so only the way between them is measured. */
 export function reshape(screen: HTMLElement, open: boolean, time: number) {
   const before = screen.dataset.open;
   if (before === String(open)) return;
+  running.get(screen)?.(); // an answer can come just before the last move has ended. It would spoil the measuring, and its end would be taken for this one's
   const parts = [...screen.querySelectorAll<HTMLElement>("[data-part]")].filter((part) => part.offsetParent); // a phone shows only two of the three examples
   screen.getAnimations().forEach((move) => move.finish()); // the flip from the finished sprite can still be shrinking it, which would spoil the measuring
   const from = { height: screen.offsetHeight, parts: parts.map(box) };
@@ -105,12 +109,15 @@ export function reshape(screen: HTMLElement, open: boolean, time: number) {
   const how: KeyframeAnimationOptions = { duration: time, easing: SMOOTH, fill: "both" };
   screen.dataset.moving = "";
   const moves = [screen.animate({ height: [`${from.height}px`, `${to.height}px`] }, how), ...parts.map((part, i) => part.animate([first[i], last[i]], how))];
+  const end = () => {
+    running.delete(screen);
+    delete screen.dataset.moving;
+    moves.forEach((move) => move.cancel());
+  };
+  running.set(screen, end);
   Promise.all(moves.map((move) => move.finished)).then(
-    () => {
-      delete screen.dataset.moving;
-      moves.forEach((move) => move.cancel());
-    },
-    () => {}, // the screen went away meanwhile
+    () => running.get(screen) === end && end(),
+    () => {}, // the next one ended it, or the screen went away meanwhile
   );
 }
 
