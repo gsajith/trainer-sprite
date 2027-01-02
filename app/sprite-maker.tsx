@@ -5,7 +5,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition
 import { flushSync } from "react-dom";
 import type { Begin } from "@/lib/attempts";
 import type { Box } from "@/lib/jev";
-import { forgetPhoto, keepPhoto, keptPhoto } from "@/lib/kept-photo";
+import { type Chosen, chosenPhoto, choosePhoto, forgetPacksPhoto, forgetPhoto, keepPhoto, keptPhoto, photoBack } from "@/lib/kept-photo";
 import { COINS_ADDED } from "@/lib/pack";
 import { shrink } from "@/lib/shrink";
 import { tellChosen, tellVisit } from "@/lib/visit";
@@ -47,12 +47,12 @@ type Props = { sprites?: OwnSprite[]; account?: Account; credits?: number; left?
 /** The photo on the machine is chosen and not used. */
 const isUnused = ({ step }: State) => step === "ready" || step === "warned" || step === "error";
 
-/** The photo that was chosen when its visitor went to another page of the site, such as the one for signing in, for the way back. */
-let waiting: { file: File; by: string } | undefined;
-
 /** Photo in, sprite out. It always opens ready for a photo. What was made before, or is still being made, is in the box under the machine. */
 export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, groups, creatures }: Props) {
-  const [photo, setPhoto] = useState<{ file: File; url: string; /** Who chose it. */ by: string } | null>(() => (waiting && waiting.by === buyer(account) ? { ...waiting, url: URL.createObjectURL(waiting.file) } : null));
+  const [photo, setPhoto] = useState<(Chosen & { url: string }) | null>(() => {
+    const waiting = chosenPhoto(buyer(account)); // from before its visitor went to another page of the site, such as the one for signing in
+    return waiting ? { ...waiting, url: URL.createObjectURL(waiting.file) } : null;
+  });
   const [state, setState] = useState<State>({ step: "ready" });
   /** The visitor has seen the warning about the chosen photo and went on. */
   const [anyway, setAnyway] = useState(false);
@@ -130,16 +130,9 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
       setTimeout(() => kept.current === photo || URL.revokeObjectURL(photo.url), 5000); // it is still on screen for a moment while it leaves
     };
   }, [photo]);
-  /** Dropped on the finished sprite, and not on the machine yet. */
-  const next = useRef<File>(undefined);
-  const keep = useEffectEvent(() => {
-    if (next.current) waiting = { file: next.current, by: visitor };
-    else if (photo && (isUnused(state) || state.step === "checking" /* which can still turn it down */)) waiting = { file: photo.file, by: photo.by };
-  });
-  useEffect(() => {
-    waiting = undefined;
-    return () => keep();
-  }, []);
+  /** For the other pages, one of which can lie over this one. A photo that is being checked can still be turned down. */
+  const unused = photo && (isUnused(state) || state.step === "checking") ? photo : undefined;
+  useEffect(() => choosePhoto(unused && { file: unused.file, by: unused.by }), [unused]);
 
   useEffect(() => {
     const error = toldHome();
@@ -161,6 +154,8 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
   const uncovered = path === "/";
   /** Back from Stripe's page, with new credits, without them, or before the payment is confirmed. The photo is there again. Also on every other way here while a payment is waited for. */
   const comeBack = useEffectEvent(() => {
+    const brought = photoBack(visitor);
+    if (brought) setPhoto({ file: brought, url: URL.createObjectURL(brought), by: visitor });
     waitForPacks();
     if (credits === undefined) return;
     const had = sessionStorage.getItem(BEFORE_BUYING);
@@ -226,6 +221,7 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
     press.current = undefined;
     reportBack(LEFT);
     forgetCheckout();
+    forgetPacksPhoto();
     setCheckout({});
     if (waited()?.by === visitor) {
       setAwaiting(true); // the page can be from before that payment
@@ -432,12 +428,11 @@ export function SpriteMaker({ sprites = NONE, account, credits, left, forSale, g
         mainKey.current?.focus();
       }}
       onDropped={(file) => {
-        if ("file" in check(file)) next.current = file;
+        if ("file" in check(file)) choosePhoto({ file, by: visitor }); // on the finished sprite, and not on the machine yet
       }}
       onPhoto={(file) => {
         const picked = check(file);
         if ("file" in picked) tellChosen();
-        next.current = undefined;
         flushSync(() => {
           leaveSprite(); // a photo can be dropped on the finished sprite
           setAnyway(false);
