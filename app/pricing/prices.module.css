@@ -1,0 +1,156 @@
+/* The prices page: a sign over two machines, which stand beside each other where the window has room for both. */
+
+/* On two posts. */
+.board {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+.board::before,
+.board::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  bottom: -1.25rem;
+  left: 12%;
+  width: 14px;
+  background: var(--m-rim);
+}
+
+.board::after {
+  right: 12%;
+  left: auto;
+}
+
+.board > div {
+  z-index: 1;
+  height: auto;
+  margin: 0;
+  padding: 0.875rem 0.75rem 1rem;
+  border-width: 5px;
+  border-radius: 18px;
+}
+
+.board h2 {
+  margin: 0;
+  font: 400 2.5rem/1 var(--pixel-font);
+}
+
+.board p {
+  margin: 0.5rem 0 0;
+  font: 400 min(6.4cqi, 1.5rem)/1.3 var(--pixel-font);
+  color: var(--m-buy);
+  letter-spacing: 0.01em;
+  text-shadow: none;
+  text-transform: none;
+}
+
+.duo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.free {
+  display: grid;
+  gap: 1rem;
+  padding-top: 0.625rem;
+  color: var(--ink);
+}
+
+.paid {
+  display: flex;
+  flex-direction: column;
+}
+
+.lit {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  align-content: space-evenly;
+  margin-top: 1rem; /* clear of the screws */
+  padding: 1.25rem 0.75rem 0.75rem;
+  color: var(--m-lit);
+  text-align: center;
+}
+
+.lit > div > h3 {
+  margin: 0;
+  font: 800 1.375rem/1.2 var(--label-font);
+}
+
+.lit > div > p {
+  margin: 0.25rem 0 0;
+}
+
+.lit ul {
+  text-align: left;
+}
+
+.gold.gold {
+  font-size: 2.125rem;
+}
+
+.buy {
+  margin-top: 1rem;
+  color: var(--ink);
+}
+
+.buy h3 {
+  margin: 0;
+  font: 800 1.25rem/1.2 var(--label-font);
+}
+
+@container (max-width: 21.4rem) {
+  .gold.gold {
+    font-size: 1.75rem;
+  }
+}
+
+@container (min-width: 48rem) {
+  .board > div {
+    padding: 1.125rem 1.5rem 1.25rem;
+  }
+
+  .board h2 {
+    font-size: 4rem;
+  }
+
+  .board p {
+    font-size: 2rem;
+  }
+
+  .lit {
+    padding: 1.5rem 1.25rem 1.25rem;
+  }
+
+  .gold.gold {
+    font-size: 3rem;
+  }
+
+  .buy {
+    margin-top: 1.125rem;
+  }
+
+  /* Room for what the larger packs save, which stands over their edge. */
+  .buy > :last-child {
+    margin-top: 1.25rem;
+  }
+
+  /* A little taller than on the other page, where the slot sets their height. */
+  .buy.buy button {
+    height: 94px;
+  }
+}
+
+@container (min-width: 76rem) {
+  .duo {
+    grid-template-columns: 33rem minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .free {
+    align-content: space-between;
+  }
+}

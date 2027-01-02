@@ -33,7 +33,7 @@ Every page for visitors shows one machine. These are the states it can stand in,
 | deleted | `/account/deleted` | Title: Your account is deleted | the key Make a sprite |  |  | narrow |  |
 | privacy | `/privacy` | Title: Privacy | text |  | Back | wide |  |
 | terms | `/terms` | Title: Terms | text |  | Back | wide |  |
-| pricing | `/pricing` | Title: Pricing | text and the packs, one of them Opening checkout after a press, with a strip when the checkout didn't open |  | Back | wide |  |
+| pricing | `/pricing` | Title: Free features, or Free on a phone, under a wide sign: Pricing | a card for each free feature, and a second machine with what coins buy and the packs, one of them Opening checkout after a press, with a strip when the checkout didn't open |  | Back | wide |  |
 
 ## Motions
 
@@ -51,6 +51,8 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | swap | One set of keys goes out to the left as the other comes in from the right, and so do the email field and the words after it. | `swap.tsx` |
 | rise | The page of text comes up from the machine's lower edge, or goes down behind it. | `hand-over.ts` |
 | body | The machine goes from its old place and size to the new one. The site's name and the box keep their distance to it. | `hand-over.ts` |
+| split | The second machine comes out sideways from behind the first one, or goes back there. Where it stands under that, it comes up from below the window. | `hand-over.ts` |
+| board | The sign over both machines comes up from behind their upper edge, or goes down there. | `hand-over.ts` |
 | grow | The machine gets taller or shorter with its screen, on one page. | `reshape.ts` |
 | pill | The pill grows or shrinks where it stands, or changes its words. | `pill.tsx` |
 | box | The box closes until it has shrunk away, or opens. | `hand-over.ts` |
@@ -105,22 +107,26 @@ A way with something in the last column runs backwards from there. The browser's
 | paid | empty | Back to home, or the coin slot | chest, flip, turn, swap, pill, body | the browser's Back |
 | making on its page, finished, somebody else's, gone, account | packs | Buy more coins | box, slide, title, flip, pill, body | Back, on the machine or in the browser |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | sign in | Sign in | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
-| making on its page, finished, somebody else's, gone, privacy, terms, pricing | sign in | Sign in | slide, rise, title, pill, body | Back, on the machine or in the browser |
+| making on its page, finished, somebody else's, gone, privacy, terms | sign in | Sign in | slide, rise, title, pill, body | Back, on the machine or in the browser |
+| pricing | sign in | Sign in | slide, rise, title, pill, body, split, board | Back, on the machine or in the browser |
 | sign in | typing | Sign in with your email | fold, words |  |
 | typing | sending | Email me a link | words |  |
 | sending | link sent | the email is on its way | swap, words, title |  |
 | sending | typing | the email couldn't be sent | strip, words |  |
 | link sent | typing | Use a different email | swap, words, title |  |
 | typing, sending, link sent | empty, chosen, packs | Back, on the machine or in the browser | slide, title, box, flip, pill, body |  |
-| typing, sending, link sent | making on its page, finished, somebody else's, gone, privacy, terms, pricing | Back, on the machine or in the browser | slide, title, rise, pill, body |  |
+| typing, sending, link sent | making on its page, finished, somebody else's, gone, privacy, terms | Back, on the machine or in the browser | slide, title, rise, pill, body |  |
+| typing, sending, link sent | pricing | Back, on the machine or in the browser | slide, title, rise, pill, body, split, board |  |
 | sign in, typing, sending, link sent | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
 | link opened | empty | the site's name | slide, title, box, flip, body | the browser's Back |
 | link opened | empty, packs | Sign in | slide, title, box, flip, pill, body |  |
-| link opened | making on its page, finished, somebody else's, gone, account, privacy, terms, pricing | Sign in, when it was asked for there | slide, title, rise, pill, body |  |
+| link opened | making on its page, finished, somebody else's, gone, account, privacy, terms | Sign in, when it was asked for there | slide, title, rise, pill, body |  |
+| link opened | pricing | Sign in, when it was asked for there | slide, title, rise, pill, body, split, board |  |
 | link opened | typing | Sign in, with a link that was used or is too old | slide, title, strip, pill, body |  |
 | account | sign in | Sign out | slide, title, pill, body |  |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making, packs, paid | account | the address in the menu | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
-| making on its page, finished, somebody else's, gone, privacy, terms, pricing | account | the address in the menu | slide, rise, title, pill, body | Back, on the machine or in the browser |
+| making on its page, finished, somebody else's, gone, privacy, terms | account | the address in the menu | slide, rise, title, pill, body | Back, on the machine or in the browser |
+| pricing | account | the address in the menu | slide, rise, title, pill, body, split, board | Back, on the machine or in the browser |
 | account | deleted | Delete your account | slide, title, pill, body |  |
 | account | empty, chosen | the site's name | slide, title, box, flip, pill, body | the browser's Back |
 | deleted | empty | Make a sprite, or the site's name | slide, title, box, flip, body | the browser's Back |
@@ -129,13 +135,15 @@ A way with something in the last column runs backwards from there. The browser's
 | making on its page, finished, somebody else's | privacy, terms | Privacy or Terms in the corner | slide, title, rise, pill, body | Back, on the machine or in the browser |
 | privacy | terms | a link in the text | rise, title, body | Back, on the machine or in the browser |
 | terms | privacy | a link in the text | rise, title, body | Back, on the machine or in the browser |
-| out of coins | pricing | How to use coins | push, chest, slide, title, rise, pill, body | Back, on the machine or in the browser |
-| privacy, terms, pricing | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making | the site's name, or Make a sprite in the text | push, rise, title, flip, pill, body | the browser's Back |
-| privacy, terms, pricing | packs | Buy more coins in the menu | push, rise, title, flip, pill, body | Back, on the machine or in the browser |
+| out of coins, packs, paid | pricing | How to use coins | push, chest, slide, title, rise, pill, body, split, board | Back, on the machine or in the browser |
+| privacy, terms | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making | the site's name, or Make a sprite in the text | push, rise, title, flip, pill, body | the browser's Back |
+| pricing | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making | the site's name, or Claim my free sprite | push, rise, title, flip, pill, body, split, board | the browser's Back |
+| privacy, terms | packs | Buy more coins in the menu | push, rise, title, flip, pill, body | Back, on the machine or in the browser |
+| pricing | packs | Buy more coins in the menu | push, rise, title, flip, pill, body, split, board | Back, on the machine or in the browser |
 
 The home page and the coins page stay as they are under a page of text. The way back from any other page loads them anew: a chosen photo is there again, but not what was said of it, and the packs instead of the thanks. A drawing goes on, and is found on its own page.
 
 A reload, the payment page, Google and an emailed link load the page anew, so nothing moves there.
 `/account/deleted` has ways only to and from `/account`, `/`, `/sign-in`: there is no account any more.
 `/sign-in/link` has ways only to and from `/`, `/sprite/[run]`, `/coins`, `/account`, `/sign-in`, `/privacy`, `/terms`, `/pricing`: an email leads there, and from there it goes to the page that asked for the sign-in.
-`/pricing` has ways only to and from `/`, `/coins`, `/account`, `/sign-in`, `/sign-in/link`: only the screen of somebody who is out of coins links to it.
+`/pricing` has ways only to and from `/`, `/coins`, `/account`, `/sign-in`, `/sign-in/link`: only the screen of somebody who is out of coins and the page of packs link to it.

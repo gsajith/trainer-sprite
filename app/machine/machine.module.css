@@ -143,6 +143,12 @@
   grid-area: 1 / 1;
 }
 
+@container (max-width: 47.99rem) {
+  .more {
+    display: none;
+  }
+}
+
 .title > [data-leaves] {
   visibility: hidden;
 }
@@ -648,16 +654,11 @@ button.frame > .under {
   font-size: 0.75rem;
   font-style: normal;
   letter-spacing: 0.03em;
-  color: var(--m-lit);
-  background: var(--m-coral);
+  color: var(--m-ink);
+  background: #fff;
   border: 3px solid var(--m-rim);
   border-radius: 8px;
   rotate: 4deg;
-}
-
-.pack:nth-child(2) em {
-  color: var(--m-ink);
-  background: var(--m-buy);
 }
 
 .pack .price {
@@ -1143,6 +1144,12 @@ button.frame:active .plus {
 
 /* The pill lies on this screw. */
 .machine:not([data-moves]):has(> .title + .pill)::before {
+  content: none;
+}
+
+/* On the way between two pages it is still there, and shrinks or grows (hand-over.ts). */
+.machine[data-plain]:not([data-moves])::before,
+.machine[data-plain]:not([data-moves])::after {
   content: none;
 }
 
@@ -1997,6 +2004,12 @@ button.frame:active .plus {
 
   .saves .light {
     grid-area: 1 / 2;
+  }
+}
+
+@container (min-width: 76rem) {
+  .stage[data-double="true"] {
+    width: 72rem;
   }
 }
 
