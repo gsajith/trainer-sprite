@@ -1,5 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useState, useTransition } from "react";
+import { forgetPacksPhoto, readyPhoto } from "@/lib/kept-photo";
 import type { Account } from "../account";
 import { buyPack } from "../actions";
 import { LEFT_PACKS, PACKS_ATTEMPT } from "../checkout-notes";
@@ -14,7 +15,7 @@ export function useCheckout(page: string, account: Account, credits?: number) {
   const router = useRouter();
   const [, startAsking] = useTransition();
   const [checkout, setCheckout] = useState<Checkout>({});
-  const [way, setWay] = useState<{ address: string; attempt: string }>();
+  const [way, setWay] = useState<{ address: string; attempt: string; /** Keeps the chosen photo. */ keep?: () => void }>();
   const refresh = useCallback(() => router.refresh(), [router]);
 
   // Back from the checkout, the browser can show this page as it was left.
@@ -22,6 +23,7 @@ export function useCheckout(page: string, account: Account, credits?: number) {
     if (!persisted) return;
     reportBack(PACKS_ATTEMPT);
     sessionStorage.removeItem(LEFT_PACKS);
+    forgetPacksPhoto(); // the page still has it
     setCheckout({});
     refresh(); // it may be paid after all, in another tab
   });
@@ -37,16 +39,17 @@ export function useCheckout(page: string, account: Account, credits?: number) {
     const begin = newAttempt("coins page");
     // A guest's answer brings a cookie, and with it this page again. As one transition `way` waits until all of that is here: Safari shows an error page when the browser leaves before.
     startAsking(async () => {
-      const address = await buyPack(page, account === "guest", pack, begin).catch(() => null);
-      if (address) return startAsking(() => setWay({ address, attempt: begin.attempt }));
+      const [address, keep] = await Promise.all([buyPack(page, account === "guest", pack, begin).catch(() => null), readyPhoto(visitorOf(account))]);
+      if (address) return startAsking(() => setWay({ address, attempt: begin.attempt, keep }));
       setCheckout({ failed: true });
       refresh(); // shows a guest's page, in case the sign-in has ended
     });
   }
 
-  const leave = useEffectEvent(({ address, attempt }: NonNullable<typeof way>) => {
+  const leave = useEffectEvent(({ address, attempt, keep }: NonNullable<typeof way>) => {
     sessionStorage.setItem(PACKS_ATTEMPT, attempt);
     if (credits !== undefined) sessionStorage.setItem(LEFT_PACKS, JSON.stringify({ by: visitorOf(account), had: credits }));
+    keep?.(); // last, because it can fill the storage
     location.assign(address);
   });
   useEffect(() => {
