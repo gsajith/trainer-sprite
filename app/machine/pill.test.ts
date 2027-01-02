@@ -30,7 +30,7 @@ afterEach(async () => {
 
 const last = { current: undefined };
 /** `key` stands for the machine it is on: another key is a new pill in the same place. */
-const show = (key: string, props: { children: string; gone?: boolean; off?: boolean }) => act(async () => root.render(createElement(LastPill, { value: last }, createElement(Pill, { key, ...props }))));
+const show = (key: string, props: { children: string; gone?: boolean }) => act(async () => root.render(createElement(LastPill, { value: last }, createElement(Pill, { key, ...props }))));
 const pill = () => body.querySelector<HTMLElement>("[data-pill]")!;
 const words = () => pill().textContent;
 
@@ -50,12 +50,6 @@ test("a pill that goes keeps its words, and one that nothing stood before comes 
   await show("input", { children: "Change" });
   expect([words(), pill().inert, moves]).toEqual(["Change", false, ["goes", "comes"]]);
   expect(pill().dataset.stays).toBeUndefined();
-});
-
-test("while it is off it stands there and can't be pressed", async () => {
-  await show("input", { children: "Change" });
-  await show("input", { children: "Change", off: true });
-  expect([pill().inert, pill().dataset.gone, moves]).toEqual([true, undefined, []]);
 });
 
 test("nothing moves for somebody who asked for that", async () => {

@@ -10,14 +10,14 @@ Every page for visitors shows one machine. These are the states it can stand in,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | empty | `/` | Sign: Trainer sprite | a spot for the photo, and the examples | Choose a photo, coin slot |  | wide | yes |
 | chosen | `/` | Sign: Trainer sprite | the photo, and the examples | Make my sprite, coin slot | Change | wide | yes |
-| checking | `/` | Sign: Trainer sprite | the photo, and the examples | One moment..., coin slot | Change, off | wide | yes |
+| checking | `/` | Sign: Trainer sprite | the photo, and the examples | One moment..., coin slot |  | wide | yes |
 | warned | `/` | Sign: Trainer sprite | the photo, and the examples, with a yellow strip | Continue anyway, coin slot | Change | wide | yes |
 | photo refused | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a strip | Choose a photo, coin slot | Change, when there is a photo | wide | yes |
 | drawing failed | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a strip | Make my sprite, off when no more can be made today, or Choose a photo, coin slot | Change, when there is a photo | wide | yes |
 | payment open | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a yellow strip | One moment..., coin slot | Change, when there is a photo | wide | yes |
 | out of coins | `/` | Sign: Need coins? | the chest and its words, beside a chosen photo, with a strip when the checkout didn't open | the packs, one of them Opening checkout after a press | Back | wide | yes |
 | coin dialog | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, under a dialog with the packs, with a strip in that when the checkout didn't open | in the dialog, the packs, one of them Opening checkout after a press, and Close | Change, when there is a photo | wide | yes |
-| making | `/`, `/sprite/[run]` | Sign: a bar | one box, beside a chosen photo | the pressed key, coin slot | Change, when there is a photo, off | wide |  |
+| making | `/`, `/sprite/[run]` | Sign: a bar | one box, beside a chosen photo | the pressed key, coin slot |  | wide |  |
 | making on its page | `/sprite/[run]` | Sign: a bar | one box | the pressed key and coin slot, for its maker | Back, when it was opened from the box | wide |  |
 | finished | `/`, `/sprite/[run]` | Sign: Trainer sprite, not on a phone | the picture and its controls | the keys that save it | New photo, or Back when it was opened from the box | wide |  |
 | somebody else's | `/sprite/[run]` | Sign: Trainer sprite, not on a phone | the picture and its controls | the keys that save it |  | wide |  |
@@ -76,8 +76,8 @@ A way with something in the last column runs backwards from there. The browser's
 | warned, drawing failed | chosen | Change, or another photo dropped on the page | photo, strip, words, pill |  |
 | empty, chosen, warned, drawing failed, payment open | photo refused | a file that is too large or no photo | photo, strip, words, pill |  |
 | photo refused | payment open | a good photo while a payment is still waited for | photo, strip, words, pill |  |
-| chosen, warned, drawing failed | checking | Make my sprite, or Continue anyway | words, strip |  |
-| checking | warned, photo refused, drawing failed | the check's answer | strip, words |  |
+| chosen, warned, drawing failed | checking | Make my sprite, or Continue anyway | words, strip, pill |  |
+| checking | warned, photo refused, drawing failed | the check's answer | strip, words, pill |  |
 | empty, chosen, warned, photo refused, drawing failed, payment open | out of coins | the key or the coin slot, with no coins left | flip, chest, turn, swap, strip, pill | Back, or coins that come |
 | empty, chosen, warned, photo refused, drawing failed, payment open | coin dialog | the coin slot, with coins left | dialog | Close, Escape or a press beside the dialog |
 | coin dialog | photo refused | a pack, with a photo that can't be read | dialog, photo, strip, words, pill |  |
@@ -85,7 +85,7 @@ A way with something in the last column runs backwards from there. The browser's
 | out of coins | photo refused | a pack, with a photo that can't be read | chest, flip, turn, swap, strip, pill |  |
 | checking | making | the drawing starts | coin, turn, flip, grow, shut |  |
 | making | finished | the sprite is there | fall, controls, grow, pill, merge, tuck |  |
-| making | drawing failed | there is no sprite | grow, flip, turn, strip, shut |  |
+| making | drawing failed | there is no sprite | grow, flip, turn, strip, shut, pill |  |
 | finished | empty | New photo | controls, tuck, flip, photo, grow, merge, pill, shut |  |
 | finished | chosen, photo refused | a file dropped on the page. The machine goes back as after New photo, and then takes the file | controls, tuck, flip, photo, grow, merge, strip, pill, shut |  |
 | payment open | empty, chosen | the payment is confirmed, or half an hour is over | strip, words |  |

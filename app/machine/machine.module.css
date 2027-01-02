@@ -1167,10 +1167,6 @@ button.frame:active .plus {
   gap: 5px;
 }
 
-.pill[data-off] .words {
-  opacity: 0.45;
-}
-
 .pill[data-gone] {
   visibility: hidden;
 }
@@ -1445,7 +1441,7 @@ button.frame:active .plus {
     animation: appear var(--half) ease-out;
   }
 
-  .machine[data-stage="arrive"] :is(.options, .pill:not([data-stays])) {
+  .machine[data-stage="arrive"] .options {
     animation: appear var(--options) var(--options-at) ease-out backwards;
   }
 }

@@ -11,7 +11,7 @@ import type { Stage } from "./move";
 import output from "./output.module.css";
 import { paint } from "./paint";
 import { controlsOf, pastEnd } from "./parts";
-import { GROW } from "./pill";
+import { GROW, grows } from "./pill";
 import { bounds, corner, drawPicture, type Picture, readPixels } from "./picture";
 import { isStill, settle, shift, turnBack } from "./reshape";
 
@@ -120,7 +120,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
     if (stage !== "arrive" || isStill() || !from) return;
     const page = document.querySelector<HTMLElement>("[data-machine]")!;
     const picture = page.querySelector<HTMLCanvasElement>(`.${output.picture}`)!;
-    const parts = [...page.querySelectorAll<HTMLElement>(`[data-pill]:not([data-stays]), .${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
+    const parts = [...page.querySelectorAll<HTMLElement>(`.${output.shapes}, .${output.arrow}, .${output.controls} > *, .${machine.keys} > *`)];
     const flips = (part: HTMLElement) => part.matches(`.${output.shapes}`);
     const screen = page.querySelector<HTMLElement>("[data-screen]")!;
     const keys = page.querySelector<HTMLElement>(`.${machine.keys}`)!;
@@ -131,13 +131,15 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
       if (far !== undefined) return shift(part, far, 0, { delay, duration: look.control, easing: "cubic-bezier(0.3, 0.2, 0.3, 1)" });
       return settle(part, flips(part) ? FLIP : GROW, { delay, duration: look.control * (flips(part) ? 2.5 : 1), easing: "cubic-bezier(0.2, 1.25, 0.4, 1)" });
     });
+    // The pill waits until the sprite has landed. One that stood there before stays.
+    const pill = page.querySelector<HTMLElement>("[data-pill]");
+    if (pill && !pill.matches("[data-stays], [data-gone]")) controls.push(settle(pill, GROW, { ...grows, delay: look.travel }));
     controls.forEach((control) => control.pause());
     picture.style.visibility = "hidden";
     let began: number | undefined;
     let { image } = from;
     let scene: HTMLCanvasElement | undefined; // what is behind the sprite, where no photo grows into it
     const buddies = new Map<Pixels, HTMLCanvasElement>();
-    const pill = page.querySelector<HTMLElement>("[data-pill]");
     const well = getComputedStyle(picture).backgroundColor;
     let next = 0;
     const show = () => {

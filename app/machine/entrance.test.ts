@@ -26,7 +26,7 @@ const PHOTO = Object.assign({ width: 400, height: 500 }) as HTMLCanvasElement;
 let root: Root;
 let body: HTMLElement;
 let drawn: string[];
-let moves: { cancelled: boolean; played: boolean }[];
+let moves: { cancelled: boolean; played: boolean; pill: boolean; delay?: number }[];
 let still: boolean;
 beforeEach(() => {
   [drawn, moves, still] = [[], [], false];
@@ -43,8 +43,8 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 10, top: 20, x: 10, y: 20, width: 300, height: 400 } as DOMRect);
   Object.assign(HTMLElement.prototype, {
-    animate: () => {
-      const move = { cancelled: false, played: false };
+    animate(this: HTMLElement, _: unknown, how: KeyframeAnimationOptions | number) {
+      const move = { cancelled: false, played: false, pill: this.matches("[data-pill]"), delay: typeof how === "object" ? how.delay : undefined };
       return { pause: () => moves.push(move) /* the controls wait for the picture */, play: () => (move.played = true), cancel: () => (move.cancelled = true), finish: () => {}, finished: new Promise(() => {}) };
     },
     getAnimations: () => [],
@@ -81,7 +81,8 @@ test.each([["with the photo", "blob:photo"], ["after a reload, without one", und
   await wait(LOOK.fall + LOOK.rest);
   expect(stage()).toBe("arrive");
   expect(picture().style.visibility).toBe("hidden");
-  expect(moves).toHaveLength(photo ? 7 : 8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts. With a photo the pill is there already
+  expect(moves).toHaveLength(8); // the ones for a sprite without buddies, which controlsIn (move.ts) counts
+  expect(moves.filter(({ pill }) => pill).map(({ delay }) => delay)).toEqual([LOOK.travel]); // once the sprite has landed
   await wait(50); // the photo or the meadow is read
   expect(moves.every(({ played }) => played)).toBe(true);
   await wait(LOOK.travel);

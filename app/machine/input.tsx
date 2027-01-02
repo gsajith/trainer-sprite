@@ -132,7 +132,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
               Back
             </Pill>
           ) : (
-            <Pill ref={backKey} more="photo" gone={!chosen} off={busy} onClick={onPick}>
+            <Pill ref={backKey} more="photo" gone={!chosen || busy || !!stage /* also while the machine closes after a failure */} onClick={onPick}>
               Change
             </Pill>
           ))
