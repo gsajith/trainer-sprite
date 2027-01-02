@@ -3,5 +3,17 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-waiting # the photo is large, and the key and the slot are gone (#313)
-sprite-drawing # the box is as large as the picture, with the words under it (#313)
+out-chosen # the tags with what a pack saves are white (#401)
+out # the tags with what a pack saves are white (#401)
+out-member # the tags with what a pack saves are white (#401)
+out-failed # the tags with what a pack saves are white (#401)
+out-opening # the tags with what a pack saves are white (#401)
+coin-dialog # the tags with what a pack saves are white (#401)
+coin-dialog-opening # the tags with what a pack saves are white (#401)
+coin-dialog-failed # the tags with what a pack saves are white (#401)
+coins # white tags, and the link to the prices (#401)
+coins-member # white tags, and the link to the prices (#401)
+coins-opening # white tags, and the link to the prices (#401)
+coins-failed # white tags, and the link to the prices (#401)
+coins-paid # white tags, and the link to the prices (#401)
+coins-added # white tags, and the link to the prices (#401)

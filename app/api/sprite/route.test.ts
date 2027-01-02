@@ -9,7 +9,7 @@ import { creditBalance } from "@/lib/credits";
 import { guestCookie, keyOfGuest, newGuestValue } from "@/lib/guest";
 import { checkedPhoto } from "@/lib/photo";
 import { FLAWS } from "@/lib/photo-check";
-import { deleteExpired, deleteOwnSprite, endRun, findSprite, hasFreeSprite, ownSprites } from "@/lib/runs";
+import { deleteExpired, deleteOwnSprite, endRun, findSprite, hasFreeSprite, ownSprites, usedFreeSprite } from "@/lib/runs";
 import { MAX_PHOTO_BYTES } from "@/lib/sprite-api";
 import { SCHEMA } from "@/lib/test-schema";
 import { GET as getPicture } from "./[run]/route";
@@ -187,6 +187,17 @@ test("a repeated request gets its own run's answer, even a failure", async () =>
   const { run } = await draw();
   expect(await start(undefined, { "x-run": run })).toEqual({ run, state: "failed", error: "refused" });
   expect(drawings).toHaveLength(0);
+});
+
+test("only the browser that used its own free sprite counts as having used it", async () => {
+  const used = () => usedFreeSprite(browserKey(jar.get(VISITOR_COOKIE)!));
+  expect(await used()).toBe(false);
+  await end((await start(undefined, HOME)).run, 0.01, "refused");
+  expect(await used()).toBe(false); // what failed can be tried again
+  await start(undefined, HOME);
+  expect(await used()).toBe(true);
+  newBrowser(); // at the same address
+  expect(await used()).toBe(false);
 });
 
 test("a run id that another browser used gets nothing of theirs", async () => {
