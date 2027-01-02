@@ -3,8 +3,5 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-sign-in # on the narrowest phones the title stands beside Back (#20)
-sign-in-sent # on the narrowest phones the title stands beside Back (#20)
-sign-in-problem # on the narrowest phones the title stands beside Back (#20)
-account # on the narrowest phones the title stands beside Back (#20)
-account-empty # on the narrowest phones the title stands beside Back (#20)
+checking # no "Change" while the photo is looked at (#397)
+waiting # no "Change" while the sprite is drawn (#397)

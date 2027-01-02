@@ -30,8 +30,6 @@ type Props = {
   back?: boolean;
   /** It shrinks away. */
   gone?: boolean;
-  /** It stays in view but can't be pressed now. */
-  off?: boolean;
   /** Makes it a link. */
   href?: string;
   onClick?: (event: MouseEvent) => void;
@@ -39,7 +37,7 @@ type Props = {
 };
 
 /** The one pill in the screen's upper left corner, or in the machine's where that has no dark screen: "Back", "Change" and "New photo". Its place is in the styles once, so that it is the same on every screen. */
-export function Pill({ children, more, back, gone = false, off, href, onClick, ref }: Props) {
+export function Pill({ children, more, back, gone = false, href, onClick, ref }: Props) {
   const place = useRef<HTMLElement>(null);
   useImperativeHandle(ref, () => place.current!);
   // It leaves with the words that it had.
@@ -69,8 +67,7 @@ export function Pill({ children, more, back, gone = false, off, href, onClick, r
     className: styles.pill,
     "data-pill": "",
     "data-gone": gone || undefined,
-    "data-off": off || undefined,
-    inert: gone || off,
+    inert: gone,
     onClick,
     children: (
       <span className={styles.words}>

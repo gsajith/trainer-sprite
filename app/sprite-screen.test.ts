@@ -184,6 +184,33 @@ test("the key for a new photo shrinks away from who signs out, and never was the
   expect(other.body.querySelector("[data-pill]")).toBeNull();
 });
 
+test("there is no pill from the press until the machine is back or the sprite is there, and then it works", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const page = await open(READY);
+  const pill = () => page.body.querySelector<HTMLElement>("[data-pill]")!;
+  const shows = () => !pill().matches("[data-gone]") && !pill().inert && pill().textContent;
+  const picks = vi.spyOn(page.body.querySelector<HTMLInputElement>("input[type=file]")!, "click").mockImplementation(() => {});
+  expect(shows()).toBe("Change photo");
+  await page.show({ step: "checking" });
+  expect(shows()).toBe(false);
+  await page.show({ step: "warned", warning: "unclear" });
+  expect(shows()).toBe("Change photo");
+  await page.show({ step: "checking" });
+  await page.show({ step: "drawing", run: "1" });
+  expect([page.stage(), shows()]).toEqual(["pressed", false]);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect([page.stage(), shows()]).toEqual(["waiting", false]);
+  await page.show({ step: "error", error: "failed" });
+  expect([page.stage(), shows()]).toEqual(["closing", false]);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect([page.stage(), shows()]).toEqual([null, "Change photo"]);
+  await act(async () => pill().click());
+  expect(picks).toHaveBeenCalledOnce();
+  await page.show({ step: "checking" });
+  await page.show({ step: "error", error: "refused" });
+  expect(shows()).toBe("Change photo");
+});
+
 test("another photo grows over the one before, which stays under it until then", async () => {
   const page = await open(READY);
   await page.show(READY, { photo: "blob:another" });
