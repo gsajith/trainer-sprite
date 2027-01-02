@@ -158,6 +158,9 @@ export async function hasFreeSprite(freeFor: string, visitor?: string, most = MO
   return free === true;
 }
 
+/** Whether this browser has had its own free sprite, whatever its address and the day's cap say. */
+export const usedFreeSprite = async (visitor: string) => (await sql("select from sprite_runs where free_browser = $1 and free_slot is not null", [visitor])).length > 0;
+
 /** Holds the most this run can cost of its day's cap. False when that doesn't fit. One statement, so starts at the same moment can't share the last of it. */
 async function reserve(id: string, held: number): Promise<boolean> {
   if (!held) return dailyCap() > 0; // a cap of 0 still stops it, to see what the page says then
