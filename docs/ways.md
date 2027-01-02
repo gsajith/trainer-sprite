@@ -10,15 +10,15 @@ Every page for visitors shows one machine. These are the states it can stand in,
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | empty | `/` | Sign: Trainer sprite | a spot for the photo, and the examples | Choose a photo, coin slot |  | wide | yes |
 | chosen | `/` | Sign: Trainer sprite | the photo, and the examples | Make my sprite, coin slot | Change | wide | yes |
-| checking | `/` | Sign: Trainer sprite | the photo, and the examples | One moment..., coin slot |  | wide | yes |
+| checking | `/` | Sign: Trainer sprite, then a bar | the photo, and the examples, and as the machine grows the photo alone | One moment..., coin slot, until the coin is in |  | wide | yes |
 | warned | `/` | Sign: Trainer sprite | the photo, and the examples, with a yellow strip | Continue anyway, coin slot | Change | wide | yes |
 | photo refused | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a strip | Choose a photo, coin slot | Change, when there is a photo | wide | yes |
 | drawing failed | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a strip | Make my sprite, off when no more can be made today, or Choose a photo, coin slot | Change, when there is a photo | wide | yes |
 | payment open | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, with a yellow strip | One moment..., coin slot | Change, when there is a photo | wide | yes |
 | out of coins | `/` | Sign: Need coins? | the chest and its words, beside a chosen photo, with a strip when the checkout didn't open | the packs, one of them Opening checkout after a press | Back | wide | yes |
 | coin dialog | `/` | Sign: Trainer sprite | the photo, and the examples or its spot, under a dialog with the packs, with a strip in that when the checkout didn't open | in the dialog, the packs, one of them Opening checkout after a press, and Close | Change, when there is a photo | wide | yes |
-| making | `/`, `/sprite/[run]` | Sign: a bar | one box, beside a chosen photo | the pressed key, coin slot |  | wide |  |
-| making on its page | `/sprite/[run]` | Sign: a bar | one box | the pressed key and coin slot, for its maker | Back, when it was opened from the box | wide |  |
+| making | `/`, `/sprite/[run]` | Sign: a bar | the chosen photo, large, with a light that goes up and down it, or one box without a photo, and how long it takes |  |  | wide |  |
+| making on its page | `/sprite/[run]` | Sign: a bar | one box, and how long it takes |  | Back, when it was opened from the box | wide |  |
 | finished | `/`, `/sprite/[run]` | Sign: Trainer sprite, not on a phone | the picture and its controls | the keys that save it | New photo, or Back when it was opened from the box | wide |  |
 | somebody else's | `/sprite/[run]` | Sign: Trainer sprite, not on a phone | the picture and its controls | the keys that save it |  | wide |  |
 | gone | `/sprite/[run]` | Sign: No sprite here | words | Make a sprite |  | wide |  |
@@ -60,7 +60,9 @@ Somebody who asked for less motion sees the new state at once. After a phone's s
 | travel | The sprite goes from its tile in the box to its place on the picture, or back. | `travel.ts` |
 | fall | The new sprite falls into its box and travels to its place on the picture. | `entrance.tsx` |
 | photo | The photo grows into its spot, also over another photo, or the picture shrinks into it. | `back.ts` |
-| coin | The coin goes into its slot. | `slot.tsx` |
+| coin | The coin goes into its slot, or comes back out when nothing was taken. | `slot.tsx` |
+| keys | The key and the coin slot flip away, and their room goes to the photo. Without a sprite they come back round. | `input.tsx` |
+| scan | A light goes up and down the photo, and off its edge at the end. | `chosen.tsx` |
 | dialog | The dialog comes up from the window's lower edge and goes back down there. The dark behind it fades in and out where it is. | `coin-dialog.tsx` |
 | strip | The strip with a warning or a problem unfolds, or folds shut. | `strip.tsx` |
 | words | A key's words change at once, or roll over. | `input.tsx` |
@@ -76,16 +78,16 @@ A way with something in the last column runs backwards from there. The browser's
 | warned, drawing failed | chosen | Change, or another photo dropped on the page | photo, strip, words, pill |  |
 | empty, chosen, warned, drawing failed, payment open | photo refused | a file that is too large or no photo | photo, strip, words, pill |  |
 | photo refused | payment open | a good photo while a payment is still waited for | photo, strip, words, pill |  |
-| chosen, warned, drawing failed | checking | Make my sprite, or Continue anyway | words, strip, pill |  |
-| checking | warned, photo refused, drawing failed | the check's answer | strip, words, pill |  |
+| chosen, warned, drawing failed | checking | Make my sprite, or Continue anyway | words, strip, pill, coin, turn, flip, keys, grow, shut |  |
+| checking | warned, photo refused, drawing failed | the check's answer | strip, words, pill, coin, turn, flip, keys, grow, shut |  |
 | empty, chosen, warned, photo refused, drawing failed, payment open | out of coins | the key or the coin slot, with no coins left | flip, chest, turn, swap, strip, pill | Back, or coins that come |
 | empty, chosen, warned, photo refused, drawing failed, payment open | coin dialog | the coin slot, with coins left | dialog | Close, Escape or a press beside the dialog |
 | coin dialog | photo refused | a pack, with a photo that can't be read | dialog, photo, strip, words, pill |  |
-| checking | out of coins | the free sprite turns out to be used | flip, chest, turn, swap, pill |  |
+| checking | out of coins | the free sprite turns out to be used | coin, keys, grow, shut, flip, chest, turn, swap, pill |  |
 | out of coins | photo refused | a pack, with a photo that can't be read | chest, flip, turn, swap, strip, pill |  |
-| checking | making | the drawing starts | coin, turn, flip, grow, shut |  |
-| making | finished | the sprite is there | fall, controls, grow, pill, merge, tuck |  |
-| making | drawing failed | there is no sprite | grow, flip, turn, strip, shut, pill |  |
+| checking | making | the drawing starts, while the machine is on its way | coin, turn, flip, keys, grow, shut, scan |  |
+| making | finished | the sprite is there | scan, fall, controls, grow, pill, merge, tuck |  |
+| making | drawing failed | there is no sprite | scan, grow, keys, coin, flip, turn, strip, shut, pill |  |
 | finished | empty | New photo | controls, tuck, flip, photo, grow, merge, pill, shut |  |
 | finished | chosen, photo refused | a file dropped on the page. The machine goes back as after New photo, and then takes the file | controls, tuck, flip, photo, grow, merge, strip, pill, shut |  |
 | payment open | empty, chosen | the payment is confirmed, or half an hour is over | strip, words |  |
@@ -99,7 +101,7 @@ A way with something in the last column runs backwards from there. The browser's
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | making on its page | a sprite in the box that is still made | box, flip, title, slide, pill, body | Back, on the machine or in the browser |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, packs, paid | gone | a sprite in the box that was deleted elsewhere | box, flip, title, slide, pill, body | the browser's Back |
 | making on its page, finished, somebody else's, gone | empty, chosen | New photo, Make your own, Make a sprite or the site's name | box, slide, title, flip, pill, body | the browser's Back |
-| making on its page | drawing failed | there is no sprite | box, grow, flip, turn, strip, pill |  |
+| making on its page | drawing failed | there is no sprite | box, grow, keys, flip, turn, strip, pill |  |
 | empty, chosen, checking, warned, photo refused, drawing failed, payment open, out of coins, making | packs | Buy more coins in the menu | flip, chest, turn, swap, box, pill, body | Back, on the machine or in the browser |
 | packs | empty, chosen | the site's name | chest, flip, turn, swap, pill, body | the browser's Back |
 | paid | empty | Back to home, or the coin slot | chest, flip, turn, swap, pill, body | the browser's Back |

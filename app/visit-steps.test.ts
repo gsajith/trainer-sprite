@@ -14,6 +14,8 @@ let told: unknown[];
 let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
+  // The fake DOM's own rejects a promise that nobody has asked for when one is cancelled.
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, updatePlaybackRate: () => {}, finished: new Promise(() => {}) }), getAnimations: () => [] });
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(new Proxy({}, { get: (_, name) => (name === "measureText" ? () => ({ width: 100 }) : () => {}), set: () => true }) as never);
   told = [];

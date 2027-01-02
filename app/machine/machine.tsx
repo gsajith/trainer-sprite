@@ -172,10 +172,10 @@ function Board({ sign = "trainer", says, stage, buying, thanks }: Pick<CabinetPr
   const { look } = useLook();
   const board = useRef<HTMLDivElement>(null);
   const lastRef = useContext(LastSaid);
-  const name = isMaking(stage) && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : (says ?? sign);
+  const name = isMaking(stage) && stage !== "asked" && stage !== "pressed" ? "making" : buying ? (thanks ? "thanks" : "asks") : (says ?? sign);
   useLayoutEffect(() => {
     const box = board.current!;
-    const now = { name, side: box.firstElementChild as HTMLElement, hidden: getComputedStyle(box).visibility === "hidden" };
+    const now = { name, side: box.firstElementChild as HTMLElement, hidden: getComputedStyle(box).visibility === "hidden" && !box.parentElement!.querySelector(`:scope > .${styles.block}`) /* which hides it as it turns */ };
     const before = lastRef.current;
     lastRef.current = now;
     if (!before || before.hidden || isStill()) return;
@@ -218,8 +218,8 @@ function Bar({ full }: { full: boolean }) {
 }
 
 /** For the styles, which do the flips and some of the other motions. */
-const times = ({ flip, flipGap, swap, optionsAt, options, back, fall, rest, travel, header, headerWide, headerGap }: Look) =>
-  ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--fall": `${fall + rest}ms`, "--travel": `${travel}ms`, "--name": header / 54, "--name-wide": headerWide / 73, "--name-gap": `${headerGap}px`, "--back": back / 100 }) as CSSProperties;
+const times = ({ flip, flipGap, swap, optionsAt, options, back, grow, fall, rest, travel, header, headerWide, headerGap }: Look) =>
+  ({ "--flip": `${flip}ms`, "--flip-gap": `${flipGap}ms`, "--half": `${swap / 2}ms`, "--options-at": `${swap / 2 + optionsAt}ms`, "--options": `${options}ms`, "--fall": `${fall + rest}ms`, "--travel": `${travel}ms`, "--name": header / 54, "--name-wide": headerWide / 73, "--name-gap": `${headerGap}px`, "--back": back / 100, "--grow-back": `${(grow * back) / 100}ms` }) as CSSProperties;
 
 const NAMES = ["rim", "ink", "lit", "body", "pill", "screen", "well", "frame", "slot", "slotRing", "tile", "tileRing", "sign", "signText", "signGlow", "buy", "warn", "off", "onOff", "blocked", "wrong", "coral", "leaf", "gold", "link"] satisfies (keyof Palette)[];
 const COLORS = Object.fromEntries(NAMES.map((name) => [`--m-${name}`, both(name)]));

@@ -67,11 +67,11 @@ test("without a sprite there is no page, and one that is still drawn says so", a
   for (const run of [randomUUID(), "1", "1' or true --"]) await expect(page(run)).rejects.toThrow(NOT_FOUND);
   const running = randomUUID();
   await startRun(running, browserKey("this browser"), randomUUID());
-  expect(await page(running)).toContain("Making...");
+  expect(await page(running)).toContain("One moment...");
   jar.set(VISITOR_COOKIE, "another browser");
   const seen = await page(running);
   expect(seen).toContain("20-30");
-  expect(seen).not.toMatch(/Making\.\.\.|coins/); // the maker's key and count
+  expect(seen).not.toMatch(/One moment|coins/); // the maker's key and count
   jar.set(VISITOR_COOKIE, "this browser");
   await endRun(running, { problem: "refused", cost: 0 }, "unused");
   await expect(page(running)).rejects.toThrow(NOT_FOUND);

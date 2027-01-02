@@ -8,10 +8,12 @@ import styles from "./machine.module.css";
 import { isStill } from "./reshape";
 
 /** Milliseconds from the press: the coin turns edge-on, slides into the slot, and what comes next takes its place. */
-const EDGE_ON = 220;
-const SLIDE = { from: 160, time: 380 };
-const GULP = 180;
-const NEXT = 1290;
+const EDGE_ON = 180;
+const SLIDE = { from: 80, time: 320 };
+const GULP = 160;
+const NEXT = 1000;
+/** Until the keys are back round, so that the coin is seen as it comes out. */
+const OUT_AT = 200;
 
 /** How far the coin goes to be inside the slot, from wherever it stands. */
 const way = (coin: HTMLElement) => coin.offsetLeft + 66;
@@ -20,8 +22,10 @@ const smooth = (at: number) => (at < 0.5 ? 2 * at * at : 1 - (2 - 2 * at) ** 2 /
 type Props = {
   /** How many sprites this visitor can still make. Unknown when the database didn't answer. */
   left?: number;
-  /** One of them is being spent: the coin goes in, and the count goes down as it does. */
+  /** One of them is being spent: the coin goes in. */
   spending: boolean;
+  /** It is used up, so the count goes down. */
+  taken?: boolean;
   /** Pressing the slot leads to more coins: to the pack keys once none is left, and before that to the dialog with them. */
   onMore?: () => void;
   /** Not right now. */
@@ -33,21 +37,23 @@ type Props = {
 };
 
 /** The coin slot, the coin and the count. The only place that shows how many are left. */
-export function Slot({ left, spending, onMore, off, moreKey, fills, look }: Props) {
+export function Slot({ left, spending, taken = true, onMore, off, moreKey, fills, look }: Props) {
   const coin = useRef<HTMLCanvasElement>(null);
   // How far the coin is on its way in: at rest, at the slot, inside, and followed by the next one. Or on its way back out.
   const [step, setStep] = useState<"rest" | "gulp" | "in" | "next" | "back">("rest");
   const paid = spending && step !== "rest" && step !== "back";
-  const count = left === undefined ? undefined : paid ? left - 1 : left;
+  const after = left === undefined ? undefined : paid ? left - 1 : left; // once the coin is used up
+  const count = taken ? after : left;
   const empty = count === 0 && !spending && !fills;
+  const from = useRef("");
   const comesBack = !spending && step === "back";
-  const coinShows = (count !== 0 || !!fills) && step !== "in";
+  const coinShows = (after !== 0 || !!fills) && step !== "in";
   const going = spending && step !== "next"; // the coin on its way in. The one that takes its place rests like any other.
 
   useEffect(() => {
     if (coinShows) drawCoin(coin.current!.getContext("2d")!, REST);
     // Nothing was spent, so it comes back out.
-    if (coinShows && comesBack && !isStill()) coin.current!.animate({ transform: [`translateX(${-way(coin.current!)}px) scale(0.7)`, "none"] }, { duration: 400, easing: "ease-out" });
+    if (coinShows && comesBack && !isStill()) coin.current!.animate({ transform: [from.current || `translateX(${-way(coin.current!)}px) scale(0.7)`, "none"] }, { duration: 400, delay: from.current ? 0 : OUT_AT, easing: "ease-out", fill: "backwards" });
   }, [coinShows, comesBack]);
 
   useEffect(() => {
@@ -74,6 +80,7 @@ export function Slot({ left, spending, onMore, off, moreKey, fills, look }: Prop
     frame = requestAnimationFrame(go);
     return () => {
       cancelAnimationFrame(frame);
+      from.current = canvas.style.visibility ? "" : canvas.style.transform; // turned down before it was in
       canvas.removeAttribute("style");
       drawCoin(context, REST);
       setStep("back");

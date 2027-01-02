@@ -31,8 +31,9 @@ export type State =
   | { step: "warned"; warning: Warning }
   // Without a run only on /screens.
   // `mine` means that it is of a press on this page.
+  // `unsure` means that its start got no answer, so nobody knows yet whether it took anything.
   // `person` is where the chosen photo's nearest person is, when that is known.
-  | { step: "drawing"; run?: string; mine?: boolean; person?: Box }
+  | { step: "drawing"; run?: string; mine?: boolean; unsure?: boolean; person?: Box }
   | { step: "done"; run: string; sprite: string; scaled?: string; /** The day it goes, if it goes. */ until?: string; saved: boolean; person?: Box }
   | { step: "error"; error: SpriteError; /** Seconds until a limit is over. */ wait?: number };
 
@@ -79,12 +80,13 @@ function said(state: State, groups?: boolean): Said | undefined {
 }
 
 /** Its name for lib/visit.ts. */
-function screenOf({ step }: State, { output, making, buying, dialog, photo }: Record<"output" | "making" | "buying" | "dialog" | "photo", boolean>): Screen {
+function screenOf({ step }: State, { output, making, taken, buying, dialog, photo }: Record<"output" | "making" | "taken" | "buying" | "dialog" | "photo", boolean>): Screen {
   if (output) return "finished";
   if (dialog) return "packs dialog";
   if (buying) return "packs";
+  if (step === "checking" || (making && !taken && step !== "drawing" && step !== "done")) return "checking"; // turned down, and the machine is still on its way
   if (making || step === "drawing") return "drawing";
-  if (step === "checking" || step === "warned") return step;
+  if (step === "warned") return step;
   if (step === "error") return "problem";
   if (step === "unconfirmed") return "waiting for coins";
   return photo ? "photo" : "start";
@@ -156,7 +158,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   const drawing = state.step === "drawing";
   const checking = state.step === "checking";
   const [stage, setStage] = useMove({
-    answer: state.step === "done" ? state : drawing ? undefined : "none",
+    answer: state.step === "done" ? state : drawing || checking ? undefined : "none",
     waits: drawing,
     saveKey,
     onNew,
@@ -167,11 +169,13 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
       dropped.current = undefined;
     },
   });
-  // The coin goes in once the photo is found fine, not at the press.
+  // The coin goes in soon after the press, while the photo is still looked at, and comes back out of the slot when that finds a reason not to draw. Only a drawing takes one, so the count waits for that.
+  const [taken, setTaken] = useState(drawing);
   const [step, setStep] = useState(state.step);
   if (step !== state.step) {
     setStep(state.step);
-    if (step === "checking" && (drawing || state.step === "done")) setStage("pressed");
+    if (checking) setStage("asked");
+    if (checking || drawing) setTaken(state.step === "drawing" && !state.unsure);
   }
   const failed = useEffectEvent(() => onFailed?.());
   const closed = state.step === "error" && !stage;
@@ -224,7 +228,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   // An answer that comes while the machine is still on its way waits for it, and so does everything it says.
   const output = stage ? isOutput(stage) : state.step === "done";
   const error = state.step === "error" && !making ? state.error : undefined;
-  const seen = screenOf(state, { output, making, buying, dialog, photo: !!photo });
+  const seen = screenOf(state, { output, making, taken, buying, dialog, photo: !!photo });
   const tell = useEffectEvent(() => (seen === "finished" ? tellFinished(!!photo) : tellVisit("screen seen", { screen: seen })));
   useEffect(() => tell(), [seen]);
   /** What the machine's key does next. After some refusals there is nothing to do. */
@@ -237,7 +241,7 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
   let news: string | undefined;
   if (buying) news = "You're out of coins!";
   else if (checking) news = "One moment...";
-  else if (making) news = "Drawing your sprite. This takes 20 to 30 seconds.";
+  else if (making && (drawing || state.step === "done")) news = "Drawing your sprite. This takes 20 to 30 seconds.";
   else if (stage === "arrive") news = "Your sprite is ready.";
   else if (state.step === "ready" && state.added) news = `${inCredits(state.added)} added.`;
 
@@ -269,8 +273,9 @@ export function SpriteScreen({ account, counted = true, state, theirs, onFailed,
           photo={photo}
           old={old}
           left={had}
-          spending={making && !!had}
-          buying={buying}
+          spending={making && stage !== "asked" && !!had}
+          taken={taken}
+          buying={buying && !stage}
           onBuying={forSale ? onBuying : undefined}
           dialog={{ open: dialog, problem: checkout?.failed ? UNOPENED : undefined }}
           onPack={(credits) => onPack?.(credits)}

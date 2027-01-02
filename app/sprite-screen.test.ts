@@ -21,6 +21,8 @@ vi.mock("./machine/name", () => ({ Name: () => null }));
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // The fake DOM's own rejects a promise that nobody has asked for when one is cancelled.
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, updatePlaybackRate: () => {}, finished: new Promise(() => {}) }), getAnimations: () => [] });
 });
 /** Closed after the test, or its timers go on without what is stubbed here. */
 const roots: Root[] = [];
@@ -197,7 +199,7 @@ test("there is no pill from the press until the machine is back or the sprite is
   expect(shows()).toBe("Change photo");
   await page.show({ step: "checking" });
   await page.show({ step: "drawing", run: "1" });
-  expect([page.stage(), shows()]).toEqual(["pressed", false]);
+  expect([page.stage(), shows()]).toEqual(["asked", false]);
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect([page.stage(), shows()]).toEqual(["waiting", false]);
   await page.show({ step: "error", error: "failed" });
@@ -245,36 +247,131 @@ test("the box closes as a drawing starts, turns round when the drawing fails mea
     await act(async () => page.key("Make my sprite")!.click());
     await page.show({ step: "checking" }, { sprites });
     await page.show({ step: "drawing" }, { sprites });
-    expect([page.stage(), box().length]).toEqual(["pressed", 0]);
+    expect([page.stage(), box().length]).toEqual(["asked", 0]);
+    await act(() => vi.advanceTimersByTimeAsync(LOOK.coinAt));
     await act(() => vi.advanceTimersByTimeAsync(LOOK.signAt));
     expect([page.stage(), box().length > 0]).toEqual(["blank", !still]);
     const closing = box();
     await page.show({ step: "error", error: "failed" }, { sprites });
-    await act(() => vi.advanceTimersByTimeAsync(LOOK.growAt));
+    await act(() => vi.advanceTimersByTimeAsync(LOOK.growAt - LOOK.signAt));
+    expect(page.stage()).toBe("back");
+    await act(() => vi.advanceTimersByTimeAsync(LOOK.swap / 2));
     expect(page.stage()).toBeNull();
     expect(box()).toHaveLength(closing.length); // no second set over the first
     for (const { reverse } of closing) expect(reverse).toHaveBeenCalledOnce();
   }
 });
 
-test("the coin goes in once the photo is found fine, not while it is looked at", async () => {
-  const page = await open(READY);
+/** The home page right after the press, with the photo still looked at. `count` is what the slot says. */
+async function press(left = 3) {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener: () => {}, removeEventListener: () => {} })); // the coin takes no time
+  vi.stubGlobal("requestAnimationFrame", (then: FrameRequestCallback) => setTimeout(() => then(performance.now())));
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as never);
+  Object.assign(HTMLElement.prototype, { animate: () => ({ cancel: () => {}, finish: () => {}, finished: Promise.resolve() }), getAnimations: () => [] });
+  const page = await open(READY, { left, onBuying: () => {} });
   await act(async () => page.key("Make my sprite")!.click());
   await page.show({ step: "checking" });
-  const key = page.key("One moment...")!;
-  expect(key.getAttribute("aria-disabled")).toBe("true");
-  await act(async () => key.click());
-  expect(page.onMake).toHaveBeenCalledTimes(1);
-  expect(page.key("Change")!.hasAttribute("inert")).toBe(true);
-  expect(page.stage()).toBeNull();
-  await page.show({ step: "drawing" });
-  expect(page.stage()).toBe("pressed");
+  return { ...page, count: () => [...page.body.querySelectorAll("[data-machine] span")].map((one) => one.textContent!.match(/^(\d+) coins?$/)?.[1]).find(Boolean), wait: (time: number) => act(() => vi.advanceTimersByTimeAsync(time)) };
+}
+const REFUSED: State = { step: "error", error: "refused" };
+const WARNED: State = { step: "warned", warning: "unclear" };
+
+test("the key answers the press at once, and the coin goes in at its time, whether or not the photo is still looked at", async () => {
+  for (const next of [undefined, { step: "drawing" }] as const) {
+    const page = await press();
+    const key = page.key("One moment...")!;
+    expect(key.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => key.click());
+    expect(page.onMake).toHaveBeenCalledTimes(1);
+    if (next) await page.show(next);
+    await page.wait(LOOK.coinAt - 1);
+    expect(page.stage()).toBe("asked");
+    await page.wait(1);
+    expect(page.stage()).toBe("pressed");
+  }
 });
 
-test("a saved sprite goes through the machine too", async () => {
-  const page = await open({ step: "checking" });
+test("a photo that is turned down before the coin moves leaves it there, and says so at once", async () => {
+  for (const state of [REFUSED, WARNED]) {
+    const page = await press();
+    await page.wait(LOOK.coinAt / 2);
+    await page.show(state);
+    expect([page.stage(), page.count()]).toEqual([null, "3"]);
+    expect(page.strip()).not.toBe("");
+  }
+});
+
+test("the count goes down once a drawing has started, and not for a photo that is turned down, however late", async () => {
+  for (const at of [LOOK.coinAt + LOOK.signAt + 50, 5000])
+    for (const state of [REFUSED, WARNED]) {
+      const page = await press();
+      await page.wait(at);
+      expect(page.count()).toBe("3");
+      await page.show(state);
+      expect(page.count()).toBe("3");
+      await page.wait(3000);
+      expect([page.stage(), page.count()]).toEqual([null, "3"]);
+    }
+  const page = await press();
+  await page.wait(5000);
+  await page.show({ step: "drawing", unsure: true }); // the answer got lost
+  await page.wait(100);
+  expect(page.count()).toBe("3");
+  await page.show({ step: "error", error: "failed" });
+  await page.wait(3000);
+  expect(page.count()).toBe("3");
+
+  await act(async () => page.key("Make my sprite")!.click());
+  await page.show({ step: "checking" });
+  await page.wait(5000);
+  await page.show({ step: "drawing" });
+  await page.wait(100);
+  expect(page.count()).toBe("2");
+});
+
+test("after a warning that came while the machine grew, the next press goes the whole way again", async () => {
+  const page = await press();
+  await page.wait(5000);
+  await page.show(WARNED);
+  await page.wait(3000);
+  await act(async () => page.key("Continue anyway")!.click());
+  await page.show({ step: "checking" });
+  expect([page.stage(), page.count()]).toEqual(["asked", "3"]);
+  await page.show({ step: "drawing" });
+  await page.wait(5000);
+  expect([page.stage(), page.count()]).toEqual(["waiting", "2"]);
+});
+
+test("a screen reader hears of a drawing only once there is one", async () => {
+  const page = await press();
+  const news = () => page.body.querySelector("main > [aria-live]")!.textContent;
+  expect(news()).toBe("One moment...");
+  await page.wait(5000);
+  expect(news()).toBe("One moment...");
+  await page.show(REFUSED);
+  expect(news()).toBe("");
+  const other = await press();
+  await other.show({ step: "drawing" });
+  expect(other.body.querySelector("main > [aria-live]")!.textContent).toBe("Drawing your sprite. This takes 20 to 30 seconds.");
+});
+
+test("the packs come out once the machine is back, when the free sprite turns out to be used", async () => {
+  const page = await press(1);
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null); // the chest would paint
+  await page.wait(5000);
+  await page.show(READY, { left: 0, buying: true });
+  expect([page.stage(), page.key("30 coins")]).toEqual(["closing", undefined]);
+  await page.wait(3000);
+  expect([page.stage(), !!page.key("30 coins")]).toEqual([null, true]);
+});
+
+test("a saved sprite goes through the machine too, and takes nothing", async () => {
+  const page = await press();
   await page.show({ step: "done", run: "1", sprite: "data:,", scaled: "data:,", until: "January 26, 2027", saved: true });
-  expect(page.stage()).toBe("pressed");
+  expect(page.stage()).toBe("asked");
+  await page.wait(LOOK.coinAt + LOOK.signAt + 50);
+  expect([page.stage(), page.count()]).toEqual(["blank", "3"]);
 });
 
 test.each<[State & { step: "warned" }, string]>([

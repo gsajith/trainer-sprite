@@ -15,21 +15,22 @@ function way(from: Stage, answer?: Answer, at: Stage = from): (Stage | undefined
   return stages;
 }
 const SPRITE = { sprite: "data:," };
-const GROWS: Stage[] = ["pressed", "blank", "opening", "waiting"];
+const GROWS: Stage[] = ["asked", "pressed", "blank", "opening", "waiting"];
 
 test("without an answer the machine grows and then waits", () => {
-  expect(way("pressed")).toEqual(GROWS);
+  expect(way("asked")).toEqual(GROWS);
 });
 
 test.each<Stage>(GROWS)("a sprite that is ready at %s shows once the machine has grown", (at) => {
-  expect(way("pressed", SPRITE, at)).toEqual([...GROWS, "fall", "arrive", undefined]);
+  expect(way("asked", SPRITE, at)).toEqual([...GROWS, "fall", "arrive", undefined]);
 });
 
 test("a failure ends where it started, and an early one before the machine grows", () => {
-  expect(way("pressed", "none", "waiting")).toEqual([...GROWS, "closing", undefined]);
-  expect(way("pressed", "none", "opening")).toEqual([...GROWS, "closing", undefined]);
-  expect(way("pressed", "none", "blank")).toEqual(["pressed", "blank", undefined]);
-  expect(way("pressed", "none")).toEqual(["pressed", undefined]);
+  expect(way("asked", "none", "waiting")).toEqual([...GROWS, "closing", undefined]);
+  expect(way("asked", "none", "opening")).toEqual([...GROWS, "closing", undefined]);
+  expect(way("asked", "none", "blank")).toEqual(["asked", "pressed", "blank", "back", undefined]);
+  expect(way("asked", "none", "pressed")).toEqual(["asked", "pressed", undefined]);
+  expect(way("asked", "none")).toEqual(["asked", undefined]); // the coin never went in
 });
 
 test("a new photo leads back to the machine without one", () => {
