@@ -49,6 +49,8 @@ type Props = {
   left?: number;
   /** One of them goes into the slot. */
   spending: boolean;
+  /** It is used up. Until then the photo can still be turned down. */
+  taken?: boolean;
   /** The pack keys are out, and the chest stands where the examples were. */
   buying: boolean;
   /** Takes them out and puts them away. Without it nothing is for sale. */
@@ -74,7 +76,7 @@ type Props = {
 };
 
 /** The machine before the sprite: it takes a photo and a coin, and grows while the sprite is drawn. */
-export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, buying: buys, onBuying, dialog, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
+export function Input({ head, watched, sign, stage, photo: chosen, old, left, spending, taken, buying: buys, onBuying, dialog, onPack, coins: packs, opening, busy, problem, main, mainKey, onPick, box, children }: Props) {
   const { look } = useLook();
   const { grow, back } = look;
   // The page before had this machine too, so it starts as it stood there and changes from the first frame on. One that draws has something else on it.
@@ -111,7 +113,23 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
     return () => clearTimeout(timer);
   }, [chestGoes]);
 
+  const keysMove = useRef<Animation>(undefined);
   useLayoutEffect(() => reshape(screen.current!, open, open ? grow : (grow * back) / 100), [open, grow, back]);
+  // The keys have flipped away by now, and their room goes to the photo.
+  useLayoutEffect(() => {
+    const keys = screen.current!.parentElement!.querySelector<HTMLElement>(`.${styles.makes}`); // none for who only looks
+    if (!keys || (!open && !keysMove.current)) return;
+    keysMove.current?.cancel();
+    const { height, marginTop } = getComputedStyle(keys);
+    const ways = { height: [height, "0px"], marginTop: [marginTop, "0px"] };
+    const how = { easing: "cubic-bezier(0.45, 0, 0.55, 1)", fill: "both" } as const;
+    if (open) keysMove.current = keys.animate(ways, { ...how, duration: isStill() || first ? 0 : grow });
+    else {
+      const move = keys.animate(ways, { ...how, direction: "reverse", duration: isStill() ? 0 : (grow * back) / 100 });
+      move.onfinish = () => move.cancel();
+      keysMove.current = undefined;
+    }
+  }, [open, grow, back, first]);
 
   // The pressed key is gone, and the keyboard's place with it.
   const was = useRef(buying);
@@ -144,7 +162,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
         thanks={!!coins?.added}
         screen={
           <div ref={screen} data-screen className={`${styles.screen} ${styles.row}`} data-open={first} data-alone={!photo || undefined} data-buying={buying} data-coins={coins ? (coins.added ? "added" : "tells") : undefined} data-starts={as ? "" : undefined}>
-            <PhotoFrame photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
+            <PhotoFrame scan={stage === "waiting" ? "runs" : stage === "fall" || stage === "closing" ? "ends" : undefined} photo={photo} old={old} leaves={!stage} busy={busy || buying} away={buying && !photo} flips={chestGoes} onPick={onPick} />
             <Examples from={firstExample} holds={busy || buying || !!stage} />
             {buying || chestGoes ? <OutOfCoins wide={wide} leaves={!buying} coins={coins} /> : null}
             {stage === "waiting" || stage === "fall" || stage === "closing" ? <Wait comes={!first} closing={stage === "closing"} /> : null}
@@ -165,12 +183,13 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
               first={
                 <div className={`${styles.keys} ${styles.makes}`}>
                   <button ref={mainKey} type="button" className={styles.key} data-long={main?.long && !making} aria-disabled={making || !main?.press} onClick={(!making && main?.press) || (() => tellVisit("make pressed", { leads_to: "nothing" }))}>
-                    {making ? "Making..." : (main?.label ?? "Make my sprite")}
+                    {making ? "One moment..." : (main?.label ?? "Make my sprite")}
                     {main?.costs && !making ? <small>Costs 1 coin</small> : null}
                   </button>
                   <Slot
                     left={left}
                     spending={spending}
+                    taken={taken}
                     onMore={
                       onBuying &&
                       (() => {
@@ -195,7 +214,7 @@ export function Input({ head, watched, sign, stage, photo: chosen, old, left, sp
   );
 }
 
-/** The words in the empty box. They come up from its lower edge once the machine has grown. They go down behind that once the sprite falls into it, or up as the machine closes after a failed drawing. */
+/** How long it takes, under the photo, where the finished picture has its controls. The words come up from the lower edge once the machine has grown. They go down behind that once the sprite falls into it, or up as the machine closes after a failed drawing. */
 function Wait({ comes, closing }: { comes: boolean; closing: boolean }) {
   const words = useRef<HTMLDivElement>(null);
   const place = useRef("");
@@ -208,15 +227,22 @@ function Wait({ comes, closing }: { comes: boolean; closing: boolean }) {
   return (
     <div ref={words} className={styles.wait} data-comes={comes || undefined}>
       <span>
-        Takes <span className={styles.whole}>20-30</span> seconds...
+        Takes <span className={styles.whole}>20-30</span>{" "}
+        <span className={styles.whole}>
+          seconds
+          <span className={styles.dots}>
+            <i>.</i>
+            <i>.</i>
+            <i>.</i>
+          </span>
+        </span>
       </span>
-      <span className={styles.squares} />
     </div>
   );
 }
 
 /** A blank spot at the start of the row, for the visitor's photo. */
-function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?: string; old?: string; leaves: boolean; busy: boolean; /** Flipped away. */ away: boolean; /** A photo comes in like the tiles beside it, once the chest has gone from there. */ flips: boolean; onPick: () => void }) {
+function PhotoFrame({ scan, photo, old, leaves, busy, away, flips, onPick }: { scan?: "runs" | "ends"; photo?: string; old?: string; leaves: boolean; busy: boolean; /** Flipped away. */ away: boolean; /** A photo comes in like the tiles beside it, once the chest has gone from there. */ flips: boolean; onPick: () => void }) {
   // The photo that was here last, which leaves when nothing takes its place.
   const [last, setLast] = useState(photo);
   if (photo && photo !== last) setLast(photo);
@@ -255,7 +281,7 @@ function PhotoFrame({ photo, old, leaves, busy, away, flips, onPick }: { photo?:
         <Blank />
       </span>
       {under ? <Chosen key={under} photo={under} old leaves={false} sync /> : null}
-      <Chosen key={photo} photo={photo} sync={enters === "flips"} />
+      <Chosen key={photo} photo={photo} sync={enters === "flips"} scan={scan} />
     </div>
   );
 }

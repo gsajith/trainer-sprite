@@ -930,7 +930,7 @@ button.frame:active .plus {
   white-space: nowrap;
 }
 
-/* The row once it has grown. */
+/* The row once it has grown. This is what the page of a sprite that is gone has too. */
 .row[data-open="true"] {
   --art: round(1.6px, 1px / var(--dots)); /* whole pixels of the screen, so that the sprite stays sharp */
   --duo: clamp(11rem, 100dvh - 37rem, 17rem);
@@ -951,7 +951,7 @@ button.frame:active .plus {
   grid-area: 1 / 2;
 }
 
-/* Without a photo, as after a reload, its spot is shut and the box has the whole width. */
+/* Without a photo its spot is shut and the box has the whole width. */
 .row[data-open="true"][data-alone] {
   grid-template-columns: 0 minmax(0, 1fr);
   column-gap: 0;
@@ -961,7 +961,48 @@ button.frame:active .plus {
   clip-path: inset(0);
 }
 
-/* In the empty box: how long it takes, and three squares that fill one after the other. */
+/* While a sprite is made, the photo stands where the finished picture will, on a phone as large as that, and the words stand where its controls come in. */
+.row[data-open="true"]:not([data-empties]) {
+  --pw: min(min(100cqi, 30rem) - 82px, 0.8 * clamp(11rem, 100svh - 23.25rem, 30rem));
+  --under: 130px;
+  grid-template: calc(1.25 * var(--pw)) var(--under) / minmax(0, 1fr) var(--pw) minmax(0, 1fr);
+  gap: 8px 0;
+  padding: 8px;
+}
+
+.row:is([data-open="true"], [data-moving]) > .frame:not([data-example]) {
+  z-index: 1;
+}
+
+.row[data-open="true"]:not([data-empties], [data-moving]) > .frame,
+.row[data-open="true"]:not([data-empties], [data-moving]) [data-example] {
+  grid-area: 1 / 2;
+}
+
+/* The box that the sprite lands in. It is behind the photo, in its lower right corner. */
+.row[data-open="true"]:not([data-empties]) [data-example] {
+  justify-self: end;
+  align-self: end;
+  width: 56%;
+  height: 56%;
+}
+
+/* After a reload there is no photo, and the box stands in its place. */
+.row[data-open="true"][data-alone]:not([data-empties]) [data-example] {
+  width: 100%;
+  height: 100%;
+}
+
+.row[data-open="true"][data-alone]:not([data-empties]) > .frame {
+  justify-self: start;
+  width: 0;
+}
+
+.row:not([data-empties]) > .wait {
+  grid-area: 2 / 1 / 3 / -1;
+  padding: 0;
+}
+
 .wait {
   position: relative;
   display: grid;
@@ -992,6 +1033,54 @@ button.frame:active .plus {
   white-space: nowrap;
 }
 
+/* They come one by one, and their room is always there. */
+.dots i {
+  font-style: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dots i:nth-child(n + 2) {
+    animation: dot-two 1.5s steps(1) infinite;
+  }
+
+  .dots i:nth-child(3) {
+    animation-name: dot-three;
+  }
+}
+
+/* The light that goes up and down the photo (chosen.tsx): a line, and behind it a few pixels that get fewer. */
+.scan {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  clip-path: inset(1px round 13px);
+}
+
+.beam {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 26px;
+  opacity: 0.55;
+  transform: translateY(-100%);
+}
+
+.beam::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 2px;
+  background: var(--m-signGlow);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 6' width='32' height='24' shape-rendering='crispEdges'%3E%3Cpath d='M1 0h1v1h-1zM5 1h1v1h-1zM3 2h1v1h-1zM0 3h1v1h-1zM6 3h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM7 5h1v1h-1z'/%3E%3C/svg%3E") 0 0 / 32px 24px repeat-x;
+}
+
+.beam::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--m-signText);
+}
+
+/* Three squares that fill one after the other, for a sprite that is still made in the box under the machine. */
 .squares,
 .squares::after {
   width: 64px;
@@ -1053,7 +1142,7 @@ button.frame:active .plus {
   pointer-events: none;
 }
 
-/* The words come up from the box's lower edge. The sprite's pixels fall into it, and they go down behind that edge again. As the machine closes, its lower edge comes up, so there they go up. */
+/* The words come up from the lower edge. As the sprite's pixels fall, they go down behind that edge again. As the machine closes, its lower edge comes up, so there they go up. */
 .wait:not(.gone) {
   container-type: size;
   overflow: clip;
@@ -1082,10 +1171,30 @@ button.frame:active .plus {
   }
 }
 
-/* Just before the sprite leaves. */
-.machine[data-stage="fall"] .keys > * {
+/* The keys flip away once the coin is in (slot.tsx). The pressed one keeps the keyboard's place. */
+.machine:is([data-stage="blank"], [data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) .makes > * {
   transform: rotateX(90deg);
-  transition: transform var(--half) var(--away) calc(var(--fall) - var(--half));
+  transition: transform var(--half) var(--away) 0.45s;
+}
+
+.machine:is([data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) .makes {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.machine:is([data-stage="opening"], [data-stage="waiting"], [data-stage="fall"]) .makes > .slot {
+  visibility: hidden;
+}
+
+/* And back round when there is no sprite: before the machine has grown, or as it closes. */
+@media (prefers-reduced-motion: no-preference) {
+  .machine[data-stage="back"] .makes > * {
+    animation: key-round var(--half) var(--round);
+  }
+
+  .machine[data-stage="closing"] .makes > * {
+    animation: key-round var(--half) var(--round) calc(var(--grow-back) - var(--half)) backwards;
+  }
 }
 
 /* The way back. The keys flip away with the one machine and in with the other. The picture becomes the small photo meanwhile (back.ts). */
@@ -1435,11 +1544,11 @@ button.frame:active .plus {
     transition: opacity 0.3s;
   }
 
-  .page .machine[data-stage="pressed"] .sticker {
+  .page .machine:is([data-stage="asked"], [data-stage="pressed"]) .sticker {
     opacity: 1;
   }
 
-  .page .machine[data-stage="fall"] :is(.card, .keys > *),
+  .page .machine[data-stage="fall"] .card,
   .page .machine[data-stage="unturn"] :is(.well, .keys > *) {
     opacity: 0;
   }
@@ -1450,6 +1559,28 @@ button.frame:active .plus {
 
   .machine[data-stage="arrive"] .options {
     animation: appear var(--options) var(--options-at) ease-out backwards;
+  }
+}
+
+@keyframes dot-two {
+  0% {
+    visibility: hidden;
+  }
+
+  33.3%,
+  to {
+    visibility: visible;
+  }
+}
+
+@keyframes dot-three {
+  0% {
+    visibility: hidden;
+  }
+
+  66.6%,
+  to {
+    visibility: visible;
   }
 }
 
@@ -1830,6 +1961,14 @@ button.frame:active .plus {
     --duo: 298px;
     --well: 282px;
     gap: 14px;
+    padding: 18px 22px 24px 18px;
+  }
+
+  /* The machine stays as tall as the finished one. */
+  .row[data-open="true"]:not([data-empties]) {
+    --pw: calc(0.8 * clamp(13rem, 100svh - 27.5rem, 360px));
+    --under: 30px;
+    gap: 12px 0;
     padding: 18px 22px 24px 18px;
   }
 

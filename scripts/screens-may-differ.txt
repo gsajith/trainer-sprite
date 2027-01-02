@@ -3,5 +3,5 @@
 # rest with main. `saved-files` stands for the PNG and the vector of a finished sprite.
 #
 # A line that main has too is left over from a merged pull request and skips nothing. Take those out.
-checking # no "Change" while the photo is looked at (#397)
-waiting # no "Change" while the sprite is drawn (#397)
+waiting # the photo is large, and the key and the slot are gone (#313)
+sprite-drawing # the box is as large as the picture, with the words under it (#313)

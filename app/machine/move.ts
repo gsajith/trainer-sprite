@@ -7,7 +7,8 @@ import { isStill } from "./reshape";
 
 /** The way from the key's press to the finished sprite, and back. At rest there is no stage. */
 export type Stage =
-  | "pressed" // the coin goes in
+  | "asked" // the photo is sent, and the coin still lies there. A photo that is turned down by now leaves it there
+  | "pressed" // the coin goes in, and the check of the photo may still run
   | "blank" // the sign shows the bar, and the examples flip over to blank tiles
   | "opening" // the machine grows, and the tiles become the sprite's one box
   | "waiting" // until the answer comes
@@ -17,9 +18,11 @@ export type Stage =
   | "unturn" // the controls and the keys go
   | "unarrive" // the picture becomes the small photo again, and the machine closes round it (back.ts)
   // After a drawing without a sprite:
-  | "closing";
+  | "closing"
+  // After a photo that was turned down before the machine grew:
+  | "back"; // the keys and the coin come back
 
-export const isMaking = (stage?: Stage) => ["pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
+export const isMaking = (stage?: Stage) => ["asked", "pressed", "blank", "opening", "waiting", "fall"].includes(stage!);
 /** Whether the machine with the sprite is on screen, the one it grows into. */
 export const isOutput = (stage?: Stage) => stage === "arrive" || stage === "unturn";
 /** Whether the machine that takes the photo has grown to show the photo beside one box. The finished sprite's machine is taller still, for the options. */
@@ -33,6 +36,7 @@ export const SPARE = 700;
 
 /** How long a stage lasts. Waiting has no end of its own. */
 const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
+  asked: (look) => look.coinAt,
   pressed: (look) => look.signAt,
   blank: (look) => look.growAt - look.signAt,
   opening: (look) => look.grow,
@@ -42,6 +46,7 @@ const TIMES: Record<Exclude<Stage, "waiting">, (look: Look) => number> = {
   unturn: (look) => look.swap / 2,
   unarrive: (look) => look.swap,
   closing: (look) => (look.grow * look.back) / 100,
+  back: (look) => look.swap / 2,
 };
 
 /** How the drawing went: its sprite's address, or that there is none. */
@@ -50,10 +55,12 @@ export type Answer = { sprite: string } | "none";
 /** The stage after this one. An answer that comes early waits for the machine to be ready for it, but one without a sprite keeps it from growing at all. */
 export function nextStage(stage: Stage, answer?: Answer): Stage | undefined {
   switch (stage) {
+    case "asked":
+      return answer === "none" ? undefined : "pressed";
     case "pressed":
       return answer === "none" ? undefined : "blank";
     case "blank":
-      return answer === "none" ? undefined : "opening";
+      return answer === "none" ? "back" : "opening";
     case "opening":
       return "waiting";
     case "waiting":
@@ -103,16 +110,17 @@ export function useMove({ answer, waits, saveKey, onNew, onRest }: Props) {
   }, [stage, look]);
 
   const sprite = typeof answer === "object" ? answer.sprite : undefined;
-  const known = answer !== undefined;
+  // A photo that is turned down before anything has moved has nothing to wait for either.
+  const due = (stage === "waiting" && answer !== undefined) || (stage === "asked" && answer === "none");
   useEffect(() => {
-    if (stage !== "waiting" || !known) return;
+    if (!due) return;
     let gone = false;
     // The picture is there before it falls into the box.
     (sprite ? load(sprite) : Promise.resolve()).then(() => gone || go());
     return () => {
       gone = true;
     };
-  }, [stage, sprite, known]);
+  }, [due, sprite]);
 
   return [stage, setStage] as const;
 }

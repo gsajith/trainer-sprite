@@ -45,7 +45,7 @@ beforeEach(() => {
   Object.assign(HTMLElement.prototype, {
     animate(this: HTMLElement, _: unknown, how: KeyframeAnimationOptions | number) {
       const move = { cancelled: false, played: false, pill: this.matches("[data-pill]"), delay: typeof how === "object" ? how.delay : undefined };
-      return { pause: () => moves.push(move) /* the controls wait for the picture */, play: () => (move.played = true), cancel: () => (move.cancelled = true), finish: () => {}, finished: new Promise(() => {}) };
+      return { pause: () => moves.push(move) /* the controls wait for the picture */, play: () => (move.played = true), cancel: () => (move.cancelled = true), finish: () => {}, updatePlaybackRate: () => {}, finished: new Promise(() => {}) };
     },
     getAnimations: () => [],
   });

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from "vitest";
-import { restOf, softly, turnBack } from "./reshape";
+import { reshape, restOf, softly, turnBack } from "./reshape";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,4 +45,35 @@ test("a part on its way in slows down, goes back out from where it is and stays 
   expect(seen.at(-1)).toBe(0);
   expect(seen.length * 16).toBeLessThan(480);
   expect(waits.back.currentTime).toBe(0);
+});
+
+test("a screen that closes before it has quite opened is measured and moved without what was left of that", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const screen = document.body.appendChild(document.createElement("div"));
+  screen.dataset.open = "false";
+  screen.getAnimations = () => [];
+  let held = false; // what still moves holds the size that is measured
+  const moves: { finish: () => void; cancel: ReturnType<typeof vi.fn> }[] = [];
+  const heights: unknown[] = [];
+  Object.defineProperty(screen, "offsetHeight", { get: () => (held || screen.dataset.open === "true" ? 500 : 200) });
+  screen.animate = (frames) => {
+    heights.push((frames as PropertyIndexedKeyframes).height);
+    held = true;
+    let [finish, fail] = [() => {}, () => {}];
+    const finished = new Promise<void>((done, not) => ([finish, fail] = [done, not]));
+    const move = { finished, finish, cancel: vi.fn(() => ((held = false), fail())) };
+    moves.push(move);
+    return move as never;
+  };
+  const settled = () => new Promise((done) => setTimeout(done));
+
+  reshape(screen, true, 600);
+  reshape(screen, false, 400);
+  expect(heights).toEqual([["200px", "500px"], ["500px", "200px"]]);
+  moves[0].finish();
+  await settled();
+  expect(screen.dataset.moving).toBe("");
+  moves[1].finish();
+  await settled();
+  expect(screen.dataset.moving).toBeUndefined();
 });

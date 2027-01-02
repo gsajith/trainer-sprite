@@ -20,7 +20,7 @@ export type Start = {
   sprite: Box;
   /** The sprite with its outline and shadow, as the finished screen has it too. */
   image?: HTMLCanvasElement;
-  /** The box behind the sprite, which shrinks away as it leaves. */
+  /** The box behind the sprite after a reload, which shrinks away as it leaves. With a photo the sprite stands on that. */
   tile?: Box;
   /** After a reload there is none, and the box itself becomes the picture. */
   photo?: HTMLImageElement;
@@ -54,7 +54,7 @@ export const boxOf = (element: Element): Box => {
 };
 
 /**
- * The sprite's way to the finished screen: its pixels fall into the box where the wait was, and then it travels to its place on the picture while the photo grows into it.
+ * The sprite's way to the finished screen: its pixels fall over the photo into the box at its corner, and then it travels to its place on the picture while the photo grows into it.
  * All of it is drawn on one canvas over the page, which stays while the one screen becomes the other. The picture itself shows once the way is over.
  */
 export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
@@ -80,15 +80,16 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
         const making = measure();
         if (!making) return;
         const { box, ...rest } = making;
+        const top = rest.frame.y; // the photo's, or the box's own without one
         const time = performance.now() - began;
         const down = time >= look.fall;
         const { x, y, width, height } = inBox(box, made.figure, look);
         const one = width / made.figure.width;
         const { figure, image } = made;
-        start.current = { ...rest, tile: box, image, sprite: { x: x - figure.x * one, y: y - figure.y * one, width: image.width * one, height: image.height * one } };
+        start.current = { ...rest, tile: rest.photo ? undefined : box, image, sprite: { x: x - figure.x * one, y: y - figure.y * one, width: image.width * one, height: image.height * one } };
         context.save();
         context.beginPath();
-        context.rect(box.x, box.y, box.width, box.height);
+        context.rect(box.x, top, box.width, box.y + box.height - top);
         context.clip();
         // What has landed is one picture, so only the pixels in the air are drawn one by one.
         const still = landed.getContext("2d")!;
@@ -101,7 +102,7 @@ export function Entrance({ stage, sprite, drawnRef, from: given }: Props) {
           const pixel = made.pixels[i];
           const to = y + (pixel.y - made.figure.y) * one;
           context.fillStyle = pixel.color;
-          context.fillRect(x + (pixel.x - made.figure.x) * one, mix(box.y - one, to, ((time - pixel.from) / look.pixelDrop) ** 2), one, one);
+          context.fillRect(x + (pixel.x - made.figure.x) * one, mix(top - one, to, ((time - pixel.from) / look.pixelDrop) ** 2), one, one);
         }
         context.restore();
         frame = requestAnimationFrame(go);
@@ -281,7 +282,7 @@ function cover(frame: Box, shape: Box): Box {
   return { x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2, width, height };
 }
 
-/** The box of the wait, and the photo beside it, if there is one. Undefined once the making screen is gone. */
+/** The box that the sprite lands in, and the photo before it, if there is one. Undefined once the making screen is gone. */
 function measure(): (Omit<Start, "sprite" | "tile"> & { box: Box }) | undefined {
   const page = document.querySelector("[data-machine]");
   const box = page?.querySelector(`.${machine.blank}`);
