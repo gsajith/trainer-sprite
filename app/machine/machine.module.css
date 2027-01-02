@@ -969,7 +969,7 @@ button.frame:active .plus {
   padding: 8px;
 }
 
-.row > .frame:not([data-example]) {
+.row:is([data-open="true"], [data-moving]) > .frame:not([data-example]) {
   z-index: 1;
 }
 
