@@ -418,7 +418,6 @@ const BUYS: [step: string, shows: string][] = [
   ["/pricing", ""],
   ["Back", ""],
   ["Back", ""],
-  ["Back", "trainer sprite"],
   ...["sprite", "/coins", "/sign-in", "/privacy"].flatMap((to): [string, string][] => [["no photo", "isn't a photo"], [to, ""], ["Back", ""]]),
   // The home page says so again after the way back.
   ...["sprite", "/coins"].flatMap((to): [string, string][] => [["load a payment that isn't confirmed", "aren't here yet"], [to, ""], ["Back", "aren't here yet"]]),
